@@ -200,7 +200,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
     await find("terminal.stop").run(ctx("batman"));
     expect(stopTerminal).toHaveBeenCalledWith("batman");
     await find("terminal.pause").run(ctx("batman"));
-    expect(pauseAgents).toHaveBeenCalledWith(["batman"]);
+    expect(pauseAgents).toHaveBeenCalledWith(["batman"], "person");
     agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 0 });
     await find("terminal.resume").run(ctx("batman"));
     expect(resumeAgent).toHaveBeenCalledWith("batman");
@@ -469,7 +469,7 @@ describe("a chat run by the engine (its agent is the engine's, it has no process
       expect(find("chat.restart").disabled?.(ctx("flash"))).toBe("It is at work: stop it first");
       expect(find("chat.compact").disabled?.(ctx("flash"))).toBe("It is at work: stop it first");
       await find("chat.stop").run(ctx("flash"));
-      expect(stopChat).toHaveBeenCalledWith("flash");
+      expect(stopChat).toHaveBeenCalledWith("flash", "person");
     } finally {
       chatStore.getState().update("flash", () => emptyChat);
     }

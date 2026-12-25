@@ -1,5 +1,6 @@
 import type { ArrangeLayout } from "@/agents/arrangeLayout";
 import { stateWords } from "@/agents/messages";
+import { engineMessages } from "@/engine/messages";
 import { defineMessages, plural } from "@/i18n";
 
 /** A count of agents at work, as the title bar's count and a tab say it. */
@@ -81,7 +82,14 @@ export const shellMessages = defineMessages(
     /** A main agent finished (`@/shell/finishAlert`): a report, a mission's end, or a turn after real work. */
     finishAlert: {
       // The table's words: a report says its own, a turn that ended without one leaves the agent Ready.
-      states: { done: stateWords.done, blocked: stateWords.blocked, failed: stateWords.failed, finished: stateWords.ready },
+      states: { done: stateWords.done, blocked: stateWords.blocked, failed: stateWords.failed, finished: stateWords.ready, interrupted: engineMessages.states.interrupted },
+      /** Work cut off, and not by the person: who did it, or nobody. */
+      cut: {
+        guard: "dummyPlane stopped it: the safety check missed a step",
+        agent: "Another agent stopped it before it was done",
+        app: "dummyPlane stopped it before it was done",
+        nobody: "Its work was cut off before it was done",
+      },
       /** A turn that ended without a report: nothing it said to show. */
       turnOver: "Ready for your next message",
       /** A mission ended without a summary. */

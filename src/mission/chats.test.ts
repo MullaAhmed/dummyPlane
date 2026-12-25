@@ -254,7 +254,7 @@ describe("a team of an old terminal and a new chat (a mission running before the
   it("hands a terminal's sub-task to the chat: the terminal is paused and told by its PTY, the chat gets it as a line", async () => {
     await mixed();
     expect(await reassignTask("chef", "old", "Aquaman")).toEqual({ name: "Aquaman" });
-    expect(pauseAgents).toHaveBeenCalledWith(["old"]);
+    expect(pauseAgents).toHaveBeenCalledWith(["old"], "app");
     await vi.waitFor(() => expect(ptySendText).toHaveBeenCalledWith("old", expect.stringContaining("goes to Aquaman")));
     await vi.waitFor(() => expect(chatLine).toHaveBeenCalledWith("new", expect.stringContaining("Login"), expect.anything()));
     expect(ptySendText).not.toHaveBeenCalledWith("new", expect.anything());
@@ -272,7 +272,7 @@ describe("a team of an old terminal and a new chat (a mission running before the
     expect(await reassignTask("chef", "new", "Batman")).toEqual({ name: "Batman" });
     expect(pauseAgents).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(resumeQueue).toHaveBeenCalledWith("new"));
-    expect(stopChat).toHaveBeenCalledWith("new");
+    expect(stopChat).toHaveBeenCalledWith("new", "app");
     expect(chatLine).toHaveBeenCalledWith("new", expect.stringContaining("goes to Batman"), expect.anything());
     await vi.waitFor(() => expect(ptySendText).toHaveBeenCalledWith("old", expect.stringContaining("Login")));
   });

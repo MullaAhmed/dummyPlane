@@ -131,7 +131,7 @@ describe("runs", () => {
     expect(chatPhase(whole())).toBe("idle");
   });
 
-  it("reads Stopping from the click until that run settles, then Interrupted", () => {
+  it("reads Stopping from the click until that run settles, then Stopped: the engine wrote the person's own Stop", () => {
     const running = upTo(139);
     const run3 = activeRun(running)!;
     expect(run3.ordinal).toBe(3);
@@ -140,7 +140,7 @@ describe("runs", () => {
     // Text still arrives meanwhile: it is still stopping.
     expect(chatPhase(onTo(asked, 139, 159))).toBe("stopping");
     const settled = onTo(asked, 139, 166);
-    expect(chatPhase(settled)).toBe("interrupted");
+    expect(chatPhase(settled)).toBe("stopped");
     expect(settled.stopping).toEqual([]);
   });
 

@@ -50,7 +50,7 @@ export function stopAgent(nodeId: string): void {
 
 /** Ends a chat's agent and waits for the engine to have it: its run stopped, then its session detached (its process gone with it). */
 async function endChat(nodeId: string): Promise<void> {
-  await stopChat(nodeId).catch(() => undefined);
+  await stopChat(nodeId, "app").catch(() => undefined);
   await restartChat(nodeId).catch(() => false);
 }
 

@@ -1403,7 +1403,7 @@ describe("reassignTask", () => {
     expect(batman.handedTo).toBe("Aquaman");
     expect(aquaman).toMatchObject({ task: "Login", budgetMin: 20, report: undefined, overdue: undefined, extraMin: undefined, merged: undefined, done: ["API"] });
     // The previous agent stops: its sub-task is another's now (final review H3).
-    expect(pauseAgents).toHaveBeenCalledWith(["batman"]);
+    expect(pauseAgents).toHaveBeenCalledWith(["batman"], "app");
     expect(ptySendText).toHaveBeenCalledWith("batman", "[dummyPlane] Your sub-task \"Login\" goes to Aquaman: stop it and commit nothing more on it.");
     await vi.waitFor(() => expect(ptySendText).toHaveBeenCalledWith("n1", expect.stringContaining("Taking over Batman's work")));
     const text = vi.mocked(ptySendText).mock.calls.find(([id]) => id === "n1")![1];

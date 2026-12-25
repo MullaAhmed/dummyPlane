@@ -89,7 +89,7 @@ async function settle(nodeId: string): Promise<void> {
     }
     return;
   }
-  const stopped = chat !== undefined && chatPhase(chat) === "interrupted";
+  const stopped = chat !== undefined && ["stopped", "interrupted"].includes(chatPhase(chat));
   const posted = mine.filter((letter) => !letter.held);
   const back = posted.length > 0 ? new Set((await engineTakeLetters(nodeId)).map((letter) => letter.id)) : new Set<string>();
   // Not given back: the hook handed it over meanwhile, and says so.

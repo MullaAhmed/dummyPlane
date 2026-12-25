@@ -18,7 +18,8 @@ export function chatWord({ link, phase, refusal, approvals, questions, secrets, 
   if (phase === "stopping") return { label: t.stopping, tone: "working" };
   if (phase === "running" || phase === "queued") return { label: stateWords.working, tone: "working" };
   if (phase === "failed") return { label: stateWords.failed, tone: "failed" };
-  // Cut off: a fact, in the resting tone.
+  // Cut off, by the person or not: a fact, in the resting tone.
+  if (phase === "stopped") return { label: t.stopped, tone: "ready" };
   if (phase === "interrupted") return { label: t.interrupted, tone: "ready" };
   // Its last report stands: the word its card has from afar (`pillOf`).
   if (blocked) return { label: stateWords.blocked, tone: "waiting" };

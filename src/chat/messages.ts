@@ -22,7 +22,7 @@ export const chatMessages = defineMessages({
   },
   latest: "Latest",
   closeError: "Close this message",
-  /** A turn that was cut off: the button beside "Interrupted", and the message it sends. */
+  /** A turn that was cut off: the button beside "Interrupted" or "Stopped", and the message it sends. */
   goOn: { button: "Continue", line: "Continue what you were doing" },
   runFailed: "The agent stopped on an error. Send a message to go on",
   /** Over an error the app knows: what to do is said under it, and may not be a message. */

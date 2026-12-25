@@ -248,7 +248,7 @@ describe("pauseAgents / resumeAgents", () => {
     await agent("ironman", "claude", "running", "working");
     await agent("deadpool", "claude", "running", "idle");
     await agent("daredevil", "shell", "running", "working");
-    expect(await pauseAgents(["ironman", "deadpool", "daredevil"], 1000)).toBe(1);
+    expect(await pauseAgents(["ironman", "deadpool", "daredevil"], "person", 1000)).toBe(1);
     expect(calls).toEqual([{ cmd: "pty_interrupt", nodeId: "ironman", text: undefined }]);
     expect(pausedStore.getState().pausedAt.ironman).toBe(1000);
   });
@@ -372,8 +372,8 @@ describe("a chat run by the engine", () => {
     await agent("ironman2", "claude", "running", "working");
     const all = ["jarvis", "friday", "karen", "ironman2"];
     expect(pausableAmong(all)).toEqual(["jarvis", "ironman2"]);
-    expect(await pauseAgents(all, 1000)).toBe(2);
-    expect(stopChat).toHaveBeenCalledExactlyOnceWith("jarvis");
+    expect(await pauseAgents(all, "person", 1000)).toBe(2);
+    expect(stopChat).toHaveBeenCalledExactlyOnceWith("jarvis", "person");
     expect(calls).toEqual([{ cmd: "pty_interrupt", nodeId: "ironman2", text: undefined }]);
     expect(Object.keys(pausedStore.getState().pausedAt).sort()).toEqual(["ironman2", "jarvis"]);
   });
@@ -381,15 +381,15 @@ describe("a chat run by the engine", () => {
   it("stops the one agent named, no other (the Fleet's interrupt)", async () => {
     await working("edith");
     await working("veronica");
-    expect(await pauseAgents(["edith"], 1000)).toBe(1);
-    expect(stopChat).toHaveBeenCalledExactlyOnceWith("edith");
+    expect(await pauseAgents(["edith"], "person", 1000)).toBe(1);
+    expect(stopChat).toHaveBeenCalledExactlyOnceWith("edith", "person");
     expect(chatOf("veronica").stopping).toEqual([]);
   });
 
   it("gets continue and its held queue goes on, once, and only where Pause stopped it", async () => {
     await working("jocasta");
     await chat("homer", "running", "idle");
-    await pauseAgents(["jocasta", "homer"], 1000);
+    await pauseAgents(["jocasta", "homer"], "person", 1000);
     rests("jocasta");
     expect(resumableAmong(["jocasta", "homer"], 2000)).toEqual(["jocasta"]);
     const both = await Promise.all([resumeAgents(["jocasta", "homer"], 2000), resumeAgents(["jocasta", "homer"], 2000)]);
@@ -401,7 +401,7 @@ describe("a chat run by the engine", () => {
 
   it("is not resumed while its card's Continue is on its way, and is again if that did not arrive", async () => {
     await working("okoye");
-    await pauseAgents(["okoye"], 1000);
+    await pauseAgents(["okoye"], "person", 1000);
     rests("okoye");
     chatStore.getState().update("okoye", (state) => withSent(state, "m1", "Continue what you were doing"));
     expect(resumableAmong(["okoye"], 2000)).toEqual([]);
@@ -415,7 +415,7 @@ describe("a chat run by the engine", () => {
 
   it("keeps its mark when its continue did not reach the engine", async () => {
     await working("ultron");
-    await pauseAgents(["ultron"], 1000);
+    await pauseAgents(["ultron"], "person", 1000);
     rests("ultron");
     vi.mocked(sendChatLine).mockRejectedValueOnce(new Error("not sent"));
     expect(await resumeAgents(["ultron"], 2000)).toBe(0);

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { notifyPerson } from "@/app/osNotify";
 import { askedWords } from "@/agents/asksPerson";
+import { knownNode, knownNodes } from "@/agents/canvasAgents";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
 import { plainError } from "@/chat/plainError";
 import { chatMessages } from "@/chat/messages";
@@ -14,7 +15,6 @@ import { otherProjectName } from "@/agents/waitingElsewhere";
 import { activeTerminalStore } from "@/canvas/activeTerminal";
 import { nodeInSight } from "@/canvas/arrive";
 import { terminalWithKeyboard } from "@/canvas/keyboardFocus";
-import { memberOf } from "@/mission/store";
 import { messages } from "@/i18n";
 import { deciderTakesTurn } from "@/autonomy/dispatch";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
@@ -25,7 +25,7 @@ import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { askAnswered, askIfAsked } from "./askedAlert";
 import { shellMessages } from "./messages";
-import { bodyIn } from "./waitingAlert";
+import { bodyIn, inMission } from "./waitingAlert";
 import { newsUnread, trackQuestionToast } from "@/mission/missionToasts";
 import { recordNotification, type ToastKind } from "@/notifications/capture";
 import { NewsMark } from "@/notifications/NewsMark";
@@ -46,7 +46,7 @@ export const SETTLE_MS = 5_000;
 /** The summary line an alert says, and its longest (`@/agents/summaryLine`). */
 export { MAX_SUMMARY, summaryLine };
 
-type State = FinishSignal["state"] | "finished";
+type State = FinishSignal["state"] | "finished" | "interrupted";
 
 interface Turn {
   /** Time spent working in it, in ms: waiting for the user does not count. */
@@ -77,7 +77,7 @@ const warn = (error: unknown) => console.warn("finish alert failed", error);
  * alert covers every agent); Claude's built-in subagents are no terminals.
  */
 function isMainAgent(nodeId: string): boolean {
-  const record = nodesStore.getState().nodes[nodeId];
+  const record = knownNode(nodeId);
   if (record?.kind === "fleet") return true;
   if (record?.kind !== "terminal" || record.payload.agent === "shell") return false;
   // A mission's Manager works for its Fleet: the mission's end alerts once, on the Fleet.
@@ -85,7 +85,7 @@ function isMainAgent(nodeId: string): boolean {
   // A Decider's turns are its answers, each told already (`@/autonomy`).
   if (record.payload.decider) return false;
   // A running mission's team agent is the Fleet's to hear: the mission's end alerts once.
-  return !record.payload.spawnedBy && memberOf(nodeId) === null;
+  return !record.payload.spawnedBy && !inMission(nodeId);
 }
 
 /**
@@ -96,11 +96,14 @@ function isMainAgent(nodeId: string): boolean {
  * parent, and a report made before a reload is forgotten with it.
  */
 function stillAtWork(nodeId: string): boolean {
-  const record = nodesStore.getState().nodes[nodeId];
+  const record = knownNode(nodeId);
   if (record?.kind === "fleet" && record.payload.mission?.state === "en_cours") return true;
   // A Fleet whose turn ended on a decision for the user (a plan's go-ahead, Land): the wait tells it (`./waitingAlert`).
   if (fleetDecisionsStore.getState().decisions[nodeId]) return true;
-  return hasSpawnedAtWork(nodeId, (id) => agentActivityStore.getState().activities[id]?.activity !== "idle");
+  const { activities } = agentActivityStore.getState();
+  if (nodesStore.getState().nodes[nodeId]) return hasSpawnedAtWork(nodeId, (id) => activities[id]?.activity !== "idle");
+  // Its canvas was not read, nor were its sub-agents: their activity alone says whether they work.
+  return Object.entries(knownNodes()).some(([id, one]) => one.kind === "terminal" && one.payload.spawnedBy === nodeId && activities[id] !== undefined && activities[id].activity !== "idle");
 }
 
 /** The keyboard is in it: an xterm's textarea, or a fleet's field. */
@@ -118,7 +121,10 @@ function lookingAt(agent: OpenAgent): boolean {
  * The tone a finish shows in, in the panel: a report's own. A turn that ended without one is Ready, which is no success:
  * neutral, and its row takes the resting ring, never the check a reported Done wears.
  */
-const FINISH_KINDS: Record<State, ToastKind> = { done: "success", finished: "plain", blocked: "warning", failed: "error" };
+const FINISH_KINDS: Record<State, ToastKind> = { done: "success", finished: "plain", blocked: "warning", failed: "error", interrupted: "warning" };
+
+/** What calls the person back: the taskbar flashes, and the toast stays until they came to the agent. */
+const CALLS: ReadonlySet<State> = new Set<State>(["blocked", "failed", "interrupted"]);
 
 /**
  * Tells that a main agent finished. Window not focused: a Windows notification
@@ -128,10 +134,12 @@ const FINISH_KINDS: Record<State, ToastKind> = { done: "success", finished: "pla
  * its own: a finish asks nothing of the user. Whichever way it goes, the panel
  * keeps it, with the toast's words, read already when the user was looking at the agent. An agent of a project not
  * on screen is told too, its project named (the panel names it on its own).
+ * `held`: the agent goes on only once the person says so (the safety check stopped it). It is told of any agent, a
+ * sub-agent too, and however the finish switch stands.
  */
-async function alert(nodeId: string, state: State, summary: string, asks = false) {
+async function alert(nodeId: string, state: State, summary: string, { asks = false, held = false } = {}) {
   // A question the Decider gave back is the person's however the finish switch stands: it calls them back.
-  if ((!asks && !finishAlertsStore.getState().enabled) || !isMainAgent(nodeId)) return;
+  if (!held && ((!asks && !finishAlertsStore.getState().enabled) || !isMainAgent(nodeId))) return;
   const agent = anyAgent(nodeId);
   if (!agent) return;
   const t = messages(shellMessages).finishAlert;
@@ -147,17 +155,17 @@ async function alert(nodeId: string, state: State, summary: string, asks = false
   recordNotification({ type: asks ? "question" : "finished", kind: asks ? "info" : FINISH_KINDS[state], title, description: said, context: { nodeId: agent.id, workspaceId: agent.workspaceId }, read: looking });
   if (!focused) {
     // Windows shows a title and a body: the fixed line stays there, where nothing else is under the title. A blocked or
-    // failed report, or a question, calls the person back: the taskbar flashes too.
-    const calls = asks || state === "blocked" || state === "failed";
+    // failed report, work cut off, or a question, calls the person back: the taskbar flashes too.
+    const calls = asks || CALLS.has(state);
     void notifyPerson({ tag: `${asks ? "ask" : "finish"}:${nodeId}:${Date.now()}`, nodeId, title, body: bodyIn(agent.workspaceId, said || t.turnOver), calls, finished: !asks });
     return;
   }
   if (looking) return;
   const project = otherProjectName(agent.workspaceId);
   const description = project === null ? said : said ? messages(shellMessages).notification.elsewhere(project, said) : project;
-  // One toast for each agent, its latest word: six turns are not six toasts. Blocked or failed, it stays until the user came to the agent.
+  // One toast for each agent, its latest word: six turns are not six toasts. Blocked, failed or cut off, it stays until the user came to the agent.
   const id = `finish:${nodeId}`;
-  const needsUser = asks || state === "blocked" || state === "failed";
+  const needsUser = asks || CALLS.has(state);
   if (needsUser) trackQuestionToast(id, newsUnread(nodeId));
   toast(title, {
     id,
@@ -196,9 +204,13 @@ function settle(nodeId: string) {
     if (turn.told === undefined && turn.ran) void alert(nodeId, "failed", reason.trim() || messages(chatMessages).runFailed).catch(warn);
     return;
   }
-  // Cut off: nothing finished and nothing asked, and the person may have pressed Stop themselves.
+  // Cut off: nothing finished and nothing asked. The person's own Stop is no news, nor is one whose asker is not known.
   if (activity.interrupted) {
     turns.delete(nodeId);
+    const { stop } = activity;
+    if (!turn.ran || stop === "person" || stop === "someone") return;
+    const held = stop === "guard";
+    if (held || turn.told === undefined) void alert(nodeId, "interrupted", messages(shellMessages).finishAlert.cut[stop ?? "nobody"], { held }).catch(warn);
     return;
   }
   // A turn that ends on a question to the person calls them back, however short and even while its sub-agents work.
@@ -233,6 +245,13 @@ function changed(nodeId: string, before: AgentActivity | undefined, now: AgentAc
   else askAnswered(nodeId);
 }
 
+/** Its first message failed before any turn began, so its activity did not change: told as a turn that failed is, unless it goes through meanwhile. */
+function neverStarted(nodeId: string) {
+  const turn = turns.get(nodeId) ?? { worked: 0, held: false };
+  clearTimeout(turn.settling);
+  turns.set(nodeId, { ...turn, ran: true, settling: setTimeout(() => settle(nodeId), SETTLE_MS) });
+}
+
 /** A report or a mission's end: it alerts now, and the turn it ends says nothing more. The same report again says nothing. */
 function finished({ nodeId, state, summary }: FinishSignal) {
   const turn = turns.get(nodeId) ?? { worked: 0, held: false };
@@ -249,7 +268,8 @@ function finished({ nodeId, state, summary }: FinishSignal) {
 
 /**
  * Alerts when a main agent finishes: it reports (done, blocked, failed), its
- * Fleet ends the mission, its turn fails, or its turn ends after at least MIN_WORK_MS of work.
+ * Fleet ends the mission, its turn fails (its first message included) or is cut off by anything but the person's
+ * Stop, or its turn ends after at least MIN_WORK_MS of work.
  * One alert per finish. Installed after the activity snapshot, so a reload
  * does not replay the turns already over. Off with "Alert when an agent finishes".
  * An autonomous agent's turn that ends on a question the Decider takes says
@@ -265,13 +285,14 @@ export function installFinishAlerts(): () => void {
       // Its process ended, or its agent exited back to the shell (`left`): no turn to finish, and a shell's output is no agent's work.
       if (!now || now.left) drop(nodeId);
       else if (now !== before && now.activity !== before?.activity) changed(nodeId, before, now);
+      if (now?.unstarted && !before?.unstarted) neverStarted(nodeId);
     }
   });
   const unlisten = onFinish(finished);
   const unsubscribeDecider = deciderWaitsStore.subscribe((state, previous) => {
     if (state.turnsBack === previous.turnsBack) return;
     for (const [nodeId, back] of Object.entries(state.turnsBack)) {
-      if (previous.turnsBack[nodeId]?.since !== back.since) void alert(nodeId, "finished", back.words, true).catch(warn);
+      if (previous.turnsBack[nodeId]?.since !== back.since) void alert(nodeId, "finished", back.words, { asks: true }).catch(warn);
     }
   });
   return () => {

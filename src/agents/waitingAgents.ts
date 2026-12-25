@@ -1,9 +1,11 @@
+import { useMemo } from "react";
 import { useStore } from "zustand";
 import { personActivities, useActivities } from "@/store/agentActivity";
 import type { FleetDecisionKind } from "@/store/fleetDecisions";
-import { nodesStore, useNodes, type NodeRecord } from "@/store/nodes";
+import { useNodes, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { useWorkspaces, workspacesStore } from "@/store/workspaces";
+import { canvasAgentsStore, knownNode, knownNodes, withUnreadAgents } from "./canvasAgents";
 import { AGENTS } from "./catalog";
 
 /** An agent stopped until the user answers it. */
@@ -55,9 +57,12 @@ export function waitingAgents(
 /** An agent, waiting or not: where a click on its notification arrives. */
 export type OpenAgent = Pick<WaitingAgent, "id" | "kind" | "name" | "workspaceId">;
 
-/** The terminal or fleet `nodeId`, of whatever project: a project left for another keeps its agents, running, in memory. */
+/**
+ * The terminal or fleet `nodeId`, of whatever project: a project left for another keeps its agents, running, in memory.
+ * One of a canvas not read yet too (`./canvasAgents`), as in every list here.
+ */
 export function anyAgent(nodeId: string): OpenAgent | undefined {
-  const record = nodesStore.getState().nodes[nodeId];
+  const record = knownNode(nodeId);
   if (record?.kind !== "terminal" && record?.kind !== "fleet") return undefined;
   return { id: nodeId, kind: record.kind, name: nameOf(record), workspaceId: record.workspaceId };
 }
@@ -70,7 +75,7 @@ export function openAgent(nodeId: string): OpenAgent | undefined {
 
 /** The agents waiting in every project, at this moment: what speaks to the person outside the window's own project. */
 export function everyWaitingAgent(): WaitingAgent[] {
-  const { nodes } = nodesStore.getState();
+  const nodes = knownNodes();
   return waitingAgents(
     Object.values(nodes).map((record) => record.workspaceId),
     nodes,
@@ -83,7 +88,7 @@ export function everyWaitingAgent(): WaitingAgent[] {
 export function currentWaitingAgents(): WaitingAgent[] {
   return waitingAgents(
     workspacesStore.getState().workspaces.map((w) => w.id),
-    nodesStore.getState().nodes,
+    knownNodes(),
     terminalStatusStore.getState().statuses,
     personActivities(),
   );
@@ -92,7 +97,9 @@ export function currentWaitingAgents(): WaitingAgent[] {
 /** The agents waiting in the open project, in every workspace, the Fleets that wait on a decision included. */
 export function useWaitingAgents(): WaitingAgent[] {
   const workspaces = useWorkspaces((s) => s.workspaces);
-  const nodes = useNodes((s) => s.nodes);
+  const held = useNodes((s) => s.nodes);
+  const unread = useStore(canvasAgentsStore, (s) => s.byProject);
+  const nodes = useMemo(() => withUnreadAgents(held, unread), [held, unread]);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
   return waitingAgents(
