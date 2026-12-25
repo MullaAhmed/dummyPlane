@@ -118,6 +118,13 @@ it("stands an on/off setting's box on its name's line, however long what it does
   expect(box.parentElement!.classList.contains("items-center")).toBe(false);
 });
 
+it("gives a list to choose from the width of its choice, and its explanation the rest of the row", async () => {
+  for (const [section, setting] of [["general", "arrange-layout"], ["agents", "default-agent"]] as const) {
+    const trigger = (await show(section)).querySelector<HTMLElement>(`[data-setting="${setting}"] [role="combobox"]`)!;
+    expect([...trigger.classList], setting).toEqual(expect.arrayContaining(["w-auto", "min-w-32", "max-w-56"]));
+  }
+});
+
 describe("Themes", () => {
   it("offers the two palettes as one choice, the current one marked, and the background under either", async () => {
     for (const choice of ["calm", "expressive"] as const) {

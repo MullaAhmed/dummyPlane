@@ -27,7 +27,7 @@ export function CanvasSection() {
         hint={s.hints.arrangeLayout}
         control={({ id, describedBy }) => (
           <Select value={arrangeLayout} onValueChange={(value) => void setArrangeLayout(readArrangeLayout(value), arrangeShownIfAuto)}>
-            <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className="w-56">
+            <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className="w-auto max-w-56 min-w-32">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

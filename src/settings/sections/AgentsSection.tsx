@@ -69,7 +69,7 @@ export function AgentsSection() {
           hint={s.hints.defaultAgent}
           control={({ id, describedBy }) => (
             <Select value={defaultChoice} onValueChange={(value) => void setDefaultChoice(value as DefaultChoice)}>
-              <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className="w-56">
+              <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className="w-auto max-w-56 min-w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
