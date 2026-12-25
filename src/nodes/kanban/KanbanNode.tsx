@@ -437,7 +437,9 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
       <span role="status" className="sr-only">
         {announcement}
       </span>
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line px-3">
+      {/* The header, the column heads and the two ways to add are live before the board is the active node
+          (canvas/liveControls.ts). Never the card lists: the rule would give the pointer to a card's button, and break its drag. */}
+      <header data-node-chrome="" className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line px-3">
         <KanbanSquare className="size-4 shrink-0 text-dp-text-2" />
         {/* An agent's board (open_board) carries its name; the user's own is "Kanban". */}
         {head ?? <span className="truncate text-(length:--text-ui) font-medium text-dp-text">{board.title || t.title}</span>}
@@ -503,10 +505,12 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
         {board.columns.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-xs text-dp-text-2">
             <p>{t.empty}</p>
-            <AccentButton size="sm" onClick={newColumn}>
-              <Plus />
-              {t.addColumn}
-            </AccentButton>
+            <div data-node-chrome="" className="contents">
+              <AccentButton size="sm" onClick={newColumn}>
+                <Plus />
+                {t.addColumn}
+              </AccentButton>
+            </div>
           </div>
         ) : (
           <>
@@ -531,16 +535,18 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
               />
             ))}
             {/* Where the next column goes: a dashed outline of one. */}
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              onClick={newColumn}
-              className={cn("justify-start gap-2 rounded-lg border-dashed bg-transparent px-3 text-(length:--text-ui) font-normal text-dp-text-2 hover:text-dp-text", stacked ? "mt-1 w-full shrink-0" : "w-56")}
-            >
-              <Plus className="size-4" />
-              {t.addColumn}
-            </Button>
+            <div data-node-chrome="" className="contents">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                onClick={newColumn}
+                className={cn("justify-start gap-2 rounded-lg border-dashed bg-transparent px-3 text-(length:--text-ui) font-normal text-dp-text-2 hover:text-dp-text", stacked ? "mt-1 w-full shrink-0" : "w-56")}
+              >
+                <Plus className="size-4" />
+                {t.addColumn}
+              </Button>
+            </div>
           </>
         )}
       </div>
@@ -764,7 +770,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
       onDragLeave={(e) => acts.dragLeave(e, column.id)}
       onDrop={(e) => acts.drop(e, column.id)}
     >
-      <div className={cn("flex h-9 shrink-0 items-center", stacked ? "gap-0.5" : "gap-2 px-3")}>
+      <div data-node-chrome="" className={cn("flex h-9 shrink-0 items-center", stacked ? "gap-0.5" : "gap-2 px-3")}>
         {props.renaming ? (
           <TitleInput initial={column.title} onDone={(title) => acts.renameDone(column.id, title)} />
         ) : stacked ? (
@@ -849,7 +855,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
       </div>
       {/* The column's one way to add a card, under the last one, where the new card lands: outside the scroll, so it
           stays in view however many cards there are. An empty column draws it as a dashed well, like "Add a column". */}
-      {!stacked && <div className="shrink-0 px-2 pt-1.5 pb-2">
+      {!stacked && <div data-node-chrome="" className="shrink-0 px-2 pt-1.5 pb-2">
         <Button
           type="button"
           variant={cards.length === 0 ? "outline" : "ghost"}
