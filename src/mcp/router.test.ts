@@ -721,7 +721,7 @@ describe("the fleet's tools", () => {
 
     it("interrupts an agent's turn like « Pause »", async () => {
       expect(textOf(await call("chef", "interrupt", { agent: "Batman" }))).toBe('Batman\'s turn interrupted. write "continue" resumes it.');
-      expect(pauseAgents).toHaveBeenCalledWith(["batman"]);
+      expect(pauseAgents).toHaveBeenCalledWith(["batman"], "agent");
       vi.mocked(pauseAgents).mockResolvedValueOnce(0);
       expect(textOf(await call("chef", "interrupt", { agent: "Batman" }))).toBe("Batman is not at work: nothing to interrupt.");
     });

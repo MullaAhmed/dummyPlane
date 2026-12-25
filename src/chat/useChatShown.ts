@@ -133,7 +133,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
         forgetImageUrl(id);
         removeFile(nodeId, id);
       },
-      stop: () => void stopChat(nodeId),
+      stop: () => void stopChat(nodeId, "person"),
       say: (words) => sendChat(nodeId, words),
       putAside: () => putQuestionAside(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),

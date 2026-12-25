@@ -32,7 +32,7 @@ describe("a chat read as any agent", () => {
     const turnItems = [{ id: "n1", type: "system_notice", runId: "r1", ordinal: 1_000_002, status: "failed", message: "Overloaded" }];
     const failed = applyItem(emptyChat, { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t" }, runs, turnItems } });
     expect(chatAgentState(READY, failed).activity).toEqual({ activity: "idle", failed: "Overloaded" });
-    expect(chatAgentState(READY, { ...emptyChat, errors: ["no such program"] }).activity).toEqual({ activity: "idle", failed: "no such program" });
+    expect(chatAgentState(READY, { ...emptyChat, errors: ["no such program"] }).activity).toEqual({ activity: "idle", failed: "no such program", unstarted: true });
     const again = applyItem(emptyChat, { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t" }, runs: [...runs, { id: "r2", ordinal: 2, status: "running" }], turnItems } });
     expect(chatAgentState(READY, again).activity).toEqual({ activity: "working" });
   });

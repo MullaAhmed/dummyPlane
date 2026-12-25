@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { createStore, useStore } from "zustand";
 import type { PendingDialog } from "@/agents/dialogs";
+import type { StopBy } from "@/engine/stops";
 import type { Activity, ActivityEvent } from "@/ipc/activity";
 import { deciderHas, deciderWaitsStore, type DeciderWaitsState } from "./deciderWaits";
 import { fleetDecisionsStore, type FleetDecision, type FleetDecisionKind } from "./fleetDecisions";
@@ -12,8 +13,12 @@ export interface AgentActivity {
   message?: string;
   /** A chat at rest whose last turn failed (`@/engine/agentState`): why, in the engine's words. Its pill reads Failed. */
   failed?: string;
-  /** A chat at rest whose last turn was cut off (`@/engine/agentState`). Its pill reads Interrupted, with no alarm. */
+  /** With `failed`: its first message never started a turn. */
+  unstarted?: true;
+  /** A chat at rest whose last turn was cut off (`@/engine/agentState`). Its pill reads Interrupted, or Stopped when the person did it (`stop`), with no alarm. */
   interrupted?: true;
+  /** With `interrupted`: who asked for it. `someone`: a stop was asked for, and the chat was not read, so by whom is not known. Absent: nobody did. */
+  stop?: StopBy | "someone";
   /** Claude exited and the terminal is back at its shell (Rust's `SessionEnd`). */
   left?: boolean;
   /** The dialog dummyPlane read on its screen that holds it (`hold`): what it waits on. */

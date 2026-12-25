@@ -28,9 +28,9 @@ export interface Pill {
  * An agent's activity as its pill reads it; "left": Claude exited, its terminal is back at the shell;
  * "console": a plain console that runs and is not quiet; "deciding": an autonomous agent's wait the Decider answers
  * for the user (`@/store/deciderWaits`); "failed": a chat at rest whose last turn failed;
- * "interrupted": one whose last turn was cut off.
+ * "interrupted": one whose last turn was cut off; "stoppedTurn": one whose last turn the person stopped.
  */
-export type PillActivity = Activity | "left" | "console" | "deciding" | "failed" | "interrupted";
+export type PillActivity = Activity | "left" | "console" | "deciding" | "failed" | "interrupted" | "stoppedTurn";
 
 /**
  * What the pill reads of a terminal's activity: nothing unless its process runs. A plain shell (`shell`)
@@ -43,7 +43,7 @@ export function pillActivity(status: TerminalStatus, activity?: AgentActivity, s
   if (activity?.left) return "left";
   if (shell) return activity?.activity === "idle" ? "idle" : "console";
   if (activity?.activity === "idle" && activity.failed !== undefined) return "failed";
-  if (activity?.activity === "idle" && activity.interrupted) return "interrupted";
+  if (activity?.activity === "idle" && activity.interrupted) return activity.stop === "person" ? "stoppedTurn" : "interrupted";
   return activity?.deciding ? "deciding" : activity?.activity;
 }
 
@@ -74,6 +74,7 @@ export function pillOf(status: TerminalStatus, activity?: PillActivity, indigo =
       if (activity === "waiting") return { label: t.waiting, tone: "waiting" };
       // Before its report: the turn that failed came after it.
       if (activity === "failed") return { label: t.failed, tone: "failed" };
+      if (activity === "stoppedTurn") return { label: messages(engineMessages).states.stopped, tone: "ready" };
       if (activity === "interrupted") return { label: messages(engineMessages).states.interrupted, tone: "ready" };
       if (report) return { label: t[report], tone: REPORT_TONES[report], report };
       if (activity === "idle") return { label: t.ready, tone: "ready" };

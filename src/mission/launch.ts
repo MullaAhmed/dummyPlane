@@ -1228,7 +1228,7 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
     if (!inPlace) void handAwayChat(fleetId, from, to.name);
   } else {
     // The previous agent stops: its sub-task is another's now (final review H3).
-    await pauseAgents([from.nodeId]).catch(() => 0);
+    await pauseAgents([from.nodeId], "app").catch(() => 0);
   }
   // One taken over is at its shell at most, being stopped: a line would run there as a command.
   if (!isChat(from.nodeId) && !inPlace && isRunning(from.nodeId)) {
@@ -1255,7 +1255,7 @@ async function handAwayChat(fleetId: string, from: Member, to: string): Promise<
   // Only a run under way is stopped: a queue held with nothing to resume would read as an error in the chat.
   const working = agentActivityStore.getState().activities[from.nodeId]?.activity === "working";
   try {
-    if (working) await stopChat(from.nodeId);
+    if (working) await stopChat(from.nodeId, "app");
     await chatLine(from.nodeId, t().lines.handedAway(from.task, to), lineIds());
     talk(missionRunner(fleetId), from.nodeId);
     if (working) await resumeQueue(from.nodeId);

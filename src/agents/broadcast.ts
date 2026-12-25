@@ -7,6 +7,7 @@ import type { Activity } from "@/ipc/activity";
 import { ptyInterrupt, ptySendText, type AgentId } from "@/ipc/pty";
 import { resumeQueue } from "@/engine/chatCommands";
 import { sendChatLine, stopChat } from "@/engine/chatSession";
+import type { StopBy } from "@/engine/stops";
 import { chatOf } from "@/engine/chatStore";
 import { isEngineNode } from "@/engine/nodes";
 import { activeRun } from "@/engine/reducer";
@@ -217,26 +218,26 @@ export function resumableAmong(ids: readonly string[], now = Date.now()): string
  * Stops the run of chat `id` as its field's Stop does, which holds what waits its turn. False when the engine was not
  * reached, refused, or had no run to stop.
  */
-async function stopRun(id: string): Promise<boolean> {
+async function stopRun(id: string, by: StopBy): Promise<boolean> {
   const run = activeRun(chatOf(id));
   if (!run) return false;
-  await stopChat(id);
+  await stopChat(id, by);
   // It reads stopping once asked, and no more if the call failed; or it settled already.
   return chatOf(id).stopping.includes(run.id) || activeRun(chatOf(id))?.id !== run.id;
 }
 
 /** Interrupts the agents of `ids` that are at work, and remembers them for "Resume all": who was, and who could not be. */
-async function interrupt(ids: readonly string[], now: number): Promise<{ done: string[]; failed: string[] }> {
+async function interrupt(ids: readonly string[], by: StopBy, now: number): Promise<{ done: string[]; failed: string[] }> {
   const targets = pausableAmong(ids);
-  const stopped = await Promise.all(targets.map((id) => (isEngineNode(id) ? stopRun(id) : ptyInterrupt(id)).catch(() => false)));
+  const stopped = await Promise.all(targets.map((id) => (isEngineNode(id) ? stopRun(id, by) : ptyInterrupt(id)).catch(() => false)));
   const done = targets.filter((_, at) => stopped[at]);
   pausedStore.getState().mark(done, now);
   return { done, failed: targets.filter((_, at) => !stopped[at]) };
 }
 
-/** `interrupt`, for a caller that only counts them. */
-export async function pauseAgents(ids: readonly string[], now = Date.now()): Promise<number> {
-  return (await interrupt(ids, now)).done.length;
+/** `interrupt`, for a caller that only counts them. `by`: who asks: a chat the person paused reads Stopped, any other Interrupted. */
+export async function pauseAgents(ids: readonly string[], by: StopBy, now = Date.now()): Promise<number> {
+  return (await interrupt(ids, by, now)).done.length;
 }
 
 /**
@@ -339,7 +340,7 @@ export async function sendCommand(ids: readonly string[], text: string, images: 
 
 /** "Tout mettre en pause" of the chips, a group or a fleet. */
 export async function pauseAll(ids: readonly string[]) {
-  const { done, failed } = await interrupt(ids, Date.now());
+  const { done, failed } = await interrupt(ids, "person", Date.now());
   // One that could not be stopped goes on working: said, and not counted.
   if (failed.length > 0) {
     const t = messages(pauseMessages).notPaused(failed.map(nameOf));

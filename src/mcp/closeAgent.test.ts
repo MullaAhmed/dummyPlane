@@ -319,7 +319,7 @@ describe("close_agent, a parent's own sub-agents (A10.5)", () => {
     const result = await call("pa", "close_agent", { agent: "Kid" });
     expect(result.isError).toBeUndefined();
     expect(textOf(result)).toContain("Kid's terminal is closed");
-    expect(stopChat).toHaveBeenCalledWith("ka");
+    expect(stopChat).toHaveBeenCalledWith("ka", "app");
     expect(stopped()).not.toContain("ka");
     expect(live("ka")).toBe(false);
   });

@@ -71,7 +71,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
   const word = chatWord(shown);
   // Cut off, and nothing else said of it or by the person: one press goes on. What is typed stays theirs to send.
   const cutOff =
-    shown.link.state === "ready" && shown.phase === "interrupted" && word.tone === "ready" && !shown.blocked && !shown.asks && !shown.sending && shown.draft.trim() === "" && shown.files.length === 0 && shown.queued.length === 0;
+    shown.link.state === "ready" && (shown.phase === "interrupted" || shown.phase === "stopped") && word.tone === "ready" && !shown.blocked && !shown.asks && !shown.sending && shown.draft.trim() === "" && shown.files.length === 0 && shown.queued.length === 0;
   const foot = (
     <ChatFoot
       nodeId={nodeId}

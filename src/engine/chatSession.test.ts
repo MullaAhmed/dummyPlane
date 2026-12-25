@@ -812,7 +812,7 @@ describe("sendChat", () => {
     expect(chat().errors).toEqual([]);
     await session.sendChat("n1", "hello");
     connection.respond = answers;
-    await session.stopChat("n1");
+    await session.stopChat("n1", "person");
     await expect(session.command("n1", { type: "thread.test" })).resolves.toBe(true);
     expect(chat().errors).toEqual([]);
   });
@@ -1074,7 +1074,7 @@ describe("stopChat", () => {
     expect(activeRun(chat())?.id).toBe("run:t1:ordinal:1");
     expect(chatPhase(chat())).toBe("running");
 
-    await session.stopChat("n1");
+    await session.stopChat("n1", "person");
 
     expect(connection.dispatches("run.interrupt")).toEqual([
       { type: "run.interrupt", commandId: expect.any(String), threadId: "t1", runId: "run:t1:ordinal:1", holdQueue: true },
@@ -1090,7 +1090,7 @@ describe("stopChat", () => {
     connection.streams[0].emit(RUN_CREATED);
     connection.respond = () => Promise.reject(new Error("stop refused"));
 
-    await session.stopChat("n1");
+    await session.stopChat("n1", "person");
 
     expect(chatPhase(chat())).toBe("running");
     expect(chat().errors).toEqual(["stop refused"]);
@@ -1098,7 +1098,7 @@ describe("stopChat", () => {
 
   it("does nothing when no run is under way", async () => {
     const connection = await openedKnown();
-    await session.stopChat("n1");
+    await session.stopChat("n1", "person");
     expect(connection.calls).toEqual([]);
   });
 });

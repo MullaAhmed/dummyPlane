@@ -16,6 +16,8 @@ export interface ChatRow {
   activeRunId: string | null;
   /** What it waits on the person for. */
   pendingRequest: { id: string; kind: string } | null;
+  /** Its latest run was asked to stop, whoever asked. */
+  stopAsked: boolean;
   /** Why its latest run failed. */
   lastError: string | null;
   updatedAt: string;
@@ -63,11 +65,12 @@ const FIELDS: { [K in keyof ChatRow]-?: [field: string, read: (value: unknown) =
       return id ? { id, kind: str(request?.kind) ?? "" } : null;
     },
   ],
+  stopAsked: ["latestRunStopRequested", (value) => value === true],
   lastError: ["lastError", str],
   updatedAt: ["updatedAt", (value) => str(value) ?? ""],
 };
 
-const EMPTY_ROW: ChatRow = { id: "", projectId: "", title: "", status: "idle", activeRunId: null, pendingRequest: null, lastError: null, updatedAt: "" };
+const EMPTY_ROW: ChatRow = { id: "", projectId: "", title: "", status: "idle", activeRunId: null, pendingRequest: null, stopAsked: false, lastError: null, updatedAt: "" };
 
 const sameRow = (a: ChatRow, b: ChatRow) =>
   (Object.keys(FIELDS) as (keyof ChatRow)[]).every((key) =>
@@ -124,7 +127,7 @@ function fromList(shell: Shell, item: Rec): Shell {
 }
 
 /** Every field the engine can leave out of a whole row, at rest: a row it sends whole keeps nothing of the one before. */
-const EMPTY_FIELDS: Rec = { title: "", status: "idle", activeRunId: null, pendingRuntimeRequest: null, lastError: null };
+const EMPTY_FIELDS: Rec = { title: "", status: "idle", activeRunId: null, pendingRuntimeRequest: null, latestRunStopRequested: false, lastError: null };
 
 /** One item of the list's stream applied. A row nothing changed in keeps its object, and so does the whole list. */
 export function applyShellItem(shell: Shell, value: unknown): Shell {

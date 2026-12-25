@@ -20,6 +20,7 @@ import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
 import { engineGetting } from "./getting";
 import { engineLink } from "./link";
+import { stopReason, type StopBy } from "./stops";
 import { engineMessages } from "./messages";
 import { logStage, now } from "./timing";
 import { noteTold, watchUnheard, withOwedNote } from "./unheardCalls";
@@ -104,7 +105,7 @@ function watchAgents() {
   // what it hands that chat is held until the user lets it go on (`./together/mailbox.ts`). Imported late: the mission's
   // lines import this module.
   watchUnheard((nodeId) => {
-    void stopChat(nodeId);
+    void stopChat(nodeId, "guard");
     const record = nodesStore.getState().nodes[nodeId];
     const parent = record?.kind === "terminal" ? record.payload.spawnedBy : undefined;
     if (!parent) return;
@@ -1052,15 +1053,16 @@ export async function sendChatLine(nodeId: string, text: string, how: How = {}):
 /**
  * Stops the run under way, and holds what waits its turn: a message sent before the stop must not start right after it
  * (`resumeQueue` lets it go on). The engine can take seconds to settle the run: the chat reads Stopping until it does.
+ * `by`: who asks, which the engine keeps with the run (`./stops.ts`): only the person's own makes it read Stopped.
  */
-export async function stopChat(nodeId: string) {
+export async function stopChat(nodeId: string, by: StopBy) {
   const live = ready(nodeId);
   const run = activeRun(chatOf(nodeId));
   if (!live || !run) return;
   const { update } = chatStore.getState();
   update(nodeId, (chat) => withStopAsked(chat, run.id));
   try {
-    await live.connection.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: live.session.threadId, runId: run.id, holdQueue: true });
+    await live.connection.call("orchestration.dispatchCommand", { type: "run.interrupt", commandId: crypto.randomUUID(), threadId: live.session.threadId, runId: run.id, holdQueue: true, ...stopReason(by) });
   } catch (error) {
     update(nodeId, (chat) => withError(withStopFailed(chat, run.id), messageOf(error)));
   }
