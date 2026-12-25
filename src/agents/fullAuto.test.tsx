@@ -37,7 +37,8 @@ import { FullAutoGroup } from "@/settings/sections/FullAutoGroup";
 import { FullAutoMark } from "@/shell/FullAutoMark";
 import { messages } from "@/i18n";
 import { fullAutoMessages } from "./fullAutoMessages";
-import { fullAutoStore, installFullAuto } from "./fullAutoStore";
+import { toast } from "sonner";
+import { fullAutoStore, installFullAuto, turnOff } from "./fullAutoStore";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,6 +60,7 @@ beforeEach(() => {
   fake.off.mockReset().mockResolvedValue(OFF);
   fake.mode.mockReset().mockResolvedValue(undefined);
   fake.listeners.clear();
+  vi.mocked(toast.error).mockClear();
   fullAutoStore.setState({ ...OFF, busy: false });
 });
 
@@ -82,10 +84,39 @@ describe("the store", () => {
     expect(fullAutoStore.getState().passed.some((one) => one.node === "fake")).toBe(false);
   });
 
-  it("reads as off when its state cannot be read", async () => {
+  it("keeps what Rust said last when its state cannot be read: never off on its own word", async () => {
     fullAutoStore.setState({ ...ON, busy: false });
     fake.state.mockRejectedValue(new Error("gone"));
     await installFullAuto();
+    expect(fullAutoStore.getState().on).toBe(true);
+    expect(fullAutoStore.getState().passed).toEqual(ON.passed);
+  });
+
+  it("stays on, with a toast, when Rust fails to turn it off, and shows what Rust holds then", async () => {
+    fullAutoStore.setState({ ...ON, busy: false });
+    fake.off.mockRejectedValue(new Error("no answer"));
+    fake.state.mockResolvedValue(ON);
+    await turnOff();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(fullAutoStore.getState().on).toBe(true);
+    // Neither call answered: still on.
+    fake.state.mockRejectedValue(new Error("no answer"));
+    await turnOff();
+    expect(fullAutoStore.getState().on).toBe(true);
+    // Off after all, its answer lost: off.
+    fake.state.mockResolvedValue(OFF);
+    await turnOff();
+    expect(fullAutoStore.getState().on).toBe(false);
+  });
+
+  it("shows on until Rust has answered that it is off", async () => {
+    fullAutoStore.setState({ ...ON, busy: false });
+    let answer: (state: typeof OFF) => void = () => undefined;
+    fake.off.mockReturnValue(new Promise((done) => (answer = done)));
+    const off = turnOff();
+    expect(fullAutoStore.getState().on).toBe(true);
+    answer(OFF);
+    await off;
     expect(fullAutoStore.getState().on).toBe(false);
   });
 });
