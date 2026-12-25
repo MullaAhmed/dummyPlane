@@ -273,7 +273,11 @@ pub fn scratch_among<'a>(
 
 /// What reads otherwise for a Codex session, in the agent's role: its sub-agents run
 /// Codex too, its built-in ones are not refused, and its tools are named after their server.
-const CODEX_AGENT: [(&str, &str); 8] = [
+const CODEX_AGENT: [(&str, &str); 9] = [
+    (
+        "own question tool (AskUserQuestion on Claude), never",
+        "own question tool, never",
+    ),
     (
         "Built-in sub-agents and Workflows, when dummyPlane lets them run, keep you waiting",
         "Built-in sub-agents keep you waiting",
