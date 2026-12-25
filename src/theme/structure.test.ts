@@ -60,9 +60,9 @@ it("blurs nothing but the radial dial's glass, the glass chrome's panes and the 
   expect(files[GLASS_PREVIEW]).toContain('backdropFilter: "var(--dp-glass-blur)"');
   // The writers draw nothing themselves: no backdrop filter of their own.
   for (const file of GLASS_WRITERS) expect(files[file], file).not.toMatch(/backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|setTransparency/);
-  // Only the dial's wedges and hub wear it.
+  // Only the live dial's disc wears it: no wedge, no hub, nothing in the preview.
   const wearers = Object.entries(files).filter(([file, text]) => file !== "index.css" && /(?<![-\w])dp-dial-glass\b/.test(text)).map(([file]) => file);
-  expect(wearers.sort()).toEqual(["radial/RadialMenu.tsx", "radial/RingPreview.tsx"]);
+  expect(wearers.sort()).toEqual(["radial/RadialMenu.tsx"]);
 });
 
 it("keeps no rule for Excalidraw's left menu: SelectionPanel replaces its properties panel, and nothing renders the old one", () => {

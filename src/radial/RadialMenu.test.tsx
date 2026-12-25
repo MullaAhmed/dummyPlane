@@ -11,7 +11,7 @@ import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
-import { DIAL_RADIUS, HIT_RADIUS, HUB_RADIUS, LABEL_H, slotPosition } from "./gesture";
+import { DIAL_RADIUS, DISC_RADIUS, HIT_RADIUS, LABEL_H, slotPosition } from "./gesture";
 import { RINGS } from "./rings";
 import { openArc } from "./arc";
 import { reviewStore } from "@/review/reviewStore";
@@ -401,10 +401,10 @@ describe("the More level", () => {
     await open();
     await pointer(hit(), "click", MORE.x, MORE.y);
     expect(level()!.className).toContain("motion-reduce:[--tw-enter-scale:1]");
-    // The group scales and never fades (a fade above them would stop their glass): each wedge fades in on its own.
+    // The group scales and fades as one; the disc of glass stands beside it, never inside (a fade above it would stop its blur).
     expect(level()!.className).toContain("zoom-in-95");
-    expect(level()!.className).not.toContain("fade-in-0");
-    for (const wedge of items()) expect(wedge.className).toContain("fade-in-0");
+    expect(level()!.className).toContain("fade-in-0");
+    expect(level()!.querySelector("[data-radial-disc]")).toBeNull();
     expect(level()!.hasAttribute("data-instant")).toBe(false);
     await act(async () => items()[3].focus());
     expect([radialStore.getState().ring!.item, radialStore.getState().ring!.keyboard]).toEqual([3, true]);
@@ -649,24 +649,26 @@ describe("the dial and its wedges", () => {
     expect(hub().className).toContain("bg-dp-dial-hub");
   });
 
-  it("draws the wedges and the hub in glass, a blur under their tint, and the dial's shadow as a layer beside them, outside their outlines", async () => {
+  it("lays one disc of glass under the wedges and the hub, and no wedge, lit or in a level, nor the hub blurs by itself", async () => {
+    // A wedge that blurred inside its own clip-path was painted as a rectangle in a rounded pane that clips (round 6).
+    const glass = () => [...document.querySelectorAll<HTMLElement>("[data-radial] .dp-dial-glass")];
     await open();
-    expect(buttons().every((b) => states(b).includes("dp-dial-glass"))).toBe(true);
-    expect(hub().className).toContain("dp-dial-glass");
-    const shadow = document.querySelector("[data-radial-dial] > [data-radial-shadow]")!;
-    expect(shadow).not.toBeNull();
-    // One outline per wedge and the hub's circle, filtered into a shadow that leaves their insides alone.
-    expect(shadow.querySelectorAll("g > path")).toHaveLength(8);
-    expect(shadow.querySelector("g > circle")!.getAttribute("r")).toBe(String(HUB_RADIUS));
-    expect(shadow.querySelector("feComposite[operator='out']")).not.toBeNull();
-    expect(shadow.querySelector("g")!.getAttribute("filter")).toBe(`url(#${shadow.querySelector("filter")!.id})`);
-    // Lit, the accent fills it whole: no glass under it.
+    const disc = document.querySelector<HTMLElement>("[data-radial-dial] > [data-radial-disc]")!;
+    expect(disc.className).toContain("rounded-full");
+    expect([disc.style.width, disc.style.height, disc.style.clipPath]).toEqual([`${2 * DISC_RADIUS}px`, `${2 * DISC_RADIUS}px`, ""]);
+    expect(glass()).toEqual([disc]);
+    // Under every wedge: the first thing the dial draws, and never one of their ancestors.
+    expect(disc.parentElement!.firstElementChild).toBe(disc);
+    expect(disc.childElementCount).toBe(0);
     await act(async () => updateRadial({ hovered: 1 }));
-    expect(states(buttons()[1])).not.toContain("dp-dial-glass");
-    expect(states(buttons()[0])).toContain("dp-dial-glass");
+    expect(glass()).toEqual([disc]);
+    await act(async () => openArc({ from: { slot: 7 } }));
+    expect(glass()).toEqual([document.querySelector("[data-radial-disc]")]);
+    expect(level()!.contains(glass()[0])).toBe(false);
+    for (const b of items()) expect(b.getAttribute("style")).not.toMatch(/backdrop/);
   });
 
-  it("puts nothing above the glass that would stop its blur: no filter on the wheel, no fade on a level's group", async () => {
+  it("puts nothing above the glass that would stop its blur: no filter on the wheel, none in its rule", async () => {
     const css = readSource("index.css");
     const rule = /\.dp-radial\s*\{([^}]*)\}/.exec(css);
     expect(rule?.[1] ?? "").not.toMatch(/filter|opacity|mask|clip-path/);

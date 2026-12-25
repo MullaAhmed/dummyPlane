@@ -73,6 +73,9 @@ it("writes on the radial dial's glass at 4.5:1 over what may lie behind it, and 
     // Over anything else, black, white or a block of the ink itself: the names, in the ink, on the wedges and the hub.
     for (const [ground, hex] of Object.entries({ black: "#000000", white: "#ffffff", ink: t["--dp-text"] })) {
       for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t["--dp-text"], over(hex, t[bg])), `${palette} the ink on ${bg} over ${ground}`).toBeGreaterThanOrEqual(4.5);
+      // As it is drawn, the disc's tint between the two: over a picture as bright or as dark as can be, 7:1.
+      const disc = over(hex, t["--dp-dial-disc"]);
+      for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t["--dp-text"], over(disc, t[bg])), `${palette} the ink on ${bg} on the disc over ${ground}`).toBeGreaterThanOrEqual(7);
     }
     const canvas = t["--dp-canvas"];
     expect(contrast(over(canvas, t["--dp-dial-wedge-off"]), canvas), `${palette} greyed wedge quieter than a running one`).toBeLessThan(contrast(over(canvas, t["--dp-dial-wedge"]), canvas));
