@@ -73,9 +73,10 @@ describe("a chat's state from its row in the engine's list", () => {
       status: "running",
       activity: { activity: "waiting", message: "Wants to run a command" },
     });
-    for (const status of ["idle", "completed", "interrupted", "cancelled"]) {
+    for (const status of ["idle", "completed", "cancelled"]) {
       expect(rowAgentState(up, true, rowOf({ status }))).toEqual({ status: "running", activity: { activity: "idle" } });
     }
+    expect(rowAgentState(up, true, rowOf({ status: "interrupted" }))).toEqual({ status: "running", activity: { activity: "idle", interrupted: true } });
     expect(rowAgentState(up, true, rowOf({ status: "failed", lastError: "Overloaded" }))).toEqual({ status: "running", activity: { activity: "idle", failed: "Overloaded" } });
   });
 

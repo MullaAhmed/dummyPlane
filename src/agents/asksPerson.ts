@@ -141,6 +141,36 @@ export function endsOnQuestion(text: string): string | null {
 }
 
 /**
+ * What the message ends on, as it was written (Markdown and all): the paragraph that asks, with its list of options when
+ * they follow it. Null when it ends on no question (`endsOnQuestion`).
+ */
+export function askingPart(text: string): string | null {
+  if (endsOnQuestion(text) === null) return null;
+  const written = text.replace(/\r\n?/g, "\n").split("\n");
+  // The same lines, what never asks blanked: a paragraph's place in one is its place in the other.
+  const lines = asked(text);
+  const above = (from: number) => {
+    let end = from;
+    while (end >= 0 && lines[end].trim() === "") end--;
+    let start = end;
+    while (start > 0 && lines[start - 1].trim() !== "") start--;
+    return { start, end };
+  };
+  const last = above(lines.length - 1);
+  const start = askingSentence(lines.slice(last.start, last.end + 1)) !== null ? last.start : above(last.start - 1).start;
+  return written.slice(start, last.end + 1).join("\n").trim();
+}
+
+const OPENS_YES_NO = /^(?:(?:so|and|also|then|ok|okay|now|if so|before i (?:do|start|go on)),?\s+)?(?:should|shall|may|can|could|do|does|did|is|are|am|will|would|has|have|want me to|ready (?:to|for)|ok(?:ay)? (?:to|if|with))\b/i;
+
+/** Yes or No answers it whole: one question that opens as such, with no choice in it ("or", a list, a second question). */
+export function isYesOrNo(question: string, part: string): boolean {
+  if (!/\?[)\]"'\u201d]*$/.test(question) || !OPENS_YES_NO.test(question) || /\bor\b(?!\s+not\b)/i.test(question)) return false;
+  const lines = asked(part);
+  return !lines.some((line) => LIST_ITEM.test(line)) && (lines.join(" ").match(/\?/g) ?? []).length === 1;
+}
+
+/**
  * The first words of a question, for a notification that may show on a lock screen: one line, no code, no
  * secret-looking token, at most MAX_ASKED characters, cut on a word.
  */

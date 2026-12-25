@@ -560,7 +560,12 @@ impl Guard {
         // A worktree nothing tells is judged as a delete whose target cannot be worked out.
         let mut there = cx.child();
         there.cwd = dir;
+        run.spares_ignored = !call
+            .args
+            .iter()
+            .any(|arg| arg.starts_with('-') && !arg.starts_with("--") && arg.contains(['x', 'X']));
         self.judge(shell, true, &["*".to_string()], &there, run);
+        run.spares_ignored = false;
     }
 
     /// `wsl …`: the command it runs, as Bash reads it, from the folder it starts in.

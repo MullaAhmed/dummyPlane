@@ -118,13 +118,11 @@ const within = (cwd: string, root: string) => plain(cwd) === root || plain(cwd).
 
 /**
  * The finished terminals (`finishedTerminal`) still in a worktree the question removes: what its Clean up closes first.
- * A worktree that stays (kept, whatever the reason) or whose folder is gone leaves its terminals as they are. A
- * worktree's folder is `<project>.worktrees/<name>`, beside the kept folder.
+ * A worktree that stays (kept, whatever the reason) or whose folder is gone leaves its terminals as they are.
  */
 export function finishedIn(found: Leftovers): Closing[] {
-  const dir = plain(found.keptFolder).replace(/\/[^/]*$/, "");
-  const roots = found.worktrees.filter((w) => !w.kept && !w.gone).map((w) => `${dir}/${plain(w.name)}`);
-  if (!dir || roots.length === 0) return [];
+  const roots = found.worktrees.filter((w) => !w.kept && !w.gone).map((w) => plain(w.path));
+  if (roots.length === 0) return [];
   return Object.entries(nodesStore.getState().nodes).flatMap(([id, record]) => {
     const cwd = terminalOf(record)?.cwd;
     if (!cwd || isClosedNode(id) || !finishedTerminal(id) || !roots.some((root) => within(cwd, root))) return [];

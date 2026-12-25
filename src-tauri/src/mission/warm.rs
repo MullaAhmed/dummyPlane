@@ -859,23 +859,22 @@ fn unchanged(debug: &Path, files: &[Item]) -> Result<(), String> {
 const TAKEN: &str = "a cargo command made its target first";
 
 /// At the app's start: what a copy cut short by the app's closing left in the `.warm` of the project `root`, by the
-/// same rule as before a copy (`clear_abandoned`). Nothing when the folder of worktrees is a link or is not there.
+/// same rule as before a copy (`clear_abandoned`). Nothing in a folder of worktrees that is a link or is not there.
 pub fn clear_left_parts(root: &Path) {
-    let Ok(dir) = crate::worktrees::safe::worktrees_folder(root) else {
-        return;
-    };
-    if !is_real_dir(&dir) {
-        return;
-    }
-    let warm = dir.join(WARM_FOLDER);
     // A copy of this run is never one an app left: at the start there is none, and none is touched.
     if lock(&COPIES.0).values().any(|copy| copy.done.is_none()) {
         return;
     }
     let _turn = lock(&TURN);
-    clear_abandoned(&warm);
-    // Only when it is empty.
-    let _ = std::fs::remove_dir(&warm);
+    for dir in crate::worktrees::home::homes(root) {
+        if !is_real_dir(&dir) {
+            continue;
+        }
+        let warm = dir.join(WARM_FOLDER);
+        clear_abandoned(&warm);
+        // Only when it is empty.
+        let _ = std::fs::remove_dir(&warm);
+    }
 }
 
 /// Deletes the copies an app closed in the middle of them left in `warm`: only folders named as a copy is
@@ -1102,8 +1101,17 @@ version = "1.0.0"
     fn job(folder: &Path) -> Job {
         let job = Job {
             from: folder.join("proj"),
-            to: folder.join("proj.worktrees").join("x"),
-            part: folder.join("proj.worktrees").join(WARM_FOLDER).join("x-1"),
+            to: folder
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join("x"),
+            part: folder
+                .join("proj")
+                .join(".dummyplane")
+                .join("worktrees")
+                .join(WARM_FOLDER)
+                .join("x-1"),
         };
         put(&job.from, "Cargo.lock", LOCK);
         put(&job.from, "target/CACHEDIR.TAG", "tag");
@@ -1238,7 +1246,11 @@ version = "1.0.0"
         let Some((parent, proj)) = rust_project() else {
             return;
         };
-        let dir = parent.path().join("proj.worktrees");
+        let dir = parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         let add = |name: &str| {
             let path = dir.join(name);
             run(
@@ -1269,7 +1281,11 @@ version = "1.0.0"
         let Some((parent, proj)) = project() else {
             return;
         };
-        let dir = parent.path().join("proj.worktrees");
+        let dir = parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         assert_eq!(start(&proj, &dir, &proj), []);
         put(&proj, "Cargo.toml", "[package]\n");
         put(&proj, "Cargo.lock", LOCK);
@@ -1287,7 +1303,7 @@ version = "1.0.0"
     }
 
     fn worktrees_of(proj: &Path) -> PathBuf {
-        super::super::worktrees_folder(proj).unwrap()
+        crate::worktrees::home::home(proj)
     }
 
     #[test]
@@ -1461,9 +1477,7 @@ version = "1.0.0"
         let Some((parent, proj)) = project() else {
             return;
         };
-        let warm = super::super::worktrees_folder(&proj)
-            .unwrap()
-            .join(WARM_FOLDER);
+        let warm = crate::worktrees::home::home(&proj).join(WARM_FOLDER);
         let aged = |folder: &Path| {
             let dir = std::fs::OpenOptions::new()
                 .write(true)
@@ -1500,7 +1514,7 @@ version = "1.0.0"
         // A project with no folder of worktrees: nothing is made.
         let (_other_parent, other) = project().unwrap();
         clear_left_parts(&other);
-        assert!(!super::super::worktrees_folder(&other).unwrap().exists());
+        assert!(!crate::worktrees::home::home(&other).exists());
     }
 
     /// The real thing, by hand: makes the worktree `DUMMYPLANE_WARM_NAME` of the project `DUMMYPLANE_WARM_PROJECT` and
@@ -1564,7 +1578,11 @@ version = "1.0.0"
             std::fs::write(outside.join(folder).join("mine.txt"), "mine").unwrap();
             age(&outside.join(folder));
         }
-        let dir = base.path().join("proj.worktrees");
+        let dir = base
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         std::fs::create_dir_all(dir.join("wt")).unwrap();
         junction(&dir.join(WARM_FOLDER), &outside);
         let job = Job {
@@ -1605,7 +1623,11 @@ version = "1.0.0"
         let outside = base.path().join("outside");
         std::fs::create_dir_all(outside.join("photos")).unwrap();
         std::fs::write(outside.join("photos/mine.txt"), "mine").unwrap();
-        let dir = base.path().join("proj.worktrees");
+        let dir = base
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         std::fs::create_dir_all(dir.join("wt")).unwrap();
         let trash = dir.join(TRASH_FOLDER);
         junction(&trash, &outside);

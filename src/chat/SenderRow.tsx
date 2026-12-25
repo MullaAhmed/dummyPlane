@@ -129,11 +129,11 @@ export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
                 aria-expanded={open}
                 aria-controls={id}
                 onClick={() => setOpen(!open)}
-                className="flex w-full min-w-0 items-center gap-2 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70"
+                className="flex w-full min-w-0 items-end gap-2 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70"
               >
-                <span className="min-w-0 flex-1 truncate">{firstLine(sender.text)}</span>
-                <span className="shrink-0 text-xs text-dp-text-2">{open ? t.fold : t.open}</span>
-                <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 text-dp-text-3 transition-transform", open && "rotate-180")} />
+                <span className={cn("min-w-0 flex-1", open ? "truncate" : "line-clamp-4 break-words")}>{firstLine(sender.text)}</span>
+                <span className="shrink-0 text-xs leading-5 text-dp-text-2">{open ? t.fold : t.open}</span>
+                <ChevronDown aria-hidden className={cn("mb-[3px] size-3.5 shrink-0 text-dp-text-3 transition-transform", open && "rotate-180")} />
               </button>
               {open && (
                 <div id={id} className="max-h-96 overflow-y-auto border-t border-dp-line px-3 pt-2 pb-3">

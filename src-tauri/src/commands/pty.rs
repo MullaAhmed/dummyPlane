@@ -378,6 +378,7 @@ pub async fn pty_spawn(
         codex.session_id = None;
     }
     let role = spec.role();
+    agents::give_scratch(&app, &node_id, &mut spec);
     // Off the async runtime: a Codex sub-agent's pick is listed by running Codex, which can take a minute.
     let hooks = {
         let (app, node_id) = (app.clone(), node_id.clone());

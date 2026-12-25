@@ -82,6 +82,8 @@ sha1_smol = "1"
 base64 = "0.22"
 # A project's settings for Codex and Grok Build, one by one (`library::settings`).
 toml = "1.1"
+# A folder's real place without the `\\?\` Windows puts first (`worktrees::home`).
+dunce = "1"
 
 # A debug build hashes every file of a project's setup at each start: unoptimized, these two take seconds over it.
 [profile.dev.package.sha2]
@@ -99,7 +101,6 @@ panic = "unwind"
 strip = true
 
 [dev-dependencies]
-dunce = "1"
 tempfile = "3"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]

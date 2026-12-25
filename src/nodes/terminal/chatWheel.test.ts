@@ -198,4 +198,47 @@ describe("keepChatWheel", () => {
     expect(event.defaultPrevented).toBe(false);
     expect(pan).toHaveBeenCalledTimes(1);
   });
+
+  /** Over the field: #asks holds #choices, 300px in a 60px box, under the pointer at y 60 to 90. */
+  function withQuestion(kit: ReturnType<typeof setup>) {
+    kit.root.insertAdjacentHTML("beforeend", '<div id="asks" data-chat-asks=""><div id="choices" style="overflow-y: auto"><label id="choice">A</label></div></div>');
+    const choices = document.getElementById("choices")!;
+    let scrollTop = 0;
+    Object.defineProperties(choices, { scrollHeight: { value: 300 }, clientHeight: { value: 60 }, scrollTop: { get: () => scrollTop, set: (value: number) => void (scrollTop = Math.max(0, Math.min(240, value))) } });
+    const box = () => ({ left: 0, top: 60, right: 100, bottom: 90, width: 100, height: 30 }) as DOMRect;
+    choices.getBoundingClientRect = box;
+    document.getElementById("asks")!.getBoundingClientRect = box;
+    return () => scrollTop;
+  }
+
+  it("scrolls a question's choices under the pointer, not the conversation nor the canvas, in an inactive chat", () => {
+    const kit = setup();
+    const choices = withQuestion(kit);
+    kit.wheel(document.getElementById("pixels")!, { clientY: 70 });
+    expect(choices()).toBe(40);
+    // At their end the conversation behind does not take over.
+    kit.wheel(document.getElementById("pixels")!, { clientY: 70, deltaY: 900, time: 20 });
+    kit.wheel(document.getElementById("pixels")!, { clientY: 70, time: 40 });
+    expect(choices()).toBe(240);
+    expect(kit.top()).toBe(0);
+    expect(kit.pan).not.toHaveBeenCalled();
+  });
+
+  it("leaves them to the browser in the active chat, and scrolls them even when the conversation has nothing to scroll", () => {
+    const kit = setup(false);
+    const choices = withQuestion(kit);
+    const event = kit.wheel(document.getElementById("choice")!, { clientY: 70 });
+    expect(event.defaultPrevented).toBe(false);
+    expect(kit.pan).not.toHaveBeenCalled();
+    kit.wheel(document.getElementById("pixels")!, { clientY: 70, time: 5000 });
+    expect(choices()).toBe(40);
+  });
+
+  it("still scrolls the conversation above a question", () => {
+    const kit = setup();
+    const choices = withQuestion(kit);
+    kit.wheel(document.getElementById("pixels")!, { clientY: 20 });
+    expect(kit.top()).toBe(40);
+    expect(choices()).toBe(0);
+  });
 });
