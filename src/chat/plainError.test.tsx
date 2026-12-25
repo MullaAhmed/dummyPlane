@@ -53,10 +53,20 @@ describe("an error of a chat", () => {
     await draw(<ChatBody shown={shownOf({ phase: chatPhase(chat), rows: feedOf({ state: chat }) })} actions={actionsOf()} />);
     expect(host.querySelectorAll("[data-chat-failure]")).toHaveLength(1);
     expect(host.textContent).toContain("Claude did not start");
-    expect(host.textContent).not.toContain("The run failed");
+    expect(host.textContent).not.toContain("stopped on an error");
     expect(host.textContent).not.toContain("Provider error");
     await press("Details");
     expect(host.querySelector("[data-raw-error]")!.textContent).toBe(said);
+  });
+
+  it("of an agent that is not signed in names the card's Terminal button", async () => {
+    for (const raw of ["Not logged in · Please run /login", "Invalid API key · Please run /login", "OAuth token has expired. Please run /login.", "Claude Code is not logged in"]) expect(plainError(raw)?.title).toBe("Claude is not signed in");
+    await draw(<ChatBody shown={shownOf({ errors: ["Not logged in · Please run /login"] })} actions={actionsOf()} />);
+    expect(host.textContent).toContain("Press Terminal on this card");
+  });
+
+  it("that only holds the word login is not taken for a missing sign-in", () => {
+    for (const raw of ["GET /api/login returned 500", "npm run /login.sh failed", "error: you are not logged into any GitHub hosts", "The test login-form failed: user not logged in", "Cannot find module ./login"]) expect(plainError(raw)).toBeNull();
   });
 
   it("the app does not know keeps its own words, in sight", async () => {

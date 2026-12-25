@@ -21,7 +21,7 @@ export const chatMessages = defineMessages({
     plan: "It reads this folder and writes a plan: it changes nothing",
   },
   latest: "Latest",
-  runFailed: "The run failed",
+  runFailed: "The agent stopped on an error. Send a message to go on",
   /** Under a message of the person's that did not reach the engine. */
   unsent: { label: "Not sent", again: "Send again", drop: "Remove", /** Sent while the engine starts. */ waits: "Goes when the engine is ready" },
   /** A step's line: what it did, then what it did it to. */
@@ -243,6 +243,7 @@ export const chatMessages = defineMessages({
     unreached: { title: "The engine cannot be reached", next: "dummyPlane keeps trying by itself. What you write is kept" },
     notFound: (cli: string) => ({ title: `${cli} was not found on this PC`, next: `Install it from the ＋ menu, or add its folder to the PATH, then restart dummyPlane` }),
     notStarted: (cli: string) => ({ title: `${cli} did not start`, next: `Send your message again. If it fails again, open ${cli} in a terminal from the ＋ menu to see what is wrong with it` }),
+    notSignedIn: (cli: string) => ({ title: `${cli} is not signed in`, next: "Press Terminal on this card, type /login there, then send your message again" }),
     details: "Details",
   },
   /** A build made without T3's client (scripts/build-test-app.mjs makes it, or t3/build.mjs alone). */
