@@ -18,7 +18,7 @@ function reachTarget(target: PendingArrival) {
     workspaces.select(target.workspaceId);
     return;
   }
-  if (!reach(target.kind, target.id, target.keepZoom) && !target.quiet) toastError(messages(commandsMessages).goTo.gone(target.label));
+  if (!reach(target.kind, target.id, target.keepZoom, target.viewOnly) && !target.quiet) toastError(messages(commandsMessages).goTo.gone(target.label));
 }
 
 /** Enter on a line of "Go to". */
@@ -60,10 +60,10 @@ export function goToNode(workspaceId: string, nodeId: string, label: string, qui
 
 let lastReached: string | null = null;
 
-/** A click on the notification, or on an agent's finish alert. */
-export function goToAgent(agent: OpenAgent) {
+/** A click on the notification, or on an agent's finish alert. `viewOnly`: nobody clicked, so the keyboard stays where it is. */
+export function goToAgent(agent: OpenAgent, { viewOnly = false }: { viewOnly?: boolean } = {}) {
   lastReached = agent.id;
-  reachTarget({ workspaceId: agent.workspaceId, kind: agent.kind, id: agent.id, label: agent.name });
+  reachTarget({ workspaceId: agent.workspaceId, kind: agent.kind, id: agent.id, label: agent.name, ...(viewOnly ? { viewOnly } : {}) });
 }
 
 /**

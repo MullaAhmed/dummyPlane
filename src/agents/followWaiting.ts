@@ -41,6 +41,12 @@ function keyboardIn(): string | null {
   return terminalWithKeyboard() ?? document.activeElement?.closest("[data-fleet]")?.getAttribute("data-fleet") ?? null;
 }
 
+/** The keyboard is in a chat's message field that holds unsent words, the last key under `LINE_MS` ago: held as a terminal's line is. */
+function midMessage(): boolean {
+  const active = document.activeElement;
+  return active instanceof HTMLTextAreaElement && active.matches("[data-chat-field]") && active.value.trim() !== "" && Date.now() - lastKeyTime() < LINE_MS;
+}
+
 /** Something is open over the canvas, or about to be (a panel a command just asked for): the user is busy there. */
 function overlayIsOpen(): boolean {
   return paletteStore.getState().open || pendingUiRequest() !== null || document.querySelector(OPEN_OVERLAY) !== null;
@@ -63,7 +69,8 @@ function reset() {
  * the window is focused, the canvas is not in reading mode, no dialog or menu is open, the keyboard is not in
  * another terminal that waits, no agent taken to is still waiting, and the user has paused writing (no key for
  * 3 s, and no unsent draft in the focused field for 10 s: a field that merely rests focused does not hold it).
- * An unsent line in the terminal the user is in holds it longer, until it is sent or left alone for `LINE_MS`;
+ * Only the view goes: the keyboard stays where it is, so words being typed never land in another agent's field.
+ * An unsent line in the terminal or the chat the user is in holds it longer, until it is sent or left alone for `LINE_MS`;
  * a line left in another terminal does not, nor does one in the very terminal to go to.
  * Otherwise it looks again later, and an agent that stopped waiting meanwhile is dropped.
  */
@@ -83,18 +90,18 @@ function follow() {
   const holder = keyboard !== null && ids.has(keyboard) ? keyboard : null;
   if (holder !== null && !pending.has(holder)) followed = holder;
   const next = waiting.find((agent) => (holder === null ? pending.has(agent.id) : agent.id === holder && pending.has(holder)));
-  const midLine = keyboard !== null && keyboard !== next?.id && unsentChangedWithin(keyboard, LINE_MS);
+  const midLine = keyboard !== null && keyboard !== next?.id && (unsentChangedWithin(keyboard, LINE_MS) || midMessage());
   if (next && (followed === null || next.id === holder) && !awayFromCanvas() && canvasStore.getState().view.mode !== "reading" && !overlayIsOpen() && !userIsWriting() && !midLine) {
     pending.delete(next.id);
     followed = next.id;
-    goToAgent(next);
+    goToAgent(next, { viewOnly: true });
   }
   // Keys keep the way shut for what is left of their 3 s at least; a draft or a terminal's line is looked at again every RETRY_MS.
   if (pending.size > 0) retry = setTimeout(follow, Math.max(RETRY_MS, lastKeyTime() + TYPING_MS - Date.now()));
 }
 
 /**
- * Takes the user to an agent that starts waiting (the view moves, its terminal gets the keyboard), one at a
+ * Takes the user to an agent that starts waiting (the view moves, the keyboard does not), one at a
  * time, oldest first, never while they write. Installed after the activity snapshot, so a reload does not take
  * the user to the agents already waiting. Off with the "Go to agents that ask" setting. An autonomous agent's wait that
  * the Decider answers is not one to go to (`currentWaitingAgents` leaves it out) until it goes back to the user

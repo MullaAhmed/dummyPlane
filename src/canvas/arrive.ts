@@ -121,9 +121,10 @@ function focusNodeInput(nodeId: string, kind: NodeKind | null): boolean {
  * canvas keys (Suppr, arrows) must not act on a node out of sight. A terminal
  * takes the keyboard and flashes; a fleet gets the cursor in its
  * field. False when the node is not on the canvas. `moveView: false` leaves the view to the
- * caller: a launch, which has already shown its terminal (or its group) as it does.
+ * caller: a launch, which has already shown its terminal (or its group) as it does. `viewOnly`: the view moves and the
+ * terminal flashes, but it is not activated and the keyboard stays where it is.
  */
-export function arrive(nodeId: string, { moveView = true, keepZoom = false }: { moveView?: boolean; keepZoom?: boolean } = {}): boolean {
+export function arrive(nodeId: string, { moveView = true, keepZoom = false, viewOnly = false }: { moveView?: boolean; keepZoom?: boolean; viewOnly?: boolean } = {}): boolean {
   const api = canvasStore.getState().api;
   let element = api?.getSceneElements().find((e) => e.id === nodeId);
   if (!api || !element) return false;
@@ -132,7 +133,7 @@ export function arrive(nodeId: string, { moveView = true, keepZoom = false }: { 
   if (folded) {
     void import("@/agents/groups").then(({ setGroupFolded }) => {
       setGroupFolded(folded.id, false);
-      setTimeout(() => arrive(nodeId, { moveView }), 0);
+      setTimeout(() => arrive(nodeId, { moveView, viewOnly }), 0);
     });
     return true;
   }
@@ -151,6 +152,12 @@ export function arrive(nodeId: string, { moveView = true, keepZoom = false }: { 
       : needsMove(element, view, area) || underWaitingNotice(element, view)
         ? arrivalView(element, view, area)
         : {};
+  // A jump of the app's own: what the person types goes on to where they were writing, and Send keeps its agent.
+  if (viewOnly) {
+    api.updateScene({ appState: { ...move, selectedElementIds: {}, selectedGroupIds: {} } });
+    if (nodeKindOf(element) === "terminal") signalArrival(nodeId);
+    return true;
+  }
   // Left where the launch showed it, at the person's zoom: the activation below must not zoom to 100 % (Canvas).
   inPlace = moveView && !keepZoom ? null : { nodeId, at: Date.now() };
   api.updateScene({
