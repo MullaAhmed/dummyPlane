@@ -7,7 +7,7 @@ import { XIcon } from "lucide-react"
 import { useMessages } from "@/i18n"
 import { componentsMessages } from "@/components/messages"
 import { closeAutoFocusTo, RememberOpener } from "@/lib/focusReturn"
-import { placeBeside, recentPress } from "@/lib/nearPress"
+import { placeDialog, recentPress } from "@/lib/nearPress"
 
 function Dialog({
   ...props
@@ -50,8 +50,8 @@ function DialogOverlay({
 }
 
 /**
- * A dialog a button opened stands beside that button, not in the window's middle (lib/nearPress.ts); one a shortcut, a
- * command or an agent opened stays centred. Rendered in the content, it moves it and draws nothing.
+ * A small dialog a button opened stands beside that button (lib/nearPress.ts, `placeDialog`). A large one, one that would
+ * cover its button, and one a shortcut, a command or an agent opened stay in the window's middle. Rendered in the content, it moves it and draws nothing.
  */
 function StandByButton() {
   const [press] = React.useState(() => recentPress())
@@ -59,13 +59,13 @@ function StandByButton() {
   React.useLayoutEffect(() => {
     const box = mark.current?.parentElement
     if (!box || !press) return
-    // The move from the centre is not one to watch.
-    box.style.transitionProperty = "opacity, scale"
-    box.style.translate = "none"
     const place = () => {
-      const at = placeBeside(press.box, { width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight })
-      box.style.left = `${at.left}px`
-      box.style.top = `${at.top}px`
+      const at = placeDialog(press.box, { width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight })
+      // The move from the centre is not one to watch. With no place beside, the classes centre it.
+      box.style.transitionProperty = at ? "opacity, scale" : ""
+      box.style.translate = at ? "none" : ""
+      box.style.left = at ? `${at.left}px` : ""
+      box.style.top = at ? `${at.top}px` : ""
     }
     place()
     // Content that grows once read (a list, an error) stays in the window.

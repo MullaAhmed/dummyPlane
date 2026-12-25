@@ -1,12 +1,14 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Search, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Check, Search, TriangleAlert } from "lucide-react";
 import { canvasMessages } from "@/canvas/messages";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { FLEET_TYPE_TEMPLATES } from "@/fleetTypes/templates";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
-import { LIST_GROUP_LABEL, SETTING_HINT } from "@/settings/parts";
+import { SETTING_HINT } from "@/settings/parts";
 import { AccentButton, QuietButton } from "@/shell/buttons";
 import { MARK } from "./Marks";
 import { agentPresetsMessages } from "./messages";
@@ -19,13 +21,17 @@ import type { AgentPreset } from "./types";
 /** The blank preset's place in the dialog's list, before the templates. */
 export const BLANK = "blank";
 
+/** The fleet type each role stands under in the list: the first that names it, as a fixer serves several. */
+const FLEET_OF: ReadonlyMap<string, string> = new Map([...FLEET_TYPE_TEMPLATES].reverse().flatMap((fleet) => fleet.type.roles.flatMap((role) => (role.presetTemplateId ? [[role.presetTemplateId, fleet.type.name] as const] : []))));
+
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * "New preset…" (docs/design/agent-presets.md): a blank preset or one of the templates, picked in a list on the left
  * and read on the right before anything is added: what it is for, its model and effort, its kit by name, its
  * instructions, and what this PC lacks of it. It replaced the section's Templates tab, its gallery of 23 cards and the
- * dialog each card opened, and the pop-up's template menu: one place to start a preset from. Arrows move through the
+ * dialog each card opened, and the pop-up's template menu: one place to start a preset from. A window, in the middle; each
+ * of its two columns scrolls once, and one left edge runs through the title, the search and the rows. Arrows move through the
  * list, Enter adds what is chosen; nothing is added until then. `initial`: what is chosen when it opens (the blank one,
  * or a template the pop-up named).
  */
@@ -45,6 +51,8 @@ export function NewPresetDialog(props: {
   const [chosen, setChosen] = useState(props.initial);
   const [query, setQuery] = useState("");
   const list = useRef<HTMLUListElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
   const listId = useId();
   // Each opening starts on what it was asked for, the search empty.
   useEffect(() => {
@@ -53,14 +61,25 @@ export function NewPresetDialog(props: {
     setQuery("");
   }, [props.open, props.initial]);
 
+  // Another template is read from its top.
+  useEffect(() => {
+    if (pane.current) pane.current.scrollTop = 0;
+  }, [chosen]);
+
   const needle = query.trim().toLowerCase();
   const matches = (template: AgentPresetTemplate) =>
     !needle || [template.preset.name, template.description(t), t.templateShorts[template.id] ?? ""].some((text) => text.toLowerCase().includes(needle));
   const shown = props.templates.filter(matches);
   const general = shown.filter((template) => !FLEET_ROLE_TEMPLATE_IDS.has(template.id));
   const roles = shown.filter((template) => FLEET_ROLE_TEMPLATE_IDS.has(template.id));
+  // The roles by the fleet they are for, in the fleets' order; one no fleet names comes last.
+  const groups = [
+    { label: t.templateGroups.general, items: general },
+    ...FLEET_TYPE_TEMPLATES.map((fleet) => ({ label: t.templateGroups.fleet(fleet.type.name), items: roles.filter((x) => FLEET_OF.get(x.id) === fleet.type.name) })),
+    { label: t.templateGroups.roles, items: roles.filter((x) => !FLEET_OF.has(x.id)) },
+  ].filter((group) => group.items.length > 0);
   // The order the arrows walk: the blank one (while no search hides it), then the templates as listed.
-  const order = [...(needle ? [] : [BLANK]), ...general.map((x) => x.id), ...roles.map((x) => x.id)];
+  const order = [...(needle ? [] : [BLANK]), ...groups.flatMap((group) => group.items.map((x) => x.id))];
   const template = props.templates.find((x) => x.id === chosen);
   const isBlank = chosen === BLANK || !template;
   // What is chosen shows in the list: a search that matches nothing leaves nothing to add, and the button says so.
@@ -98,23 +117,22 @@ export function NewPresetDialog(props: {
       onClick={() => setChosen(id)}
       onDoubleClick={confirm}
       className={cn(
-        "flex cursor-pointer flex-col rounded-md px-2 py-1.5 outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset",
+        "flex cursor-pointer flex-col rounded-md px-2.5 py-1.5 outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset",
         chosen === id && "bg-dp-accent-soft dp-on-soft hover:bg-dp-accent-soft",
       )}
     >
-      <span className="text-(length:--text-ui) leading-5 text-dp-text">{name}</span>
-      <span className="text-xs leading-4 text-dp-text-3">{short}</span>
+      <span className="text-(length:--text-ui) leading-5 font-medium text-dp-text">{name}</span>
+      <span className="text-xs leading-4 text-dp-text-3 first-letter:uppercase">{short}</span>
     </li>
   );
-  const group = (label: string, items: readonly AgentPresetTemplate[]) =>
-    items.length > 0 && (
-      <li role="presentation">
-        <p className={LIST_GROUP_LABEL}>{label}</p>
-        <ul role="group" aria-label={label} className="flex flex-col">
-          {items.map((x) => row(x.id, x.preset.name, t.templateShorts[x.id] ?? x.description(t)))}
-        </ul>
-      </li>
-    );
+  const group = (label: string, items: readonly AgentPresetTemplate[]) => (
+    <li key={label} role="presentation" className="pt-5 first:pt-1">
+      <p className="px-2.5 pb-1.5 text-xs text-dp-text-3">{label}</p>
+      <ul role="group" aria-label={label} className="flex flex-col">
+        {items.map((x) => row(x.id, x.preset.name, t.templateShorts[x.id] ?? x.description(t)))}
+      </ul>
+    </li>
+  );
 
   return (
     <Dialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
@@ -126,17 +144,25 @@ export function NewPresetDialog(props: {
           event.preventDefault();
           window.setTimeout(() => list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(), 0);
         }}
-        className="flex h-[min(42rem,calc(100dvh-120px))] flex-col gap-0 p-0 sm:max-w-3xl"
+        // Escape empties a search first, and closes the dialog after.
+        onEscapeKeyDown={(event) => {
+          if (query === "" || document.activeElement !== field.current) return;
+          event.preventDefault();
+          setQuery("");
+        }}
+        // The veil and the shadow set a window apart: a softer edge than a menu's, which has only its line.
+        className="flex h-[min(44rem,calc(100dvh-120px))] flex-col gap-0 overflow-hidden border-[color-mix(in_srgb,var(--dp-line-strong)_35%,transparent)]! p-0 sm:max-w-[min(56rem,calc(100%-2rem))] [&>[data-slot=dialog-close]]:top-4 [&>[data-slot=dialog-close]]:right-3.5"
       >
-        <DialogHeader className="border-b border-dp-line px-4 pt-4 pb-3">
+        <DialogHeader className="gap-1 border-b border-dp-line px-5 py-4">
           <DialogTitle>{n.title}</DialogTitle>
-          <DialogDescription>{n.description}</DialogDescription>
+          <DialogDescription className="text-(length:--text-ui) leading-5">{n.description}</DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1">
-          <div className="flex w-60 shrink-0 flex-col border-r border-dp-line sm:w-64">
-            <div className="relative shrink-0 p-2">
-              <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-3.5 -translate-y-1/2 text-dp-text-3" />
+          <div className="flex w-64 shrink-0 flex-col border-r border-dp-line md:w-72">
+            <div className="relative mx-2.5 mt-3 mb-2 shrink-0">
+              <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-dp-text-3" />
               <Input
+                ref={field}
                 aria-label={n.search}
                 aria-controls={listId}
                 placeholder={n.search}
@@ -161,28 +187,53 @@ export function NewPresetDialog(props: {
                     confirm();
                   }
                 }}
-                className="h-7 pl-7"
+                className="border-dp-line bg-dp-field pl-8"
               />
             </div>
-            <ul ref={list} id={listId} role="listbox" aria-label={n.choices} onKeyDown={onListKey} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+            <ul ref={list} id={listId} role="listbox" aria-label={n.choices} onKeyDown={onListKey} className="min-h-0 flex-1 scroll-py-2 overflow-y-auto pr-0.5 pb-3 pl-2.5 [scrollbar-gutter:stable]">
               {!needle && row(BLANK, n.blank, n.blankShort)}
-              {group(t.templateGroups.general, general)}
-              {group(t.templateGroups.roles, roles)}
-              {order.length === 0 && <li className="px-2 py-1.5 text-xs text-dp-text-3">{n.noMatch(query.trim())}</li>}
+              {groups.map((x) => group(x.label, x.items))}
+              {order.length === 0 && (
+                <li role="presentation" className="flex flex-col items-start gap-2 px-2.5 py-1.5">
+                  <p className="max-w-full text-(length:--text-ui) leading-5 break-words text-dp-text-2">{n.noMatch(query.trim())}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setQuery("");
+                      field.current?.focus();
+                    }}
+                  >
+                    {n.clearSearch}
+                  </Button>
+                </li>
+              )}
             </ul>
           </div>
-          <div data-template-preview={visible ? (isBlank ? BLANK : template.id) : ""} aria-live="polite" className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          {/* It scrolls, so it takes the keyboard. */}
+          <div
+            ref={pane}
+            role="region"
+            aria-label={n.preview}
+            tabIndex={visible ? 0 : -1}
+            data-template-preview={visible ? (isBlank ? BLANK : template.id) : ""}
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-5 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset"
+          >
             {!visible ? null : isBlank ? (
-              <div className="flex max-w-prose flex-col gap-2">
-                <h3 className="text-base font-medium text-dp-text">{n.blank}</h3>
-                <p className={SETTING_HINT}>{n.blankBody}</p>
+              <div className="flex max-w-prose flex-col gap-5">
+                <PreviewHead name={n.blank} line={n.blankBody} />
+                <dl className={FACTS}>
+                  <Fact label={t.templates.model}>{t.general.routerDecides}</Fact>
+                  <Fact label={t.templates.kit}>{n.blankKit}</Fact>
+                </dl>
               </div>
             ) : (
               <TemplatePreview template={template} presets={props.presets} cwd={props.cwd} />
             )}
           </div>
         </div>
-        <DialogFooter className="mx-0 mb-0">
+        <DialogFooter className="mx-0 mb-0 px-5 py-3">
           <QuietButton onClick={props.onClose}>{t.cancel}</QuietButton>
           <AccentButton size="lg" data-template-add="" disabled={!visible} onClick={confirm}>
             {isBlank ? n.createBlank : n.add}
@@ -193,7 +244,54 @@ export function NewPresetDialog(props: {
   );
 }
 
-/** What a template sets up, read before it is added: its line, model and effort, kit by name, instructions, and what this PC lacks. */
+/** The facts of what is chosen: their names in one column, what they are in the other. */
+const FACTS = "grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-(length:--text-ui) leading-6";
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-dp-text-3">{label}</dt>
+      <dd className="min-w-0 text-dp-text">{children}</dd>
+    </>
+  );
+}
+
+/** What is chosen and what it is for: said aloud as the arrows move, the rest is there to read. */
+function PreviewHead({ name, line, children }: { name: string; line: string; children?: ReactNode }) {
+  return (
+    <div aria-live="polite" className="flex flex-col gap-1.5">
+      <h3 className="text-lg leading-6 font-semibold text-balance text-dp-text">{name}</h3>
+      <p className={SETTING_HINT}>{line}</p>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The instructions as the agent gets them, every character kept: only a line's own mark (`#`, `-`) becomes its look. Not
+ * the Markdown reader: it took the underscores out of a tool's name (`mcp__playwright__…`).
+ */
+function Instructions({ text }: { text: string }) {
+  return (
+    <div data-template-instructions="" className="text-(length:--text-ui) leading-5 break-words text-dp-text-2">
+      {text.split("\n").map((line, i) => {
+        const heading = /^#{1,6}\s+(.*)$/.exec(line);
+        if (heading) return <h5 key={i} className="pt-2 pb-1 font-medium text-dp-text">{heading[1]}</h5>;
+        const item = /^(\s*)[-*]\s+(.*)$/.exec(line);
+        if (item)
+          return (
+            <p key={i} className="grid grid-cols-[1rem_minmax(0,1fr)] pb-1" style={item[1] ? { marginLeft: `${item[1].length / 2}rem` } : undefined}>
+              <span aria-hidden>•</span>
+              <span className="whitespace-pre-wrap">{item[2]}</span>
+            </p>
+          );
+        return line.trim() ? <p key={i} className="pb-1 whitespace-pre-wrap">{line}</p> : <div key={i} className="h-2" />;
+      })}
+    </div>
+  );
+}
+
+/** What a template sets up, read before it is added: its line, model and effort, kit by name, what this PC lacks of it, instructions. */
 function TemplatePreview({ template, presets, cwd }: { template: AgentPresetTemplate; presets: readonly AgentPreset[]; cwd: string }) {
   const t = useMessages(agentPresetsMessages);
   const sel = useMessages(canvasMessages).selection;
@@ -201,7 +299,6 @@ function TemplatePreview({ template, presets, cwd }: { template: AgentPresetTemp
   const preset = templatePreset(template);
   const missing = usePresetMissing(cwd, preset);
   const here = presets.some((p) => sameName(p.name, preset.name));
-  const facts = [preset.model ? m.model(modelLabel(preset.model)) : t.general.routerDecides, preset.effort && m.effort(sel.efforts[preset.effort])].filter(Boolean).join(" · ");
   const kinds = [
     { label: t.kinds.skills, names: preset.skills },
     { label: t.kinds.plugins, names: preset.plugins.map((id) => id.split("@")[0] || id) },
@@ -209,67 +306,65 @@ function TemplatePreview({ template, presets, cwd }: { template: AgentPresetTemp
     { label: t.kinds.agents, names: preset.subagents },
   ].filter((kind) => kind.names.length > 0);
   return (
-    <div className="flex max-w-prose flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <div className="flex items-start gap-2">
-          <h3 className="min-w-0 flex-1 text-base font-medium text-dp-text">{preset.name}</h3>
-          {here && (
-            <span data-template-here className={cn("mt-0.5 shrink-0", MARK)}>
+    <div className="flex max-w-prose flex-col gap-5">
+      <PreviewHead name={preset.name} line={template.description(t)}>
+        {here && (
+          <p className="flex flex-wrap items-center gap-2 text-xs text-dp-text-2">
+            <span data-template-here className={cn("shrink-0", MARK)}>
               {t.gallery.here}
             </span>
-          )}
-        </div>
-        <p className={SETTING_HINT}>{template.description(t)}</p>
-        {here && <p className="text-xs text-dp-text-3">{t.create.hereNext(freeName(preset.name, presets))}</p>}
-      </div>
-      <section className="flex flex-col gap-2">
-        <h4 className="dp-label">{m.includes}</h4>
-        <p className="text-(length:--text-ui) leading-5 text-dp-text">{facts}</p>
-        {kinds.length === 0 ? (
-          <p className="text-(length:--text-ui) leading-5 text-dp-text-3">{t.create.noKit}</p>
-        ) : (
-          kinds.map((kind) => (
-            <div key={kind.label} className="flex flex-col gap-1">
-              <p className="text-xs text-dp-text-2">
-                {kind.label} <span className="font-mono text-dp-text-3 tabular-nums">{kind.names.length}</span>
-              </p>
-              <ul className="flex flex-wrap gap-1.5">
-                {kind.names.map((name) => (
-                  <li key={name} className={KIT_CHIP}>
-                    <span className="truncate">{name}</span>
+            {t.create.hereNext(freeName(preset.name, presets))}
+          </p>
+        )}
+      </PreviewHead>
+      <dl className={FACTS}>
+        <Fact label={m.model}>{preset.model ? modelLabel(preset.model) : t.general.routerDecides}</Fact>
+        {preset.effort && <Fact label={m.effort}>{sel.efforts[preset.effort]}</Fact>}
+        {kinds.length === 0 && <Fact label={m.kit}>{t.create.noKit}</Fact>}
+        {kinds.map((kind) => (
+          <Fact key={kind.label} label={kind.label}>
+            <ul className="flex flex-wrap gap-1.5">
+              {kind.names.map((name) => (
+                <li key={name} className={KIT_CHIP}>
+                  <span className="truncate">{name}</span>
+                </li>
+              ))}
+            </ul>
+          </Fact>
+        ))}
+      </dl>
+      <section data-template-missing aria-live="polite" className="text-(length:--text-ui) leading-5 empty:hidden">
+        {missing === null ? (
+          <p className="text-dp-text-3">{m.checking}</p>
+        ) : missing.length > 0 ? (
+          <div className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2.5 rounded-lg bg-dp-card px-3.5 py-3">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 text-dp-wait" />
+            <div className="flex flex-col gap-0.5">
+              <p className="font-medium text-dp-text">{m.missingHere(missing.length)}</p>
+              <p className="text-pretty text-dp-text-2">{m.missingNext(missing.length)}</p>
+              <ul className="flex flex-col gap-2 pt-2">
+                {missing.map((item) => (
+                  <li key={`${item.kind}:${item.name}`} data-missing-item={item.name}>
+                    <p className="font-mono text-xs leading-5 break-all text-dp-text">{item.name}</p>
+                    <p className="text-pretty text-dp-text-2">{missingText(item, t.missing)}</p>
                   </li>
                 ))}
               </ul>
             </div>
-          ))
-        )}
-      </section>
-      <section data-template-missing className="flex flex-col gap-1">
-        {missing === null ? (
-          <p className="text-xs text-dp-text-3">{m.checking}</p>
-        ) : missing.length === 0 ? (
-          <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{m.allHere}</p>
+          </div>
         ) : (
-          <>
-            <p className="flex items-center gap-1 text-(length:--text-ui) leading-5 text-dp-text">
-              <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-dp-wait" />
-              {m.missingHere(missing.length)}
+          kinds.length > 0 && (
+            <p className="flex items-center gap-2.5 text-dp-text-2">
+              <Check aria-hidden className="size-4 shrink-0 text-dp-ok" />
+              {m.allHere}
             </p>
-            <ul className="flex flex-col gap-1">
-              {missing.map((item) => (
-                <li key={`${item.kind}:${item.name}`} data-missing-item={item.name} className="text-xs">
-                  <span className="font-mono text-dp-text">{item.name}</span>
-                  <span className="text-dp-text-2"> · {missingText(item, t.missing)}</span>
-                </li>
-              ))}
-            </ul>
-          </>
+          )
         )}
       </section>
       {preset.instructions.trim() && (
-        <section className="flex flex-col gap-1">
-          <h4 className="dp-label">{t.create.instructions}</h4>
-          <p className="max-h-48 overflow-y-auto rounded-md border border-dp-line px-3 py-2 text-(length:--text-ui) leading-5 whitespace-pre-wrap text-dp-text-2">{preset.instructions.trim()}</p>
+        <section className="flex flex-col gap-3 border-t border-dp-line pt-5">
+          <h4 className="text-sm font-semibold text-dp-text">{t.create.instructions}</h4>
+          <Instructions text={preset.instructions.trim()} />
         </section>
       )}
     </div>

@@ -39,12 +39,17 @@ export const agentPresetsMessages = defineMessages({
     choices: "Blank or a template",
     blank: "Blank preset",
     blankShort: "nothing loads but what you pick",
-    blankBody: "Nothing loads but what you pick: no skills, plugins, servers or subagents of yours, and the router picks the model. Name it, then pick its kit.",
+    blankBody: "Nothing loads but what you pick. Name it, then choose its model, its kit and its instructions.",
+    /** The blank preset's kit, where a template names its own. */
+    blankKit: "Empty until you pick",
     createBlank: "Create blank preset",
     add: "Add to this repo",
     /** A template whose name the repo already has: it is added under a free name. */
     hereNext: (name: string) => `Already in this repo: it is added as ${name}`,
-    instructions: "Its instructions",
+    instructions: "Instructions",
+    clearSearch: "Clear the search",
+    /** What is chosen, read before it is added: the pane's name to a screen reader. */
+    preview: "What it sets up",
     noKit: "No skills, plugins or servers: its instructions do the work",
   },
   reading: "Reading the presets…",
@@ -248,11 +253,11 @@ export const agentPresetsMessages = defineMessages({
     "harness-engineer": "builds a rendered harness of the app",
     "skill-scout": "finds and vets missing skills",
     "capture-engineer": "records user stories for an audit",
-    "auditor-unslop": "audits the captures with this skill only",
-    "auditor-emil-design-eng": "audits the captures with this skill only",
-    "auditor-impeccable": "audits the captures with this skill only",
-    "auditor-frontend-design": "audits the captures with this skill only",
-    "auditor-design-taste-frontend": "audits the captures with this skill only",
+    "auditor-unslop": "looks for what reads as generated",
+    "auditor-emil-design-eng": "judges motion, feel and small details",
+    "auditor-impeccable": "judges hierarchy, layout and finish",
+    "auditor-frontend-design": "judges visual direction and character",
+    "auditor-design-taste-frontend": "judges taste: copy, edges, sameness",
     "ux-auditor": "reports where a person gets stuck",
     "findings-summariser": "merges reports into one summary",
     "card-writer": "turns agreed fixes into cards",
@@ -268,15 +273,17 @@ export const agentPresetsMessages = defineMessages({
     "docs-checker": "lists where a doc and the code disagree",
     "docs-fixer": "fixes the drift a checker found",
   } as Readonly<Record<string, string>>,
-  /** The template menu's two headings: the presets for any repo, and the roles a fleet type names. */
-  templateGroups: { general: "General", roles: "Fleet roles" },
+  /** The list's headings: the presets for any repo, the roles of each fleet type by its name, and a role no type names. */
+  templateGroups: { general: "General", fleet: (name: string) => `${name} fleet`, roles: "Fleet roles" },
   templates: {
-    includes: "What it sets up",
-    model: (model: string) => `Model: ${model}`,
-    effort: (effort: string) => `Effort: ${effort}`,
+    model: "Model",
+    effort: "Effort",
+    kit: "Kit",
     checking: "Checking what this PC has…",
-    allHere: "Everything it names is here",
-    missingHere: (n: number) => `${n} missing here: it still works, without them`,
+    allHere: "Everything it uses is on this PC",
+    missingHere: (n: number) => (n === 1 ? "1 thing it uses is missing on this PC" : `${n} things it uses are missing on this PC`),
+    /** Under it: missing parts stop nothing. */
+    missingNext: (n: number) => (n === 1 ? "You can add the preset now. Its agents start without it until you fix this:" : "You can add the preset now. Its agents start without them until you fix this:"),
   },
   /**
    * The repo's two defaults as plain pickers (`DefaultPresetPickers`): in a bar over the section's list, and at the foot

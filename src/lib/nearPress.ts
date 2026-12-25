@@ -55,6 +55,23 @@ export function recentPress(): Press | null {
 }
 
 /**
+ * From this width (px) a dialog is a window: a list beside what it shows, not a question. It covers what its button was
+ * part of whichever side of it it takes, so it stands in the middle. The confirms and the forms are 576 at most.
+ */
+export const WINDOW_WIDTH = 640;
+
+/**
+ * Where a dialog of `size` that a button opened stands: beside the button (`placeBeside`), or null, the window's middle,
+ * when it is a window itself (`WINDOW_WIDTH`) or when no side has room for it and it would cover the button.
+ */
+export function placeDialog(anchor: Box, size: { width: number; height: number }, view: { width: number; height: number }): { left: number; top: number } | null {
+  if (size.width >= WINDOW_WIDTH) return null;
+  const at = placeBeside(anchor, size, view);
+  const covers = at.left < anchor.right && at.left + size.width > anchor.left && at.top < anchor.bottom && at.top + size.height > anchor.top;
+  return covers ? null : at;
+}
+
+/**
  * Where a box of `size` stands next to `anchor`: on its right, else its left, else under it, else over it, inside the
  * window and under the title bar.
  */
