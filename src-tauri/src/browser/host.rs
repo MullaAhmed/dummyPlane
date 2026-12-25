@@ -3718,7 +3718,8 @@ mod watch_tests {
     /// frame waits, and from the lock's first moment no call of the tools turns the frames' wait off or reads the tab.
     #[test]
     fn a_late_lock_is_one_for_all_who_ask_and_holds_from_its_start() {
-        let code = include_str!("host.rs");
+        // A checkout on Windows may hold the lines with CRLF.
+        let code = include_str!("host.rs").replace("\r\n", "\n");
         let body = |start: &str| {
             code.split(start)
                 .nth(1)
@@ -3793,7 +3794,8 @@ mod watch_tests {
     /// chosen is taken as the person's without the guard having let a page through there.
     #[test]
     fn a_token_is_set_for_the_persons_own_load_only() {
-        let code = include_str!("host.rs");
+        // A checkout on Windows may hold the lines with CRLF.
+        let code = include_str!("host.rs").replace("\r\n", "\n");
         let body = |start: &str| {
             code.split(start)
                 .nth(1)
