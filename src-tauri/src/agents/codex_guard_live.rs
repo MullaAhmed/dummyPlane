@@ -117,6 +117,14 @@ fn the_check_answers_a_codex_started_from_the_typed_line() {
         .unwrap();
     let mut command = CommandBuilder::new(&plan.program);
     command.args(&plan.args);
+    // What is typed here stays out of the user's own PowerShell history: this session saves none.
+    if matches!(spec.shell, ShellKind::PowerShell) {
+        command.args([
+            "-NoExit",
+            "-Command",
+            "Set-PSReadLineOption -HistorySaveStyle SaveNothing",
+        ]);
+    }
     command.cwd(&plan.cwd);
     // Nothing of the terminal this runs in: no app's token, no key, never the user's own Codex folder.
     for (name, _) in std::env::vars() {
