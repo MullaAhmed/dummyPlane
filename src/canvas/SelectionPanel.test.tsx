@@ -2152,6 +2152,15 @@ it("closes the Edit panel with Escape and gives its Edit the keyboard; one press
   expect(document.activeElement).toBe(editButton("t1"));
 });
 
+it("closes it with Escape pressed on the canvas too, where a mouse press on its Edit leaves the keyboard", async () => {
+  await mountTerminal(terminal());
+  const canvas = document.body.appendChild(document.createElement("div"));
+  canvas.className = "excalidraw-container";
+  await pressEscape(canvas);
+  expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("false");
+  canvas.remove();
+});
+
 const wire = (id: string) => ({ ...box(id, "arrow"), customData: { dummyplane: { kind: "wire" } } }) as unknown as ExcalidrawElement;
 
 it("stays away when only wires are selected, and comes with a drawing among them", async () => {

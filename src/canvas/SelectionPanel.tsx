@@ -149,8 +149,8 @@ function useKeyboardHandOff(open: boolean, nodeId: string | null, panelRef: RefO
 }
 
 /**
- * Escape closes the open Edit panel and gives its Edit the keyboard: pressed in the panel, on that Edit, or with nothing
- * holding the keyboard. A field's is the field's, a menu or a dialog closes itself first, and an agent's never comes here.
+ * Escape closes the open Edit panel and gives its Edit the keyboard: pressed in the panel, on that Edit, on the canvas (where
+ * a mouse press on the Edit leaves the keyboard), or with nothing holding the keyboard. A field's is the field's, a menu or a dialog closes itself first, and an agent's never comes here.
  */
 function useEscapeFolds(nodeId: string | null, panelRef: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
@@ -158,7 +158,7 @@ function useEscapeFolds(nodeId: string | null, panelRef: RefObject<HTMLDivElemen
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const target = event.target as HTMLElement;
-      const ours = target === document.body || target === editButtonOf(nodeId) || (panelRef.current?.contains(target) ?? false);
+      const ours = target === document.body || target === editButtonOf(nodeId) || target.classList.contains("excalidraw-container") || (panelRef.current?.contains(target) ?? false);
       if (!ours || target.closest("input, textarea, [contenteditable]")) return;
       event.preventDefault();
       event.stopPropagation();
