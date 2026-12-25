@@ -395,6 +395,25 @@ describe("the mirror for the first paint", () => {
   });
 });
 
+describe("the inks over the Dim set", () => {
+  it("follow the Dim slider on the root, and the mirror for the first paint carries the same", async () => {
+    backend();
+    root.dataset.palette = "expressive";
+    startGround(() => () => undefined);
+    void setGroundLevel({ opacity: 0.6 }, false);
+    groundStore.setState({ settings: { ...groundStore.getState().settings, id: "dusk" } });
+    const inks = () => ["--dp-text-2", "--dp-text-3", "--dp-wait"].map((name) => root.style.getPropertyValue(name));
+    const at = (dim: number) => ["--dp-text-2", "--dp-text-3", "--dp-wait"].map((name) => paletteLook("expressive", 20, 0.6, false, dim).vars[name as "--dp-wait"]);
+    await setGroundLevel({ dim: 0.45 }, false);
+    expect(inks()).toEqual(at(0.45));
+    await setGroundLevel({ dim: 0.62 }, false);
+    expect(inks()).toEqual(at(0.62));
+    expect(at(0.62)).not.toEqual(at(0.45));
+    await setGroundLevel({ dim: 0.62 }, true);
+    expect(JSON.parse(localStorage.getItem("dp.ground")!).look).toEqual(mirroredLook(paletteLook("expressive", 20, 0.6, false, 0.62)));
+  });
+});
+
 describe("Frost, Opacity and Terminal opacity", () => {
   it("follow a slider at once on the root, held in their ranges, and are saved only when the move ends", async () => {
     const { settings } = backend();

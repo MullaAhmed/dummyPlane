@@ -149,7 +149,7 @@ function VisitRow({ text }: { text: string }) {
       {/* A chevron says it opens: the transcript of the visit is folded under its line. */}
       <summary className="flex cursor-pointer list-none items-start gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-dp-accent">
         {line}
-        <ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 transition-transform group-open:rotate-90" />
+        <ChevronRight aria-hidden className="mt-0.5 size-3 shrink-0 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none group-open:rotate-90" />
       </summary>
       <div className="mt-1.5 ml-4.5 flex flex-col gap-1 break-words whitespace-pre-wrap select-text">
         {/* The person's lines (`> `) as theirs, the agent's replies as its words. */}

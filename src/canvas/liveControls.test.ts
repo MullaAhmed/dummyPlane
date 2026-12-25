@@ -248,17 +248,45 @@ describe("the wheel over a control of an inactive node", () => {
     expect(forwardWheel).toHaveBeenCalledExactlyOnceWith(event);
   });
 
-  it("stays the control's on the active node, in a text field, and for a script's wheel", () => {
+  it("stays the control's on the active node, in a text field that scrolls, and for a script's wheel", () => {
     const node = terminal();
     const at = mountNode(node.id);
     const fake = fakeApi([node], { activeEmbeddable: { element: node, state: "active" } });
     expect(wheel(at("[data-close]")).defaultPrevented).toBe(false);
     fake.state.activeEmbeddable = null;
     document.querySelector("footer")!.insertAdjacentHTML("beforeend", "<textarea data-task></textarea>");
+    Object.defineProperty(at("[data-task]"), "scrollHeight", { value: 200 });
+    Object.defineProperty(at("[data-task]"), "clientHeight", { value: 100 });
     expect(wheel(at("[data-task]")).defaultPrevented).toBe(false);
     expect(wheel(at("[data-close]"), { trusted: false }).defaultPrevented).toBe(false);
     expect(wheel(at("[data-name]")).defaultPrevented).toBe(false);
     expect(forwardWheel).not.toHaveBeenCalled();
+  });
+});
+
+describe("the wheel over a text field of an inactive node", () => {
+  it("goes on to the canvas from a field with nothing to scroll, and Excalidraw does not hear it a second time", () => {
+    const node = terminal();
+    const at = mountNode(node.id);
+    fakeApi([node]);
+    forwardWheel.mockClear();
+    document.querySelector("footer")!.insertAdjacentHTML("beforeend", "<textarea data-empty></textarea>");
+    const heard = vi.fn();
+    at("[data-empty]").addEventListener("wheel", heard);
+    const event = new WheelEvent("wheel", { deltaY: 40, bubbles: true, cancelable: true });
+    Object.defineProperty(event, "isTrusted", { value: true });
+    at("[data-empty]").dispatchEvent(event);
+    expect(forwardWheel).toHaveBeenCalledExactlyOnceWith(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe("a choice written beside its box", () => {
+  it("is a control as its box is", () => {
+    const at = mountNode("t1");
+    at("footer").insertAdjacentHTML("beforeend", "<label><input type=radio><span data-choice>Yes</span></label>");
+    expect(liveControlAt(at("[data-choice]"))?.control.tagName).toBe("LABEL");
   });
 });
 

@@ -480,3 +480,14 @@ it("does not draw the diff's lines again while a remark is typed (P2-59)", async
   await typeRemark("typing");
   expect(host.querySelector('[data-diff-line="ctx"]')).toBe(before);
 });
+
+it("offers back the remarks Clear dropped", async () => {
+  const remark = { file: "src/a.ts", line: 2, code: "const y = 3;", text: "why three?" };
+  await act(async () => reviewStore.getState().add(remark as never));
+  await act(async () => button("Clear").click());
+  expect(reviewStore.getState().remarks).toEqual([]);
+  const [said, options] = vi.mocked(toast.success).mock.calls.at(-1) as unknown as [string, { action: { label: string; onClick: () => void } }];
+  expect([said, options.action.label]).toEqual(["1 remark cleared", "Undo"]);
+  await act(async () => options.action.onClick());
+  expect(reviewStore.getState().remarks).toEqual([remark]);
+});

@@ -45,8 +45,8 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
   };
   return (
     <AskCard kind="question" icon={MessageCircleQuestion} title={titleOf(ask.questions, t.title)} from={ask.from} more={more}>
-      <form onSubmit={submit} className="flex min-w-0 flex-col gap-3">
-        <div className="-m-0.5 flex max-h-[max(2.5rem,min(18rem,45cqh,100cqh-11.5rem))] min-w-0 flex-col gap-3 overflow-y-auto p-0.5">
+      <form onSubmit={submit} className="flex min-h-0 min-w-0 flex-col gap-3">
+        <div className="-m-0.5 flex max-h-[max(2.5rem,min(18rem,50cqh,100cqh-11.5rem))] min-h-10 min-w-0 flex-col gap-3 overflow-y-auto p-0.5">
           {ask.questions.map((question) => (
             <Asked key={question.id} question={question} draft={drafts[question.id]} shut={sending} change={(draft) => setDrafts((all) => ({ ...all, [question.id]: draft }))} />
           ))}

@@ -139,7 +139,7 @@ export function TableView({ columns, renderNode }: { columns: unknown; renderNod
           onClick={() => setAll((v) => !v)}
           className="flex w-full items-center justify-center gap-1.5 rounded-sm py-1.5 text-xs font-medium text-dp-text-2 hover:bg-dp-hover hover:text-dp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70"
         >
-          <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", all && "rotate-180")} />
+          <ChevronDown aria-hidden className={cn("size-3.5 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", all && "rotate-180")} />
           {all ? t.fewerRows : t.allRows(rows.length)}
         </button>
       )}

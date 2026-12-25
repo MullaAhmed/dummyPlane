@@ -15,6 +15,7 @@ import { stricter } from "./chatMode";
 import { messageOf, type EngineConnection } from "./connection";
 import { firstShell, sameFolder } from "./engine";
 import { heldImport, isImported, markGating } from "./imports";
+import { searchMessages } from "./manage/changes";
 import { nodeOfThread } from "./nodes";
 import { launchModel } from "./launchChat";
 import { engineMessages } from "./messages";
@@ -36,6 +37,8 @@ export interface Conversation {
   /** When it last changed, in ms since 1970. */
   at: number;
   archived?: true;
+  /** The line of a message that has the words, where the title does not. */
+  line?: string;
   /** The card that shows it already: its chat's, or the terminal that holds the session ("Continue as chat" there). */
   card?: { nodeId: string; name: string; terminal?: true };
 }
@@ -77,17 +80,35 @@ const terminalOfSession = (sessionId: string) =>
 
 const holds = (title: string, words: readonly string[]) => words.every((word) => title.toLowerCase().includes(word));
 
+/** How long the search of the messages is waited for. */
+export const SEARCH_WAIT_MS = 8000;
+
+/** The line of each thread's messages that has the words, as the engine finds them; none when it cannot say. */
+async function saidIn(connection: EngineConnection, words: string): Promise<Map<string, string>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const given = new Promise<never[]>((resolve) => (timer = setTimeout(() => resolve([]), SEARCH_WAIT_MS)));
+  const hits = await Promise.race([searchMessages((tag, payload) => connection.call(tag, payload), words).catch(() => []), given]);
+  clearTimeout(timer);
+  const lines = new Map<string, string>();
+  for (const { threadId, snippet } of hits) if (!lines.has(threadId)) lines.set(threadId, snippet.replace(/\s+/g, " ").trim());
+  return lines;
+}
+
 /**
  * The conversations to open: the engine's chats (but the imports nobody gated, `heldImport`), then the Claude sessions
  * saved on the default account (but the engine's own, listed as their chats), of `folder` and holding all `words` when
  * given, newest first, `limit` of each at most.
+ *
+ * With `later` and words, the chats' messages are searched too: the answer is still the title matches, at once, and
+ * `later` is called once with them and, after the chats among them, those whose messages have the words. A search that
+ * fails or takes too long calls it with the title matches alone.
  */
-export async function conversations(query: { words?: string; folder?: string; limit?: number } = {}): Promise<Conversation[]> {
+export async function conversations(query: { words?: string; folder?: string; limit?: number } = {}, later?: (list: Conversation[]) => void): Promise<Conversation[]> {
   const words = (query.words ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const limit = query.limit ?? 50;
   const connection = await connected();
   const { rows, folderOf } = await threadsOf(connection);
-  const chats: Conversation[] = Object.entries(rows)
+  const all: Conversation[] = Object.entries(rows)
     .filter(([id, { record }]) => !heldImport(id, record))
     .map(([id, { record, archived }]): Conversation => {
       const card = cardOfChat(id);
@@ -101,9 +122,9 @@ export async function conversations(query: { words?: string; folder?: string; li
         ...(card ? { card: { nodeId: card, name: nameOf(card) } } : {}),
       };
     })
-    .filter((chat) => holds(chat.title, words) && (!query.folder || (chat.folder !== undefined && sameFolder(chat.folder, query.folder))))
-    .sort((a, b) => b.at - a.at)
-    .slice(0, limit);
+    .filter((chat) => !query.folder || (chat.folder !== undefined && sameFolder(chat.folder, query.folder)))
+    .sort((a, b) => b.at - a.at);
+  const chats = all.filter((chat) => holds(chat.title, words)).slice(0, limit);
   // A session carried into a chat already is that chat, listed or not (another folder's, past the limit).
   const asChats = Object.entries(rows).filter(([id, { record }]) => isImported(id) && !heldImport(id, record)).map(([id]) => id);
   const listed: ClaudeSession[] = await claudeSessionsList({ cwd: query.folder, words: query.words, limit: limit * 2 }).catch(() => []);
@@ -122,7 +143,17 @@ export async function conversations(query: { words?: string; folder?: string; li
         ...(terminal ? { card: { nodeId: terminal, name: nameOf(terminal), terminal: true as const } } : {}),
       };
     });
-  return [...chats, ...sessions];
+  const titled = [...chats, ...sessions];
+  if (later && words.length > 0) {
+    void saidIn(connection, query.words!).then((lines) => {
+      const found = all
+        .filter((chat) => !holds(chat.title, words) && lines.has(chat.id))
+        .slice(0, limit)
+        .map((chat) => ({ ...chat, line: lines.get(chat.id) }));
+      later([...chats, ...found, ...sessions]);
+    });
+  }
+  return titled;
 }
 
 /** Where a conversation is opened, and by whom: an agent's own mode is the most it is given (`ceiling`). */

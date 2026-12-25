@@ -837,6 +837,42 @@ describe("the glass chrome's panes read over any background, in each palette (to
     });
   }
 
+  it("reads every text role at 4.5:1 and the marks at 3:1 at every Opacity and every Dim, the inks solved at the Dim set", async () => {
+    const { GROUND_DIM_MIN, GROUND_DIM_MAX } = await import("@/app/ground");
+    const dims = Array.from({ length: Math.round((GROUND_DIM_MAX - GROUND_DIM_MIN) / 0.05) + 1 }, (_, i) => Math.round((GROUND_DIM_MIN + i * 0.05) * 100) / 100);
+    for (const palette of IDS) {
+      const { canvas, dimMin } = GLASS_SCHEMES[palette];
+      for (const dim of dims) {
+        for (const opacity of OPACITY_STEPS) {
+          const look = paletteLook(palette, DEFAULT_GLASS_FROST, opacity, false, dim);
+          const at = `${palette} at Dim ${dim}, Opacity ${opacity}`;
+          expect(look.short, at).toEqual([]);
+          const v = { ...tokensOf(palette), ...look.vars } as Record<string, string>;
+          for (const picture of ["#FFFFFF", "#000000"]) {
+            for (const [where, bg] of Object.entries(inside(blend(picture, canvas, Math.max(dim, dimMin)), v))) {
+              const inks = SELECTED.includes(where) ? ["--dp-text", "--dp-text-2", "--dp-ok", "--dp-wait"] : ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-accent-ink", "--dp-wait", "--dp-ok", "--dp-danger"];
+              for (const ink of inks) expect(contrast(v[ink], bg), `${ink} on the ${where} over ${picture}, ${at}`).toBeGreaterThanOrEqual(4.5);
+              if (SELECTED.includes(where)) expect(contrast(dangerOnSoft(v), bg), `danger-on-soft on the ${where}, ${at}`).toBeGreaterThanOrEqual(4.5);
+              for (const mark of MARK_TOKENS) expect(contrast(v[mark], bg), `${mark} on the ${where}, ${at}`).toBeGreaterThanOrEqual(3);
+            }
+          }
+        }
+      }
+    }
+  }, 60_000);
+
+  it("keeps the second and third inks apart: a darker picture never brings them closer, and at a Dim of 62 % they are two", () => {
+    const apart = (palette: ThemeChoice, dim: number) => {
+      const { vars } = paletteLook(palette, DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, false, dim);
+      return contrast(vars["--dp-text-2"], vars["--dp-text-3"]);
+    };
+    for (const palette of IDS) {
+      const steps = [0.45, 0.55, 0.62, 0.7, 0.85].map((dim) => apart(palette, dim));
+      expect(steps, palette).toEqual([...steps].sort((a, b) => a - b));
+    }
+    expect(apart("expressive", 0.62)).toBeGreaterThanOrEqual(1.2);
+  });
+
   it("gives Calm a dark hairline for an edge and no line of light, its float shadow under what floats; Expressive its light rims", () => {
     const calm = tokensOf("calm");
     const expressive = tokensOf("expressive");

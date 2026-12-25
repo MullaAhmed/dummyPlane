@@ -733,6 +733,26 @@
   backdrop-filter: none !important;
 }
 
+/* A pane that floats over the canvas has other words under it: with no blur to soften them its tint let them read
+   through its own, so it stands on the pane's opaque reading while the canvas moves. The panes by name (the Edit and
+   Agents panels, menus, popovers, lists, dialogs, toasts, the search), never the canvas's nodes, which move with what
+   is under them. */
+:root[data-palette][data-canvas-moving]
+  :is(
+    [data-agents-panel],
+    [data-selection-panel],
+    [data-palette-backdrop] > .dp-glass-strong,
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
+    [data-waiting-notice]
+  ) {
+  --dp-surface: var(--dp-glass-solid);
+}
+
 /* Inside a pane: the surfaces as thin tints of the ink, the hover the ink's own, no shadow handed down. */
 :root[data-palette]
   :where(

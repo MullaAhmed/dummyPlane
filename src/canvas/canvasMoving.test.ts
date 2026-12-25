@@ -71,8 +71,13 @@ it("is read by the glass alone: every blur off while it is there, the tints as t
   expect(body).toMatch(/^\s*-webkit-backdrop-filter: none !important;\s*backdrop-filter: none !important;\s*$/);
   for (const pane of [".dp-glass", "[data-chat]", "[data-kanban]", "[data-note]", "[data-output]", "[data-file-node]", "[data-browser-node]", "[data-fleet]", "[data-far-card]", "[data-node-chrome]", "[data-terminal-body]", "[data-group-label]", "[data-frost-pane]"]) expect(panes).toContain(pane);
   // A variable on <html>, or a selector that names every element, restyles the whole page as a pan begins and as it ends.
-  expect(css.match(/\[data-canvas-moving\]/g)).toHaveLength(1);
+  expect(css.match(/\[data-canvas-moving\]/g)).toHaveLength(2);
   expect(panes).not.toMatch(/\*|:not\(/);
+  // The second rule: what floats over the canvas stands on the solid ground meanwhile, the panes by name alone.
+  const [, floating, ground] = [...css.matchAll(/:root\[data-palette\]\[data-canvas-moving\]\s*:is\(([^{]*)\) \{([^}]*)\}/g)][1];
+  expect(ground).toMatch(/^\s*--dp-surface: var\(--dp-glass-solid\);\s*$/);
+  for (const pane of ["[data-agents-panel]", "[data-selection-panel]", '[data-slot="popover-content"]', "[data-waiting-notice]"]) expect(floating).toContain(pane);
+  expect(floating).not.toMatch(/\*|:not\(|data-node|data-kanban/);
   expect(css).toMatch(/:root\[data-palette\] \[data-chat\] \{\s*-webkit-backdrop-filter: var\(--dp-glass-blur-node\);\s*backdrop-filter: var\(--dp-glass-blur-node\);\s*\}/);
   expect(css).toMatch(/:root\[data-palette\] :is\(\[data-chat\] > header, \[data-chat\] > \[data-chat-body\], \[data-chat\] \[data-agent-foot\]\) \{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;\s*\}/);
 });

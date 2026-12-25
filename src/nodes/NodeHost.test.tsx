@@ -5,6 +5,8 @@ import { expect, it, vi } from "vitest";
 import type { ExcalidrawEmbeddableElement, NonDeleted } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { NodeHost } from "./NodeHost";
+import { nodesStore } from "@/store/nodes";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 const drawn = vi.hoisted(() => vi.fn());
@@ -67,4 +69,19 @@ it("draws a node no more while the canvas is zoomed: its chrome's text alone fol
   expect(drawn).not.toHaveBeenCalled();
   await act(async () => root.unmount());
   await zoomTo(1);
+});
+
+it("is a group named with its agent and its task, so that its buttons say whose they are", async () => {
+  mockIPC(() => undefined);
+  canvasStore.setState({ frames: [] });
+  await nodesStore.getState().create("a", { workspaceId: "w1", kind: "terminal", payload: { title: "", name: "Flash", agent: "claude", cwd: "C:/code", shell: "default", command: "", task: "Fix the login redirect." } });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<NodeHost element={element} />));
+  const group = host.querySelector("[data-node-id='a']")!;
+  expect(group.getAttribute("role")).toBe("group");
+  expect(group.getAttribute("aria-label")).toContain("Flash: Fix the login redirect");
+  await act(async () => root.unmount());
+  nodesStore.setState({ nodes: {} });
+  clearMocks();
 });

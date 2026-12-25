@@ -199,7 +199,9 @@ export function LiveAgentsCard({ view, now }: { view: HomeView; now: number }) {
             <Who agent={agent} />
             <span className="ml-auto flex shrink-0 items-baseline gap-1.5 text-xs whitespace-nowrap text-dp-text-2">
               <span className={wordInk(agent.tone)}>{agent.label}</span>
-              {agent.since !== undefined && <span className="font-mono tabular-nums">{formatDuration(now - agent.since)}</span>}
+              {agent.since !== undefined && <span>
+                  <Figures text={formatDuration(now - agent.since)} />
+                </span>}
             </span>
           </GoRow>
         ))}

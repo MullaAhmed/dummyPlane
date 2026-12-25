@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
+import { useComposedRefs } from "radix-ui/internal";
 import { ChevronDown, Ellipsis, Folder, Network, Pause, Play, Plus, Search, Shapes, SquareTerminal, X } from "lucide-react";
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -13,7 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
 import { formatDuration } from "@/lib/format";
-import { returnFocus, useOpener } from "@/lib/focusReturn";
+import { focusOpener, returnFocus, useOpener } from "@/lib/focusReturn";
+import { PANEL_MOTION, unpointed } from "@/lib/panelMotion";
 import { useNow } from "@/lib/useNow";
 import { cn } from "@/lib/utils";
 import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
@@ -33,8 +35,8 @@ import { isCanvas, isOutput, useWorkspaces, type Workspace } from "@/store/works
 import { AgentMenu } from "./AgentMenu";
 import { CloseFinishedButton } from "./CloseFinishedButton";
 import { AgentRow, useRowPill } from "./AgentRow";
-import { setAgentsFilter, setAgentsPanel, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
-import { canPause, canResume, pauseAll, resumeAll, workspaceTerminalIds } from "./broadcast";
+import { setAgentsFilter, setAgentsPanel, takeAgentsKeyboard, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
+import { canPause, canResume, pauseAll, pausedStore, resumeAll, workspaceTerminalIds } from "./broadcast";
 import { AGENTS, INDIGO } from "./catalog";
 import { PANEL_FILTERS, type PanelFilter } from "./agentsView";
 import { GroupMenu } from "./GroupMenu";
@@ -158,20 +160,46 @@ function useElsewhere(filter: PanelFilter, query: string): Elsewhere {
  * the project's other canvases; its second tab lists the other projects with an active agent, under the same filters
  * (sessionsView.ts).
  */
-export function AgentsPanel() {
+export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
   const t = useMessages(agentsMessages).panel;
   // On screen, it holds the lane: the work area, the work windows and the camera keep clear of it.
   useLaneOccupant("agents");
   const filter = useAgentsPanel((s) => s.filter);
   const view = useAgentsPanel((s) => s.view);
+  // Closed, it is still drawn while its exit runs (ProjectView's `Presence`).
+  const open = useAgentsPanel((s) => s.open);
+  const [openedAtOnce] = useState(unpointed);
   // The room the Resume offer takes, a line more when it names the finished sub-agents it leaves stopped.
   const offerRoom = useStore(resumeOfferStore, resumeOfferRoom);
   // Its Close gives the keyboard back to what opened it (the title bar's count, or what had it before the palette), else to that button.
   const opener = useOpener();
   const panel = useRef<HTMLElement>(null);
+  const panelRefs = useComposedRefs(panel, ref);
   const closePanel = () => {
-    returnFocus(opener, panel.current) || returnFocus(document.querySelector<HTMLElement>("[data-agents-toggle]"), panel.current);
+    returnFocus(from.current, panel.current) || returnFocus(document.querySelector<HTMLElement>("[data-agents-toggle]"), panel.current);
     setAgentsPanel(false);
+  };
+  // Asked for again while it still leaves, it is the same panel: it takes the keyboard again, from where it is now.
+  const left = useRef(false);
+  const from = useRef(opener);
+  useEffect(() => {
+    if (!open) return void (left.current = true);
+    if (left.current) from.current = focusOpener() ?? from.current;
+    left.current = false;
+    if (!takeAgentsKeyboard()) return;
+    // A mouse press on the title's count leaves the keyboard on it: every other way in was a key or the search, so it comes in.
+    if (from.current?.matches("[data-agents-toggle]:not(:focus-visible)")) return;
+    // After the search has closed and given the keyboard back to where it was.
+    const timer = setTimeout(() => panel.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true }));
+    return () => clearTimeout(timer);
+  }, [open]);
+  /** Escape closes the panel, the last thing to hear it: a field, a menu or a dialog of the panel has it first, and no agent gets it. */
+  const onEscape = (e: ReactKeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    if (e.key !== "Escape" || e.defaultPrevented || !panel.current?.contains(target) || target.closest("input, textarea, [contenteditable]")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closePanel();
   };
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -191,10 +219,14 @@ export function AgentsPanel() {
 
   return (
     <aside
-      ref={panel}
+      ref={panelRefs}
       data-agents-panel=""
+      onKeyDown={onEscape}
+      data-state={open ? "open" : "closed"}
+      data-instant={(open ? openedAtOnce : unpointed()) ? "" : undefined}
+      inert={!open}
       aria-label={t.title}
-      className="dp-glass-strong absolute z-30 flex w-84 flex-col overflow-hidden rounded-xl p-2"
+      className={cn("dp-glass-strong absolute z-30 flex w-84 origin-top-right flex-col overflow-hidden rounded-xl p-2", PANEL_MOTION)}
       // A dropdown: as tall as its content, down to the lane's foot at most, or one gap above the Resume offer.
       style={{ right: LANE_RIGHT, top: LANE_TOP, maxHeight: `calc(100% - ${LANE_TOP + (offerRoom === null ? LANE_BOTTOM : offerRoom + FLOAT_INSET)}px)` }}
     >
@@ -288,11 +320,12 @@ function AgentsActions() {
   const nodes = useNodes((s) => s.nodes);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
+  const pausedAt = useStore(pausedStore, (s) => s.pausedAt);
   // What Pause all and Resume all would act on, read as the broadcast reads it: running agents at work, running agents at rest.
   const facts = nodeIds.flatMap((id) => {
     const payload = terminalOf(nodes[id]);
     if (!payload || payload.oneShot) return [];
-    return [{ agent: payload.agent, running: statuses[id]?.state === "running", activity: activities[id]?.activity }];
+    return [{ agent: payload.agent, running: statuses[id]?.state === "running", activity: activities[id]?.activity, chat: payload.engine !== undefined, paused: pausedAt[id] !== undefined }];
   });
   const canPauseAny = facts.some(canPause);
   const canResumeAny = facts.some(canResume);

@@ -118,9 +118,9 @@ describe("removeNodes, on the canvas on screen", () => {
     expect(find(screen, "note").isDeleted).toBe(true);
   });
 
-  it("registers a quick note's id, no board's, for the toast of its own to skip", () => {
+  it("registers a quick note's id and a board's, for the toasts of their own to skip", () => {
     removeNodes("w1", ["board", "note"]);
-    expect([...quietlyRemoved]).toEqual(["note"]);
+    expect([...quietlyRemoved].sort()).toEqual(["board", "note"]);
   });
 
   it("does nothing, and says so, when no node of the list stands live", () => {
