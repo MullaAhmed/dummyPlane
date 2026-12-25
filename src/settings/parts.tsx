@@ -1,53 +1,113 @@
 import { createContext, forwardRef, useContext, useId, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
-import { HOVERED_BOX, QUIET_BOX } from "@/canvas/ExtensionList";
+import { PANEL_SWITCH } from "@/canvas/SwitchRow";
 import { PanelTabs, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 /*
- * The parts a "form" section of the Settings page is written with (`sections.tsx`): its groups and its rows. A group
- * is a heading over a card, its rows parted by hairlines (the Settings audit of 2026-12-11, VIS-01 and VIS-02): the
- * heading is the strongest line of the group, and a rule leads the eye from a row's name to its control. A row reads
- * as the edit panel's switches do (`ExtensionList`): the name in the UI step, what it does under it, the control at
- * the right, and for an on/off setting the quiet box, the whole row its label.
+ * The parts the Settings page's sections are written with (`sections.tsx`). Every page is read from top to bottom, on one
+ * left edge (the user, 2026-12-25): a group's name stands in a label column at the left with its rows at the right, parted
+ * by hairlines, and no box is drawn round it. Where the page is narrow the name folds above its rows. A row reads as the
+ * edit panel's switches do: the name in the UI step, what it does under it, the control at the right.
+ * The edge, the widths and the columns are set here and nowhere else (`pageLayout.test.ts` holds it).
  */
 
-/** Whether a row stands in a group's card (`SettingsGroup`), which pads it and rules it; alone, it keeps its own edge. */
+/** Whether a row stands in a group (`SettingsGroup`), whose hairlines part it from the next; alone, it is tighter. */
 const InGroup = createContext(false);
 
-/**
- * A group's heading: the UI step in the first ink at 600, a step over its rows' names (400) and two over their hints.
- * Not `.dp-label`, the quiet label of a panel's part, which must not be resized where it is used.
- */
+/** The heading of a part inside a page: the UI step in the first ink at 600, over its rows' names and their hints. */
 export const GROUP_HEADING = "text-(length:--text-ui) leading-5 font-semibold text-dp-text";
 
-/**
- * The groups of a form, side by side where the pane has room: columns of 24rem at least, as many as fit (one in a
- * 960 px window, two at 1,440, three at 1,920), each group whole in its column. The pane's width is used by the
- * groups, not left blank beside one long column (VIS-02).
- */
-export const GROUP_COLUMNS = "columns-[24rem] gap-x-6 *:mb-6";
+/** A group's name in the label column: a step over its rows' names, two under the page's title. */
+const GROUP_NAME = "min-w-0 text-base leading-6 font-medium text-pretty text-dp-text";
 
 /**
- * A section's name, over its groups: what the list's row says, as a heading. It leads the section at the dialog
- * title's step (`text-base`), a step over the page's own header and two over the groups' labels.
+ * The page's left edge and where its content ends at the right: one edge for every section, the same under the head, the
+ * tabs, the groups and the lists. What scrolls spans the pane, so its scrollbar stands at the pane's end.
  */
+export const PAGE_EDGE = "px-6 @4xl/page:pl-12 @4xl/page:pr-[max(3rem,calc(100%-var(--settings-end,100%)))]";
+
+/** How far a page's content reaches from the pane's left: a page of forms, and a page with a list beside a detail. */
+export const PAGE_WIDTH = { form: "[--settings-end:64.5rem]", list: "[--settings-end:85.5rem]" } as const;
+
+/** What scrolls under a head with no rule between them: once scrolled, its first lines fade out instead of being cut. */
+const UNDER_HEAD = "scroll-fade-t [--scroll-fade-size:1.5rem] [--scroll-fade-reveal:1.5rem]";
+
+/** A page of groups, one under the other, scrolling as a whole. `FORM_COLUMN` inside it is what the groups measure. */
+// The scrollbar's 8 px are kept in the right margin whether it scrolls or not: the groups end where the head and the tabs do.
+export const FORM_PAGE = cn("min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]", UNDER_HEAD, PAGE_EDGE, "pr-4 @4xl/page:pr-[calc(max(3rem,100%-var(--settings-end,100%))-0.5rem)]");
+export const FORM_COLUMN = "@container/form flex min-w-0 flex-col gap-8 pt-(--page-top,0.5rem) pb-10";
+
+/** What a person reads as sentences keeps a line's length. */
+export const PROSE = "max-w-[62ch]";
+
+/** A list and, beside it, what its chosen row shows. */
+export const LIST_PAGE = cn("flex min-h-0 flex-1 gap-6 pt-(--page-top,0.5rem) @4xl/page:gap-12", PAGE_EDGE);
+
+/** The page of the chosen row, beside the list: its head stays, `DETAIL_PAGE` scrolls under it, with room for focus rings. */
+export const DETAIL = "@container/detail relative flex min-h-0 min-w-0 flex-1 flex-col";
+export const DETAIL_HEAD = "flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pb-4";
+export const DETAIL_TITLE = "min-w-0 truncate text-lg leading-6 font-medium text-dp-text";
+// The gutter is kept whether it scrolls or not, in the page's right margin: the content ends on one line in every page.
+export const DETAIL_PAGE = cn("-mr-4 -ml-2 min-h-0 flex-1 overflow-y-auto pr-2 pb-8 pl-2 [scrollbar-gutter:stable]", UNDER_HEAD);
+
+/**
+ * A part of a detail: its name in a column at the left, what it holds at the right, a hairline over both. Narrow, the
+ * name stands over it. `heading`: its step, h4 where the detail has no heading of its own over it. `htmlFor`: the name
+ * labels one field; `hint`: a line before the field.
+ */
+export function DetailPart({ label, heading: Heading = "h5", htmlFor, hint, children, ...data }: { label: ReactNode; heading?: "h4" | "h5"; htmlFor?: string; hint?: ReactNode; children: ReactNode } & { [key: `data-${string}`]: string | undefined }) {
+  const id = useId();
+  const name = "text-(length:--text-ui) leading-5 font-medium text-dp-text";
+  return (
+    <section {...data} aria-labelledby={id} className="grid gap-x-8 gap-y-2 border-t border-dp-line py-4.5 @2xl/detail:grid-cols-[9.5rem_minmax(0,1fr)]">
+      {htmlFor ? (
+        <label id={id} htmlFor={htmlFor} className={name}>
+          {label}
+        </label>
+      ) : (
+        <Heading id={id} className={name}>
+          {label}
+        </Heading>
+      )}
+      <div className="flex min-w-0 flex-col gap-2">
+        {hint}
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** Where the page's head takes a section's own action ("New skill"): null until the head is drawn, undefined with no page. */
+export const HeadActions = createContext<HTMLElement | null | undefined>(undefined);
+
+/** A section's action, drawn at the right of the page's title; with no page round the section, where it is written. */
+export function SectionActions({ children }: { children: ReactNode }) {
+  const head = useContext(HeadActions);
+  if (head === undefined) return <div className="flex justify-end">{children}</div>;
+  return head && createPortal(children, head);
+}
+
+/** A section's name, over all it holds: the page's title, the step of Home's. */
 export function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h3 className={cn("shrink-0 text-base font-medium text-dp-text", className)}>{children}</h3>;
+  return <h3 className={cn("shrink-0 text-2xl font-medium tracking-tight text-dp-text", className)}>{children}</h3>;
 }
 
 /**
- * The head of every section, drawn by the page (`SettingsPage.tsx`), never by a section: its name and, under it, one
- * line on what the section holds, at one place and one padding whatever the section lays out under it (the Settings
- * audit of 2026-12-11, DS-01). It stays while the section's content scrolls, a hairline under it.
+ * The head of every section, drawn by the page (`SettingsPage.tsx`), never by a section: its name, one line on what the
+ * section holds, and at the right the section's own action (`SectionActions`), at one place whatever stands under it.
  */
-export function SectionHeader({ title, description }: { title: string; description?: string }) {
+export function SectionHeader({ title, description, actionsRef }: { title: string; description?: string; actionsRef?: (slot: HTMLElement | null) => void }) {
   return (
-    <header data-section-header className="shrink-0 border-b border-dp-line px-6 pt-5 pb-4">
-      <SectionTitle>{title}</SectionTitle>
-      {/* Not in a window too short to spare its line (600 px, the smallest): the name alone, the rows keep the room (PLAT-01). */}
-      {description && <p className={cn("mt-1 max-w-2xl [@media(max-height:640px)]:hidden", SETTING_HINT)}>{description}</p>}
+    <header data-section-header className={cn("flex shrink-0 items-start gap-6 pt-7 pb-4", PAGE_EDGE)}>
+      <div className="min-w-0 flex-1">
+        <SectionTitle>{title}</SectionTitle>
+        {/* Not in a window too short to spare its line (600 px, the smallest): the name alone, the rows keep the room (PLAT-01). */}
+        {description && <p className={cn("mt-0.5 [@media(max-height:640px)]:hidden", PROSE, SETTING_HINT)}>{description}</p>}
+      </div>
+      {actionsRef && <div ref={actionsRef} data-section-actions className="flex shrink-0 items-center gap-2 pt-1 empty:hidden" />}
     </header>
   );
 }
@@ -73,7 +133,8 @@ export function SectionTabs<T extends string>({
 }) {
   return (
     <PanelTabs value={value} onValueChange={(next) => onValueChange(next as T)} className="min-h-0 flex-1">
-      <div data-section-tabs className="flex shrink-0 flex-wrap items-end gap-x-6 border-b border-dp-line px-6">
+      <div className={cn("shrink-0", PAGE_EDGE)}>
+      <div data-section-tabs className="flex flex-wrap items-end gap-x-6 border-b border-dp-line">
         <PanelTabsList look="line" className="w-auto border-b-0">
           {tabs.map((tab) => (
             <PanelTabsTrigger key={tab.value} value={tab.value} data-section-tab={tab.value}>
@@ -88,13 +149,14 @@ export function SectionTabs<T extends string>({
         </PanelTabsList>
         {aside && <div className="ml-auto flex min-w-0 items-center py-1.5">{aside}</div>}
       </div>
+      </div>
       {children}
     </PanelTabs>
   );
 }
 
 /** A panel of `SectionTabs`: the whole of what is left under the tabs, laid out and scrolled by what it holds. */
-export const SECTION_TAB_PANEL = "flex min-h-0 flex-1 flex-col";
+export const SECTION_TAB_PANEL = "flex min-h-0 flex-1 flex-col [--page-top:1.5rem]";
 
 /**
  * A choice in one line, its name before it: what stands at the right of a section's tabs. `control` gets the id it
@@ -162,10 +224,12 @@ export const GALLERY_CARD = "flex flex-col gap-2 rounded-lg border border-dp-lin
 export const LIST_GROUP_LABEL = "dp-label px-2 pt-3 pb-1 first:pt-1";
 
 /**
- * The list down a section's side, beside what its chosen row shows: 176 px on a narrow section (a 960 px window), 256 px
- * where the section is wide (its parent is the size container), a hairline at its right.
+ * The list down a section's side, beside what its chosen row shows: 192 px in a narrow window, 264 px where the page is
+ * wide. Its rows' text stands on the page's edge, their fill 8 px past it at both sides.
  */
-export const SIDE_LIST = "flex w-44 shrink-0 flex-col border-r border-dp-line @3xl:w-64";
+export const SIDE_LIST = "-mx-2 flex w-48 shrink-0 flex-col @4xl/page:w-66";
+/** What scrolls in the list. */
+export const SIDE_ROWS = "min-h-0 flex-1 overflow-y-auto pb-6";
 
 /**
  * A row of a list down a section's side: the section list, the agent presets, the fleet types, the menus. One row for
@@ -224,33 +288,53 @@ export const ListRow = forwardRef<
 });
 
 /**
- * A group of rows: its heading (`GROUP_HEADING`), which names the group for a screen reader too, over a card whose
- * rows are parted by hairlines. Unlabelled, the card alone sets the rows apart. Never broken across two columns.
+ * A group of rows: its name in the label column, which names the group for a screen reader too, and its rows at the
+ * right between hairlines. Under the name, how it is meant or what acts on all of it (`aside`). Unlabelled, its rows
+ * stand where the others do. Narrow, the name folds above them.
  */
-export function SettingsGroup({ label, children }: { label?: string; children: ReactNode }) {
+export function SettingsGroup({ label, count, aside, children, ...data }: { label?: string; count?: ReactNode; aside?: ReactNode; children: ReactNode } & { [key: `data-${string}`]: string | undefined }) {
   const id = useId();
   return (
-    <section data-settings-group aria-labelledby={label ? id : undefined} className="flex break-inside-avoid flex-col gap-2">
+    <section
+      data-settings-group
+      {...data}
+      aria-labelledby={label ? id : undefined}
+      className="grid gap-y-2 @3xl/form:grid-cols-[14.5rem_minmax(0,1fr)] @3xl/form:gap-x-12 @2xl/detail:grid-cols-[9.5rem_minmax(0,1fr)] @2xl/detail:gap-x-8"
+    >
       {label && (
-        <h4 id={id} className={GROUP_HEADING}>
-          {label}
-        </h4>
+        // Its line stands on the first row's name.
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-start @3xl/form:flex-col @3xl/form:items-start @3xl/form:pt-2.5 @2xl/detail:pt-2.5">
+          <h4 id={id} className={GROUP_NAME}>
+            {label}
+            {count !== undefined && <span className="ml-2 font-mono text-xs font-normal text-dp-text-2 tabular-nums">{count}</span>}
+          </h4>
+          {aside}
+        </div>
       )}
-      <InGroup.Provider value>
-        <div className="flex flex-col divide-y divide-dp-line overflow-hidden rounded-lg border border-dp-line">{children}</div>
-      </InGroup.Provider>
+      <Rows className="@3xl/form:col-start-2 @2xl/detail:col-start-2">{children}</Rows>
     </section>
   );
 }
 
+/** Rows parted by hairlines, one over the first and one under the last: a group's, or alone at the head of a detail. */
+export function Rows({ children, className, ...data }: { children: ReactNode; className?: string } & { [key: `data-${string}`]: string | undefined }) {
+  return (
+    <InGroup.Provider value>
+      <div {...data} className={cn("flex min-w-0 flex-col divide-y divide-dp-line border-y border-dp-line", className)}>
+        {children}
+      </div>
+    </InGroup.Provider>
+  );
+}
+
 /**
- * What stands in a group's card and is no row: a line of text over a choice, a table. It takes the card's padding
- * once, for all it holds: a row inside it keeps its own edge.
+ * What stands in a group and is no row: a line of text over a choice, a table. It takes a row's room once, for all it
+ * holds: a row inside it is tighter.
  */
 export function GroupBlock({ children, className }: { children: ReactNode; className?: string }) {
   const inGroup = useContext(InGroup);
   return (
-    <div className={cn(inGroup && "px-3 py-2.5", className)}>
+    <div className={cn(inGroup && "py-3", className)}>
       <InGroup.Provider value={false}>{children}</InGroup.Provider>
     </div>
   );
@@ -264,12 +348,12 @@ export const SETTING_HINT = "text-(length:--text-ui) leading-5 text-pretty text-
 
 /** A row's name and, under it, what it does: whole, wrapping, never cut. */
 function RowText({ label, hint, hintId, htmlFor, greyed }: { label: string; hint?: ReactNode; hintId: string; htmlFor?: string; greyed?: boolean }) {
-  const name = <span className={cn("block text-(length:--text-ui) leading-5", greyed ? "text-dp-text-3" : "text-dp-text")}>{label}</span>;
+  const name = <span className={cn("block text-(length:--text-ui) leading-5 font-medium", greyed ? "text-dp-text-3" : "text-dp-text")}>{label}</span>;
   return (
     <>
       {htmlFor ? <label htmlFor={htmlFor}>{name}</label> : name}
       {hint && (
-        <span id={hintId} className={cn("block", SETTING_HINT)}>
+        <span id={hintId} className={cn("block", PROSE, SETTING_HINT)}>
           {hint}
         </span>
       )}
@@ -277,45 +361,66 @@ function RowText({ label, hint, hintId, htmlFor, greyed }: { label: string; hint
   );
 }
 
+/** The control's place at a row's end: level with the name and its first line, however long what follows is. */
+const rowEnd = (hint: boolean) => cn("flex shrink-0 items-center self-start", hint ? "h-10" : "h-5");
+const ROW = "min-h-11 gap-6";
+
 /**
- * An on/off setting: the row is the checkbox's label, so a press anywhere on it turns it. Its fill follows the
- * pointer at once, as every row the pointer sweeps (docs/design-system.md, Motion).
+ * An on/off setting: the app's switch at the row's end, the whole row its label, so a press anywhere on it turns it. The
+ * row's fill follows the pointer at once, 8 px past its text (docs/design-system.md, Motion). The switch shows `checked`
+ * alone: a setting that asks first (Full auto) moves it once the answer is in.
  */
 export function ToggleRow({
   label,
   hint,
   checked,
   onCheckedChange,
+  disabled,
+  pending,
   ...data
 }: {
   label: string;
   hint?: ReactNode;
   checked: boolean;
   onCheckedChange: (on: boolean) => void;
+  disabled?: boolean;
+  /** This very switch is being turned: a mark beside it, and a screen reader hears it is busy. */
+  pending?: ReactNode;
 } & { [key: `data-${string}`]: string | undefined }) {
   const id = useId();
   const hintId = useId();
   const inGroup = useContext(InGroup);
+  const room = inGroup ? "py-3" : "py-1.5";
   return (
-    <div {...data} className={cn("group/row flex min-h-10 items-center gap-3 hover:bg-dp-hover", inGroup ? "px-3 py-2" : "-mx-2 rounded-md px-2 py-1.5")}>
-      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
-        <RowText label={label} hint={hint} hintId={hintId} />
+    <div {...data} className={cn("group/row relative isolate flex before:absolute before:inset-y-0 before:-inset-x-2 before:-z-10 before:rounded-md", !disabled && "hover:before:bg-dp-hover")}>
+      <label
+        htmlFor={id}
+        // A button in the hint (`MoreAbout`) keeps its press, by the pointer or a key: the label hands it to no switch.
+        onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()}
+        className={cn("min-w-0 flex-1 pr-6", room, disabled ? "cursor-not-allowed" : "cursor-pointer")}
+      >
+        <RowText label={label} hint={hint} hintId={hintId} greyed={disabled} />
       </label>
-      {/* Named by its name alone, as the edit panel's rows are: the label wraps the hint too, which is its description. */}
-      <Checkbox
-        id={id}
-        aria-label={label}
-        aria-describedby={hint ? hintId : undefined}
-        checked={checked}
-        onCheckedChange={(next) => onCheckedChange(next === true)}
-        className={cn(QUIET_BOX, HOVERED_BOX)}
-      />
+      <span className={cn("box-content gap-3", room, rowEnd(Boolean(hint)))}>
+        {pending}
+        {/* Named by its name alone, as the edit panel's rows are: the label wraps the hint too, which is its description. */}
+        <Switch
+          id={id}
+          aria-label={label}
+          aria-describedby={hint ? hintId : undefined}
+          aria-busy={pending ? true : undefined}
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={onCheckedChange}
+          className={cn(PANEL_SWITCH, !disabled && "data-unchecked:group-hover/row:border-dp-text-2")}
+        />
+      </span>
     </div>
   );
 }
 
 /**
- * A setting set by another control than a box (a list to choose from, a button that asks): its name at the left, the
+ * A setting set by another control than a switch (a list to choose from, a button that asks): its name at the left, the
  * control at the right. `control` gets the id it must take (the name labels it) and the hint's id, for its
  * `aria-describedby`. A button names itself (`labels={false}`): a label would take its name's place.
  */
@@ -338,11 +443,11 @@ export function SettingRow({
   const hintId = useId();
   const inGroup = useContext(InGroup);
   return (
-    <div {...data} className={cn("flex min-h-10 gap-3", stacked ? "flex-col gap-1.5" : "items-center", inGroup ? "px-3 py-2" : "py-1.5")}>
+    <div {...data} className={cn("flex", ROW, stacked && "flex-col gap-2", inGroup ? "py-3" : "py-1.5")}>
       <div className="min-w-0 flex-1">
         <RowText label={label} hint={hint} hintId={hintId} htmlFor={labels ? id : undefined} />
       </div>
-      <div className={stacked ? "min-w-0" : "shrink-0"}>{control({ id, describedBy: hint ? hintId : undefined })}</div>
+      <div className={stacked ? "min-w-0" : cn("min-h-5", hint ? "flex min-h-10 shrink-0 items-center self-start" : "-my-1 shrink-0")}>{control({ id, describedBy: hint ? hintId : undefined })}</div>
     </div>
   );
 }
@@ -350,5 +455,5 @@ export function SettingRow({
 /** Actions side by side, the app's outline buttons, wrapping when the column is narrow. */
 export function ButtonRow({ children }: { children: ReactNode }) {
   const inGroup = useContext(InGroup);
-  return <div className={cn("flex flex-wrap items-center gap-2", inGroup ? "px-3 py-2.5" : "py-1.5")}>{children}</div>;
+  return <div className={cn("flex flex-wrap items-center gap-2", inGroup ? "py-3" : "py-1.5")}>{children}</div>;
 }

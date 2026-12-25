@@ -40,7 +40,11 @@ export function NoteReader({ text, notes, onOpen, onCreate, inset = false }: Pro
         case "text":
           return span.text;
         case "strong":
-          return <strong key={i}>{span.text}</strong>;
+          return (
+            <strong key={i} className="font-semibold">
+              {span.text}
+            </strong>
+          );
         case "em":
           return <em key={i}>{span.text}</em>;
         case "strike":

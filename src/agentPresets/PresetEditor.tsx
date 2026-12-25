@@ -17,7 +17,7 @@ import type { Permission } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { MODEL_CHOICES, MODEL_ID, modelLabel, type EffortLevel } from "@/mission/router";
 import { permissionHelpFor } from "@/canvas/permissionHelp";
-import { GROUP_HEADING, SETTING_HINT } from "@/settings/parts";
+import { DETAIL, DETAIL_PAGE, DetailPart, PROSE, SETTING_HINT } from "@/settings/parts";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { IconButton } from "@/shell/buttons";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
@@ -69,9 +69,9 @@ export function PresetEditor(props: {
   const { preset } = props;
   return (
     // The next edit takes the footer's "Saved" away: its save says it again.
-    <section aria-label={preset.name} data-preset-editor={preset.id} onInputCapture={() => clearSaved(preset.id)} className="@container/editor flex min-h-0 min-w-0 flex-1 flex-col">
-      <div data-preset-scroll className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex max-w-4xl flex-col gap-6 px-6 pt-4 pb-8">
+    <section aria-label={preset.name} data-preset-editor={preset.id} onInputCapture={() => clearSaved(preset.id)} className={DETAIL}>
+      <div data-preset-scroll className={DETAIL_PAGE}>
+        <div className="flex flex-col">
           <Head {...props} />
           <PresetKit projectId={props.projectId} preset={preset} cwd={props.cwd} lists={props.lists} onRetryLists={props.onRetryLists} missing={props.missing} />
           <Launch {...props} />
@@ -120,7 +120,7 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
     if (next !== (preset.description ?? "")) void savePreset(projectId, preset.id, { description: next });
   };
   return (
-    <header className="flex flex-col gap-1.5">
+    <header className="flex flex-col gap-1.5 pb-4">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <div data-preset-name="" className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
           <Input
@@ -146,7 +146,7 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
             }}
             spellCheck={false}
             // The page's title, written in place: a step over the fields, the field's frame quiet until pointed at.
-            className="-mx-2 h-9 w-[calc(100%+1rem)] border-transparent px-2 text-base font-medium bg-transparent focus-visible:border-dp-field-edge"
+            className="-mx-2 h-9 w-[calc(100%+1rem)] border-transparent px-2 text-lg font-medium bg-transparent focus-visible:border-dp-field-edge"
           />
           {nameError ? (
             <p id={nameHint} role="alert" className="text-(length:--text-ui) leading-5 text-dp-danger">
@@ -258,7 +258,6 @@ function Launch(props: Parameters<typeof PresetEditor>[0]) {
   const t = useMessages(agentPresetsMessages);
   const g = t.general;
   const sel = useMessages(canvasMessages).selection;
-  const headingId = useId();
   const save = (patch: Parameters<typeof savePreset>[2]) => void savePreset(projectId, preset.id, patch);
   // A CLI that lists its models (Codex's catalog) names them here, and its effort levels follow the model chosen.
   const listsModels = agent !== "claude" && presetTakes(agent, "model") && can(agent, "modelList");
@@ -268,11 +267,8 @@ function Launch(props: Parameters<typeof PresetEditor>[0]) {
   const withUltra = effortLevelsShown(listsModels ? listed : null, preset.model ?? undefined);
   if (!(["model", "effort", "permission"] as const).some((part) => presetTakes(agent, part))) return null;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h4 id={headingId} className={GROUP_HEADING}>
-        {g.launch}
-      </h4>
-      <div className="grid grid-cols-1 gap-x-4 gap-y-3 @lg/editor:grid-cols-3">
+    <DetailPart heading="h4" label={g.launch}>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 @lg/detail:grid-cols-3">
         {presetTakes(agent, "model") && (
           <Field label={g.model} hint={preset.model ? undefined : routedAgents().includes(agent) ? g.modelHint : undefined}>
             {({ id, describedBy }) => <ModelControl id={id} describedBy={describedBy} preset={preset} listed={listsModels ? listed : null} onChange={(model) => save({ model })} wide />}
@@ -313,7 +309,7 @@ function Launch(props: Parameters<typeof PresetEditor>[0]) {
           </Field>
         )}
       </div>
-    </section>
+    </DetailPart>
   );
 }
 
@@ -462,15 +458,7 @@ function Instructions({ projectId, preset }: { projectId: string; preset: AgentP
   };
   const lines = text ? text.split(/\r?\n/).length : 0;
   return (
-    <section className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <label htmlFor={id} className={GROUP_HEADING}>
-          {t.label}
-        </label>
-        <p id={hint} className={cn(SETTING_HINT, "text-dp-text-3")}>
-          {t.hint}
-        </p>
-      </div>
+    <DetailPart label={t.label} htmlFor={id} hint={<p id={hint} className={cn(PROSE, SETTING_HINT, "text-dp-text-3")}>{t.hint}</p>}>
       <Textarea
         id={id}
         data-preset-instructions=""
@@ -484,6 +472,6 @@ function Instructions({ projectId, preset }: { projectId: string; preset: AgentP
         className="field-sizing-content min-h-48 max-h-[70vh] text-(length:--text-ui) leading-6 md:text-(length:--text-ui)"
       />
       {text && <p className="text-xs text-dp-text-3 tabular-nums">{t.size(lines, text.length)}</p>}
-    </section>
+    </DetailPart>
   );
 }

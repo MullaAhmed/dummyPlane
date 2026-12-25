@@ -105,7 +105,7 @@ export function ModelLevels() {
   return (
     <section data-model-levels aria-labelledby={title} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h5 id={title} className="min-w-0 flex-1 text-(length:--text-ui) leading-5 text-dp-text">
+        <h5 id={title} className="min-w-0 flex-1 text-(length:--text-ui) leading-5 font-medium text-dp-text">
           {t.title}
         </h5>
         {/* One agent's ladder at a time: with a single agent there is nothing to switch. */}
@@ -133,7 +133,7 @@ export function ModelLevels() {
         {LEVEL_KEYS.map((level) => (
           <li key={level} data-level={level} className="flex min-h-10 items-center gap-3 py-1.5">
             <span className="min-w-0 flex-1">
-              <span className="block text-(length:--text-ui) leading-5 text-dp-text">{t.levels[level]}</span>
+              <span className="block text-(length:--text-ui) leading-5 font-medium text-dp-text">{t.levels[level]}</span>
               <span className="block text-xs text-pretty text-dp-text-2">{t.levelHints[level]}</span>
             </span>
             <Rung ladder={cli} level={level} offered={offered} installed={installed} lists={lists} describedBy={refused.size > 0 ? format : undefined} onRefused={onRefused} />

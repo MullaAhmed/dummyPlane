@@ -10,7 +10,7 @@ import { menusMessages } from "@/menus/messages";
 import { useMenuEntries } from "@/menus/useMenuEntries";
 import { IconButton } from "@/shell/buttons";
 import { MARK } from "@/agentPresets/Marks";
-import { LIST_GROUP_LABEL, ListRow, SIDE_LIST } from "../parts";
+import { DETAIL, DETAIL_PAGE, LIST_GROUP_LABEL, LIST_PAGE, ListRow, SIDE_LIST, SIDE_ROWS } from "../parts";
 import { RingEditor } from "./menus/RingEditor";
 import { EDITOR_COLUMN, Group, nameOfKey, ResetBar } from "./menus/shared";
 
@@ -100,7 +100,8 @@ function MenuEditor({ menu }: { menu: MenuId }) {
   // The sections that hold a row: an emptied one draws no hairline, as in the menu.
   const shown = list.sections.filter((section) => section.keys.length > 0);
   return (
-    <div data-menu-editor={menu} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-4">
+    <div className={DETAIL}>
+    <div data-menu-editor={menu} className={DETAIL_PAGE}>
       <div className={EDITOR_COLUMN}>
       {list.pinned.length > 0 && (
         <Group label={t.groups.pinned}>
@@ -135,6 +136,7 @@ function MenuEditor({ menu }: { menu: MenuId }) {
       <ResetBar menu={menu} />
       </div>
     </div>
+    </div>
   );
 }
 
@@ -160,8 +162,8 @@ export default function MenusSection() {
     />
   );
   return (
-    <div className="@container flex min-h-0 flex-1">
-      <nav aria-label={t.title} className={cn(SIDE_LIST, "gap-0.5 overflow-y-auto p-2")}>
+    <div className={LIST_PAGE}>
+      <nav aria-label={t.title} className={cn(SIDE_LIST, SIDE_ROWS, "flex-none gap-0.5")}>
         <h4 className={LIST_GROUP_LABEL}>{t.navGroups.rings}</h4>
         {RING_MENUS.map(pick)}
         <h4 className={LIST_GROUP_LABEL}>{t.navGroups.menus}</h4>

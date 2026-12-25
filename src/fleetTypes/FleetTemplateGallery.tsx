@@ -2,7 +2,7 @@ import { MARK } from "@/agentPresets/Marks";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { CARD_GRID, GALLERY_CARD, SETTING_HINT } from "@/settings/parts";
+import { CARD_GRID, FORM_PAGE, GALLERY_CARD, SETTING_HINT } from "@/settings/parts";
 import { fleetTypesMessages } from "./messages";
 import { sameName } from "./read";
 import type { FleetType, FleetTypeTemplate } from "./types";
@@ -15,7 +15,7 @@ import type { FleetType, FleetTypeTemplate } from "./types";
 export function FleetTemplateGallery({ templates, types, onPick }: { templates: readonly FleetTypeTemplate[]; types: readonly FleetType[]; onPick: (template: FleetTypeTemplate) => void }) {
   const t = useMessages(fleetTypesMessages);
   return (
-    <div data-template-gallery className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+    <div data-template-gallery className={cn(FORM_PAGE, "pt-(--page-top) pb-8")}>
       <ul className={CARD_GRID}>
         {templates.map((template) => {
           const here = types.some((type) => sameName(type.name, template.type.name));

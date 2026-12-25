@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { errorText } from "@/lib/format";
-import { GroupBlock, SETTING_HINT, SettingRow, SettingsGroup } from "@/settings/parts";
+import { FORM_COLUMN, FORM_PAGE, GroupBlock, SETTING_HINT, SettingRow, SettingsGroup } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
 import { baseBranchFor, type BranchRef } from "../baseBranch";
 import { branchFor } from "../branchNames";
@@ -59,7 +59,8 @@ export function NewWorktrees({ project, file }: { project: string; file: Asked<P
   const names = (branches.value ?? []).map(({ name }) => name);
   const base = baseBranchFor("", branches.value ?? []);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
+    <div className={FORM_PAGE}>
+    <div className={FORM_COLUMN}>
       <div className="flex items-center gap-2">
         <span id="worktrees-scope" className="text-(length:--text-ui) text-dp-text-2">
           {t.scope}
@@ -75,7 +76,7 @@ export function NewWorktrees({ project, file }: { project: string; file: Asked<P
         )}
       </div>
       <AgentsFolder project={project} scope={scope} />
-      <div className="max-w-2xl">
+      <div className="flex flex-col gap-2">
         <SettingsGroup>
           <SettingRow
             label={t.base}
@@ -100,11 +101,10 @@ export function NewWorktrees({ project, file }: { project: string; file: Asked<P
         </SettingsGroup>
         {branches.error !== null && <InlineProblem place="list" title={t.branchesFailed} error={errorText(branches.error)} />}
       </div>
-      <div className="max-w-2xl">
-        <SettingsGroup label={t.setup}>
-          <Setup setup={setup} file={file} />
-        </SettingsGroup>
-      </div>
+      <SettingsGroup label={t.setup}>
+        <Setup setup={setup} file={file} />
+      </SettingsGroup>
+    </div>
     </div>
   );
 }
@@ -147,7 +147,7 @@ function Setup({ setup, file }: { setup: Asked<SetupCommand[]>; file: Asked<Proj
         <p className={SETTING_HINT}>{t.setupHint(PROJECT_FILE)}</p>
       </GroupBlock>
       {commands.map(({ command, approved }) => (
-        <div key={command} data-setup-command="" className="flex items-baseline gap-3 px-3 py-2">
+        <div key={command} data-setup-command="" className="flex items-baseline gap-3 py-3">
           <code className="min-w-0 flex-1 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text select-text">{command}</code>
           <span className="shrink-0 text-xs text-dp-text-2">{approved ? t.approved : t.asked}</span>
         </div>

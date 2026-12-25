@@ -47,7 +47,7 @@ export function AgentsFolder({ project, scope }: { project: string; scope: "proj
   const shown = !read ? "" : all ? (read.everywhere ? shownPath(read.everywhere) : t.everyDefault) : shownPath(read.folder);
   const source = !read ? "" : all ? (read.everywhere ? t.source.everywhere : t.source.default) : read.project ? t.source.project : read.everywhere ? t.source.everywhere : t.source.default;
   return (
-    <div data-agents-folder={scope} className="max-w-2xl">
+    <div data-agents-folder={scope}>
       <SettingsGroup label={t.title}>
         <GroupBlock className="flex flex-col gap-2">
           <p className={SETTING_HINT}>{t.hint}</p>

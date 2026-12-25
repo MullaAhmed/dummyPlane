@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorText, formatAgo } from "@/lib/format";
 import { toastError } from "@/lib/errorToast";
-import { GROUP_HEADING } from "@/settings/parts";
+import { SettingsGroup } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
 import { removeScratch, scratchFolders, type ScratchFolder } from "../agentsFolder";
 import { folderMessages } from "./folderMessages";
@@ -55,20 +55,19 @@ export function ScratchList({ project, turn }: { project: string; turn: unknown 
   const total = folders.reduce((sum, { bytes }) => sum + bytes, 0);
   const cut = folders.some(({ atLeast }) => atLeast);
   return (
-    <section data-scratch-list="" aria-labelledby="worktrees-scratch" className="mb-6">
-      <div className="mb-2">
-        <h4 id="worktrees-scratch" className={GROUP_HEADING}>
-          {t.title} <span className="ml-1 font-mono text-xs font-normal text-dp-text-2 tabular-nums">{t.total(folders.length, t.size(diskSize(total), cut))}</span>
-        </h4>
-        <p className="text-xs leading-4 text-dp-text-2">{t.hint}</p>
-      </div>
-      <ul className="divide-y divide-dp-line overflow-hidden rounded-lg border border-dp-line">
+    <SettingsGroup
+      data-scratch-list=""
+      label={t.title}
+      count={t.total(folders.length, t.size(diskSize(total), cut))}
+      aside={<p className="text-xs leading-4 text-pretty text-dp-text-2">{t.hint}</p>}
+    >
+      <ul className="divide-y divide-dp-line">
         {(all ? folders : folders.slice(0, SHOWN)).map((folder) => {
           const held = folder.heldBy.length > 0 ? t.heldBy(folder.heldBy) : folder.fresh ? t.fresh : null;
           const facts = [t.size(diskSize(folder.bytes), folder.atLeast), ...(folder.changed === null ? [] : [t.changed(formatAgo(folder.changed))]), ...(held ? [held] : [])];
           const going = removing.has(folder.path);
           return (
-            <li key={folder.path} data-scratch={folder.name} className="flex min-h-11 items-center gap-2 px-3 py-2">
+            <li key={folder.path} data-scratch={folder.name} className="flex min-h-11 items-center gap-2 py-2.5">
               <div className="min-w-0 flex-1">
                 <p title={folder.path.replace(/\\/g, "/")} className="truncate text-(length:--text-ui) leading-5 font-medium text-dp-text">
                   {folder.name}
@@ -91,12 +90,14 @@ export function ScratchList({ project, turn }: { project: string; turn: unknown 
         })}
       </ul>
       {!all && folders.length > SHOWN && (
-        <QuietButton size="sm" className="mt-2" onClick={() => setAll(true)}>
-          {t.more(folders.length - SHOWN)}
-        </QuietButton>
+        <div className="py-2">
+          <QuietButton size="sm" className="-ml-2.5" onClick={() => setAll(true)}>
+            {t.more(folders.length - SHOWN)}
+          </QuietButton>
+        </div>
       )}
       {asking && <Ask folder={asking} close={() => setAsking(null)} yes={() => void remove(asking)} />}
-    </section>
+    </SettingsGroup>
   );
 }
 

@@ -16,7 +16,7 @@ export function SavedFooter({ presetId }: { presetId: string }) {
       data-preset-footer=""
       data-saved={saved ? "" : undefined}
       className={cn(
-        "shrink-0 border-t border-dp-line px-6 py-2 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2 transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out)",
+        "shrink-0 border-t border-dp-line py-3 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2 transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out)",
         saved && "text-dp-text",
       )}
     >

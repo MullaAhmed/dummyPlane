@@ -38,15 +38,19 @@ export function WorktreeRow({ offer, offers, view, size, pick, used, soon, proje
   const unsaved = offer.reasons.find((reason) => reason.kind === "unsaved");
   return (
     <li data-worktree={name} className={cn("flex flex-col", pick?.on && "bg-dp-hover")}>
-      <div className="flex items-start gap-2 px-3 py-2">
-        <span className="flex h-5 w-4 shrink-0 items-center">{pick && <Checkbox aria-label={t.pick(name)} checked={pick.on} disabled={pick.disabled} onCheckedChange={pick.toggle} />}</span>
+      <div className="flex items-start gap-2 py-2.5">
+        {pick && (
+          <span className="flex h-5 w-4 shrink-0 items-center">
+            <Checkbox aria-label={t.pick(name)} checked={pick.on} disabled={pick.disabled} onCheckedChange={pick.toggle} />
+          </span>
+        )}
         <button
           type="button"
           aria-expanded={open}
           aria-controls={id}
           aria-label={t.details(name)}
           onClick={() => setOpen((was) => !was)}
-          className="group/row -my-1 flex min-w-0 flex-1 items-start gap-2 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70"
+          className="group/row -mx-1 -my-1 flex min-w-0 flex-1 items-start gap-2 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70"
         >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-(length:--text-ui) leading-5">
@@ -76,7 +80,7 @@ export function WorktreeRow({ offer, offers, view, size, pick, used, soon, proje
         </button>
       </div>
       {open && (
-        <div id={id} className="flex flex-col gap-3 pr-4 pb-3 pl-10">
+        <div id={id} className={cn("flex flex-col gap-3 pb-3", pick && "pl-6")}>
           <div className="flex flex-col gap-0.5 text-xs leading-5">
             <h6 className="font-medium text-dp-text">{t.folder}</h6>
             <p className="font-mono break-all text-dp-text-2 select-text">{offer.path}</p>

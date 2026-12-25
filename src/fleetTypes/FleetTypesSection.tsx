@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { PanelTabsContent } from "@/components/PanelTabs";
-import { EmptyPane, ListRow, SECTION_TAB_PANEL, SectionTabs, SIDE_LIST } from "@/settings/parts";
+import { DETAIL, DETAIL_PAGE, DETAIL_TITLE, EmptyPane, LIST_PAGE, ListRow, PAGE_EDGE, PROSE, SECTION_TAB_PANEL, SectionActions, SectionTabs, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
 import { closeSettings } from "@/settings/settingsStore";
 import { FleetAgentRow } from "@/settings/sections/FleetAgentRow";
 import { useProjects } from "@/store/projects";
@@ -49,7 +49,7 @@ export default function FleetTypesSection({ templates = FLEET_TYPE_TEMPLATES }: 
       ) : (
         <>
           {/* The CLI every Fleet runs on is the app's, not a repo's: in reach with no project open too, where the tabs would be. */}
-          <div className="flex shrink-0 justify-end border-b border-dp-line px-6 py-1.5">
+          <div className={cn("flex shrink-0 justify-end py-1.5", PAGE_EDGE)}>
             <FleetAgentRow inline />
           </div>
           {/* Fleet types are a repo's: with none open, say so and lead to the projects, which stand under this page. */}
@@ -102,6 +102,8 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
   const create = async () => {
     const type = await fleetTypesChange(() => fleetTypesStore.getState().create(projectId, { name: freeTypeName(t.newName, fleetTypesStore.getState().list(projectId)) }));
     if (!type) return;
+    // The page's button makes one from the Templates tab too: the new one shows among the types.
+    setTab("types");
     setChosenId(type.id);
     setFreshId(type.id);
   };
@@ -137,7 +139,7 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
 
   if (status === "error") {
     return (
-      <div className="p-4">
+      <div className={PAGE_EDGE}>
         <InlineProblem place="pane" title={t.readFailed} next={t.readNext} action={{ label: t.retry, onClick: () => setAttempt((n) => n + 1) }} />
       </div>
     );
@@ -156,19 +158,17 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
       // The CLI every Fleet runs on, in the tabs' row: at the top of the section, in reach from every tab.
       aside={<FleetAgentRow inline />}
     >
+      {/* A blank one from here; one from a template in the Templates tab, where each can be read first. */}
+      <SectionActions>
+        <Button type="button" variant="outline" size="sm" data-new-fleet-type onClick={() => void create()}>
+          <Plus data-icon="inline-start" />
+          {t.newType}
+        </Button>
+      </SectionActions>
       <PanelTabsContent value="types" className={SECTION_TAB_PANEL}>
-    {/* A size container: the list gives way on a narrow section (a 960 px window, 176 px for it), so the editor's four
-        tabs, which must fit (PanelTabsList's line look never scrolls), keep their room beside it. */}
-    <div className="@container flex min-h-0 flex-1">
+    <div className={LIST_PAGE}>
       <div className={SIDE_LIST}>
-        {/* A blank one from here; one from a template in the Templates tab, where each can be read first. */}
-        <div className="flex shrink-0 flex-col items-stretch p-2">
-          <Button type="button" variant="outline" size="sm" data-new-fleet-type onClick={() => void create()} className="justify-start">
-            <Plus data-icon="inline-start" />
-            {t.newType}
-          </Button>
-        </div>
-        <ul aria-label={t.list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <ul aria-label={t.list} className={SIDE_ROWS}>
           <li>
             <TypeRow id={GENERIC_ROW} name={t.generic.name} summary={t.generic.description} mark={t.generic.builtIn} chosen={chosen === undefined} onPick={() => setChosenId(GENERIC_ROW)} />
           </li>
@@ -234,12 +234,13 @@ function TypeRow(props: { id: string; name: string; summary: string; mark?: stri
 function GenericPane({ hasTypes, onNew, onBrowse }: { hasTypes: boolean; onNew: () => void; onBrowse?: () => void }) {
   const t = useMessages(fleetTypesMessages);
   return (
-    <section aria-label={t.generic.name} data-fleet-type-generic className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
-      <h4 className="text-sm font-medium text-dp-text">{t.generic.name}</h4>
-      <p className="max-w-2xl text-(length:--text-ui) text-pretty text-dp-text">{t.generic.description}</p>
-      <p className="max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.generic.readOnly}</p>
+    <section aria-label={t.generic.name} data-fleet-type-generic className={DETAIL}>
+      <div className={cn(DETAIL_PAGE, "flex flex-col gap-3")}>
+      <h4 className={DETAIL_TITLE}>{t.generic.name}</h4>
+      <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text", PROSE)}>{t.generic.description}</p>
+      <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text-2", PROSE)}>{t.generic.readOnly}</p>
       {/* How it runs, in four steps: the picture a user with no type has of what a Fleet is. */}
-      <ol aria-label={t.generic.flowLabel} data-generic-flow className="mt-1 grid max-w-4xl grid-cols-1 gap-2 @2xl:grid-cols-2 @5xl:grid-cols-4">
+      <ol aria-label={t.generic.flowLabel} data-generic-flow className="mt-1 grid shrink-0 grid-cols-1 gap-2 @xl/detail:grid-cols-2 @4xl/detail:grid-cols-4">
         {t.generic.flow.map((step, index) => (
           <li key={step.title} className="flex flex-col gap-1 rounded-lg border border-dp-line p-3">
             <span className="flex items-center gap-2 text-(length:--text-ui) font-medium text-dp-text">
@@ -252,11 +253,11 @@ function GenericPane({ hasTypes, onNew, onBrowse }: { hasTypes: boolean; onNew: 
           </li>
         ))}
       </ol>
-      <p className="max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.generic.typesAdd}</p>
+      <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text-2", PROSE)}>{t.generic.typesAdd}</p>
       {/* A repo with no type of its own: say so in the reading size, with the two ways to make the first one under it. */}
       {!hasTypes && (
-        <div data-fleet-types-empty className="mt-2 flex max-w-2xl flex-col gap-3 rounded-lg border border-dp-line p-3">
-          <p className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.empty}</p>
+        <div data-fleet-types-empty className="mt-2 flex flex-col gap-3 border-t border-dp-line pt-4.5">
+          <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text-2", PROSE)}>{t.empty}</p>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" onClick={onNew}>
               <Plus data-icon="inline-start" />
@@ -270,6 +271,7 @@ function GenericPane({ hasTypes, onNew, onBrowse }: { hasTypes: boolean; onNew: 
           </div>
         </div>
       )}
+      </div>
     </section>
   );
 }

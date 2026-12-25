@@ -8,6 +8,7 @@ import { saveFileAsUser } from "@/library/mine";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
+import { EmptyPane } from "@/settings/parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AccentButton, Hint, HintedButton, IconButton, QuietButton, ToolButton } from "@/shell/buttons";
@@ -87,7 +88,7 @@ function StudioContent({ project }: { project: string }) {
       {treeOpen && <FileTree project={project} active={active} expanded={expanded} setExpanded={setExpanded} onOpen={open} />}
       <section className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <Tabs tabs={tabs} active={active} confirming={confirming} setConfirming={setConfirming} />
-        {tab ? <FilePane key={tab.path} tab={tab} onOpen={open} asking={tabs.some((x) => x.path === confirming)} /> : <EmptyState>{t.pickFile}</EmptyState>}
+        {tab ? <FilePane key={tab.path} tab={tab} onOpen={open} asking={tabs.some((x) => x.path === confirming)} /> : <EmptyPane icon={Code2} title={t.pickFile} />}
       </section>
     </div>
   );
