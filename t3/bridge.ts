@@ -21,6 +21,7 @@ import { holdPress } from "./pressRelease";
 import { connectRemote, isRemote } from "./remote";
 import { watchSlot } from "./panelSlot";
 import { watchSelectCopy } from "../src/lib/selectCopy";
+import { errorOver } from "./errorOver";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
 
 type Read =
@@ -50,6 +51,10 @@ type Saved = { text: string; attachments?: { type: "image" | "file"; id: string;
 /** What the page reads of a message of T3's (`OrchestrationMessage`). */
 type Message = { id: string; text: string; createdBy?: string; creationSource?: string };
 
+/** `key`: the reply that asks. `yesOrNo`: Yes or No answers it whole. */
+type Ask = { key: string; part: string; yesOrNo: boolean };
+type AskWords = { title: string; yes: string; no: string; write: string; aside: string };
+
 type Agent = {
   threadId: string;
   waiting?: string;
@@ -59,13 +64,15 @@ type Agent = {
   back?: { label: string; why: string | null };
   /** The requests that are dummyPlane's guard's questions: answered in dummyPlane alone (the gate refuses them here). */
   guarded?: string[];
+  /** The question its last reply ends on (src/chat/client/asks.ts): asked over the field, as on its card. */
+  asks?: Ask;
   /** Full auto's quiet lines (`./fullAuto.ts`): from the app alone. */
   fullAuto?: FullAutoLine[];
   /** Its agents' marks, as the card draws them (src/engine/together/sender.ts `agentMarks`). */
   marks?: Record<string, { initial: string; tint: string }>;
 };
 /** An agent in terminal view: its conversation's imported thread (`import:<instance>:<session>`) is read only. */
-type Terminal = Omit<Agent, "threadId" | "waiting" | "readOnly" | "back" | "guarded"> & { session: string; readOnly: string };
+type Terminal = Omit<Agent, "threadId" | "waiting" | "readOnly" | "back" | "guarded" | "asks"> & { session: string; readOnly: string };
 type FromApp =
   | { dp: "open"; path: string }
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string> }
@@ -73,7 +80,8 @@ type FromApp =
   | { dp: "focus" }
   | { dp: "sidebar" }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; closed?: string }
+  | { dp: "words"; sender: Words; asks?: AskWords; closed?: string }
+  | { dp: "notSent"; threadId: string; key: string; why: string }
   | { dp: "handed"; marks: Record<string, Handed | null>; files?: Record<string, FromSaved> }
   | { dp: "browser"; native: boolean }
   | { dp: "copySelect"; on: boolean; word?: string };
@@ -96,6 +104,9 @@ const savedFiles = new Map<string, Saved>();
 const asking = new Map<string, { text: string; saved: boolean }>();
 let version = 0;
 let closedWord = "Closed";
+let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
+/** The answers that did not go, by thread, with why. */
+const notSent = new Map<string, { key: string; why: string }>();
 /** The app's own browser stands in T3's right panel (Windows, its switch on): `./panelSlot.ts`. */
 let browserNative = false;
 const browserListeners = new Set<() => void>();
@@ -174,6 +185,12 @@ function take(message: FromApp) {
   }
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = { ...words, ...message.sender };
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
+  if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
+  if (message.dp === "notSent" && typeof message.threadId === "string" && typeof message.why === "string") {
+    notSent.set(message.threadId, { key: message.key, why: message.why });
+    version += 1;
+    for (const listener of listeners) listener();
+  }
   if (message.dp === "handed" && message.marks && typeof message.marks === "object") {
     for (const [id, mark] of Object.entries(message.marks)) marks.set(id, mark === "line" || mark === "note" ? mark : null);
     for (const [id, { text, files, named }] of Object.entries(message.files ?? {}))
@@ -328,6 +345,20 @@ const bridge = {
     );
     return { ...read, sender: labelled(read.sender), ...(saved?.attachments ? { attachments: saved.attachments } : {}), ...(saved?.named ? { named: saved.named } : {}) };
   },
+  /**
+   * The question thread `threadId`'s last reply ends on, the card's words, and the answer that did not go. `_version`: as
+   * `withFullAuto`'s `_key`, what the answer hangs on.
+   */
+  asked(threadId: string, _version?: number): { ask: Ask; words: AskWords; failed: { why: string } | null } | null {
+    const ask = agents.get(threadId)?.asks;
+    if (!ask) return null;
+    const failed = notSent.get(threadId);
+    return { ask, words: askWords, failed: failed?.key === ask.key ? failed : null };
+  },
+  /** The person's press on that card: the app answers in its own words, or puts the question aside in both views. */
+  answerAsked: (threadId: string, key: string, answer: "yes" | "no" | "aside") => tell({ asked: { threadId, key, answer } }),
+  /** Whether what T3 said went wrong in a thread is over (`./errorOver.ts`). */
+  errorOver,
   /** The app's words for the rows of senders (src/chat/messages.ts `sender`). */
   words: () => words,
   /** An agent's mark beside its name, as the app's own feed draws it (src/engine/together/sender.ts `agentMark`). */

@@ -4362,6 +4362,20 @@
           "  // dummyPlane: kits are no accounts to tell apart.\n  if ((entry as { instanceId?: string }).instanceId?.startsWith(\"dp-\")) return false;\n  if (normalizeProviderAccentColor(entry.accentColor)) return true;\n"
         ]
       ]
+    },
+    "apps/web/src/components/chat/ChatComposer.tsx": {
+      "upstreamBlob": "40a4e2526ca7a5c960740de87aef43942b55dff5",
+      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while T3's own question or a permission waits",
+      "edits": [
+        [
+          "import { ReadAloudBar } from \"./ReadAloudBar\";\n",
+          "import { ReadAloudBar } from \"./ReadAloudBar\";\nimport { DpAskedCard } from \"./ChatBannerLane\";\n"
+        ],
+        [
+          "          <ReadAloudBar />\n",
+          "          <ReadAloudBar />\n          {showComposerTopDrawer || pendingApprovals.length > 0 ? null : <DpAskedCard threadRef={routeThreadRef} />}\n"
+        ]
+      ]
     }
   }
 }

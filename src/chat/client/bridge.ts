@@ -6,6 +6,7 @@
  *   follow it; Show on canvas in its slot goes to the card;
  * - what a chat's thread must say of its agent (it waits on the person, it is read only) is told to the client; its name,
  *   state and work stand in the app's own bar over the page (`../side/SideBar.tsx`);
+ * - a question a reply only ends on is asked over the page's field as on the card, answered and put aside here (`./asks.ts`);
  * - a conversation a terminal on the canvas writes is told by its session: the client shows its imported thread read
  *   only, and Show on canvas goes to the terminal;
  * - the app's colours (Calm, Expressive) are laid over the client's own variables, live.
@@ -45,10 +46,11 @@ import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { backendStore } from "@/engine/browser/backend";
+import { answerAsk, askOf, onAsks } from "./asks";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; sidebar?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; sidebar?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -90,7 +92,7 @@ export function themeMessage() {
 export function wordsMessage() {
   const t = messages(chatMessages).sender;
   const files = messages(chatMessages).files;
-  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, closed: messages(chatMessages).client.closed } as const;
+  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
@@ -122,6 +124,7 @@ export function agentsMessage() {
     // The guard's questions: answered in dummyPlane alone, the client shows a way to its card instead (N6).
     const chat = chatStore.getState().chats[nodeId];
     const guarded = chat ? waitingOn(payload.engine.threadId, chat).approvals.flatMap((one) => (one.guarded ? [one.requestId] : [])) : [];
+    const asks = askOf(nodeId);
     return [
       {
         threadId: payload.engine.threadId,
@@ -130,6 +133,8 @@ export function agentsMessage() {
         ...(chat ? { marks: marksOf(chat.entries) } : {}),
         // What waits on the person in dummyPlane (an approval, the Library's question, the Decider's ask), as the card says.
         ...(activity === "waiting" ? { waiting: activities[nodeId]?.message ?? words.waiting } : {}),
+        // The question its last reply ends on, as the card asks it.
+        ...(asks ? { asks } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
         ...(fullAutoLinesOf(nodeId).length > 0 ? { fullAuto: fullAutoLinesOf(nodeId).map(({ id, at, text }) => ({ id, at, text })) } : {}),
       },
@@ -303,6 +308,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
     if (typeof message.back === "string") void goBack(message.back);
     if (message.who !== undefined) tellClient(handedMessage(message.who));
+    if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (typeof message.canvas === "string") {
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas);
       if (nodeId) showOnCanvas(nodeId);
@@ -324,6 +330,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     workspacesStore.subscribe((state, before) => state.workspaces !== before.workspaces && sendAgents()),
     agentActivityStore.subscribe(sendAgents),
     fullAutoLinesStore.subscribe(sendAgents),
+    onAsks(sendAgents),
     themeStore.subscribe(() => requestAnimationFrame(() => tellClient(themeMessage()))),
     backendStore.subscribe((state, before) => state.native !== before.native && tellClient(browserMessage())),
     selectCopyStore.subscribe(() => tellClient(copyMessage())),
