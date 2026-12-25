@@ -362,7 +362,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
   ],
   // The menus drawn in React
   "terminal ⋯ (agent claude: running, in a group, a model and a router switch set, Duplicate offered)": [
-    "Follow Settings",
+    "Model router: follow Settings",
     "terminal.continueAsChat",
     "terminal.continueLatest",
     "terminal.copyLink",

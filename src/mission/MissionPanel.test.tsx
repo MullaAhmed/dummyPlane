@@ -545,8 +545,8 @@ it("states the plan's total on its status line, the night's time away with it: t
   await show({ state: "plan", name: "Auth", plan: planOf65 });
   expect(statusText()).toContain("Plan proposed · waiting for the go-ahead · Auth · 65 agent minutes");
   expect(foot().textContent).not.toContain("agent minutes");
-  expect(labelsIn(host.querySelector("[data-mission-actions]")!)).toEqual(["Launch the mission"]);
-  expect(host.querySelector("[data-mission-actions]")!.textContent).toBe("Launch the mission");
+  expect(labelsIn(host.querySelector("[data-mission-actions]")!)).toEqual(["Discard", "Launch the mission"]);
+  expect(host.querySelector("[data-mission-actions]")!.textContent).toBe("To change the plan, tell the Fleet what you wantDiscardLaunch the mission");
   // The team forming: the same fact, the go-ahead disabled.
   await act(async () => root.unmount());
   host.remove();
@@ -1354,7 +1354,7 @@ it("has no Clean up leftovers button in any phase (the Fleet's ⋯ menu has it);
 it("keeps the mission's own row to one action at its right: Launch on a plan, Stop while it runs, Clean up the mission once over, none in redaction", async () => {
   const cases: [Partial<Mission>, string[]][] = [
     [{ state: "redaction", members: [] }, []],
-    [{ state: "plan", plan: planOf65 }, ["Launch the mission"]],
+    [{ state: "plan", plan: planOf65 }, ["Discard", "Launch the mission"]],
     [{ state: "lancement", plan: planOf65 }, ["Launching…"]],
     [{ state: "en_cours", name: "Auth", members: [] }, ["Stop the mission"]],
     [{ state: "terminee", summary: "Fini.", members: [] }, ["Clean up the mission"]],
@@ -1366,7 +1366,7 @@ it("keeps the mission's own row to one action at its right: Launch on a plan, St
     // At the right end, and nothing of the plan's total or the old clean-up beside it at the left.
     if (row) {
       expect(row.className).toContain("justify-end");
-      expect(row.textContent).toBe(labels[0]);
+      expect(row.textContent).toBe(mission.state === "plan" ? "To change the plan, tell the Fleet what you wantDiscardLaunch the mission" : labels[0]);
     }
     await act(async () => root.unmount());
     host.remove();

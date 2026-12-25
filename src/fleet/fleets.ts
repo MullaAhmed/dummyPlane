@@ -25,6 +25,7 @@ import { tellFleetLinked } from "@/agents/linkNotices";
 import { asChat, launchModel } from "@/engine/launchChat";
 import type { TerminalPayload } from "@/nodes/types";
 import { fleetCliNames } from "./cliNames";
+import { wantGoalFocus } from "@/mission/goalStore";
 import { ensureFleetAgent, FLEET_CAPABLE, fleetAgent } from "./fleetAgent";
 import { fleetMessages } from "./messages";
 
@@ -94,6 +95,7 @@ export async function addFleetToGroup(groupId: string, fleetTypeId?: string): Pr
     .map(({ x, y, width, height }) => ({ x, y, width, height }));
   const clear = clearSpot({ x: spot.x - width / 2, y: spot.y - height / 2, width, height }, obstacles);
   const element = createNodeElement("fleet", { x: clear.x + width / 2, y: clear.y + height / 2 });
+  wantGoalFocus(element.id);
   await createFleet(element.id, workspaceId, fleetTypeId);
   api.updateScene({
     elements: withWire([...api.getSceneElementsIncludingDeleted(), element], element.id, groupId),
@@ -107,6 +109,7 @@ export async function addFleet(workspaceId: string, center: Point, fleetTypeId?:
   const api = canvasStore.getState().api;
   if (!api || !(await fleetMayStart(workspaceId))) return null;
   const element = createNodeElement("fleet", center);
+  wantGoalFocus(element.id);
   await createFleet(element.id, workspaceId, fleetTypeId);
   api.updateScene({
     elements: [...api.getSceneElementsIncludingDeleted(), element],

@@ -13,7 +13,8 @@ import { boardChoices, chosenBoard, setMissionBoard } from "@/kanban/fleetBoards
 import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
 import { linkedAgents, NO_LINKS } from "@/agents/wires";
-import { useMessages } from "@/i18n";
+import { toast } from "sonner";
+import { messages, useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { useNow } from "@/lib/useNow";
 import { StatusLine } from "@/nodes/foot/StatusLine";
@@ -21,7 +22,7 @@ import { AccentButton, Hint, HintedButton } from "@/shell/buttons";
 import type { DotState } from "@/nodes/terminal/StatusDot";
 import { agentActivityStore } from "@/store/agentActivity";
 import { FLEET_CAPABLE } from "@/fleet/capable";
-import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
+import { nodeNameOf, nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
 import { pillOf } from "@/nodes/terminal/pill";
 import { openSettings } from "@/settings/settingsStore";
@@ -609,13 +610,40 @@ function BoardPick({ nodeId }: { nodeId: string }) {
   );
 }
 
+/**
+ * Drops the plan under review: the Fleet and its chat stay, ready for another goal. Its Undo brings the plan back, unless
+ * the Fleet proposed another one meanwhile.
+ */
+function discardPlan(nodeId: string): void {
+  const mission = missionOf(nodesStore.getState().nodes[nodeId]);
+  if (mission?.state !== "plan") return;
+  const { name, task, plan, flow, error } = mission;
+  setMission(nodeId, { state: "redaction", name: undefined, task: undefined, plan: undefined, flow: undefined, error: undefined });
+  const t = messages(missionMessages);
+  toast.success(t.discarded, {
+    action: {
+      label: t.undoDiscard,
+      onClick: () => {
+        const now = missionOf(nodesStore.getState().nodes[nodeId]);
+        if (now?.state === "redaction" && !now.plan) setMission(nodeId, { state: "plan", name, task, plan, flow, error });
+      },
+    },
+  });
+}
+
 /** The go-ahead: "Launch the mission" at the right end, its total on the status line, out of the waiting notice's corner. */
 function PlanActions({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
   const keepFocus = useKeepFocus();
   const launching = mission.state === "lancement";
   return (
-    <footer data-mission-actions className="flex shrink-0 items-center justify-end gap-2 border-t border-dp-line px-3 py-2">
+    <footer data-mission-actions className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-dp-line px-3 py-2">
+      {mission.state === "plan" && <p className="w-full text-right text-dp-text-3">{t.changePlan}</p>}
+      {mission.state === "plan" && (
+        <Button variant="outline" size="sm" data-discard-plan="" onClick={() => keepFocus(() => discardPlan(nodeId))}>
+          {t.discard}
+        </Button>
+      )}
       <AccentButton size="sm" disabled={launching} onClick={() => keepFocus(() => launchMission(nodeId))}>
         {launching ? t.launching : t.launch}
       </AccentButton>

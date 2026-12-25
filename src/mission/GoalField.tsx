@@ -5,11 +5,13 @@ import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { AccentButton } from "@/shell/buttons";
 import type { KeepFocus } from "./focusHome";
-import { sendGoal } from "./goalStore";
+import { goalFocusTaken, goalFocusWanted, sendGoal } from "./goalStore";
 import { missionMessages } from "./messages";
 
 /** A field the person may be typing in: the field never takes the keyboard from one, except this Fleet's own terminal's. */
 const TYPING = "input, textarea, select, [contenteditable='true']";
+/** Longer than a dialog takes to leave. */
+const AFTER_DIALOG_MS = 300;
 
 /**
  * Where a Fleet with no goal takes it: a text area at the head of the panel, Enter sends it (Shift+Enter adds a line),
@@ -28,11 +30,22 @@ export function GoalField({ nodeId, keepFocus }: { nodeId: string; keepFocus: Ke
 
   useEffect(() => {
     const { activeNode, view } = canvasStore.getState();
-    if (activeNode !== nodeId && !view.selectedIds.includes(nodeId)) return;
-    const active = document.activeElement;
-    const own = field.current?.closest("[data-node-id]");
-    const elsewhere = active instanceof HTMLElement && active !== document.body && !own?.contains(active) && active.matches(TYPING);
-    if (!elsewhere) field.current?.focus({ preventScroll: true });
+    const made = goalFocusWanted(nodeId);
+    if (!made && activeNode !== nodeId && !view.selectedIds.includes(nodeId)) return;
+    const take = () => {
+      const active = document.activeElement;
+      const own = field.current?.closest("[data-node-id]");
+      const elsewhere = active instanceof HTMLElement && active !== document.body && !own?.contains(active) && active.matches(TYPING);
+      if (!elsewhere) field.current?.focus({ preventScroll: true });
+    };
+    take();
+    if (!made) return;
+    // A dialog still leaving gives the keyboard back to what opened it: take it once more after that.
+    // Not cleared on unmount: the want is spent either way, and a field gone takes nothing.
+    setTimeout(() => {
+      goalFocusTaken();
+      take();
+    }, AFTER_DIALOG_MS);
   }, []);
 
   const send = () => {

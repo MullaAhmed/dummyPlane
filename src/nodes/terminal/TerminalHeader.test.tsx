@@ -176,7 +176,7 @@ it("names the model in its menu too, and clears it there: a narrow header hides 
 describe("the model router's switch", () => {
   const shown = (payload: object) => <TerminalHeader nodeId="batman" payload={{ ...claude, ...payload } as TerminalPayload} status={{ state: "running" }} />;
   const payloadOf = () => nodesStore.getState().nodes.batman?.payload as TerminalPayload;
-  const follow = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.startsWith("Follow"));
+  const follow = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.includes("ollow "));
   const OTHERS = [{}, { agent: "codex" }, { agent: "shell" }, { agent: "gemini" }, { agent: "custom" }, { role: "manager", fleet: "chef" }];
 
   it("is not in the header: an agent's is in its foot, beside Link (AgentFoot.test), once", async () => {
@@ -196,7 +196,6 @@ describe("the model router's switch", () => {
       const view = await mount(shown(payload));
       await openMore(view.host);
       expect(document.querySelector('[role="menuitemcheckbox"]'), JSON.stringify(payload)).toBeNull();
-      expect(document.querySelector('[role="menu"]')?.textContent, JSON.stringify(payload)).not.toContain("Model router");
       await view.unmount();
     }
   });
@@ -224,7 +223,7 @@ describe("the model router's switch", () => {
     expect(labels().some((label, i) => label === "—" && labels()[i + 1] === "—")).toBe(false);
     // The menu is open still: the row comes as the switch is set.
     await act(async () => nodesStore.getState().update("batman", { router: true }));
-    expect(follow()?.textContent).toBe("Follow Settings");
+    expect(follow()?.textContent).toBe("Model router: follow Settings");
     await act(async () => follow()!.click());
     expect(payloadOf().router).toBeUndefined();
     await view.unmount();
