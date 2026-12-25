@@ -8,7 +8,7 @@
 import { recentPress } from "./nearPress";
 
 export const PANEL_MOTION =
-  "duration-(--dp-dur) ease-(--dp-ease-out) data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-(--dp-dur-fast) data-closed:pointer-events-none motion-reduce:animate-none";
+  "transition-none duration-(--dp-dur) ease-(--dp-ease-out) data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-(--dp-dur-fast) data-closed:pointer-events-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none";
 
 /** Whether what changes now was not asked for by the pointer: it then shows or leaves at once. */
 export const unpointed = () => !recentPress()?.point;
