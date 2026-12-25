@@ -133,6 +133,33 @@ export function removeFile(nodeId: string, id: string) {
   void engineLink.connection?.call("attachments.delete", { attachmentId: uploadedId }).catch((error: unknown) => console.warn("attachment not deleted", error));
 }
 
+/**
+ * A waiting message being changed has files of its own, beside those of the field: under this name in the same store, so
+ * they are attached, sent up and counted as the field's are.
+ */
+export const editOf = (runId: string) => `edit:${runId}`;
+
+/** Begins the change of a waiting message, with the words and the files it has. */
+export function beginEdit(runId: string, text: string, files: readonly SentFile[]) {
+  chatStore.getState().setDraft(editOf(runId), text);
+  giveBackFiles(editOf(runId), files);
+}
+
+/** Takes a file off a message being changed. One the message has stays in the engine: the change may still be dropped. */
+export function removeEditFile(runId: string, id: string, own: readonly SentFile[]) {
+  if (!own.some((file) => file.id === id)) return removeFile(editOf(runId), id);
+  dropRefs(editOf(runId), new Set([id]));
+  change(editOf(runId), (list) => removeAttachment(list, id));
+}
+
+/** The change ends. Not `saved`, what was attached for it leaves the engine; what the message has is left alone. */
+export function endEdit(runId: string, own: readonly SentFile[], saved: boolean) {
+  const at = editOf(runId);
+  if (!saved) for (const { id } of chatStore.getState().files[at] ?? []) if (!own.some((file) => file.id === id)) removeFile(at, id);
+  change(at, () => []);
+  chatStore.getState().setDraft(at, "");
+}
+
 /** The files the message being written goes with; null while one is still going up, or failed. */
 export function filesToSend(nodeId: string): SentFile[] | null {
   const ready = readyToSend(chatStore.getState().files[nodeId] ?? []);

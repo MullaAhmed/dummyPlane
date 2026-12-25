@@ -61,6 +61,9 @@ describe("the queue of a chat", () => {
     await open(run(1, "running"), run(2, "queued"), run(3, "queued"));
     await expect(editQueued("n1", "run-2", "Only the tests")).resolves.toBe(true);
     expect(last()).toEqual({ type: "queued-run.edit", threadId: "t1", runId: "run-2", text: "Only the tests" });
+    const file = { id: "up-1", type: "image" as const, name: "a.png", mimeType: "image/png", sizeBytes: 5 };
+    await expect(editQueued("n1", "run-2", "", [file])).resolves.toBe(true);
+    expect(last()).toEqual({ type: "queued-run.edit", threadId: "t1", runId: "run-2", text: "", attachments: [file] });
     await expect(removeQueued("n1", "run-2")).resolves.toBe(true);
     expect(last()).toEqual({ type: "queued-run.cancel", threadId: "t1", runId: "run-2" });
     await expect(moveQueued("n1", "run-3", "run-2")).resolves.toBe(true);

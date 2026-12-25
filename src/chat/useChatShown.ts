@@ -153,7 +153,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       retry: () => retryChat(nodeId, payload),
       close: () => closeCards([nodeId]),
       queue: {
-        edit: (runId, text) => editQueued(nodeId, runId, text),
+        edit: (runId, text, files) => editQueued(nodeId, runId, text, files),
         remove: (runId) => removeQueued(nodeId, runId),
         move: (runId, next) => moveQueued(nodeId, runId, next),
         steer: (runId) => steerWithQueued(nodeId, runId),

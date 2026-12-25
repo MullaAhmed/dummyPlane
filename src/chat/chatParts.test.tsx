@@ -289,6 +289,45 @@ describe("the messages that wait their turn", () => {
     expect(button("Save")!.disabled).toBe(false);
   });
 
+  const paste = async (field: HTMLElement, file: File) => {
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: { files: [file], getData: () => "" } });
+    const above = vi.fn();
+    document.addEventListener("paste", above);
+    await act(async () => void field.dispatchEvent(event));
+    document.removeEventListener("paste", above);
+    return { event, above };
+  };
+
+  it("takes a picture pasted into the words being changed, named in them, and drops it with the change", async () => {
+    const { actions } = await body({ queued: queued() });
+    await click(labelled("Edit", rows()[0])[0]);
+    const { event, above } = await paste(editor()!, new File(["1"], "shot.png", { type: "image/png" }));
+    expect([event.defaultPrevented, above.mock.calls.length]).toEqual([true, 0]);
+    expect(editor()!.value).toContain("[Image 1]");
+    expect(all("[data-chat-file]", queue())).toHaveLength(1);
+    await press(editor()!, "Escape");
+    await click(labelled("Edit", rows()[0])[0]);
+    expect(editor()!.value).toBe("And the tests");
+    expect(all("[data-chat-file]", queue())).toHaveLength(0);
+    expect(actions.queue.edit).not.toHaveBeenCalled();
+  });
+
+  it("saves a waiting message with fewer files than it had, and leaves them alone when only its words change", async () => {
+    const file = (id: string) => ({ id, type: "image" as const, name: `${id}.png`, mimeType: "image/png", sizeBytes: 1 });
+    const { actions, show } = await body({ queued: [{ ...queued()[0], text: "See", files: [file("a"), file("b")] }] });
+    await click(labelled("Edit", rows()[0])[0]);
+    expect(all("[data-chat-file]", queue())).toHaveLength(2);
+    await type(editor()!, "See both");
+    await press(editor()!, "Enter");
+    expect(actions.queue.edit).toHaveBeenLastCalledWith("r1", "See both");
+    await show({ queued: [{ ...queued()[0], text: "See", files: [file("a"), file("b")] }] });
+    await click(labelled("Edit", rows()[0])[0]);
+    await click(labelled("Remove a.png", queue())[0]);
+    await click(button("Save")!);
+    expect(actions.queue.edit).toHaveBeenLastCalledWith("r1", "See", [file("b")]);
+  });
+
   it("offers Resume and no Send now while they are on hold", async () => {
     const { actions } = await body({ queued: queued(true), phase: "running" });
     expect(queue().textContent).toContain("On hold since you stopped the agent");
