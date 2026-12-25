@@ -35,6 +35,8 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), succe
 
 import { FullAutoGroup } from "@/settings/sections/FullAutoGroup";
 import { FullAutoMark } from "@/shell/FullAutoMark";
+import { messages } from "@/i18n";
+import { fullAutoMessages } from "./fullAutoMessages";
 import { fullAutoStore, installFullAuto } from "./fullAutoStore";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -91,11 +93,21 @@ describe("the store", () => {
 describe("the setting", () => {
   const box = () => host.querySelector<HTMLButtonElement>('[data-setting="full-auto"] [role="switch"]')!;
 
-  it("is a switch whose words say what goes through, what is refused, and that it is off at each start", async () => {
+  it("says in front what the person takes on, and behind its button what goes through, what is refused, and that it is off at each start", async () => {
     await render(<FullAutoGroup />);
     expect(box().getAttribute("aria-checked")).toBe("false");
-    const words = host.textContent ?? "";
-    for (const part of ["Full auto", "GitHub and Linear", "cannot see what a script or program does", "a drive's root", "your home folder", "force pushes", "decide yourself", "Questions already waiting still need your answer", "Off again each time dummyPlane starts"]) {
+    expect(host.textContent).toContain('Without asking you, agents in Auto or "Edit and run" run commands, delete temporary folders and leftover worktrees, push, merge and post in your name. dummyPlane cannot see what a script or program does once it runs.');
+    expect(host.textContent).not.toContain("force pushes");
+    const more = host.querySelector<HTMLButtonElement>("[data-more-about]")!;
+    expect(more.textContent).toBe("What it allows and refuses");
+    // The row is the switch's label: the press is cancelled, so that a browser hands it to no switch. happy-dom hands it
+    // on all the same; Chrome does not (seen in the story).
+    fake.on.mockResolvedValue(OFF);
+    const press = new MouseEvent("click", { bubbles: true, cancelable: true });
+    await act(async () => void more.dispatchEvent(press));
+    expect(press.defaultPrevented).toBe(true);
+    const words = document.querySelector("[data-more-about-text]")?.textContent ?? "";
+    for (const part of ["Edit and run", "GitHub and Linear", "each noted here and in the chat", "Chrome add-on is not covered", "cannot see what a script or program does", "a drive's root", "your home folder", "force pushes", "decide yourself", "Questions already waiting still need your answer", "Off again each time dummyPlane starts"]) {
       expect(words).toContain(part);
     }
   });
@@ -164,16 +176,16 @@ describe("no way in", () => {
 
   it("says the same rule in the setting and in the dialog that turns it on, word for word", () => {
     const dialog = readFileSync(join(ROOT, "src-tauri", "src", "commands", "full_auto.rs"), "utf8").replace(/\\\r?\n\s*/g, "");
-    const setting = readFileSync(join(ROOT, "src", "agents", "fullAutoMessages.ts"), "utf8");
-    const rule = /Under Full auto, a delete outside[^"]*?with or without Full auto\./.exec(setting)?.[0];
-    expect(rule).toBeTruthy();
-    expect(rule).toContain("inside your projects, their live worktrees or your home folder is refused");
-    expect(rule).toContain("leftover worktree folders whose git worktree is gone");
-    expect(dialog).toContain(rule);
-    for (const text of [setting, dialog]) expect(text).toContain("post, merge and run workflows on GitHub and Linear in your name");
-    const line = "Full auto guards against an agent's mistakes and the plain ways of a misled one, not against one that sets out to cheat, which a script can do anyway. Only folders are judged: a single file is not.";
-    expect(setting).toContain(line);
-    expect(dialog).toContain(line);
+    const { front, rules } = messages(fullAutoMessages);
+    const shared = rules.slice(1, 4);
+    expect(shared[0]).toMatch(/^Under Full auto, a delete outside an agent's own folder goes on only in the system's temp folder/);
+    expect(shared[1]).toContain("Claude's own Chrome add-on is not covered.");
+    expect(shared[2]).toContain("a single file is not.");
+    for (const rule of shared) expect(dialog).toContain(rule);
+    for (const text of [rules[0], dialog]) expect(text).toContain("post, merge and run workflows on GitHub and Linear in your name");
+    expect(front).not.toBe("");
+    // The title asks: no line tells which button to press, as it reads otherwise off Windows.
+    expect(dialog).not.toContain("Choose OK");
   });
 
   it("names Full auto's commands in one file only", () => {

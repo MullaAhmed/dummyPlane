@@ -11,13 +11,19 @@
 //! process did not launch gets today's answers whatever the switch says. Each hook reads the switch when it judges, so a
 //! change counts from the next call, both ways, in every running agent.
 //!
-//! While it applies: a recursive delete outside the agent's folder goes on unasked once no link in the tree leads out of
-//! it (`tree`), and so do a chat's own browser and the engine's posts to GitHub and Linear; every other question of
+//! While it applies: a recursive delete outside the agent's folder goes on unasked in the few places named for it (the
+//! system's temp folder, the agents' scratch files, leftover worktrees), once no link in the tree leads out of it
+//! (`tree`), and so do a chat's own browser and the engine's posts to GitHub and Linear; every other question of
 //! dummyPlane's becomes the refusal it already gives where nobody can answer; the agent's own question is refused with
 //! "decide yourself". What went on is written down here, and in the app's log.
 
 mod keep;
 pub mod tree;
+
+#[cfg(test)]
+pub(crate) mod frozen_tree;
+#[cfg(test)]
+mod strict_tests;
 
 pub use keep::keep_for;
 
@@ -31,6 +37,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::{Value, json};
+
+use crate::worktrees::scratch_files::AtWork;
 
 static ON: AtomicBool = AtomicBool::new(false);
 /// How many times Full auto was switched on: a ticket issued before a switch tells it by this count, not by a clock.
@@ -73,6 +81,8 @@ struct State {
     app_dirs: Vec<String>,
     /// The folders agents are at work in now: another agent's are never deleted under Full auto.
     busy: Vec<String>,
+    /// Those agents: whose scratch folder is whose.
+    at_work: Vec<AtWork>,
     /// What went through, by agent.
     passed: HashMap<String, VecDeque<Passed>>,
 }
@@ -175,6 +185,15 @@ pub fn set_lines(lines: HashMap<String, bool>) {
 /// The folders agents are at work in now, as the app sees them: the whole list.
 pub fn set_busy(busy: Vec<String>) {
     state().busy = busy;
+}
+
+/// The agents at work now, as the app sees them: the whole list.
+pub fn set_at_work(at_work: Vec<AtWork>) {
+    state().at_work = at_work;
+}
+
+pub(super) fn agents_at_work() -> Vec<AtWork> {
+    state().at_work.clone()
 }
 
 /// The projects dummyPlane knows, by their folders.

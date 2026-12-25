@@ -287,7 +287,8 @@ const MAKES_LINKS_REFUSED: &str = "In dummyPlane, this command was stopped: it m
 /// elsewhere (`full_auto::tree`). The root of a drive, the home folder and a drive-relative path stay refused first.
 pub fn pre_tool_use_full_auto(json: &Value, url: &str, chat: bool) -> Judged {
     pre_tool_use_full_auto_with(json, url, chat, cfg!(windows), |path, glob| {
-        tree::check(path, glob, &tree::Keep::default())
+        full_auto::frozen_tree::check(path, glob, &full_auto::frozen_tree::Keep::default())
+            .map_err(|_| tree::Stop::Unfinished)
     })
 }
 

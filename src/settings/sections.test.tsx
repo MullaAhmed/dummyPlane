@@ -111,7 +111,7 @@ it("holds every setting the gear menu offered, each in its section", async () =>
   expect((await show("general")).querySelector('[data-setting="arrange-layout"] [role="combobox"]')?.textContent).toBe("Grid");
 });
 
-it("stands an on/off setting's box on its name's line, however long what it does runs", async () => {
+it("stands an on/off setting's switch level with its name, however long what it does runs", async () => {
   const content = await show("agents");
   const box = content.querySelector<HTMLElement>('[data-setting="stop-finished"] [role="switch"]')!;
   expect([...box.parentElement!.classList]).toEqual(expect.arrayContaining(["self-start", "h-10"]));

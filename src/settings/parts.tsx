@@ -33,7 +33,8 @@ export const PAGE_EDGE = "px-6 @4xl/page:pl-12 @4xl/page:pr-[max(3rem,calc(100%-
 export const PAGE_WIDTH = { form: "[--settings-end:64.5rem]", list: "[--settings-end:85.5rem]" } as const;
 
 /** A page of groups, one under the other, scrolling as a whole. `FORM_COLUMN` inside it is what the groups measure. */
-export const FORM_PAGE = cn("min-h-0 flex-1 overflow-y-auto", PAGE_EDGE);
+// The scrollbar's 8 px are kept in the right margin whether it scrolls or not: the groups end where the head and the tabs do.
+export const FORM_PAGE = cn("min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]", PAGE_EDGE, "pr-4 @4xl/page:pr-[calc(max(3rem,100%-var(--settings-end,100%))-0.5rem)]");
 export const FORM_COLUMN = "@container/form flex min-w-0 flex-col gap-8 pt-2 pb-10";
 
 /** What a person reads as sentences keeps a line's length. */
@@ -369,7 +370,6 @@ const ROW = "min-h-11 gap-6";
 export function ToggleRow({
   label,
   hint,
-  more,
   checked,
   onCheckedChange,
   disabled,
@@ -378,8 +378,6 @@ export function ToggleRow({
 }: {
   label: string;
   hint?: ReactNode;
-  /** Under the hint and out of the switch's label: a button that opens the whole text, say. */
-  more?: ReactNode;
   checked: boolean;
   onCheckedChange: (on: boolean) => void;
   disabled?: boolean;
@@ -392,12 +390,14 @@ export function ToggleRow({
   const room = inGroup ? "py-3" : "py-1.5";
   return (
     <div {...data} className={cn("group/row relative isolate flex before:absolute before:inset-y-0 before:-inset-x-2 before:-z-10 before:rounded-md", !disabled && "hover:before:bg-dp-hover")}>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <label htmlFor={id} className={cn("block flex-1 pr-6", room, more !== undefined && "pb-0", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
-          <RowText label={label} hint={hint} hintId={hintId} greyed={disabled} />
-        </label>
-        {more !== undefined && <div className={cn("flex flex-wrap items-center gap-2 pr-6", room, "pt-1")}>{more}</div>}
-      </div>
+      <label
+        htmlFor={id}
+        // A button in the hint (`MoreAbout`) keeps its press, by the pointer or a key: the label hands it to no switch.
+        onClick={(event) => (event.target as Element).closest("button") && event.preventDefault()}
+        className={cn("min-w-0 flex-1 pr-6", room, disabled ? "cursor-not-allowed" : "cursor-pointer")}
+      >
+        <RowText label={label} hint={hint} hintId={hintId} greyed={disabled} />
+      </label>
       <span className={cn("box-content gap-3", room, rowEnd(Boolean(hint)))}>
         {pending}
         {/* Named by its name alone, as the edit panel's rows are: the label wraps the hint too, which is its description. */}

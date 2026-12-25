@@ -3,6 +3,7 @@ import { askToTurnOn, turnOff, useFullAuto } from "@/agents/fullAutoStore";
 import { focusNode } from "@/canvas/focusNode";
 import { useMessages } from "@/i18n";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
+import { MoreAbout } from "../MoreAbout";
 import { SettingsGroup, ToggleRow } from "../parts";
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -19,7 +20,7 @@ export function FullAutoGroup() {
   const newest = [...passed].reverse();
   return (
     <SettingsGroup label={t.group}>
-      <ToggleRow data-setting="full-auto" label={t.label} hint={t.hint} checked={on} onCheckedChange={(next) => void (next ? askToTurnOn() : turnOff())} />
+      <ToggleRow data-setting="full-auto" label={t.label} hint={<MoreAbout line={t.front} more={t.more} paragraphs={t.rules} />} checked={on} onCheckedChange={(next) => void (next ? askToTurnOn() : turnOff())} />
       {newest.length > 0 && (
         <div data-full-auto-passed="" className="py-3">
           <div className="pb-1 text-(length:--text-ui) font-medium text-dp-text-2">{on && since !== null ? t.since(clock(since)) : t.whileOn}</div>

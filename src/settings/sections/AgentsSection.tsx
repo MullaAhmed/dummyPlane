@@ -21,6 +21,7 @@ import { useProjects } from "@/store/projects";
 import { settingsMessages } from "../messages";
 import { openSettings } from "../settingsStore";
 import { ModelLevels } from "../ModelLevels";
+import { MoreAbout } from "../MoreAbout";
 import { FullAutoGroup } from "./FullAutoGroup";
 import { GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "../parts";
 
@@ -147,7 +148,7 @@ export function AgentsSection() {
         />
         {/* Rust adds the check on Windows alone (`codex_guard_hooks`): elsewhere the switch would do nothing. */}
         {isWindows() && (
-          <ToggleRow data-setting="codex-guard" label={t.codexGuard} hint={s.hints.codexGuard} checked={codexGuard} onCheckedChange={(on) => void setCodexGuardSetting(on)} />
+          <ToggleRow data-setting="codex-guard" label={t.codexGuard} hint={<MoreAbout line={s.codexGuard.front} more={s.codexGuard.more} paragraphs={s.codexGuard.rules.split("\n\n")} />} checked={codexGuard} onCheckedChange={(on) => void setCodexGuardSetting(on)} />
         )}
         <SettingRow
           data-setting="max-spawned"

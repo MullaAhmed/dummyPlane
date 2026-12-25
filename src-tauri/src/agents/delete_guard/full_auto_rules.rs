@@ -15,9 +15,11 @@
 //!   plain steps (`PUSH_STEPS`) beside it, in a repository whose own config makes it no force push and no mirror (read
 //!   before it passes); `git config` that changes aliases, remotes, push or url rules, includes, hooks or the programs
 //!   git runs, `send-pack`, and a command that may be an alias are refused;
-//! - a `gh` it lets run is one of gh's own commands; refused are aliases and extensions, its config, deleting, archiving
-//!   or renaming a repository, deleting a release, a forced sync, a merge or close that deletes the branch, and a
-//!   `gh api` DELETE or write to branches or refs.
+//! - a `gh` it lets run is one of gh's own commands, by its whole list (`gh_kind`); refused are aliases and extensions,
+//!   its config, every delete, archiving or renaming a repository, a forced change (a sync, a rebase of a pull request's
+//!   branch, a label or release file written over), a merge or close that deletes the branch, one that runs something
+//!   else (`copilot`, `codespace ssh`, git's own flags after `--`), and a `gh api` DELETE or write to branches or refs;
+//! - every push, merge and workflow run it lets go, and everything else gh changes on GitHub, is written down (`acts`).
 
 use super::Shell;
 use super::shell::{CLOSE, ENTER, LEAVE, OPEN, command_at, command_name, statements};
@@ -695,6 +697,11 @@ fn push(args: &[String]) -> Option<String> {
                 super::clip(word)
             ));
         }
+        if word.contains(['$', '`', '{']) {
+            return refused(
+                "a push names its remote and branch written out, not a value only known when it runs",
+            );
+        }
         if word.contains([':', '+', '^', '*']) {
             return refused("a push names a branch, not a refspec");
         }
@@ -763,10 +770,504 @@ fn gh(args: &[String]) -> Option<String> {
         ("cache", "delete") if has(&["--all", "-a"]) => {
             Some("the caches are not all deleted".into())
         }
-        ("api", _) => api_writes(&args[1..]),
+        ("api", _) => api_writes(&args[1..]).or_else(|| api_unread(&args[1..])),
         _ => None,
     };
-    why.and_then(|why| gh_refused(&why))
+    why.or_else(|| gh_strict(first, &args[1..]))
+        .and_then(|why| gh_refused(&why))
+}
+
+/// What one of gh's commands does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GhKind {
+    /// It reads, or changes this PC alone.
+    Reads,
+    /// It changes something on GitHub: written down.
+    Acts,
+    Merges,
+    RunsWorkflow,
+    /// It deletes, or changes by force.
+    Removes,
+    /// It runs a program or a command dummyPlane does not read.
+    RunsAnother,
+}
+
+/// gh's commands with no command of their own under them.
+const GH_ALONE: [&str; 9] = [
+    "api",
+    "browse",
+    "completion",
+    "copilot",
+    "help",
+    "status",
+    "version",
+    "attestation",
+    "search",
+];
+
+/// The kind of `gh <first> <sub>`, by gh's own list (`gh reference`, 2.98.0); none for a word that is not on it.
+/// `third` is the word after, for the few with commands under them.
+fn gh_kind(first: &str, sub: &str, third: &str) -> Option<GhKind> {
+    use GhKind::{Acts, Merges, Reads, Removes, RunsAnother, RunsWorkflow};
+    // gh takes `ls` for list and `new` for create.
+    let short = |word: &str| match word {
+        "ls" => "list".to_string(),
+        "new" => "create".to_string(),
+        "remove" => "delete".to_string(),
+        word => word.to_string(),
+    };
+    let (sub, third) = (short(sub), short(third));
+    Some(match (first, sub.as_str()) {
+        ("copilot", _) => RunsAnother,
+        (first, _) if GH_ALONE.contains(&first) => Reads,
+        // The aliases and extensions of this PC: none is taken away either.
+        ("alias" | "extension", "delete") => Removes,
+        ("alias", "list") | ("extension", "list" | "search" | "browse" | "create") => Reads,
+        ("agent-task", "create") => Acts,
+        ("agent-task", "list" | "view") => Reads,
+        ("auth", "login" | "logout" | "refresh" | "setup-git" | "status" | "switch" | "token") => {
+            Reads
+        }
+        ("config", "get" | "list" | "clear-cache") | ("org", "list") | ("preview", "prompter") => {
+            Reads
+        }
+        ("cache", "list") => Reads,
+        ("codespace", "ssh") => RunsAnother,
+        ("codespace", "code" | "jupyter" | "list" | "logs" | "view") => Reads,
+        ("codespace", "ports") if matches!(third.as_str(), "" | "forward") => Reads,
+        ("codespace", "ports") if third == "visibility" => Acts,
+        ("codespace", "cp" | "create" | "edit" | "rebuild" | "stop") => Acts,
+        ("gist", "clone" | "list" | "view") => Reads,
+        ("gist", "create" | "edit" | "rename") => Acts,
+        ("gpg-key" | "ssh-key", "list") => Reads,
+        ("gpg-key" | "ssh-key", "add") => Acts,
+        ("issue", "list" | "status" | "view") => Reads,
+        (
+            "issue",
+            "close" | "comment" | "create" | "develop" | "edit" | "lock" | "pin" | "reopen"
+            | "transfer" | "unlock" | "unpin",
+        ) => Acts,
+        ("label", "list") => Reads,
+        ("label", "clone" | "create" | "edit") => Acts,
+        ("pr", "checkout" | "checks" | "diff" | "list" | "status" | "view") => Reads,
+        ("pr", "merge") => Merges,
+        (
+            "pr",
+            "close" | "comment" | "create" | "edit" | "lock" | "ready" | "reopen" | "revert"
+            | "review" | "unlock" | "update-branch",
+        ) => Acts,
+        ("project", "field-list" | "item-list" | "list" | "view") => Reads,
+        (
+            "project",
+            "close" | "copy" | "create" | "edit" | "field-create" | "item-add" | "item-archive"
+            | "item-create" | "item-edit" | "link" | "mark-template" | "unlink",
+        ) => Acts,
+        ("release", "download" | "list" | "verify" | "verify-asset" | "view") => Reads,
+        ("release", "create" | "edit" | "upload") => Acts,
+        ("repo", "autolink" | "deploy-key") => match third.as_str() {
+            "" | "list" | "view" => Reads,
+            "create" | "add" => Acts,
+            "delete" => Removes,
+            _ => return None,
+        },
+        (
+            "repo",
+            "clone" | "gitignore" | "license" | "list" | "read-dir" | "read-file" | "set-default"
+            | "view",
+        ) => Reads,
+        ("repo", "create" | "edit" | "fork" | "sync" | "unarchive") => Acts,
+        ("ruleset", "check" | "list" | "view") => Reads,
+        ("run", "download" | "list" | "view" | "watch") => Reads,
+        ("run", "rerun") => RunsWorkflow,
+        ("run", "cancel") => Acts,
+        ("secret", "list") | ("variable", "get" | "list") => Reads,
+        ("secret" | "variable", "set") => Acts,
+        ("workflow", "list" | "view") => Reads,
+        ("workflow", "run") => RunsWorkflow,
+        ("workflow", "disable" | "enable") => Acts,
+        // Every delete, of any of them: a run, a project, its items and fields, a codespace, a cache, a key.
+        (_, sub) if sub == "delete" || sub.ends_with("-delete") => Removes,
+        _ => return None,
+    })
+}
+
+/// The words of a gh command after its first, with `-R <repo>` taken out wherever it stands before the command's own
+/// words.
+fn gh_words(rest: &[String]) -> Vec<&str> {
+    let mut out: Vec<&str> = Vec::new();
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
+        if out.is_empty() && (word == "-R" || word == "--repo") {
+            words.next();
+        } else if out.is_empty()
+            && (word.starts_with("--repo=") || (word.starts_with("-R") && word.len() > 2))
+        {
+        } else {
+            out.push(word);
+        }
+    }
+    out
+}
+
+/// Whether `words` give the flag `short` (bundled with others too: `-sd`) or `long`. `valued`: the short flags that
+/// take the rest of their word, or the next one, as a value.
+fn has_flag(words: &[&str], short: Option<char>, long: &[&str], valued: &str) -> bool {
+    let mut at = 0;
+    while let Some(word) = words.get(at) {
+        at += 1;
+        if let Some(name) = word.strip_prefix("--") {
+            let name = name.split('=').next().unwrap_or_default();
+            if long.contains(&name) {
+                return true;
+            }
+        } else if let Some(letters) = word.strip_prefix('-') {
+            for (index, letter) in letters.char_indices() {
+                if Some(letter) == short {
+                    return true;
+                }
+                if valued.contains(letter) {
+                    // Its value is the next word where nothing follows the letter.
+                    if index + letter.len_utf8() == letters.len() {
+                        at += 1;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Why `gh <first> <rest>` may not go on, by gh's whole list of commands: every delete and forced change is refused, and
+/// so is a word that is not one of gh's.
+fn gh_strict(first: &str, rest: &[String]) -> Option<String> {
+    let words = gh_words(rest);
+    let sub = words.first().copied().unwrap_or_default();
+    // Its help, whatever command it is of.
+    if sub.is_empty() || matches!(sub, "--help" | "-h") {
+        return (first == "copilot").then(|| "`gh copilot` runs another agent".into());
+    }
+    let third = words
+        .get(1)
+        .copied()
+        .filter(|word| !word.starts_with('-'))
+        .unwrap_or_default();
+    let shown = super::clip(&format!("{first} {sub}"));
+    let Some(kind) = gh_kind(first, sub, third) else {
+        return Some(format!(
+            "`gh {shown}` is not one of gh's own commands dummyPlane knows"
+        ));
+    };
+    let own = &words[1..];
+    let flag =
+        |short: Option<char>, long: &[&str], valued: &str| has_flag(own, short, long, valued);
+    let why = match (first, sub) {
+        _ if kind == GhKind::Removes => {
+            let shown = match third {
+                "" => shown.clone(),
+                third if matches!(sub, "autolink" | "deploy-key") => format!("{shown} {third}"),
+                _ => shown.clone(),
+            };
+            Some(format!("`gh {shown}` deletes, and nothing is deleted with gh"))
+        }
+        _ if kind == GhKind::RunsAnother => Some(format!(
+            "`gh {shown}` runs something dummyPlane does not read"
+        )),
+        ("pr", "merge") if flag(Some('d'), &["delete-branch", "admin"], "AbFt") => {
+            Some("a merge deletes no branch and does not go past branch protection".into())
+        }
+        ("pr", "close") if flag(Some('d'), &["delete-branch"], "c") => {
+            Some("a remote branch is not deleted".into())
+        }
+        ("pr", "update-branch") if flag(None, &["rebase"], "") => {
+            Some("a pull request's branch is not rewritten on GitHub (`--rebase`)".into())
+        }
+        ("repo", "sync") if flag(None, &["force"], "bs") => {
+            Some("a forced sync replaces a branch on GitHub".into())
+        }
+        ("repo", "edit")
+            if flag(
+                None,
+                &["visibility", "default-branch", "delete-branch-on-merge"],
+                "dh",
+            ) =>
+        {
+            Some(
+                "a repository's visibility, default branch and deleting of merged branches are not changed"
+                    .into(),
+            )
+        }
+        ("release", "upload") if flag(None, &["clobber"], "") => {
+            Some("a release's files are not written over (`--clobber`)".into())
+        }
+        ("gist", "edit") if flag(Some('r'), &["remove"], "adf") => {
+            Some("a gist's file is not deleted (`--remove`)".into())
+        }
+        ("label", "create" | "new" | "clone") if flag(Some('f'), &["force"], "cd") => {
+            Some("a label is not written over (`--force`)".into())
+        }
+        ("repo" | "gist", "clone" | "fork") if own.contains(&"--") => {
+            Some("a clone takes no flags for git (after `--`)".into())
+        }
+        _ => None,
+    };
+    // Those a value could turn into one of the forms above: they are written out.
+    let checked = matches!(
+        (first, sub),
+        ("pr", "merge" | "close" | "update-branch")
+            | ("repo", "sync" | "edit" | "clone" | "fork")
+            | ("release", "upload")
+            | ("gist", "edit" | "clone")
+            | ("label", "create" | "new" | "clone")
+    );
+    why.or_else(|| {
+        (checked && own.iter().any(|word| is_unknown(word))).then(|| {
+            format!("`gh {shown}` runs with its words written out, not with a value only known when it runs")
+        })
+    })
+}
+
+/// Whether a word is, or may become, other words when the command runs: a variable, a splat, a brace list.
+fn is_unknown(word: &str) -> bool {
+    word.contains(['$', '`'])
+        || (word.starts_with('@') && word.len() > 1)
+        || (word.contains('{') && word.contains(','))
+}
+
+/// One `gh api` call, its flags read as gh reads them.
+#[derive(Debug, Default)]
+struct ApiCall {
+    method: Option<String>,
+    path: Option<String>,
+    fields: Vec<String>,
+    headers: Vec<String>,
+    /// A body from a file.
+    input: bool,
+    /// A word outside a field's value that is only known when the command runs.
+    unknown: bool,
+}
+
+fn api_call(args: &[String]) -> ApiCall {
+    let mut call = ApiCall::default();
+    let mut at = 0;
+    while let Some(word) = args.get(at) {
+        at += 1;
+        let mut set = |name: &str, value: &str| {
+            match name {
+                "X" | "method" => call.method = Some(value.to_ascii_uppercase()),
+                "f" | "F" | "field" | "raw-field" => call.fields.push(value.to_string()),
+                "H" | "header" => call.headers.push(value.to_ascii_lowercase()),
+                "input" => call.input = true,
+                _ => {}
+            }
+            call.unknown |= !matches!(
+                name,
+                "f" | "F" | "field" | "raw-field" | "q" | "jq" | "t" | "template"
+            ) && is_unknown(value);
+        };
+        if let Some(long) = word.strip_prefix("--") {
+            let (name, given) = match long.split_once('=') {
+                Some((name, value)) => (name, Some(value.to_string())),
+                None => (long, None),
+            };
+            let takes = [
+                "method",
+                "field",
+                "raw-field",
+                "header",
+                "input",
+                "jq",
+                "template",
+                "preview",
+                "cache",
+                "hostname",
+            ];
+            if takes.contains(&name) {
+                let value = given.unwrap_or_else(|| {
+                    at += 1;
+                    args.get(at - 1).cloned().unwrap_or_default()
+                });
+                set(name, &value);
+            } else {
+                call.unknown |= is_unknown(word);
+            }
+        } else if let Some(letters) = word.strip_prefix('-').filter(|rest| !rest.is_empty()) {
+            let valued = letters
+                .char_indices()
+                .find(|(_, letter)| "XfFHqtp".contains(*letter));
+            match valued {
+                Some((index, letter)) => {
+                    let rest = &letters[index + 1..];
+                    let value = if rest.is_empty() {
+                        at += 1;
+                        args.get(at - 1).cloned().unwrap_or_default()
+                    } else {
+                        rest.trim_start_matches('=').to_string()
+                    };
+                    set(&letter.to_string(), &value);
+                }
+                None => call.unknown |= is_unknown(word),
+            }
+        } else {
+            call.unknown |= is_unknown(word);
+            if call.path.is_none() {
+                // A whole address names the same place as its path.
+                let lower = word.to_ascii_lowercase();
+                let path = match lower.split_once("://") {
+                    Some((_, rest)) => rest.split_once('/').map_or("", |(_, path)| path),
+                    None => lower.trim_start_matches('/'),
+                };
+                let path = path.split(['?', '#']).next().unwrap_or_default();
+                let path = path.strip_prefix("api/").unwrap_or(path);
+                call.path = Some(path.trim_matches('/').to_string());
+            }
+        }
+    }
+    call
+}
+
+/// Why a `gh api` call may not go on that `api_writes` let through: read flag by flag, as gh does.
+fn api_unread(args: &[String]) -> Option<String> {
+    let call = api_call(args);
+    if call.unknown {
+        return Some(
+            "`gh api` runs with its address and method written out, not with a value only known when it runs"
+                .into(),
+        );
+    }
+    if call
+        .headers
+        .iter()
+        .any(|header| header.contains("method-override"))
+    {
+        return Some("`gh api` names its method with `-X` alone".into());
+    }
+    let path = call.path.clone().unwrap_or_default();
+    // Read again with every value in its place: a header's is not the address.
+    let mut plain: Vec<String> = vec![path.clone()];
+    if let Some(method) = &call.method {
+        plain.extend(["-X".to_string(), method.clone()]);
+    }
+    for field in &call.fields {
+        plain.extend(["-f".to_string(), field.clone()]);
+    }
+    if call.input {
+        plain.extend(["--input".to_string(), "x".to_string()]);
+    }
+    if let Some(why) = api_writes(&plain) {
+        return Some(why);
+    }
+    if path == "graphql" {
+        let unread = call.fields.iter().any(|field| {
+            field
+                .strip_prefix("query=")
+                .is_some_and(|query| query.trim_start().starts_with('$') || !query.contains('{'))
+        });
+        return unread.then(|| {
+            "a GraphQL call is read before it runs, and this one's query is a value only known when it runs"
+                .into()
+        });
+    }
+    let method = call.method.as_deref().unwrap_or("GET");
+    (!["GET", "HEAD", "POST", "PATCH", "PUT"].contains(&method))
+        .then(|| "`gh api` runs with a method dummyPlane knows".into())
+}
+
+/// Whether a `gh api` call changes something: any method but GET and HEAD, given or by its fields, and a GraphQL
+/// mutation.
+fn api_acts(args: &[String]) -> bool {
+    let call = api_call(args);
+    if call.path.as_deref() == Some("graphql") {
+        return call
+            .fields
+            .iter()
+            .any(|field| field.to_ascii_lowercase().contains("mutation"));
+    }
+    match call.method.as_deref() {
+        Some(method) => !["GET", "HEAD"].contains(&method),
+        None => call.input || !call.fields.is_empty(),
+    }
+}
+
+/// What a command that goes on does in the person's name with git and gh, to be written down: each push, merge and
+/// workflow run, and each other change gh makes on GitHub.
+pub(super) fn acts(json: &serde_json::Value, windows: bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (shell, command) in readings(json, windows) {
+        for words in commands(shell, &command).unwrap_or_default() {
+            let what = match command_name(&words[0]).as_str() {
+                "git" => super::git::git_call(&words[1..]).and_then(|call| {
+                    match call.sub.to_ascii_lowercase().as_str() {
+                        "push" => Some("pushed"),
+                        "merge"
+                            if !call
+                                .args
+                                .iter()
+                                .any(|arg| arg == "--abort" || arg == "--quit") =>
+                        {
+                            Some("merged")
+                        }
+                        _ => None,
+                    }
+                }),
+                "gh" => gh_acts(&words[1..]),
+                _ => None,
+            };
+            if let Some(what) = what {
+                let line = format!("{what} (`{}`)", super::clip(&said(&words)));
+                if !out.contains(&line) {
+                    out.push(line);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn gh_acts(args: &[String]) -> Option<&'static str> {
+    let words = gh_words(args);
+    let first = words.first().copied()?;
+    let rest: Vec<String> = words[1..].iter().map(ToString::to_string).collect();
+    if first == "api" {
+        return api_acts(&rest).then_some("acted on GitHub");
+    }
+    let own = gh_words(&rest);
+    let word = |at: usize| own.get(at).copied().unwrap_or_default();
+    match gh_kind(first, word(0), word(1))? {
+        GhKind::Reads => None,
+        GhKind::Merges => Some("merged"),
+        GhKind::RunsWorkflow => Some("ran a workflow"),
+        GhKind::Acts | GhKind::Removes | GhKind::RunsAnother => Some("acted on GitHub"),
+    }
+}
+
+/// The words of a command as the note shows them: no secret's value, no name and password in an address.
+fn said(words: &[String]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let secret = command_name(&words[0]) == "gh"
+        && words
+            .iter()
+            .any(|word| matches!(word.as_str(), "secret" | "variable"));
+    for word in words {
+        if secret && out.len() >= 3 {
+            if !word.starts_with('-') && out.len() == 3 {
+                out.push(word.clone());
+            }
+            out.push("...".into());
+            break;
+        }
+        out.push(match word.split_once("://") {
+            Some((scheme, rest)) => {
+                let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+                match host.rsplit_once('@') {
+                    Some((_, host)) => format!("{scheme}://{host}/{path}"),
+                    None => word.clone(),
+                }
+            }
+            None => word.clone(),
+        });
+    }
+    out.join(" ")
 }
 
 /// The GraphQL mutations `gh api graphql` may run under Full auto: adding comments, reviews, issues and pull requests.

@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 use crate::db::{Db, projects};
 
 use crate::agents::full_auto::{self, Passed};
+use crate::worktrees::scratch_files::AtWork;
 
 /// The only window whose click may turn it on.
 const MAIN: &str = "main";
@@ -22,10 +23,11 @@ pub const TITLE: &str = "Turn on Full auto?";
 /// What the native dialog says, plainly.
 pub const QUESTION: &str = "Agents in auto will no longer ask you before they act.\n\n\
 They can delete folders outside their own folder without asking, and post, merge and run workflows on GitHub and Linear in your name.\n\n\
-Under Full auto, a delete outside an agent's own folder goes on only in scratch places, such as a temp folder, and in leftover worktree folders whose git worktree is gone: anything inside your projects, their live worktrees or your home folder is refused, as are a drive's root and dummyPlane's own data. Pushes go only plainly on a branch: force pushes, remote branch deletes, deletes and forced changes on GitHub, and git or gh commands that run something else are refused, as is the use of your own browser profiles. dummyPlane reads the commands agents run. It cannot see what a script or program does once it runs: that can still delete anything you can, with or without Full auto. Full auto guards against an agent's mistakes and the plain ways of a misled one, not against one that sets out to cheat, which a script can do anyway. Only folders are judged: a single file is not.\n\n\
+Under Full auto, a delete outside an agent's own folder goes on only in the system's temp folder, in the agents' scratch files and in leftover worktree folders whose git worktree is gone: anything else is refused, such as the rest of your projects, their live worktrees, your home folder, a drive's root and dummyPlane's own data. What a build made in a worktree the agent made counts as its own.\n\n\
+Pushes go only plainly on a branch: force pushes, remote branch deletes, deletes and forced changes on GitHub, and git or gh commands that run something else are refused, as is the use of your own browser profiles in dummyPlane's browser. Claude's own Chrome add-on is not covered.\n\n\
+dummyPlane reads the commands agents run. It cannot see what a script or program does once it runs: that can still delete anything you can, with or without Full auto. Full auto guards against an agent's mistakes and the plain ways of a misled one, not against one that sets out to cheat, which a script can do anyway. Only folders are judged: a single file is not.\n\n\
 An agent that another agent asks to do something acts by Full auto's rules. Questions already waiting still need your answer.\n\n\
-Full auto turns off when you close dummyPlane.\n\n\
-Choose OK to turn on Full auto.";
+Full auto turns off when you close dummyPlane.";
 
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -102,14 +104,14 @@ pub async fn full_auto_turn_on(
 
 /// What the app sees of its agents: each chat's thread mode as the engine reports it (`chats`, thread -> auto), and the
 /// nodes whose whole line of parents runs in auto and that are no Decider, Fleet nor Manager (`lines`), and the folders
-/// agents are at work in (`busy`). Each list
-/// replaces the last. From the main window alone.
+/// agents are at work in (`busy`) with those agents (`at_work`). Each list replaces the last. From the main window alone.
 #[tauri::command]
 pub fn full_auto_scopes(
     window: WebviewWindow,
     chats: HashMap<String, bool>,
     lines: HashMap<String, bool>,
     busy: Vec<String>,
+    at_work: Vec<AtWork>,
 ) -> Result<(), String> {
     if window.label() != MAIN {
         return Err("only dummyPlane's own window says this".into());
@@ -117,6 +119,7 @@ pub fn full_auto_scopes(
     full_auto::set_chats(chats);
     full_auto::set_lines(lines);
     full_auto::set_busy(busy);
+    full_auto::set_at_work(at_work);
     Ok(())
 }
 
