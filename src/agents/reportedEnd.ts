@@ -75,7 +75,7 @@ async function end(nodeId: string, threadId: string): Promise<void> {
     const outcome = await endAgent(connection, nodeId, threadId, () => endDue(nodeId) && lastRun(nodeId) === run);
     if (outcome === "held") return;
     ended.set(nodeId, run);
-    if (outcome === "ended") logInfo(`reported end: ${nodeId}'s Claude ended after its report; its next message starts it again`);
+    if (outcome === "ended") logInfo(`reported end: ${nodeId}'s agent ended after its report; its next message starts it again`);
   } catch (error) {
     // The engine ends it by itself later.
     console.warn(`chat ${nodeId}: its agent was not ended after its report`, error);
