@@ -107,7 +107,7 @@ export const settingsMessages = defineMessages({
     background: "Shown behind the canvas, under the frosted panes",
     blur: "Softens the picture",
     dim: "Veils the picture in the canvas colour, so the panes stay calm",
-    frost: "How much the panes blur what is behind them",
+    frost: "Blurs what is behind the panes; 0 is lightest on graphics memory",
     opacity: "How much of the picture shows through the panes",
     terminalOpacity: "How much of the picture shows through a terminal",
   },
