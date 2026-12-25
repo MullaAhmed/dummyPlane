@@ -297,7 +297,7 @@ export function ToggleRow({
   const hintId = useId();
   const inGroup = useContext(InGroup);
   return (
-    <div {...data} className={cn("group/row flex min-h-10 items-center gap-3 hover:bg-dp-hover", inGroup ? "px-3 py-2" : "-mx-2 rounded-md px-2 py-1.5")}>
+    <div {...data} className={cn("group/row flex min-h-10 items-center gap-3 hover:bg-dp-hover", hint && "items-start", inGroup ? "px-3 py-2" : "-mx-2 rounded-md px-2 py-1.5")}>
       <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
         <RowText label={label} hint={hint} hintId={hintId} />
       </label>
@@ -308,7 +308,8 @@ export function ToggleRow({
         aria-describedby={hint ? hintId : undefined}
         checked={checked}
         onCheckedChange={(next) => onCheckedChange(next === true)}
-        className={cn(QUIET_BOX, HOVERED_BOX)}
+        // Beside a hint, the box stands on the name's line, centred in its 20 px: a long hint left it half way down.
+        className={cn(QUIET_BOX, HOVERED_BOX, hint && "mt-0.5")}
       />
     </div>
   );

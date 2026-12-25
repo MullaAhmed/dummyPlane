@@ -111,6 +111,13 @@ it("holds every setting the gear menu offered, each in its section", async () =>
   expect((await show("general")).querySelector('[data-setting="arrange-layout"] [role="combobox"]')?.textContent).toBe("Grid");
 });
 
+it("stands an on/off setting's box on its name's line, however long what it does runs", async () => {
+  const content = await show("agents");
+  const box = content.querySelector<HTMLElement>('[data-setting="stop-finished"] [role="checkbox"]')!;
+  expect(box.parentElement!.classList.contains("items-start")).toBe(true);
+  expect(box.parentElement!.classList.contains("items-center")).toBe(false);
+});
+
 describe("Themes", () => {
   it("offers the two palettes as one choice, the current one marked, and the background under either", async () => {
     for (const choice of ["calm", "expressive"] as const) {
