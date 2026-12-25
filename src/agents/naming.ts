@@ -115,3 +115,21 @@ export function pantheonsForCopiedGroups(
   }
   return remapped;
 }
+
+/** The agents a new group is named after, the rest counted ("Cyborg, Robin & 2 more"). */
+const NAMED_IN_TITLE = 3;
+
+/**
+ * A new group's name from the agents it is born with ("Cyborg & Robin"), set once: the app never renames a group after
+ * it. Null when none of `memberIds` is a named agent.
+ */
+export function nameAfterAgents(memberIds: readonly string[]): string | null {
+  const nodes = nodesStore.getState().nodes;
+  const names = memberIds.flatMap((id) => {
+    const node = nodes[id];
+    return node?.kind === "terminal" && node.payload.name ? [node.payload.name] : [];
+  });
+  if (names.length < 2) return names[0] ?? null;
+  if (names.length > NAMED_IN_TITLE) return `${names.slice(0, 2).join(", ")} & ${names.length - 2} more`;
+  return `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
+}

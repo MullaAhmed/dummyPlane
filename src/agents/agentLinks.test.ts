@@ -108,11 +108,11 @@ it("never links a Decider, nor lets an agent reach one over a wire drawn before 
 });
 
 describe("makes the two agents a group", () => {
-  it("names the new group after the set the two agents' names come from (Batman and Cyborg: DC), never another set's", () => {
+  it("names the new group after its two agents, its set still the one their names come from", () => {
     linkAgents("batman", "cyborg");
     const [frame] = frames();
     expect(groupInfoOf(frame)).toMatchObject({ pantheon: "dc" });
-    expect((frame as ExcalidrawElement & { name: string }).name).toBe("DC");
+    expect((frame as ExcalidrawElement & { name: string }).name).toBe("batman & cyborg");
   });
 
   it("wraps two agents in no group in a new one where they stand, with the wire, in one undo step", () => {

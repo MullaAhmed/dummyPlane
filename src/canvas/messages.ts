@@ -61,6 +61,10 @@ export const canvasMessages = defineMessages(
     },
     /** The small panel left of the canvas: what a selected drawing or terminal can change. */
     selection: {
+      /** A wire between two agents deleted. */
+      wireGone: "Unlinked",
+      stillGrouped: (group: string) => `Both are still in group ${group} and can message each other`,
+      ungroup: "Ungroup",
       stroke: "Stroke",
       background: "Background",
       transparent: "Transparent",

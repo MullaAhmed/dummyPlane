@@ -12,7 +12,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { boxOf, containerOf } from "./arrangeDrawings";
 import { anchorsOf, isGroupItem, strandedItems, withoutKeptOut } from "./attachments";
 import { boundsOf, frameAround, overlap } from "./groupLayout";
-import { pantheonForNewGroup } from "./naming";
+import { nameAfterAgents, pantheonForNewGroup } from "./naming";
 import { PANTHEONS } from "./names";
 import { withNewNest } from "./nests";
 import { placeBeside } from "./placeBeside";
@@ -352,10 +352,12 @@ export function withNewGroup(
   members: readonly ExcalidrawElement[],
   pantheon: string,
   avoid: readonly Rect[] = [],
+  /** The agents it is named after: its members, and one about to join it (`withLinkGroup`). */
+  named: readonly string[] = members.map((m) => m.id),
 ): { elements: ExcalidrawElement[]; frame: ExcalidrawElement } {
   const live = elements.filter((e) => !e.isDeleted);
   const { box, outputs, enclosed } = groupBox(live, members);
-  const frame = newGroupFrame(live, box, pantheon);
+  const frame = newGroupFrame(live, box, pantheon, named);
   const children = new Set([...members.map((t) => t.id), ...outputs, ...enclosed]);
   // One the frame covers, or the user picked, is in the group for good: no longer one the user took out.
   const grouped = [...elements.map((e) => (children.has(e.id) ? withoutKeptOut(newElementWith(e, { frameId: frame.id })) : e)), frame];
@@ -378,13 +380,13 @@ export function withNewGroup(
 }
 
 /**
- * The frame of a new general group of `pantheon` around `box`, not among `elements` yet. Its set's name: the set its
- * agents' names come from (`pantheonForNewGroup`), so the title and their names agree. Another group may have that name
- * already: this one is numbered ("Marvel 2"), as two groups are told apart by it.
+ * The frame of a new general group of `pantheon` around `box`, not among `elements` yet. Named after the agents
+ * `named` (`nameAfterAgents`), else by the set's name. Another group may have that name already: this one is numbered
+ * ("Marvel 2"), as two groups are told apart by it.
  */
-export function newGroupFrame(elements: readonly ExcalidrawElement[], box: Rect, pantheon: string): ExcalidrawElement {
+export function newGroupFrame(elements: readonly ExcalidrawElement[], box: Rect, pantheon: string, named: readonly string[] = []): ExcalidrawElement {
   const live = elements.filter((e) => !e.isDeleted);
-  const name = freeGroupName(live, PANTHEONS.find((p) => p.id === pantheon)?.label ?? pantheon);
+  const name = freeGroupName(live, nameAfterAgents(named) ?? PANTHEONS.find((p) => p.id === pantheon)?.label ?? pantheon);
   return createGroupFrame(frameAround([box]), name, { role: "general", pantheon });
 }
 
