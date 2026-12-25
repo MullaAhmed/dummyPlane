@@ -17,6 +17,7 @@ import { useProjects } from "@/store/projects";
 import { FindPlugins, FoundPlugin, type Finding } from "./FindPlugins";
 import { PLUGIN_CLIS, type AvailablePlugin, type InstalledPlugin, type PluginCli, type PluginsList, type Where } from "./ipc";
 import { MarketplacesPage } from "./MarketplacesPage";
+import { McpServerLine } from "./McpServerLine";
 import { pluginsMessages } from "./messages";
 import { PluginPage } from "./PluginPage";
 import { restartIdle, useStaleAgents } from "./pluginRestart";
@@ -85,6 +86,16 @@ function CliPlugins({ where, clis, account }: { where: Where; clis: PluginCli[];
   }, [load]);
 
   const list = entry?.list;
+  const asked = usePlugins((s) => s.asked);
+  useEffect(() => {
+    if (!asked || !list || where.cli !== "claude") return;
+    if (list.plugins.some((plugin) => plugin.id === asked.id)) setPane({ kind: "plugin", id: asked.id });
+    else {
+      setFinding({ query: asked.name, marketplace: null });
+      setPane({ kind: "find" });
+    }
+    usePlugins.setState({ asked: null });
+  }, [asked, list, where.cli]);
   const picker = <CliPicker clis={clis} cli={where.cli} account={account} />;
   if (!list) {
     return (
@@ -160,6 +171,7 @@ function CliPlugins({ where, clis, account }: { where: Where; clis: PluginCli[];
             {t.empty}
           </EmptyPane>
         )}
+        <McpServerLine />
         <StaleAgents cli={where.cli} />
       </div>
     </div>

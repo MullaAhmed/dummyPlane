@@ -12,6 +12,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { fleetTypesStore } from "@/fleetTypes/store";
 import { errorToasts } from "@/lib/errorToast.testkit";
 import { showWhatWaits } from "@/nodes/without/waitingAsked";
+import { usePlugins } from "@/plugins/pluginsStore";
 import { openSettings } from "@/settings/settingsStore";
 import { takeSkillsIntent } from "@/skills/skillsIntentStore";
 import { projectsStore } from "@/store/projects";
@@ -761,4 +762,12 @@ describe("the approval of an item", () => {
     expect(one("[data-approval]")).not.toBeNull();
     expect(one("[data-approve]")).toBeNull();
   });
+});
+
+it("opens a shared plugin in Plugins", async () => {
+  library = [libraryItem("plugin", "kit", { name: "kit", content: { plugin: "kit@tools", marketplace: "acme/tools", release: "1.0", description: "" } })];
+  await render();
+  await press("[data-open-plugins]");
+  expect(usePlugins.getState().asked).toEqual({ id: "kit@tools", name: "kit" });
+  expect(openSettings).toHaveBeenCalledWith("plugins");
 });

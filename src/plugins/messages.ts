@@ -22,6 +22,8 @@ export const pluginsMessages = defineMessages({
     builtIn: "Built in",
   },
   marketplaces: "Marketplaces",
+  /** Where an MCP server with no plugin round it is added: two links in one line. */
+  mcpServer: { lead: "An MCP server for one kind of agent goes in", presets: "Agent presets", share: "to share one, use the", library: "Library" },
   reading: "Reading the plugins…",
   /** After a few seconds: a CLI that fetches its marketplaces first. */
   readingLong: (cli: string) => `Still reading: ${cli} may be fetching its marketplaces, which can take a few minutes`,

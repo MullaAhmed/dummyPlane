@@ -8,6 +8,7 @@ import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
 import { CARD, COLUMN, Fact, Facts, Head, PAGE, Part } from "@/plugins/parts";
+import { showPlugin } from "@/plugins/pluginsStore";
 import { SETTING_HINT } from "@/settings/parts";
 import { openSettings } from "@/settings/settingsStore";
 import { showSkill } from "@/skills/skillsIntentStore";
@@ -37,6 +38,11 @@ export function ItemPage({ projectId, item, items, configDir, onChoose, onStale 
         <div className={COLUMN}>
           <div className="flex flex-col gap-2">
             {item.kind !== "skill" && !item.held && <p className="text-xs text-dp-text-2">{item.kind === "plugin" || canAdd(item) ? t.useIt[item.kind] : t.useAfter}</p>}
+            {item.kind === "plugin" && item.content && (
+              <Button type="button" variant="outline" size="sm" data-open-plugins onClick={() => showPlugin(item.content!.plugin, item.name)} className="w-fit">
+                {t.openPlugins}
+              </Button>
+            )}
             <p className="font-mono text-xs break-all text-dp-text-2">{item.path}</p>
             {item.description.trim() && <p className="text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text">{item.description}</p>}
           </div>

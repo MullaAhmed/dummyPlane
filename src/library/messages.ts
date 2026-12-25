@@ -94,6 +94,7 @@ export const libraryMessages = defineMessages({
   version: "Version",
   skillFolder: "Its folder is in Settings, Skills",
   openSkills: "Open Skills",
+  openPlugins: "Open in Plugins",
 
   /* Taking one out. */
   takeOutTitle: (name: string) => `Take ${name} out of the Library?`,

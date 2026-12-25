@@ -36,6 +36,8 @@ export const subjectOf = (action: PluginAction): string =>
 interface PluginsState {
   /** The CLI whose plugins the page shows; null: the first installed. */
   cli: PluginCli | null;
+  /** A plugin another page asked to be shown (`showPlugin`): read once, by the list that opens. */
+  asked: { id: string; name: string } | null;
   byPlace: Record<string, PluginsEntry>;
   /** The change under way, per CLI: one at a time, they rewrite the same files. */
   busy: Partial<Record<PluginCli, PluginAction>>;
@@ -58,6 +60,7 @@ export const nameOf = (id: string, list: PluginsList | undefined): string => lis
 
 export const usePlugins = create<PluginsState>()((set, get) => ({
   cli: null,
+  asked: null,
   byPlace: {},
   busy: {},
   problem: {},
@@ -153,6 +156,12 @@ export function failedTitle(name: string, action: PluginAction): string {
     default:
       return f[action.do](name);
   }
+}
+
+/** Settings › Plugins on the Claude Code plugin `id`; not installed, on the search with `name` typed. */
+export function showPlugin(id: string, name: string) {
+  usePlugins.setState({ cli: "claude", asked: { id, name } });
+  void openSettings("plugins");
 }
 
 function sayFailed(name: string, action: PluginAction, result: Exclude<PluginResult, { status: "done" }>, cli: PluginCli) {

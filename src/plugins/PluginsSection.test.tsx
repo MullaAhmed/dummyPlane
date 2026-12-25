@@ -339,3 +339,20 @@ describe("Settings › Plugins", () => {
     expect(runs[0].configDir).toBe("D:/claude-work");
   });
 });
+
+describe("asked for by another page", () => {
+  it("opens on the installed plugin, and searches by name for one that is not", async () => {
+    usePlugins.setState({ asked: { id: "notion@tools", name: "notion" } });
+    await show();
+    expect($('[data-plugin-page="notion@tools"]')).not.toBeNull();
+    await act(async () => usePlugins.setState({ asked: { id: "review@tools", name: "review" } }));
+    await settle();
+    expect($<HTMLInputElement>("[data-plugin-search]")?.value).toBe("review");
+    expect(usePlugins.getState().asked).toBeNull();
+  });
+
+  it("says where an MCP server for one kind of agent is added", async () => {
+    await show();
+    expect($("[data-mcp-server-line]")?.textContent).toBe("An MCP server for one kind of agent goes in Agent presets; to share one, use the Library");
+  });
+});

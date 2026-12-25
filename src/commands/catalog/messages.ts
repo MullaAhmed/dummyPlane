@@ -210,7 +210,7 @@ export const catalogMessages = defineMessages({
       "app.settings.agentPresets": e("Settings: Agent presets", "preset", "presets", "instructions", "model", "kit"),
       "app.settings.fleets": e("Settings: Fleets", "fleet", "fleet type", "lanes", "phases"),
       "app.settings.skills": e("Settings: Skills", "skill", "skills", "procedure"),
-      "app.settings.plugins": e("Settings: Plugins", "plugin", "plugins", "marketplace", "mcp", "server", "hooks"),
+      "app.settings.plugins": e("Settings: Plugins", "plugin", "plugins", "marketplace", "mcp", "server", "MCP server", "hooks"),
       "app.settings.library": e("Settings: Library", "library", "share", "team"),
       "app.settings.worktrees": e("Settings: Worktrees", "worktree", "worktrees", "branch", "folder", "remove", "clean up"),
       "app.settings.webAccess": e("Settings: Web access", "web", "browser", "access"),
