@@ -225,7 +225,10 @@ fn a_brought_back_chat_s_address_is_the_page_and_a_colon_never_names_a_file() {
     std::fs::write(bundle.path().join("index.html"), "page").unwrap();
     std::fs::write(bundle.path().join("assets/app.js"), "x").unwrap();
     let index = Some(bundle.path().join("index.html"));
-    for path in ["/env/import%3AclaudeAgent%3Aabc", "/env/import:claudeAgent:abc"] {
+    for path in [
+        "/env/import%3AclaudeAgent%3Aabc",
+        "/env/import:claudeAgent:abc",
+    ] {
         assert_eq!(file_for(bundle.path(), path), index, "{path}");
     }
     let own = bundle.path().join("assets/app.js");
