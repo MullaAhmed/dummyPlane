@@ -75,11 +75,11 @@ pub struct AgentNode {
     pub payload_json: String,
 }
 
-/// The terminals and Fleets of a project's workspaces, without their scenes: what a count of who needs the person reads.
+/// The terminals and Fleets of a project's open workspaces, without their scenes: what a count of who needs the person reads.
 pub fn agents_of(conn: &Connection, project_id: &str) -> AppResult<Vec<AgentNode>> {
     let mut stmt = conn.prepare(
         "SELECT n.id, n.workspace_id, n.kind, n.payload_json FROM nodes n JOIN workspaces w ON w.id = n.workspace_id
-         WHERE w.project_id = ?1 AND n.kind IN (?2, ?3)",
+         WHERE w.project_id = ?1 AND w.closed_at IS NULL AND n.kind IN (?2, ?3)",
     )?;
     let rows = stmt.query_map(
         [project_id, NodeKind::Terminal.as_str(), STORED_FLEET_KIND],

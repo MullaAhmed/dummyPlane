@@ -46,10 +46,11 @@ fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Workspace> {
     })
 }
 
+/// The open workspaces of a project: a closed canvas is in `list_closed`.
 pub fn list(conn: &Connection, project_id: &str) -> AppResult<Vec<Workspace>> {
     let mut stmt = conn.prepare(
         "SELECT id, project_id, name, position, pantheon, kind, folder FROM workspaces
-         WHERE project_id = ?1 ORDER BY position, created_at",
+         WHERE project_id = ?1 AND closed_at IS NULL ORDER BY position, created_at",
     )?;
     let rows = stmt.query_map([project_id], from_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -120,31 +121,135 @@ pub fn rename(conn: &Connection, id: &str, name: &str) -> AppResult<()> {
 }
 
 /// Deletes a workspace and, by cascade, its scene, files, nodes and scrollback.
-/// The last canvas workspace of a project cannot be deleted: a project always shows
-/// one. A code, notes or settings workspace may always be deleted.
+/// The last open canvas of a project cannot be deleted: a project always shows
+/// one. A code, notes or settings workspace, and a closed canvas, may always be deleted.
 pub fn delete(conn: &Connection, id: &str) -> AppResult<()> {
-    let (project_id, kind): (String, Option<String>) = conn
-        .query_row(
-            "SELECT project_id, kind FROM workspaces WHERE id = ?1",
-            [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?
-        .ok_or_else(|| not_found(id))?;
-    let canvases: i64 = conn.query_row(
-        // What `read_kind` reads as a canvas: an unknown kind included.
-        "SELECT COUNT(*) FROM workspaces
-         WHERE project_id = ?1 AND (kind IS NULL OR kind NOT IN ('code', 'notes', 'settings'))",
-        [project_id],
-        |row| row.get(0),
-    )?;
-    if read_kind(kind) == CANVAS && canvases <= 1 {
+    let at = standing(conn, id)?;
+    if at.canvas && !at.closed && at.open_canvases <= 1 {
         return Err(AppError::InvalidInput(
             "cannot delete the project's last workspace".to_string(),
         ));
     }
     conn.execute("DELETE FROM workspaces WHERE id = ?1", [id])?;
     Ok(())
+}
+
+struct Standing {
+    canvas: bool,
+    closed: bool,
+    /// The open canvases of its project, itself included when it is one.
+    open_canvases: i64,
+}
+
+fn standing(conn: &Connection, id: &str) -> AppResult<Standing> {
+    let (project_id, kind, closed): (String, Option<String>, bool) = conn
+        .query_row(
+            "SELECT project_id, kind, closed_at IS NOT NULL FROM workspaces WHERE id = ?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| not_found(id))?;
+    let open_canvases = conn.query_row(
+        // What `read_kind` reads as a canvas: an unknown kind included.
+        "SELECT COUNT(*) FROM workspaces
+         WHERE project_id = ?1 AND closed_at IS NULL
+           AND (kind IS NULL OR kind NOT IN ('code', 'notes', 'settings'))",
+        [project_id],
+        |row| row.get(0),
+    )?;
+    Ok(Standing {
+        canvas: read_kind(kind) == CANVAS,
+        closed,
+        open_canvases,
+    })
+}
+
+/// Closes a canvas: its row says when, and its scene, files, nodes and scrollback stay
+/// as they are. The last open canvas of a project cannot be closed.
+pub fn close(conn: &Connection, id: &str) -> AppResult<()> {
+    let at = standing(conn, id)?;
+    if !at.canvas {
+        return Err(AppError::InvalidInput(
+            "only a canvas can be closed and kept".to_string(),
+        ));
+    }
+    if !at.closed && at.open_canvases <= 1 {
+        return Err(AppError::InvalidInput(
+            "cannot close the project's last canvas".to_string(),
+        ));
+    }
+    conn.execute(
+        "UPDATE workspaces SET closed_at = ?2 WHERE id = ?1 AND closed_at IS NULL",
+        params![id, now_ms()],
+    )?;
+    Ok(())
+}
+
+/// Opens a closed canvas again, as it was; one that is open already stays so.
+pub fn reopen(conn: &Connection, id: &str) -> AppResult<Workspace> {
+    conn.execute("UPDATE workspaces SET closed_at = NULL WHERE id = ?1", [id])?;
+    conn.query_row(
+        "SELECT id, project_id, name, position, pantheon, kind, folder FROM workspaces WHERE id = ?1",
+        [id],
+        from_row,
+    )
+    .optional()?
+    .ok_or_else(|| not_found(id))
+}
+
+/// A node of a closed canvas, as its row holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClosedNode {
+    pub id: String,
+    pub kind: String,
+    pub payload_json: String,
+}
+
+/// A closed canvas and what stands on it, its scene left unread.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClosedCanvas {
+    pub id: String,
+    pub name: String,
+    pub closed_at: i64,
+    /// Its agents, Fleets, boards and quick notes.
+    pub nodes: Vec<ClosedNode>,
+}
+
+/// The closed canvases of a project, the last closed first.
+pub fn list_closed(conn: &Connection, project_id: &str) -> AppResult<Vec<ClosedCanvas>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, closed_at FROM workspaces
+         WHERE project_id = ?1 AND closed_at IS NOT NULL ORDER BY closed_at DESC, position DESC",
+    )?;
+    let mut closed: Vec<ClosedCanvas> = stmt
+        .query_map([project_id], |row| {
+            Ok(ClosedCanvas {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                closed_at: row.get(2)?,
+                nodes: Vec::new(),
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut nodes = conn.prepare(
+        "SELECT id, kind, payload_json FROM nodes
+         WHERE workspace_id = ?1 AND kind IN ('terminal', 'orchestrator', 'kanban', 'note') ORDER BY rowid",
+    )?;
+    for canvas in &mut closed {
+        canvas.nodes = nodes
+            .query_map([&canvas.id], |row| {
+                Ok(ClosedNode {
+                    id: row.get(0)?,
+                    kind: row.get(1)?,
+                    payload_json: row.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+    }
+    Ok(closed)
 }
 
 pub fn set_pantheon(conn: &Connection, id: &str, pantheon: &str) -> AppResult<()> {
@@ -303,6 +408,83 @@ mod tests {
                 assert_eq!(names(conn, &p), vec!["B"]);
                 assert_eq!(delete(conn, &b.id).unwrap_err().kind(), "invalidInput");
                 assert_eq!(delete(conn, "nope").unwrap_err().kind(), "notFound");
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_closed_canvas_keeps_every_row_and_opens_again_as_it_was() {
+        use crate::db::{nodes, scenes, scrollback};
+        Db::open_in_memory()
+            .unwrap()
+            .with(|conn| {
+                let p = project(conn, "C:/p");
+                let a = create(conn, &p, "A", CANVAS)?;
+                let b = create(conn, &p, "B", CANVAS)?;
+                nodes::save(
+                    conn,
+                    "t",
+                    &a.id,
+                    nodes::NodeKind::Terminal,
+                    r#"{"name":"Robin"}"#,
+                )?;
+                nodes::save(conn, "k", &a.id, nodes::NodeKind::Kanban, "{}")?;
+                scenes::save(
+                    conn,
+                    &a.id,
+                    r#"[{"id":"t"}]"#,
+                    "{}",
+                    &["t".into(), "k".into()],
+                )?;
+                scrollback::save(conn, "t", b"said before", 5)?;
+                let before = serde_json::to_value(scenes::load(conn, &a.id)?).unwrap();
+                close(conn, &a.id)?;
+                assert_eq!(names(conn, &p), vec!["B"]);
+                // It counts in no figure; its nodes still have their project.
+                assert!(nodes::agents_of(conn, &p)?.is_empty());
+                assert_eq!(nodes::projects_of(conn, &["t".into()])?["t"], p);
+                let closed = list_closed(conn, &p)?;
+                assert_eq!(closed.len(), 1);
+                assert_eq!((closed[0].name.as_str(), closed[0].nodes.len()), ("A", 2));
+                // The last open one stays; closing a closed one again changes nothing.
+                assert_eq!(close(conn, &b.id).unwrap_err().kind(), "invalidInput");
+                assert_eq!(delete(conn, &b.id).unwrap_err().kind(), "invalidInput");
+                close(conn, &a.id)?;
+                assert_eq!(list_closed(conn, &p)?, closed);
+                assert_eq!(reopen(conn, &a.id)?, a);
+                assert_eq!(names(conn, &p), vec!["A", "B"]);
+                assert!(list_closed(conn, &p)?.is_empty());
+                assert_eq!(
+                    serde_json::to_value(scenes::load(conn, &a.id)?).unwrap(),
+                    before
+                );
+                assert_eq!(
+                    scrollback::load(conn, "t")?.as_deref(),
+                    Some(&b"said before"[..])
+                );
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_closed_canvas_may_always_be_deleted_and_no_other_tab_is_closed_so() {
+        Db::open_in_memory()
+            .unwrap()
+            .with(|conn| {
+                let p = project(conn, "C:/p");
+                let a = create(conn, &p, "A", CANVAS)?;
+                let b = create(conn, &p, "B", CANVAS)?;
+                let code = create(conn, &p, "Code", CODE)?;
+                assert_eq!(close(conn, &code.id).unwrap_err().kind(), "invalidInput");
+                assert_eq!(close(conn, "nope").unwrap_err().kind(), "notFound");
+                assert_eq!(reopen(conn, "nope").unwrap_err().kind(), "notFound");
+                close(conn, &a.id)?;
+                delete(conn, &a.id)?;
+                assert!(list_closed(conn, &p)?.is_empty());
+                assert_eq!(names(conn, &p), vec!["B", "Code"]);
+                assert_eq!(delete(conn, &b.id).unwrap_err().kind(), "invalidInput");
                 Ok(())
             })
             .unwrap();

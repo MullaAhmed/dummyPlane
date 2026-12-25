@@ -2,7 +2,7 @@ use tauri::State;
 
 use crate::db::nodes::{self, NodeKind};
 use crate::db::scenes::{self, SceneFile, WorkspaceData};
-use crate::db::workspaces::{self, Workspace};
+use crate::db::workspaces::{self, ClosedCanvas, Workspace};
 use crate::db::{Db, settings};
 use crate::error::AppResult;
 use crate::pty::PtyManager;
@@ -50,6 +50,41 @@ pub fn delete_workspace_and_stop(db: &Db, pty: &PtyManager, id: &str) -> AppResu
         pty.kill(&node_id);
     }
     Ok(())
+}
+
+/// Closes a canvas, kept whole in the database, then stops its terminals: from Rust, as for a deletion, since the
+/// front may not have loaded them.
+#[tauri::command]
+pub async fn close_workspace(
+    db: State<'_, Db>,
+    pty: State<'_, PtyManager>,
+    id: String,
+) -> AppResult<()> {
+    close_workspace_and_stop(&db, &pty, &id)
+}
+
+pub fn close_workspace_and_stop(db: &Db, pty: &PtyManager, id: &str) -> AppResult<()> {
+    let node_ids = db.with(|conn| {
+        workspaces::close(conn, id)?;
+        nodes::ids_of_workspace(conn, id)
+    })?;
+    for node_id in node_ids {
+        pty.kill(&node_id);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn reopen_workspace(db: State<'_, Db>, id: String) -> AppResult<Workspace> {
+    db.with(|conn| workspaces::reopen(conn, &id))
+}
+
+#[tauri::command]
+pub async fn list_closed_workspaces(
+    db: State<'_, Db>,
+    project_id: String,
+) -> AppResult<Vec<ClosedCanvas>> {
+    db.with(|conn| workspaces::list_closed(conn, &project_id))
 }
 
 #[tauri::command]
@@ -161,6 +196,31 @@ mod tests {
         exited
             .recv_timeout(Duration::from_secs(20))
             .expect("the terminal of a deleted workspace must stop");
+    }
+
+    #[test]
+    fn closing_a_canvas_stops_its_terminals_and_keeps_their_rows() {
+        let db = Db::open_in_memory().unwrap();
+        let a = db
+            .with(|conn| crate::db::test_workspace(conn, "A"))
+            .unwrap();
+        let b = db
+            .with(|conn| crate::db::test_workspace(conn, "B"))
+            .unwrap();
+        db.with(|conn| nodes::save(conn, "t", &a.id, NodeKind::Terminal, "{}"))
+            .unwrap();
+        let pty = PtyManager::default();
+        let exited = run_terminal(&pty, "t");
+        close_workspace_and_stop(&db, &pty, &a.id).unwrap();
+        exited
+            .recv_timeout(Duration::from_secs(20))
+            .expect("the terminal of a closed canvas must stop");
+        assert_eq!(
+            db.with(|conn| nodes::ids_of_workspace(conn, &a.id))
+                .unwrap(),
+            vec!["t".to_string()]
+        );
+        assert!(close_workspace_and_stop(&db, &pty, &b.id).is_err());
     }
 
     #[test]
