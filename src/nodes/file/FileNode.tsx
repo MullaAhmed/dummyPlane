@@ -44,7 +44,7 @@ export function FileNode({ nodeId }: { nodeId: string }) {
 
   return (
     <div data-file-node="" className="flex h-full flex-col overflow-hidden rounded-xl border border-dp-line bg-dp-surface text-dp-text">
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line px-3">
+      <header role="presentation" className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line px-3">
         <FileText className="size-4 shrink-0 text-dp-text-2" />
         <span className="shrink-0 truncate text-(length:--text-ui) font-medium text-dp-text">{name}</span>
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-dp-text-2" title={path}>{path}</span>
