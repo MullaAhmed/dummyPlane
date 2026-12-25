@@ -55,7 +55,7 @@ export const skillsMessages = defineMessages({
   copyFolderHint: (folder: string) => `Into ${folder}`,
   delete: "Delete",
   deleteTitle: (name: string) => `Delete the skill ${name}?`,
-  deleteBody: "Its folder goes from .dummyplane/skills, with every file in it. Agents already running keep their copy until they restart",
+  deleteBody: "Its folder in .dummyplane/skills is deleted, with every file in it. This cannot be undone. Agents already running keep their copy until they restart",
   deleteConfirm: "Delete",
   cancel: "Cancel",
   deleted: (name: string) => `Skill ${clip(name, 30)} deleted`,
