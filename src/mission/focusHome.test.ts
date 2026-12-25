@@ -89,7 +89,7 @@ describe("focusHome", () => {
   });
 
   it("takes the keyboard back from a control that was disabled under it", () => {
-    const panel = panelOf(`<button id="launch">Launch the mission</button>`);
+    const panel = panelOf(`<button id="launch">Start the mission</button>`);
     const launch = panel.querySelector<HTMLButtonElement>("#launch")!;
     launch.focus();
     expect(active()).toBe(launch);

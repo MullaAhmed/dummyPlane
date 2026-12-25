@@ -124,7 +124,7 @@ it("hangs in the right lane, under the bars, as tall as its content up to the la
   const fixed = [...view.children, ...[...tabs.children].filter((c) => c !== view && c.getAttribute("role") !== "tabpanel"), ...[...panel.children].filter((c) => c !== tabs)];
   for (const part of fixed.filter((c) => c !== list)) expect(part.className, part.tagName).toContain("shrink-0");
   expect(panel.getAttribute("aria-label")).toBe("Agents");
-  for (const label of ["New console", "New fleet", "Pause all", "Resume all", "More actions", "Search", "Close the panel"]) {
+  for (const label of ["New agent", "New Fleet", "Pause all", "Resume all", "More actions", "Search", "Close the panel"]) {
     expect(byLabel(label), label).not.toBeNull();
   }
   expect(host.querySelector("[data-new-agent]")!.textContent).toBe("New agent");
@@ -141,14 +141,14 @@ it("heads with the switch and Close, then what runs, Pause all, Resume all, the 
   expect(host.textContent).not.toContain("Workspaces");
 });
 
-it("starts New console at the center of the view, the click not taken for a point", async () => {
-  await act(async () => byLabel("New console")!.click());
+it("starts New agent at the center of the view, the click not taken for a point", async () => {
+  await act(async () => byLabel("New agent")!.click());
   expect(newConsole).toHaveBeenCalledWith();
 });
 
 it("starts a team with a Fleet, where Compose a group was: New fleet places one at the center of the view", async () => {
   expect(byLabel("Compose a group")).toBeNull();
-  await act(async () => byLabel("New fleet")!.click());
+  await act(async () => byLabel("New Fleet")!.click());
   expect(placeFleet).toHaveBeenCalledWith();
 });
 
@@ -493,7 +493,7 @@ it("searches agents by their name, their CLI and their canvas's name, not their 
   expect(byLabel("Search")!.getAttribute("aria-expanded")).toBe("false");
   await openSearch();
   const field = host.querySelector<HTMLInputElement>('[role="searchbox"]')!;
-  expect(field.getAttribute("aria-label")).toBe("Search agents and workspaces");
+  expect(field.getAttribute("aria-label")).toBe("Search agents and tabs");
   expect(document.activeElement).toBe(field);
   expect(byLabel("Search")!.getAttribute("aria-expanded")).toBe("true");
 

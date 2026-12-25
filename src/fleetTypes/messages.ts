@@ -4,14 +4,14 @@ import type { Level } from "@/mission/router";
 import type { FleetTypeErrorCode } from "./store";
 
 /**
- * Fleet types' words (docs/design/fleets.md): Generic's name and line, and Settings › Fleets, its editor and its refusals.
+ * Fleet types' words (docs/design/fleets.md): Generic's name and line, and Settings › Fleet types, its editor and its refusals.
  * Sub-agents and the plan read "role" and "fleet type" in the same words: a type is what a Fleet is set up as.
  */
 export const fleetTypesMessages = defineMessages({
   /** Generic is today's Fleet: a fleet with no type. Its name is reserved, and shown wherever a fleet's type is. */
   generic: {
     name: "Generic",
-    /** One line, in the picker and on Settings › Fleets' first row. */
+    /** One line, in the picker and on Settings › Fleet types' first row. */
     description: "Plans with you; agents work in lanes, a Manager merges",
     builtIn: "Built in",
     /** Under Generic's line, where its editor would be. */
@@ -20,7 +20,7 @@ export const fleetTypesMessages = defineMessages({
     flowLabel: "How a Generic Fleet runs",
     flow: [
       { title: "It plans with you", body: "You give it a goal; it asks what it must know, then splits the goal into tasks, each with an owner" },
-      { title: "You approve", body: "Nothing starts before you launch the plan; later changes come back to you as amendments" },
+      { title: "You approve", body: "Nothing starts before you start the plan; later changes come back to you as amendments" },
       { title: "Each owner gets a lane", body: "One agent per lane keeps its own tasks; agents talk to each other and hand tasks to another lane" },
       { title: "The Manager merges", body: "It watches the board, merges finished work, unblocks agents and asks you when it must" },
     ],
@@ -36,7 +36,7 @@ export const fleetTypesMessages = defineMessages({
     title: "Fleet type",
     /** The group menu's list of types, under its "Link a Fleet". */
     list: "Fleet types",
-    /** A row's line when its type has no description: what it holds, as in Settings › Fleets. */
+    /** A row's line when its type has no description: what it holds, as in Settings › Fleet types. */
     summary: (roles: number, phases: number) => (roles === 0 && phases === 0 ? "No lanes or phases yet" : `${plural(roles, "lane", "lanes")}, ${plural(phases, "phase", "phases")}`),
     /** The palette's lines for a type: the plain "Fleet" and "Link a Fleet" stay Generic's. */
     fleet: (name: string) => `Fleet: ${name}`,
@@ -49,25 +49,25 @@ export const fleetTypesMessages = defineMessages({
   /** The hint of a type's tag on the header: its name whole (the tag cuts a long one), then its description. */
   typeHint: (name: string, description: string) => `${name}: ${description}`,
   /** One line under the section's name: what a fleet type is. */
-  what: "Lanes of agents, their phases and gates, for one kind of mission, in this repo",
+  what: "Lanes of agents, their phases and gates, for one kind of mission, in this project",
   noProject: "Open a project to see its fleet types",
   noProjectTitle: "No project open",
   toProjects: "Go to projects",
   /** The section's tabs: the repo's types, and what they can start from. */
   sectionTabs: { types: "Fleet types", templates: "Templates" },
   /** The Templates tab's cards, and the way to them from a repo with no type. */
-  gallery: { add: "Add", here: "In this repo", browse: "Browse templates" },
+  gallery: { add: "Add", here: "In this project", browse: "Browse templates" },
   reading: "Reading the fleet types…",
   readFailed: "Could not read the fleet types",
   readNext: "Try again. Nothing was changed",
   retry: "Try again",
-  list: "Fleet types of this repo",
+  list: "Fleet types of this project",
   newType: "New fleet type",
   /** The name a new type gets, made free ("New fleet type (2)") when it is taken. */
   newName: "New fleet type",
   fromTemplate: "New from template",
   /** The pane beside the list while the repo has no type of its own. */
-  empty: "No fleet types in this repo yet. A Fleet with none is Generic",
+  empty: "No fleet types in this project yet. A Fleet with none is Generic",
   duplicate: "Duplicate",
   delete: "Delete",
   deleteTitle: (name: string) => `Delete the fleet type ${name}?`,
@@ -100,7 +100,7 @@ export const fleetTypesMessages = defineMessages({
     /** The one column of a type with no phases. */
     wholeMission: "Whole mission",
     noPhases: "No phases: every lane works from the start. Add a phase to split the mission into steps, with a gate where you want to be asked",
-    noLanes: "No lanes yet. Add the roles that work in this kind of mission; with none, the Fleet plans with its own kit",
+    noLanes: "No lanes yet. Add the roles that work in this kind of mission; with none, the Fleet plans with its own setup",
     addLane: "Add a lane",
     addPhase: "Add a phase",
     /** A cell's toggle, for a screen reader and its tooltip. */
@@ -109,7 +109,7 @@ export const fleetTypesMessages = defineMessages({
     gateMark: "Gate",
     phaseNumber: (n: number) => `${n}`,
     /** A lane's facts, under its name. */
-    presetNone: "Fleet's kit",
+    presetNone: "Fleet's setup",
     width: (n: number) => (n === 1 ? "one at a time" : `up to ${n} at once`),
     shared: "shared worktree",
     editLane: (name: string) => `Edit the lane ${name}`,
@@ -140,10 +140,10 @@ export const fleetTypesMessages = defineMessages({
     maxActiveHint: "At most this many agents work at once. Empty: the mission's default",
     maxActivePlaceholder: "Default",
     reportsFolder: "Reports folder",
-    reportsFolderHint: "From the repo's root; {mission}: the mission's name",
+    reportsFolderHint: "From the project's root; {mission}: the mission's name",
     reportsFolderPlaceholder: "docs/audits/{mission}",
     scratchFolder: "Scratch folder",
-    scratchFolderHint: "Outside the repo, not kept. {tmp}: temp folder; {mission}: mission name",
+    scratchFolderHint: "Outside the project, not kept. {tmp}: temp folder; {mission}: mission name",
     scratchFolderPlaceholder: "{tmp}/{mission}",
   },
   playbook: {
@@ -152,9 +152,9 @@ export const fleetTypesMessages = defineMessages({
     placeholder: "Start with a harness, then capture each story, then audit…",
   },
   roster: {
-    hint: "Roles a plan may use, each on one of this repo's presets",
+    hint: "Roles a plan may use, each on one of this project's presets",
     list: "Roles of this type",
-    none: "No roles yet. The Fleet plans with its own kit",
+    none: "No roles yet. The Fleet plans with its own setup",
     add: "Add a role",
     newName: "New role",
     role: (name: string) => `Role ${name}`,
@@ -163,7 +163,7 @@ export const fleetTypesMessages = defineMessages({
     namePlaceholder: "Name a plan uses",
     description: "What it does",
     preset: "Agent preset",
-    presetNone: "The Fleet's own kit",
+    presetNone: "The Fleet's own setup",
     presetDeleted: "Preset deleted",
     presetReading: "Reading the presets…",
     level: "Level",
@@ -220,7 +220,7 @@ export const fleetTypesMessages = defineMessages({
     badCount: "A cap is a whole number of 1 or more, or empty for none",
     scratchRelative: "The scratch folder must be a full path, or start with {tmp}",
     scratchClimbs: "The scratch folder may not use .. to climb out",
-    scratchInRepo: "The scratch folder lies inside the repo: its agents could commit it",
+    scratchInRepo: "The scratch folder lies inside the project: its agents could commit it",
     presetTemplateMissing: "A role needs a preset this version does not have",
   } satisfies Record<FleetTypeErrorCode, string | ((subject: string) => string)>,
 });

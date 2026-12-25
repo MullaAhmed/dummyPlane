@@ -91,7 +91,7 @@ describe("installAgent", () => {
     agentsStore.setState({ agents: available("codex", true) });
     await tick();
     expect(recheck).toHaveBeenCalledTimes(2);
-    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch" }) }));
+    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Start" }) }));
     await tick();
     expect(recheck).toHaveBeenCalledTimes(2);
   });
@@ -114,7 +114,7 @@ describe("installAgent", () => {
     expect(launch.mock.calls[0][1].title).toBe("Installing Codex");
     agentsStore.setState({ agents: available("codex", true) });
     await tick();
-    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch" }) }));
+    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Start" }) }));
   });
 
   /** The "installed" toast's options, once the agent shows up. */
@@ -135,7 +135,7 @@ describe("installAgent", () => {
     onTab("canvas");
     const options = await installedToast("claude");
     expect(vi.mocked(toast.success).mock.lastCall![0]).toBe("Claude is installed");
-    expect(options?.action?.label).toBe("Launch");
+    expect(options?.action?.label).toBe("Start");
     expect(options?.duration).toBeGreaterThanOrEqual(10_000);
     canvasStore.setState({ view: { ...canvasStore.getState().view, scrollX: 0, scrollY: 0, zoom: 1, width: 800, height: 600 } });
     launch.mockClear();

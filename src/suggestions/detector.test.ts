@@ -52,7 +52,7 @@ describe("same kit three times", () => {
     const tally = kits[presetFingerprint("claude", note().kit)];
     const found = presetSuggestion(tally, []);
     expect(found?.kind).toBe("preset");
-    expect(found?.draft).toMatchObject({ kind: "preset", name: "Review kit", skills: ["impeccable"], plugins: ["playwright@x"] });
+    expect(found?.draft).toMatchObject({ kind: "preset", name: "Review setup", skills: ["impeccable"], plugins: ["playwright@x"] });
     expect(found?.fingerprint).toBe(presetFingerprint("claude", note().kit));
     expect(found?.source).toBe("app");
   });

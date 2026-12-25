@@ -10,7 +10,7 @@ import { settingsMessages } from "../messages";
 import { InlinePick, SettingRow } from "../parts";
 
 /**
- * The CLI the Fleet runs on, in Settings > Fleets: a list to choose from, as the Default agent's is (the Settings
+ * The CLI the Fleet runs on, in Settings > Fleet types: a list to choose from, as the Default agent's is (the Settings
  * audit of 2026-12-11, DS-03, NAV-06, STATE-01). It was a word beside a "Change…" button, in the Agents section, that
  * opened a dialog with nothing picked while the row said "Claude": the list shows the CLI in use as its value, and a
  * CLI that cannot carry a Fleet stays listed, greyed by its ink, saying why in a few words (the question asked before

@@ -4,9 +4,9 @@ import { clip } from "@/agents/taskSummary";
 /** Texts of the palette (the catalogs' own are in catalog/messages.ts). */
 export const commandsMessages = defineMessages({
     palette: {
-      label: "Palette",
-      placeholderGoTo: "Go to an agent, a workspace, a file (file:line)… (> for functions)",
-      placeholderFunctions: "Search for a function…",
+      label: "Search",
+      placeholderGoTo: "Go to an agent, a tab, a file (file:line)… (> for actions)",
+      placeholderFunctions: "Search for an action…",
       loading: "Loading…",
       empty: "No results",
       // Read out by a screen reader once the list settles (the visible list says it by itself).
@@ -22,15 +22,15 @@ export const commandsMessages = defineMessages({
     closeSettings: "Close settings",
     failed: (label: string) => `Could not run “${clip(label, 30)}”`,
     failedLike: {
-      "terminal.duplicate": "Could not duplicate the terminal",
-      "workspace.new": "Could not create the workspace",
+      "terminal.duplicate": "Could not duplicate the agent",
+      "workspace.new": "Could not create the canvas",
       "workspace.close": "Could not close the tab",
       "workspace.reopen": "Could not open the canvas again",
       "workspace.delete": "Could not delete the canvas",
-      "group.linkFleet": "Could not create the fleet",
+      "group.linkFleet": "Could not create the Fleet",
     } as Record<string, string | undefined>,
     goTo: {
-      sections: { terminal: "Agents", group: "Groups", fleet: "Fleets", workspace: "Workspaces", closed: "Closed canvases", project: "Projects", file: "Files" },
+      sections: { terminal: "Agents", group: "Groups", fleet: "Fleets", workspace: "Tabs", closed: "Closed canvases", project: "Projects", file: "Files" },
       // Words split on spaces: "orchestrator", the fleet's former name, still finds it.
       keywords: { group: "group", fleet: "fleet orchestrator", workspace: "canvas workspace", closed: "closed", tab: "tab" },
       members: (count: number) => plural(count, "agent", "agents"),
@@ -44,7 +44,7 @@ export const commandsMessages = defineMessages({
       openFailed: "Could not open the project",
       openFileFailed: "Could not open the file",
       gone: (label: string) => `${clip(label, 30)} no longer exists`,
-      unreadable: (name: string) => `Workspace ${clip(name, 24)} is unreadable`,
+      unreadable: (name: string) => `Tab ${clip(name, 24)} is unreadable`,
       atLine: (line: number) => `line ${line}`,
     },
   });

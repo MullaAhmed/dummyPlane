@@ -2,7 +2,7 @@ import { createStore } from "zustand";
 import { openSettings } from "@/settings/settingsStore";
 
 /*
- * What another part of the app asks of Settings › Fleets, as `@/agentPresets/presetsIntentStore` does for the presets:
+ * What another part of the app asks of Settings › Fleet types, as `@/agentPresets/presetsIntentStore` does for the presets:
  * the section's chosen type is its own state (`FleetTypesSection.tsx`), so the caller leaves a note here and opens the
  * page. The section reads the note when it mounts or when it changes, and clears it: a note is read once.
  */

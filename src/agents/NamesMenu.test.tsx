@@ -41,7 +41,7 @@ afterEach(async () => {
 
 it("lists the pantheons, and says which one is in force next to its title", async () => {
   await open("marvel");
-  expect(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]')!.textContent).toBe("PantheonMarvel");
+  expect(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]')!.textContent).toBe("Agent namesMarvel");
   expect(radios().map((r) => r.textContent)).toEqual(["DC", "Marvel", "Throne of Glass", "Star Wars", "Lord of the Rings"]);
   expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false", "false"]);
 });

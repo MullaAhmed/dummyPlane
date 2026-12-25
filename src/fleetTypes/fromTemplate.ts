@@ -14,7 +14,7 @@ export interface FleetTypeFromTemplate {
 }
 
 /**
- * Adds a fleet type template to a repo as an ordinary type, the user's to edit (Settings › Fleets' "New from template").
+ * Adds a fleet type template to a repo as an ordinary type, the user's to edit (Settings › Fleet types' "New from template").
  * Each role names an agent preset TEMPLATE: the repo's preset of that template's name (whatever its case) is the role's,
  * else one is made from the template, as Settings › Agent presets' own "New from template" does. Two roles naming one
  * preset template share one preset. The type takes a free name when its own is taken, the template's description in the

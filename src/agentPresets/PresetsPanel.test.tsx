@@ -305,7 +305,7 @@ describe("the panel's list", () => {
       await show();
       expect(summaryOf("a")).toBe(`${modelLabel("opus")} · 2 skills · 1 plugin`);
       expect(summaryOf("b")).toBe("1 skill");
-      expect(summaryOf("c")).toBe("2 MCP servers · 1 subagent");
+      expect(summaryOf("c")).toBe("2 MCP servers · 1 sub-agent");
       expect(summaryOf("d")).toBe("");
       expect(panel()!.textContent).not.toMatch(/router/i);
     });
@@ -827,9 +827,9 @@ describe("the panel's defaults and proposals", () => {
     await show();
     const pickers = footer().querySelector<HTMLElement>("[data-default-pickers]")!;
     expect(pickers.getAttribute("role")).toBe("group");
-    expect(pickers.getAttribute("aria-label")).toBe("Defaults of this repo");
+    expect(pickers.getAttribute("aria-label")).toBe("Defaults of this project");
     const labels = [...pickers.querySelectorAll("label")];
-    expect(labels.map((l) => l.textContent)).toEqual(["New terminals start from", "Sub-agents with no preset start from"]);
+    expect(labels.map((l) => l.textContent)).toEqual(["New agents start from", "Sub-agents with no preset start from"]);
     // Each name is the label of its own picker.
     expect(labels.map((l) => document.getElementById(l.htmlFor))).toEqual([pickerOf("default"), pickerOf("subagent")]);
     // Stacked rows in the pop-up, the name before its picker.

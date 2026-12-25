@@ -99,7 +99,7 @@ const nameField = () => document.querySelector<HTMLInputElement>("[data-fleet-ty
 describe("the Fleets section in the Settings page", () => {
   it("opens on the section asked for, its list's row chosen", () => {
     expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "fleets" });
-    expect(document.querySelector('[data-settings-page] [role="tab"][aria-selected="true"]')?.textContent).toBe("Fleets");
+    expect(document.querySelector('[data-settings-page] [role="tab"][aria-selected="true"]')?.textContent).toBe("Fleet types");
     expect(document.querySelector("[data-fleet-types]")).not.toBeNull();
   });
 

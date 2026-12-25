@@ -14,17 +14,17 @@ const command = (id: string, label: string, section: string, available = true): 
 
 describe("functionSections", () => {
   const commands = [
-    command("terminal.next", "Next terminal", "Navigation"),
-    command("workspace.new", "New workspace", "Workspaces"),
+    command("terminal.next", "Next agent", "Navigation"),
+    command("workspace.new", "New canvas", "Tabs"),
     command("terminal.pause", "Pause", "Terminal · Batman", false),
     command("canvas.overview", "Overview", "Navigation"),
-    command("palette.functions", "Search for a function…", "Navigation"),
+    command("palette.functions", "Search for an action…", "Navigation"),
   ];
 
   it("lists the available functions by section, in the registry's order, without itself", () => {
     expect(functionSections(commands, ctx, "").map((s) => [s.label, s.items.map((c) => c.label)])).toEqual([
-      ["Navigation", ["Next terminal", "Overview"]],
-      ["Workspaces", ["New workspace"]],
+      ["Navigation", ["Next agent", "Overview"]],
+      ["Tabs", ["New canvas"]],
     ]);
   });
 
@@ -40,7 +40,7 @@ describe("functionSections", () => {
     };
     const codex: Command = {
       id: "agent.launch.codex",
-      label: "Launch Codex",
+      label: "Start Codex",
       section: "Agents",
       keywords: [],
       available: () => true,
@@ -50,7 +50,7 @@ describe("functionSections", () => {
     const sections = functionSections([rename, codex], { ...ctx, terminalId: "Batman" }, "");
     expect(sections.map((s) => s.label)).toEqual(["Terminal · Batman", "Agents"]);
     expect(sections[0].items[0]).toMatchObject({ label: "Renommer Batman", hint: "F2", disabled: null });
-    expect(sections[1].items[0]).toMatchObject({ label: "Launch Codex", hint: null, disabled: "codex introuvable dans le PATH" });
+    expect(sections[1].items[0]).toMatchObject({ label: "Start Codex", hint: null, disabled: "codex introuvable dans le PATH" });
     expect(labelOf(rename, { ...ctx, terminalId: "Cyborg" })).toBe("Renommer Cyborg");
     expect(sectionOf(codex, ctx)).toBe("Agents");
   });
@@ -58,15 +58,15 @@ describe("functionSections", () => {
   it("puts the recent functions first, most recent first, when nothing is typed, without repeating them below", () => {
     const sections = functionSections(commands, ctx, "", ["workspace.new", "canvas.overview", "gone"]);
     expect(sections.map((s) => [s.label, s.items.map((c) => c.label)])).toEqual([
-      ["Recent", ["New workspace", "Overview"]],
-      ["Navigation", ["Next terminal"]],
+      ["Recent", ["New canvas", "Overview"]],
+      ["Navigation", ["Next agent"]],
     ]);
-    expect(sections[0].items[0].section).toBe("Workspaces");
+    expect(sections[0].items[0].section).toBe("Tabs");
   });
 
   it("keeps a recent function first while searching when the words typed start its words, never for a loose match", () => {
     expect(functionSections(commands, ctx, "over", ["canvas.overview"])[0].label).toBe("Recent");
-    expect(functionSections(commands, ctx, "new wo", ["canvas.overview"]).map((s) => s.label)).toEqual(["Workspaces"]);
+    expect(functionSections(commands, ctx, "new ca", ["canvas.overview"]).map((s) => s.label)).toEqual(["Tabs"]);
     // "nxt" finds Next terminal by its letters only: no promotion.
     expect(functionSections(commands, ctx, "nxt", ["terminal.next"])[0].label).toBe("Navigation");
   });

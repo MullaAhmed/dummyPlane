@@ -287,7 +287,7 @@ describe("the fleet's tools", () => {
     // Listed while it drafts, so that the session it starts now has it once a go-ahead makes its Manager; refused till then.
     const drafting = await call("chef", "message_manager", { text: "x" });
     expect(drafting).toMatchObject({ isError: true });
-    expect(textOf(drafting)).toBe('No Manager runs a mission of yours yet: the go-ahead ("Launch the mission" in your panel) puts one under the mission\'s board. Nothing is sent.');
+    expect(textOf(drafting)).toBe('No Manager runs a mission of yours yet: the go-ahead ("Start the mission" in your panel) puts one under the mission\'s board. Nothing is sent.');
   });
 
   it("offers a Codex fleet no Remote Control, which is Claude's", async () => {

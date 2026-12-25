@@ -289,9 +289,9 @@ it("launches the palette's custom agent on the command typed in its form", async
   await act(async () => requestUi({ kind: "agentMenu", view: "options" }));
   const command = field("Command to run")!;
   expect(document.getElementById(command.getAttribute("aria-describedby")!)!.textContent).toBe("A Custom terminal runs it in its shell when it starts");
-  expect(button("Launch the custom command")!.disabled).toBe(true);
+  expect(button("Start the custom command")!.disabled).toBe(true);
   await type(command, "npm run dev");
-  await act(async () => button("Launch the custom command")!.click());
+  await act(async () => button("Start the custom command")!.click());
   expect(placing()).toEqual({ agent: "custom", options: expect.objectContaining({ command: "npm run dev", cwd: expect.any(String) }) });
 });
 
@@ -300,7 +300,7 @@ it("opens the Custom row on its command, the last one filled in, before anything
   await act(async () => button("Custom")!.click());
   expect(placing()).toBeNull();
   await type(field("Command to run")!, "cargo watch");
-  await act(async () => button("Launch the custom command")!.click());
+  await act(async () => button("Start the custom command")!.click());
   expect(placing()).toMatchObject({ agent: "custom", options: { command: "cargo watch" } });
   await act(async () => uiStore.getState().setPlacing(null));
   await act(async () => host.querySelector("button")!.click());
@@ -317,10 +317,10 @@ it("keeps the command out of the footer's Options and out of the other agents' l
   await act(async () => button("Options")!.click());
   expect([...document.body.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["Folder", "Shell", "Title", "Remote Control", "The next agent opens as a terminal you can reach from the web or your phone"]);
   expect(field("Command to run")).toBeNull();
-  expect(button("Launch the custom command")).toBeUndefined();
-  expect(document.body.textContent).toContain("For the next launches");
+  expect(button("Start the custom command")).toBeUndefined();
+  expect(document.body.textContent).toContain("For the next starts");
   await type(field("Title")!, "API");
-  await act(async () => button("Launch options")!.click());
+  await act(async () => button("Start options")!.click());
   await act(async () => button("Claude")!.click());
   expect(placing()).toMatchObject({ agent: "claude", options: { title: "API", command: "" } });
 });
@@ -330,7 +330,7 @@ it("asks for Remote Control in the Options for one launch: that Claude is a term
   await act(async () => button("Options")!.click());
   const remote = document.body.querySelector<HTMLButtonElement>("[data-launch-remote]")!;
   await act(async () => remote.click());
-  await act(async () => button("Launch options")!.click());
+  await act(async () => button("Start options")!.click());
   await act(async () => button("Claude")!.click());
   expect(placing()).toMatchObject({ agent: "claude", options: { remoteControl: true } });
   await act(async () => uiStore.getState().setPlacing(null));
@@ -473,7 +473,7 @@ it("keeps a folder typed in the Options for the next launches, once the form is 
   await openMenu();
   await act(async () => button("Options")!.click());
   await type(field("Folder")!, "D:\\typed\\here");
-  await act(async () => button("Launch options")!.click());
+  await act(async () => button("Start options")!.click());
   expect(folderShown()).toBe("here");
   await act(async () => button("Claude")!.click());
   expect(placing()).toMatchObject({ options: { cwd: "D:\\typed\\here" } });
@@ -484,7 +484,7 @@ it("does not keep a folder cleared in the Options: the next launches stay where 
   await openMenu();
   await act(async () => button("Options")!.click());
   await type(field("Folder")!, "");
-  await act(async () => button("Launch options")!.click());
+  await act(async () => button("Start options")!.click());
   expect(folderShown()).toBe("api");
   await act(async () => button("Claude")!.click());
   expect(placing()).toMatchObject({ options: { cwd: "D:\\code\\api" } });
@@ -495,7 +495,7 @@ it("follows a folder changed at the top of the menu after the Options were touch
   await openMenu();
   await act(async () => button("Options")!.click());
   await type(field("Title")!, "API");
-  await act(async () => button("Launch options")!.click());
+  await act(async () => button("Start options")!.click());
   pickNext("D:\\work\\lib");
   await chooseFolder();
   await act(async () => button("Claude")!.click());
@@ -609,7 +609,7 @@ const menuOrder = () =>
     if (el.dataset.managerPick !== undefined) return ["manager"];
     if (el.dataset.install || el.dataset.launchOptions !== undefined) return [];
     const text = el.textContent ?? "";
-    return ["Fleet", "Kanban", "Markdown"].filter((name) => text.startsWith(name));
+    return ["Fleet", "Board", "Markdown"].filter((name) => text.startsWith(name));
   });
 
 it("has no Chat row: Claude's starts the same chat, whatever the Default agent is", async () => {
@@ -625,7 +625,7 @@ it("has no Chat row: Claude's starts the same chat, whatever the Default agent i
 it("groups what the menu adds under small headings: Agents, Terminals, Fleet and boards, then Files", async () => {
   await openMenu();
   const agents = ROWS;
-  expect(menuOrder()).toEqual(["§Agents", ...agents, "§Terminals", "shell", "§Fleet and boards", "Fleet", "Kanban", "§Files", "Markdown"]);
+  expect(menuOrder()).toEqual(["§Agents", ...agents, "§Terminals", "shell", "§Fleet and boards", "Fleet", "Board", "§Files", "Markdown"]);
   // The heading that said what is not an agent is gone: the sections say it.
   expect(document.body.querySelector("[data-not-agents]")).toBeNull();
   expect(document.body.textContent).not.toContain("Not an agent");
@@ -653,8 +653,8 @@ it("takes the keyboard on the first usable agent, and Tab follows the sections",
   const tabbable = [...content.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].map((b) => b.textContent ?? "");
   const at = (text: string) => tabbable.findIndex((label) => label.startsWith(text));
   expect(at("Change…")).toBe(0);
-  expect([at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")]).toEqual(
-    [at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Kanban"), at("Markdown"), at("Options")].sort((a, b) => a - b),
+  expect([at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Board"), at("Markdown"), at("Options")]).toEqual(
+    [at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Board"), at("Markdown"), at("Options")].sort((a, b) => a - b),
   );
   expect(at("Claude")).toBeGreaterThan(at("Change…"));
   expect(at("Options")).toBe(tabbable.length - 1);
@@ -682,7 +682,7 @@ describe("Shell, the Terminals section's one row", () => {
     await openMenu();
     const section = document.body.querySelector('[data-section="terminals"]')!.parentElement!;
     expect([...section.querySelectorAll("button")]).toEqual([shellRow()]);
-    expect(button("New console")).toBeUndefined();
+    expect(button("New agent")).toBeUndefined();
     expect(shellRow().textContent).toBe("dummyPlane terminalPowerShell, Command Prompt, Git Bash, WSL");
   });
 
@@ -753,15 +753,15 @@ describe("the whole menu, whatever a request asked for", () => {
   };
   /** A sub-view's Back is its first control. */
   const goBack = () => act(async () => content().querySelector<HTMLButtonElement>("button")!.click());
-  const whole = ["§Agents", ...agentsOnly, "§Terminals", "shell", "§Fleet and boards", "Fleet", "Kanban", "§Files", "Markdown"];
+  const whole = ["§Agents", ...agentsOnly, "§Terminals", "shell", "§Fleet and boards", "Fleet", "Board", "§Files", "Markdown"];
 
   it("opens whole on a request for the agents, where the radial menu was pressed: the \"Other agent…\" list is OtherAgentMenu's, not this menu's", async () => {
     agentsStore.setState({ agents, shells: ["powershell"], loaded: true });
     await mount();
     await act(async () => requestUi({ kind: "agentMenu", view: "agents", at: { x: 5, y: 6 } }));
     expect(menuOrder()).toEqual(whole);
-    expect(content().textContent).not.toContain("Launch an agent");
-    expect(content().textContent).toContain("launched where you clicked");
+    expect(content().textContent).not.toContain("Start an agent");
+    expect(content().textContent).toContain("started where you clicked");
   });
 
   it("takes the keyboard on the first usable agent", async () => {
@@ -776,9 +776,9 @@ describe("the whole menu, whatever a request asked for", () => {
     agentsStore.setState({ agents, shells: ["powershell"], loaded: true });
     await mount();
     await act(async () => requestUi({ kind: "agentMenu", view: "agents" }));
-    // Still open: another request, the palette's "Launch a custom agent…", for the Custom form.
+    // Still open: another request, the palette's "Start a custom agent…", for the Custom form.
     await act(async () => requestUi({ kind: "agentMenu", view: "options" }));
-    expect(content().textContent).toContain("Launch the custom command");
+    expect(content().textContent).toContain("Start the custom command");
     await goBack();
     expect(menuOrder()).toEqual(whole);
     // And from closed: the same, whatever the menu was before.

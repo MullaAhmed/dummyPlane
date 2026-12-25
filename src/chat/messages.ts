@@ -114,6 +114,7 @@ export const chatMessages = defineMessages({
     reason: "Why:",
     cut: "Its middle is left out here: it is very long",
     endMissing: "Its end is missing: it was too long to be sent whole",
+    moreBelow: "More below: scroll to read it all",
     hidden: (names: readonly string[]) => `It holds characters you cannot see: ${names.join(", ")}`,
   },
   /** What every card that waits for an answer says. */
@@ -212,7 +213,7 @@ export const chatMessages = defineMessages({
     title: "This chat waits: something picked for it is missing",
     /** All of it is here, and it cannot be used: the reason stands under it. */
     unusable: "This chat waits: what was picked for it cannot be used",
-    kinds: { skill: "Skill", plugin: "Plugin", mcpServer: "Server", subagent: "Subagent" },
+    kinds: { skill: "Skill", plugin: "Plugin", mcpServer: "Server", subagent: "Sub-agent" },
     notHere: "Not installed on this PC",
     goOn: (count: number) => (count === 1 ? "Go on without it" : "Go on without them"),
     again: "Try again",

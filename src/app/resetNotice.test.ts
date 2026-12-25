@@ -38,7 +38,7 @@ it("names each list the stores keep, by its key", async () => {
     [historyKey("p1"), "A project's command history was unreadable"],
     [launchFolderKey("p1"), "A project's recent folders were unreadable"],
     [NOTIFICATIONS_KEY, "Your notification history was unreadable"],
-    ["ui.workspaceOrder.p1", "A project's workspace order was unreadable"],
+    ["ui.workspaceOrder.p1", "A project's tab order was unreadable"],
     ["agents.modelRouterLevels", "Your model router levels were unreadable"],
     ["ui.theme", "A saved setting was unreadable"],
   ];
@@ -81,7 +81,7 @@ it("says what could not be read of the four lists that keep part of themselves, 
     [historyKey("p1"), "Part of a command history was unreadable", "A project's command history was unreadable"],
     [launchFolderKey("p1"), "Some recent folders were unreadable", "A project's recent folders were unreadable"],
     ["agents.modelRouterLevels", "Some model router levels were unreadable", "Your model router levels were unreadable"],
-    ["ui.workspaceOrder.p1", "Part of a workspace order was unreadable", "A project's workspace order was unreadable"],
+    ["ui.workspaceOrder.p1", "Part of a tab order was unreadable", "A project's tab order was unreadable"],
   ];
   for (const [key, some, all] of lists) {
     expect(await said(key, true), key).toEqual([some]);

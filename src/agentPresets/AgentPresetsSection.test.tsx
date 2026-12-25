@@ -154,7 +154,7 @@ async function show(templates?: readonly AgentPresetTemplate[]) {
     ),
   );
   // Read: the list, or with none yet the one message and its two ways to make one.
-  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Presets of this repo"], [data-presets-empty]')).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Presets of this project"], [data-presets-empty]')).not.toBeNull());
 }
 
 const rows = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-preset]")];
@@ -286,7 +286,7 @@ describe("the list", () => {
         }),
       ]);
       await show();
-      const facts = [modelLabel("claude-opus-5-6"), "11 skills", "4 plugins", "2 MCP servers", "1 subagent"].map(NBSP).join(" · ");
+      const facts = [modelLabel("claude-opus-5-6"), "11 skills", "4 plugins", "2 MCP servers", "1 sub-agent"].map(NBSP).join(" · ");
       expect(summaryOf("Alpha")).toBe(facts);
       // The words of a fact are held by no-break spaces: a narrow row wraps between facts.
       expect(summaryOf("Alpha")).toContain("11\u00a0skills");
@@ -322,7 +322,7 @@ describe("the list", () => {
       seed([preset("a", "Alpha"), preset("b", "Beta", { agent: "claude" })]);
       await show();
       expect(headings()).toEqual([]);
-      expect(host.querySelectorAll('ul[aria-label="Presets of this repo"]')).toHaveLength(1);
+      expect(host.querySelectorAll('ul[aria-label="Presets of this project"]')).toHaveLength(1);
     });
 
     it("groups the presets under the CLI they run on when the repo mixes them, the CLIs in their own order and each group in the repo's", async () => {
@@ -349,12 +349,12 @@ describe("the list", () => {
   it("says there are none yet, and has no editor, no pickers and no list: what a preset is, and the two ways to make one", async () => {
     await show();
     expect(names()).toEqual([]);
-    expect(host.textContent).toContain("No presets in this repo yet");
+    expect(host.textContent).toContain("No presets in this project yet");
     expect(host.querySelector("[data-preset-editor]")).toBeNull();
     const empty = host.querySelector<HTMLElement>("[data-presets-empty]")!;
     expect(empty.textContent).toContain("A preset sets up one kind of agent in advance");
     expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New blank preset", "Browse templates"]);
-    expect(host.querySelector('ul[aria-label="Presets of this repo"]')).toBeNull();
+    expect(host.querySelector('ul[aria-label="Presets of this project"]')).toBeNull();
     expect(host.querySelector("[data-default-pickers]")).toBeNull();
     expect(host.querySelector("[data-new-preset]")).toBeNull();
   });
@@ -417,21 +417,21 @@ describe("the defaults bar", () => {
     await show();
     const bar = host.querySelector<HTMLElement>("[data-default-pickers]")!;
     expect(bar.getAttribute("role")).toBe("group");
-    expect(bar.getAttribute("aria-label")).toBe("Defaults of this repo");
-    expect(picker("default")!.textContent).toContain("New terminals start from");
+    expect(bar.getAttribute("aria-label")).toBe("Defaults of this project");
+    expect(picker("default")!.textContent).toContain("New agents start from");
     expect(picker("subagent")!.textContent).toContain("Sub-agents with no preset start from");
     // The bar stands before the list, over the list and the page both.
     expect(bar.compareDocumentPosition(host.querySelector("[data-new-preset]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(bar.contains(row("Alpha"))).toBe(false);
-    expect(control("New terminals start from")!.textContent).toBe("Alpha");
+    expect(control("New agents start from")!.textContent).toBe("Alpha");
     expect(control("Sub-agents with no preset start from")!.textContent).toBe("Beta");
   });
 
   it("offers each picker a No preset row first, then the repo's presets", async () => {
     seed([preset("a", "Alpha"), preset("b", "Beta")]);
     await show();
-    expect(control("New terminals start from")!.textContent).toBe("No preset");
-    expect((await open("New terminals start from")).map((o) => o.textContent)).toEqual(["No preset", "Alpha", "Beta"]);
+    expect(control("New agents start from")!.textContent).toBe("No preset");
+    expect((await open("New agents start from")).map((o) => o.textContent)).toEqual(["No preset", "Alpha", "Beta"]);
     await close();
     expect((await open("Sub-agents with no preset start from")).map((o) => o.textContent)).toEqual(["No preset", "Alpha", "Beta"]);
     await close();
@@ -440,14 +440,14 @@ describe("the defaults bar", () => {
   it("sets a default from the bar: the list's mark follows and it is saved", async () => {
     seed([preset("a", "Alpha"), preset("b", "Beta")]);
     await show();
-    await pickOption("New terminals start from", "Beta");
+    await pickOption("New agents start from", "Beta");
     await vi.waitFor(() => expect(saved().defaultId).toBe("b"));
     expect(marksOf("Beta")).toEqual([["default", "Default"]]);
     await pickOption("Sub-agents with no preset start from", "Alpha");
     await vi.waitFor(() => expect(saved().subagentDefaultId).toBe("a"));
     expect(marksOf("Alpha")).toEqual([["subagent", "Sub-agents"]]);
     // No preset clears it.
-    await pickOption("New terminals start from", "No preset");
+    await pickOption("New agents start from", "No preset");
     await vi.waitFor(() => expect(saved().defaultId).toBeNull());
     expect(marksOf("Beta")).toEqual([]);
   });
@@ -540,7 +540,7 @@ describe("making and removing presets", () => {
     await press(byLabel("Delete"));
     const confirmation = document.querySelector('[role="dialog"]')!;
     expect(confirmation.textContent).toContain("Delete the preset Beta?");
-    expect(confirmation.textContent).toContain("Running terminals keep going and start without it next time");
+    expect(confirmation.textContent).toContain("Running agents keep going and start without it next time");
     expect(confirmation.textContent).not.toContain("no longer start from");
   });
 
@@ -662,7 +662,7 @@ describe("the page", () => {
       return next;
     });
     // The launch fields stand between the kit and the instructions.
-    const launch = [...scroller.querySelectorAll("h4")].find((h) => h.textContent === "Launch")!;
+    const launch = [...scroller.querySelectorAll("h4")].find((h) => h.textContent === "Start")!;
     expect(parts[1].compareDocumentPosition(launch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(launch.compareDocumentPosition(parts[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The foot stays in sight: beside the scroller, not inside it.
@@ -1070,7 +1070,7 @@ describe("the kit", () => {
       expect(edit("skills").getAttribute("aria-label")).toBe("Edit Skills");
       expect(kit("plugins")!.textContent).toContain("None: it loads no plugins");
       expect(kit("mcp")!.textContent).toContain("None: only dummyPlane's own tools");
-      expect(kit("agents")!.textContent).toContain("None: it can start no subagents of yours");
+      expect(kit("agents")!.textContent).toContain("None: it can start no sub-agents of yours");
       expect(edit("plugins").textContent).toBe("Add");
       expect(edit("plugins").getAttribute("aria-label")).toBe("Add Plugins");
       expect(kit("skills")!.querySelector("ul")!.getAttribute("aria-label")).toBe("Skills");
@@ -1554,7 +1554,7 @@ describe("how it launches", () => {
       "Skills: Not yet on Gemini",
       "Plugins: Not yet on Gemini",
       "MCP servers: Not yet on Gemini",
-      "Subagents: Gemini has none of its own",
+      "Sub-agents: Gemini has none of its own",
       "Its own MCP servers: Gemini has none of its own",
     ]);
   });
@@ -1697,16 +1697,16 @@ describe("the New preset dialog", () => {
       // One place to start a preset from: no drop-down of templates, no gallery, no tab is left beside New preset….
       expect([...host.querySelectorAll("button")].some((b) => b.textContent?.includes("New from template"))).toBe(false);
       expect(host.querySelector("[data-template-gallery], [data-template-menu], [data-section-tab]")).toBeNull();
-      expect(headings()).toEqual(["General", "Bug sweep fleet"]);
+      expect(headings()).toEqual(["General", "Bug sweep Fleet"]);
       expect(dialog()!.querySelector("ul[role=listbox]")!.getAttribute("aria-label")).toBe("Blank or a template");
       const groups = [...dialog()!.querySelectorAll<HTMLElement>("ul[role=group]")].map((group) => [group.getAttribute("aria-label"), [...group.querySelectorAll<HTMLElement>("[data-template]")].map((o) => o.dataset.template)]);
-      expect(groups).toEqual([["General", ["playwright"]], ["Bug sweep fleet", ["fixer"]]]);
+      expect(groups).toEqual([["General", ["playwright"]], ["Bug sweep Fleet", ["fixer"]]]);
     });
 
     it("has a heading for each fleet type of the registry, in their order, and walks the rows as they are listed", async () => {
       seed([preset("a", "Alpha")]);
       await open(AGENT_PRESET_TEMPLATES);
-      expect(headings()).toEqual(["General", "Design audit fleet", "Bug sweep fleet", "Code review fleet", "Security sweep fleet", "Docs drift fleet"]);
+      expect(headings()).toEqual(["General", "Design audit Fleet", "Bug sweep Fleet", "Code review Fleet", "Security sweep Fleet", "Docs drift Fleet"]);
       const ids = optionIds();
       for (const next of ids.slice(1)) {
         await key(document.activeElement as HTMLElement, "ArrowDown");
@@ -1855,7 +1855,7 @@ describe("the New preset dialog", () => {
       expect(selected()).toEqual(["fixer"]);
       expect(preview().dataset.templatePreview).toBe("fixer");
       expect(confirmButton().disabled).toBe(false);
-      expect(confirmButton().textContent).toBe("Add to this repo");
+      expect(confirmButton().textContent).toBe("Add to this project");
     });
 
     it("offers the blank preset's button again when a search that matched nothing is cleared on it", async () => {
@@ -1934,13 +1934,13 @@ describe("the New preset dialog", () => {
       expect(text).toContain("Fixer");
       expect(text).toContain("Fixes one bug, test first");
       const facts = [...preview().querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]);
-      expect(facts).toEqual([["Model", modelLabel("claude-opus-5-6")], ["Effort", "High"], ["Skills", "tdd"], ["Plugins", "linear"], ["Subagents", "checker"]]);
+      expect(facts).toEqual([["Model", modelLabel("claude-opus-5-6")], ["Effort", "High"], ["Skills", "tdd"], ["Plugins", "linear"], ["Sub-agents", "checker"]]);
       // The kit by name, kind by kind, a plugin without its marketplace.
       const chip = (name: string) => [...preview().querySelectorAll("li")].some((li) => li.textContent === name);
       expect(chip("tdd") && chip("linear") && chip("checker")).toBe(true);
       expect(text).toContain("Instructions");
       expect(text).toContain("Write the failing test first");
-      expect(confirmButton().textContent).toBe("Add to this repo");
+      expect(confirmButton().textContent).toBe("Add to this project");
     });
 
     it("shows the instructions as the agent gets them: a tool's underscores stay, a heading and a list take their look", async () => {
@@ -1997,8 +1997,8 @@ describe("the New preset dialog", () => {
       seed([preset("a", "Alpha"), preset("b", "playwright")]);
       await open();
       await choose("playwright");
-      expect(preview().querySelector("[data-template-here]")?.textContent).toBe("In this repo");
-      expect(preview().textContent).toContain("Already in this repo: it is added as Playwright (2)");
+      expect(preview().querySelector("[data-template-here]")?.textContent).toBe("In this project");
+      expect(preview().textContent).toContain("Already in this project: it is added as Playwright (2)");
       await choose("fixer");
       expect(preview().querySelector("[data-template-here]")).toBeNull();
       expect(preview().textContent).not.toContain("Already in this repo");
@@ -2019,7 +2019,7 @@ describe("the New preset dialog", () => {
       expect(saved().presets[1]).toMatchObject({ agent: "claude", skills: [], plugins: [], mcpServers: [], instructions: "" });
     });
 
-    it('adds a template on "Add to this repo", as an ordinary preset, chosen, its description the template\'s line', async () => {
+    it('adds a template on "Add to this project", as an ordinary preset, chosen, its description the template\'s line', async () => {
       missingAnswer = npxMissing;
       seed([preset("a", "Alpha")]);
       await open();
@@ -2222,7 +2222,7 @@ describe("what other surfaces ask for", () => {
     expect(dialog()!.textContent).toContain("Drives a browser to check a page");
     expect(presetsIntentStore.getState().intent).toBeNull();
     expect(names()).toEqual(["Alpha"]);
-    await press([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Add to this repo")!);
+    await press([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Add to this project")!);
     await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Playwright"]));
     await vi.waitFor(() => expect(dialog()).toBeNull());
   });

@@ -35,7 +35,7 @@ afterAll(() => clearMocks());
 describe("Agents", () => {
   it("lists the functions, in their fixed order", () => {
     expect(AGENT_COMMANDS.map((c) => labelOf(c, busy))).toEqual([
-      "Launch Claude",
+      "Start Claude",
       "Install Codex…",
       "Install Gemini…",
       "Install Qwen Code…",
@@ -44,15 +44,15 @@ describe("Agents", () => {
       "Install OpenCode…",
       "Install Aider…",
       "Install Ollama…",
-      "Launch Terminal",
-      "Launch a Manager",
-      "Launch a custom agent…",
+      "Start Terminal",
+      "Start a Manager",
+      "Start a custom agent…",
       "Other agent…",
       "Claude accounts…",
-      "New console",
+      "New agent",
       "New terminal in folder…",
       "Fleet",
-      "Kanban",
+      "Board",
       "Chat",
       "Open a conversation…",
       "Open a link",
@@ -84,7 +84,7 @@ describe("Agents", () => {
 
   it("keeps launching before the first detection, when nothing is known to be missing", () => {
     agentsStore.setState({ loaded: false, agents: [] } as never);
-    expect(labelOf(find("agent.launch.codex"), busy)).toBe("Launch Codex");
+    expect(labelOf(find("agent.launch.codex"), busy)).toBe("Start Codex");
     expect(find("agent.launch.codex").disabled!(busy)).toBeNull();
   });
 

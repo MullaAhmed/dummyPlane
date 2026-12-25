@@ -22,13 +22,13 @@ export const memoryMessages = defineMessages({
       figure: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters`,
       /** Past the budget: how long they are, then what a launch reads of them. */
       overFigure: (used: number) => `${count(used)} characters`,
-      over: (cap: number) => `A launch reads up to the first ${count(cap)}`,
+      over: (cap: number) => `A new agent reads up to the first ${count(cap)}`,
       none: "None written",
     },
     learned: {
       what: "Facts agents saved while working here",
       figure: (facts: number, subjects: number) => `${plural(facts, "fact", "facts")} in ${plural(subjects, "subject", "subjects")}`,
-      launch: (launch: number) => `${count(launch)} read at launch`,
+      launch: (launch: number) => `${count(launch)} read at the start`,
       none: "Nothing learned yet",
       fresh: (facts: number) => `${count(facts)} new`,
     },
@@ -38,16 +38,16 @@ export const memoryMessages = defineMessages({
       none: "No notes yet",
     },
     /** The facts a launch lists, by name: the same lines an agent gets. */
-    launchTitle: "Read at launch",
+    launchTitle: "Read at the start",
     launchRule: "The newest facts, up to 20 or 6,000 characters",
     launchNone: "No fact yet: agents save one with remember",
     open: (view: string) => `Open ${view}`,
   },
   instructions: {
-    intro: "What every agent of this project follows. A new session reads them when it starts, every project's first; one already running reads a change the next time it looks at the memory.",
+    intro: "What every agent of this project follows. A new agent reads them when it starts, every project's first; one already running reads a change the next time it looks at the memory.",
     project: {
       title: "This project",
-      where: "Kept in .dummyplane/memory/instructions.md: commit it to share it with the repo",
+      where: "Kept in .dummyplane/memory/instructions.md: commit it to share it",
       label: "Instructions for this project",
       placeholder: "Never touch the release workflow\nAsk before a migration\nSearches go to the cheapest model, design to the strongest",
     },
@@ -67,11 +67,11 @@ export const memoryMessages = defineMessages({
     unsaved: "Unsaved changes",
     save: "Save",
     /** The two scopes together, over both fields: every project's is read first. */
-    budget: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters read at launch, every project's first`,
+    budget: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters read at the start, every project's first`,
     /** Under a field: how much of its own text a launch reads. */
-    whole: (length: number) => `${count(length)} ${length === 1 ? "character" : "characters"}, read whole at launch`,
-    cut: (length: number, read: number) => `${count(length)} characters: a launch reads up to the first ${count(read)}, cut at a paragraph, the rest on request`,
-    left: (length: number) => `${count(length)} characters: every project's fill the launch, so these are read on request only`,
+    whole: (length: number) => `${count(length)} ${length === 1 ? "character" : "characters"}, read whole at the start`,
+    cut: (length: number, read: number) => `${count(length)} characters: a new agent reads up to the first ${count(read)}, cut at a paragraph, the rest on request`,
+    left: (length: number) => `${count(length)} characters: every project's take all of it, so these are read on request only`,
     empty: "Empty",
     readFailed: "Could not read the instructions",
     readNext: "Check that .dummyplane/memory can be read, then open the tab again",
@@ -103,7 +103,7 @@ export const memoryMessages = defineMessages({
     newest: "Newest",
     oldest: "Oldest",
     launch: {
-      title: "Read at launch",
+      title: "Read at the start",
       rule: "Every new agent starts with these: the newest, up to 20 facts or 6,000 characters",
     },
     onRequest: {

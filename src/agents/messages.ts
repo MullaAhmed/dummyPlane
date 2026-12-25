@@ -28,9 +28,9 @@ export const inLine = (word: string) => word.toLowerCase();
 
 /** Every text of the agents panel and the agent menus the interface shows. */
 export const agentsMessages = defineMessages({
-    launchFailed: "Could not launch the agent",
+    launchFailed: "Could not start the agent",
     launchNext: "Check it is installed and its folder exists",
-    fleetFailed: "Could not create the fleet",
+    fleetFailed: "Could not create the Fleet",
     foldWaiting: "The group is still starting",
     foldWaitingNext: "Fold it once its agents have started",
     settingNotSaved: "Could not save the setting",
@@ -77,7 +77,7 @@ export const agentsMessages = defineMessages({
     slashHints: {
       effort: "Effort: low, medium, high, xhigh, max, ultracode — also becomes Claude's default",
       model: "Model: haiku, sonnet, opus, fable",
-      remoteControl: "Follow the session from claude.ai or your phone",
+      remoteControl: "Follow the conversation from claude.ai or your phone",
       compact: "Summarize the conversation to free up context",
       clear: "Start over with an empty conversation",
       context: "Context usage",
@@ -139,7 +139,7 @@ export const agentsMessages = defineMessages({
       menuNotOpened: "Claude did not open its menu",
       menuUnreadable: "Its menu could not be read",
       disconnectNotConfirmed: "Claude did not confirm the disconnection",
-      noClaudeSession: "No Claude session here",
+      noClaudeSession: "No Claude conversation here",
       done: (on: boolean) => `Remote Control ${on ? "turned on" : "turned off"}`,
       later: "Remote Control after their turn",
       nextStartFor: "Remote Control at next start",
@@ -147,7 +147,7 @@ export const agentsMessages = defineMessages({
     },
     /** The list of agents an "Other agent…" opens (./OtherAgentMenu.tsx): only those found on this machine. */
     otherAgentMenu: {
-      label: "Launch an agent",
+      label: "Start an agent",
       /** When no agent was found (the first look failed or found none), in the list's place. */
       empty: "No agent found",
       /** Names the tool rail's ＋ button by its label (Add to canvas). */
@@ -179,25 +179,25 @@ export const agentsMessages = defineMessages({
       managerNeeds: "Needs a default agent that runs sub-agents",
       fleet: "Fleet",
       fleetHint: "Plans a big goal and runs several agents",
-      kanban: "Kanban",
+      kanban: "Board",
       kanbanHint: "Cards to drag onto an agent",
-      placedWhereClicked: "launched where you clicked",
+      placedWhereClicked: "started where you clicked",
       thenClickCanvas: "Click the canvas to place it",
       options: "Options",
-      optionsHint: "For the next launches",
-      launchCustom: "Launch the custom command",
+      optionsHint: "For the next starts",
+      launchCustom: "Start the custom command",
     },
     launchFolder: {
-      label: "Launch folder",
-      pickTitle: "Choose the launch folder",
+      label: "Folder to start in",
+      pickTitle: "Choose the folder to start in",
       change: "Change…",
       chooseFolder: "Choose a folder…",
       newWorktree: "New worktree…",
-      changeTooltip: "Choose another folder for this workspace's next terminals",
+      changeTooltip: "Choose another folder for this canvas's next agents",
       projectFolder: "Project folder",
       backToProject: "Back to the project folder",
       recent: "Recent",
-      saveFailed: "Could not save the launch folder",
+      saveFailed: "Could not save the folder to start in",
     },
     agentRow: {
       /** The row's hint: the agent, and the CLI it runs, which the row itself names in a mixed group only. */
@@ -215,13 +215,13 @@ export const agentsMessages = defineMessages({
       hereView: "Here",
       projectsView: "Elsewhere",
       noneElsewhere: "No active agent in another project",
-      newConsole: "New console",
+      newConsole: "New agent",
       /** The agents of the canvas on screen that finished, closed together after one question. */
       closeFinished: (count: number) => `Close ${count} finished`,
       finishedClosed: (count: number) => (count === 1 ? "1 agent closed" : `${count} agents closed`),
       undoClose: "Undo",
       closeFinishedNone: "Nothing closed: work these agents started may still run",
-      newFleet: "New fleet",
+      newFleet: "New Fleet",
       pauseAll: "Pause all",
       resumeAll: "Resume all",
       /** The two buttons, greyed while no agent could be paused or resumed. */
@@ -235,12 +235,12 @@ export const agentsMessages = defineMessages({
       noneInFilter: "No agent in this filter",
       none: "No agent",
       groupMenu: "Group menu",
-      outsideMenu: "Pantheon of agents outside groups",
+      outsideMenu: "Names of agents outside groups",
       fleets: "Fleets",
       /** The open project's agents that run. */
       active: (count: number) => `Active ${count}`,
       search: "Search",
-      searchAgents: "Search agents and workspaces",
+      searchAgents: "Search agents and tabs",
       searchProjects: "Search agents and projects",
       closeSearch: "Close the search",
       noMatch: "Nothing matches",
@@ -273,7 +273,7 @@ export const agentsMessages = defineMessages({
       specialityLabel: "Group speciality",
       specialityCustom: "Your own, then Enter",
       specialityNone: "None",
-      names: "Pantheon",
+      names: "Agent names",
       namesHint: "Applies to agents added from now on",
       addAgent: "Add an agent",
       linkFleet: "Link a Fleet",
@@ -281,7 +281,7 @@ export const agentsMessages = defineMessages({
       arrange: "Arrange",
     },
     options: {
-      title: "Launch options",
+      title: "Start options",
       customTitle: "Custom command",
       folder: "Folder",
       browse: "Browse",
@@ -296,13 +296,13 @@ export const agentsMessages = defineMessages({
     link: {
       hint: "Click a group, agent or board, or pick below · Esc to finish",
       agentHint: "Click one, or pick below · Esc to cancel",
-      boardHint: "Click an agent or fleet, or pick below · Esc to cancel",
+      boardHint: "Click an agent or Fleet, or pick below · Esc to cancel",
       kinds: { agent: "Agent", group: "Group", fleet: "Fleet", board: "Board", output: "Output", file: "File", git: "Git", note: "Note" },
       /** What a notice calls a drawing the user linked to an agent (./itemLinks.ts). */
       drawing: "the drawing",
       /** A drawing an agent could not take along: nothing was written. */
       notTaken: "The drawing did not move",
-      boardName: (cards: number, repo?: string) => `Kanban board · ${repo ?? `${cards} ${cards === 1 ? "card" : "cards"}`}`,
+      boardName: (cards: number, repo?: string) => `Board · ${repo ?? `${cards} ${cards === 1 ? "card" : "cards"}`}`,
       linked: "Linked",
       /** An agent's list: this canvas's, then the agents of the project's other tabs and of the other projects. */
       search: "Search agents and projects",
@@ -315,7 +315,7 @@ export const agentsMessages = defineMessages({
       /** What an agent's click on a Fleet says when the wire does not give the agent what it is for (a Fleet it commands, hand_off). */
       fleetAlready: (fleet: string) => `${clip(fleet, 30)} already commands this agent`,
       fleetNotLinked: (fleet: string) => `Could not link to ${clip(fleet, 30)}`,
-      fleetNotLinkedNext: "Open its workspace, then link again",
+      fleetNotLinkedNext: "Open its canvas, then link again",
       fleetTeam: (agent: string, fleet: string) => `${clip(agent, 16)} linked to ${clip(fleet, 16)}`,
       fleetTeamNext: "It reports to its mission's Manager until the mission ends",
       fleetSubagent: (agent: string, fleet: string) => `${clip(agent, 16)} is already ${clip(fleet, 16)}'s sub-agent`,
@@ -383,7 +383,7 @@ export const agentsMessages = defineMessages({
       terminalTitle: (label: string) => `Installing ${label}`,
       installed: (label: string) => `${label} is installed`,
       // The installed toast's action: the agent, launched where the view is.
-      launch: "Launch",
+      launch: "Start",
       launchNoCanvas: "Open a canvas first",
       noCanvas: "Open a project first",
       /** The terminal of an install or a model pull did not start; what went wrong goes under it. */
@@ -391,7 +391,7 @@ export const agentsMessages = defineMessages({
     },
     placement: {
       addToGroup: (name: string) => `Click or press Enter to add it to the group ${name} · Esc to cancel`,
-      placeFleet: "Click or press Enter to place the fleet · Esc to cancel",
+      placeFleet: "Click or press Enter to place the Fleet · Esc to cancel",
       placeAgent: "Click or press Enter to place the agent · Esc to cancel",
     },
     arrival: {

@@ -25,7 +25,7 @@ export const menusMessages = defineMessages({
   /** The blocks of a menu that are no command of the palette: their names in the editor. */
   keys: {
     "launch.default": "Default agent",
-    "launch.second": "Second launch",
+    "launch.second": "Second agent",
     "terminal.pauseResume": "Pause or Resume",
     "selection.grouping": "Group, Ungroup or Paste",
     "terminal.arrange": "Arrange",
@@ -34,7 +34,7 @@ export const menusMessages = defineMessages({
     "router.follow": "Model router: follow Settings",
     "terminal.model": "Default model",
     "group.speciality": "Speciality",
-    "group.pantheon": "Pantheon",
+    "group.pantheon": "Agent names",
     "agent.manager": "Manager",
     "agent.install": "Install another agent…",
     "agent.launch.shell": "dummyPlane terminal",

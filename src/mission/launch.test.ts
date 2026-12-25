@@ -861,7 +861,7 @@ describe("the cards of a mission that ends", () => {
   it("is not undone by Clean up, which keeps a hand-over made since: a new plan cleans up first, and would wipe it", async () => {
     await withBoard();
     endMission("chef", "Fini.");
-    // "Plan with the fleet" again, before the next plan's clean-up.
+    // "Plan with the Fleet" again, before the next plan's clean-up.
     nodesStore.getState().update("k1", { orchestrator: { nodeId: "chef", columnId: "todo" } });
     vi.mocked(missionCleanup).mockResolvedValue({ removed: [], kept: [] });
     await cleanMission("chef");

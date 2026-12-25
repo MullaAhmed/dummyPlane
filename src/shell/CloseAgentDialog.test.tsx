@@ -99,8 +99,8 @@ it("tells what closing a fleet in mission leaves behind", async () => {
   });
   await act(async () => uiStore.getState().setClosing({ agents: ["chef"], remove: ["chef", "fil"] }));
   const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.textContent).toContain("Chef is leading a mission in progress. Closing it stops its session; its agents keep going, but nobody will read their reports. The mission's worktrees and branches stay on disk.");
-  await act(async () => button("Close the fleet").click());
+  expect(dialog.textContent).toContain("Chef is leading a mission in progress. Closing it stops it; its agents keep going, but nobody will read their reports. The mission's worktrees and branches stay on disk.");
+  await act(async () => button("Close the Fleet").click());
   expect(removeNodes).toHaveBeenLastCalledWith(["chef", "fil"], []);
 });
 
@@ -223,7 +223,7 @@ describe("an agent that opened sub-agents (spawn_agent)", () => {
     terminalStatusStore.getState().set("superman", { state: "running" });
     await act(async () => uiStore.getState().setClosing(asked));
     const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain("Superman is still running. Closing it ends its session.");
+    expect(dialog.textContent).toContain("Superman is still running. Closing it stops it.");
     expect(dialog.textContent).not.toContain("is stopped");
     await act(async () => button("Cancel").click());
   });

@@ -63,7 +63,7 @@ it("shows the header's menus and tooltips in English", async () => {
   expect(host.querySelector("header span[title]")!.getAttribute("title")).toBe("Double-click to rename");
   await act(async () => host.querySelector('[aria-label="More actions"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   const menu = document.querySelector('[role="menu"]')!.textContent!;
-  for (const text of ["Review changes", "Minimize", "Restart", "Resume the session", "New session", "Latest in the folder"]) expect(menu).toContain(text);
+  for (const text of ["Review changes", "Minimize", "Restart", "Resume the conversation", "New conversation", "Latest in the folder"]) expect(menu).toContain(text);
   await act(async () => root.unmount());
 });
 
@@ -84,7 +84,7 @@ it("shows the options dialog in English", async () => {
   const text = document.body.textContent!;
   expect(text).toContain("Options for Batman");
   expect(text).toContain("Cancel");
-  expect(text).toContain("Apply at next launch");
+  expect(text).toContain("Apply at next start");
 });
 
 it("says in English why the fleet did not start", async () => {
@@ -93,7 +93,7 @@ it("says in English why the fleet did not start", async () => {
   const { host, root } = await mount(<ToolsUnavailable nodeId="o" message="x" />);
   const text = host.textContent!;
   expect(text).toContain("dummyPlane tools unavailable");
-  expect(text).toContain("the fleet could change your branch");
+  expect(text).toContain("the Fleet could change your branch");
   expect(text).toContain("Try again");
   expect(text).toContain("Open the logs folder");
   await act(async () => root.unmount());

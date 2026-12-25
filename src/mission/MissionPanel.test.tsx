@@ -225,7 +225,7 @@ it("shows the plan and gives the go-ahead", async () => {
   expect(host.querySelector("[data-plan-brief]")!.textContent).toBe("Fais le login");
   expect(host.textContent).toContain("20 agent minutes");
   expect(host.textContent).not.toContain("real time");
-  await act(async () => button("Launch the mission").click());
+  await act(async () => button("Start the mission").click());
   expect(launchMission).toHaveBeenCalledWith("chef");
 });
 
@@ -272,7 +272,7 @@ it("shows a running night read-only, with the time it still has", async () => {
   await show({ state: "en_cours", overnight: true, budgetMin: 480, startedAt: Date.now() - 60 * 60_000, tickets: { kind: "backlog" }, permission: "work", members: [] });
   const night = host.querySelector("[data-night]")!;
   expect(night.textContent).toContain("Away8 h · 420 min left");
-  expect(night.textContent).toContain("UnaskedEdit files and run commands");
+  expect(night.textContent).toContain("UnaskedEdit and run");
   expect(night.querySelector("button")).toBeNull();
   expect(host.querySelector("header")!.textContent).toContain("overnight · 420 min left");
   // Its settings stand while the night is not over: no morning report yet.
@@ -422,7 +422,7 @@ it("shows the user the branches and worktrees the cleanup kept, and why, until d
   await act(async () => button("Clean up the mission").click());
   expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", {
     id: "cleaned-Auth",
-    description: "1 kept (2 commits not on main) · 1 terminal left open (at work)",
+    description: "1 kept (2 commits not on main) · 1 agent left open (at work)",
     duration: Infinity,
     closeButton: true, classNames: { description: "line-clamp-none!" },
   });
@@ -455,7 +455,7 @@ it("shows the mission panel in English", async () => {
   expect(host.textContent).toContain("Max active agents");
   expect(host.textContent).toContain("low · Haiku 5.5");
   expect(host.textContent).toContain("0 agents linked");
-  expect(button("Launch the mission")).toBeDefined();
+  expect(button("Start the mission")).toBeDefined();
 });
 
 it("leads with the mission's status line: its dot, its state, and how to start it", async () => {
@@ -476,7 +476,7 @@ it("leads with the mission's status line: its dot, its state, and how to start i
   expect(host.querySelector("header [data-status]")!.getAttribute("data-status")).toBe("error");
   // Its words agree with the red dot: not "In progress" beside it (audit P2 #50), and not "Stopped": nothing ran, the
   // go-ahead did not start it.
-  expect(host.querySelector("header")!.textContent).toContain("Not launched");
+  expect(host.querySelector("header")!.textContent).toContain("Not started");
   expect(host.querySelector("header")!.textContent).not.toContain("Stopped on an error");
   expect(host.querySelector("header")!.textContent).not.toContain("In progress");
   expect(host.querySelector("header")!.textContent).not.toContain("Overnight run…");
@@ -545,15 +545,15 @@ it("states the plan's total on its status line, the night's time away with it: t
   await show({ state: "plan", name: "Auth", plan: planOf65 });
   expect(statusText()).toContain("Plan proposed · waiting for the go-ahead · Auth · 65 agent minutes");
   expect(foot().textContent).not.toContain("agent minutes");
-  expect(labelsIn(host.querySelector("[data-mission-actions]")!)).toEqual(["Discard", "Launch the mission"]);
-  expect(host.querySelector("[data-mission-actions]")!.textContent).toBe("To change the plan, tell the Fleet what you wantDiscardLaunch the mission");
+  expect(labelsIn(host.querySelector("[data-mission-actions]")!)).toEqual(["Discard", "Start the mission"]);
+  expect(host.querySelector("[data-mission-actions]")!.textContent).toBe("To change the plan, tell the Fleet what you wantDiscardStart the mission");
   // The team forming: the same fact, the go-ahead disabled.
   await act(async () => root.unmount());
   host.remove();
   nodesStore.setState({ nodes: {} });
   await show({ state: "lancement", name: "Auth", plan: planOf65 });
   expect(statusText()).toContain("65 agent minutes");
-  expect(host.querySelector("[data-mission-actions]")!.textContent).toBe("Launching…");
+  expect(host.querySelector("[data-mission-actions]")!.textContent).toBe("Starting…");
   // A night adds the time it is away.
   await act(async () => root.unmount());
   host.remove();
@@ -572,7 +572,7 @@ it("points a launch refused for an earlier mission's folder at Clean up leftover
   const error = "The folder C:/code/acme.worktrees/auth-superman already exists.";
   await show({ state: "plan", name: "Auth", plan: planOf65, error });
   const problem = foot().querySelector<HTMLElement>('[role="alert"][data-problem="error"]')!;
-  expect([...problem.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["The mission did not launch", "A folder or branch from an earlier mission is in the way", error]);
+  expect([...problem.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["The mission did not start", "A folder or branch from an earlier mission is in the way", error]);
   await act(async () => [...problem.querySelectorAll("button")].find((b) => b.textContent === "Clean up leftovers…")!.click());
   expect(askLeftovers).toHaveBeenCalledWith("chef");
 });
@@ -582,11 +582,11 @@ it("offers no clean-up for a launch refused for another reason", async () => {
   expect(foot().querySelector('[data-problem="error"] button')).toBeNull();
 });
 
-it("says a launch the Fleet refused in the foot, above Launch: what failed, what to do, the reason; the status line says Not launched", async () => {
+it("says a launch the Fleet refused in the foot, above Launch: what failed, what to do, the reason; the status line says Not started", async () => {
   const error = "git worktree add failed: the branch dummyplane/auth exists";
   await show({ state: "plan", name: "Auth", plan: planOf65, error });
   expect(dotOf()).toBe("error");
-  expect(statusText()).toContain("Not launched · Auth · 65 agent minutes");
+  expect(statusText()).toContain("Not started · Auth · 65 agent minutes");
   expect(statusText()).not.toContain("Stopped on an error");
   // The whole reason stays the status word's own title.
   expect(host.querySelector("header [data-status-line] span[title]")?.getAttribute("title")).toBe(error);
@@ -594,7 +594,7 @@ it("says a launch the Fleet refused in the foot, above Launch: what failed, what
   const problem = foot().querySelector<HTMLElement>('[role="alert"][data-problem="error"]')!;
   expect(problem).not.toBeNull();
   const lines = [...problem.querySelectorAll("p")].map((p) => p.textContent);
-  expect(lines).toEqual(["The mission did not launch", "The Fleet was told why: launch again once it is fixed, or ask it for another plan", error]);
+  expect(lines).toEqual(["The mission did not start", "The Fleet was told why: start again once it is fixed, or ask it for another plan", error]);
   // Not a paragraph under the plan any more, out of view in the scrolling body.
   const body = host.querySelector("[data-mission-body]")!;
   expect(body.querySelector('[role="alert"]')).toBeNull();
@@ -602,7 +602,7 @@ it("says a launch the Fleet refused in the foot, above Launch: what failed, what
   // Above Launch, which stays to try again.
   const actions = host.querySelector("[data-mission-actions]")!;
   expect(problem.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(button("Launch the mission").disabled).toBe(false);
+  expect(button("Start the mission").disabled).toBe(false);
   expect(planOf65.every((task) => body.textContent?.includes(task.title))).toBe(true);
 });
 
@@ -610,7 +610,7 @@ it("shows no problem in the foot when nothing was refused", async () => {
   await show({ state: "plan", name: "Auth", plan: planOf65 });
   expect(foot().querySelector("[data-problem]")).toBeNull();
   expect(dotOf()).toBe("waiting");
-  expect(statusText()).not.toContain("Not launched");
+  expect(statusText()).not.toContain("Not started");
 });
 
 it("folds its settings into one line of their values, so the terminal keeps its height", async () => {
@@ -688,7 +688,7 @@ describe("the go-ahead's board", () => {
     expect(pick()!.querySelector("button[role=combobox]")?.textContent).toBe("Sprint");
     // In the foot, before the go-ahead's own row, out of the scrolling body.
     expect(foot().contains(pick())).toBe(true);
-    expect(pick()!.compareDocumentPosition(button("Launch the mission")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pick()!.compareDocumentPosition(button("Start the mission")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(setMissionBoard).not.toHaveBeenCalled();
   });
 
@@ -696,7 +696,7 @@ describe("the go-ahead's board", () => {
     await show({ state: "plan", name: "Auth", plan });
     expect(vi.mocked(boardChoices)).toHaveBeenCalled();
     expect(pick()).toBeNull();
-    expect(button("Launch the mission")).toBeDefined();
+    expect(button("Start the mission")).toBeDefined();
   });
 
   it("stands only before the go-ahead: not while the team forms, not on a mission under way", async () => {
@@ -831,7 +831,7 @@ it("keeps the go-ahead and cleanup buttons outside the scrolling body", async ()
   const body = host.querySelector("[data-mission-body]")!;
   expect(body.className).toContain("overflow-y-auto");
   expect(body.className).toContain("min-h-0");
-  const launch = button("Launch the mission");
+  const launch = button("Start the mission");
   expect(body.contains(launch)).toBe(false);
   expect(launch.closest("[data-mission-actions]")?.className).toContain("shrink-0");
   expect(host.querySelector("[data-mission]")?.className).not.toContain("overflow-y-auto");
@@ -1253,14 +1253,14 @@ it("keeps the waiting tasks on 'Decline', and the Fleet is told", async () => {
   expect(host.querySelector("[data-amendment]")).toBeNull();
 });
 
-it("names the finished terminals the Clean up click closes first, and nothing when there are none", async () => {
+it("names the finished agents the Clean up click closes first, and nothing when there are none", async () => {
   await show({ state: "redaction", members: [] });
   await asksLeftovers();
   const prompt = () => host.querySelector("[data-mission-leftovers]")!.textContent ?? "";
   expect(prompt()).not.toContain("close first");
   const closing = [{ id: "t1", name: "Thor", cwd: "C:/code/proj.worktrees/alpha-thor" }, { id: "t2", name: "Storm", cwd: "C:/code/proj.worktrees/alpha-storm" }];
   await act(async () => leftoversStore.setState({ asks: { chef: { ...oneLeftover, closing } } }));
-  expect(prompt()).toContain("Finished terminals still in them close first: Thor, Storm.");
+  expect(prompt()).toContain("Finished agents still in them close first: Thor, Storm.");
   // An empty list says nothing either.
   await act(async () => leftoversStore.setState({ asks: { chef: { ...oneLeftover, closing: [] } } }));
   expect(prompt()).not.toContain("close first");
@@ -1354,8 +1354,8 @@ it("has no Clean up leftovers button in any phase (the Fleet's ⋯ menu has it);
 it("keeps the mission's own row to one action at its right: Launch on a plan, Stop while it runs, Clean up the mission once over, none in redaction", async () => {
   const cases: [Partial<Mission>, string[]][] = [
     [{ state: "redaction", members: [] }, []],
-    [{ state: "plan", plan: planOf65 }, ["Discard", "Launch the mission"]],
-    [{ state: "lancement", plan: planOf65 }, ["Launching…"]],
+    [{ state: "plan", plan: planOf65 }, ["Discard", "Start the mission"]],
+    [{ state: "lancement", plan: planOf65 }, ["Starting…"]],
     [{ state: "en_cours", name: "Auth", members: [] }, ["Stop the mission"]],
     [{ state: "terminee", summary: "Fini.", members: [] }, ["Clean up the mission"]],
   ];
@@ -1366,7 +1366,7 @@ it("keeps the mission's own row to one action at its right: Launch on a plan, St
     // At the right end, and nothing of the plan's total or the old clean-up beside it at the left.
     if (row) {
       expect(row.className).toContain("justify-end");
-      expect(row.textContent).toBe(mission.state === "plan" ? "To change the plan, tell the Fleet what you wantDiscardLaunch the mission" : labels[0]);
+      expect(row.textContent).toBe(mission.state === "plan" ? "To change the plan, tell the Fleet what you wantDiscardStart the mission" : labels[0]);
     }
     await act(async () => root.unmount());
     host.remove();
@@ -1414,7 +1414,7 @@ it("lifts the go-ahead above the command bar when the Fleet runs below the windo
   const foot = host.querySelector<HTMLElement>("[data-mission-foot]")!;
   // Where the toasts read the foot as drawn (`footInSight`): a panel carrying its Fleet's id around the foot.
   expect(host.querySelector('[data-mission="chef"] [data-mission-foot]')).toBe(foot);
-  expect(foot.contains(button("Launch the mission"))).toBe(true);
+  expect(foot.contains(button("Start the mission"))).toBe(true);
   expect(host.querySelector("[data-mission-body]")!.contains(foot)).toBe(false);
   // Its foot at y 690, the band over the command bar from y 532: 158 px up.
   const panel = host.querySelector<HTMLElement>("[data-mission]")!;
@@ -1653,8 +1653,8 @@ it("sends the keyboard to the status line when the answer leaves nothing to pres
 it("sends the keyboard from Launch to the status line while the team forms: the button is disabled under it", async () => {
   vi.mocked(launchMission).mockImplementationOnce(async () => setMission("chef", { state: "lancement" }));
   await show({ state: "plan", name: "Auth", plan: planOf65 });
-  await press(button("Launch the mission"));
-  expect(button("Launching…").disabled).toBe(true);
+  await press(button("Start the mission"));
+  expect(button("Starting…").disabled).toBe(true);
   expect(launchMission).toHaveBeenCalledWith("chef");
   expect(document.activeElement).toBe(statusLine());
 });
@@ -1666,7 +1666,7 @@ it("leaves the keyboard where it is when something else holds it: a field of the
   field.focus();
   expect(document.activeElement).toBe(field);
   // The answer does not move what the user is typing in.
-  await act(async () => button("Launch the mission").click());
+  await act(async () => button("Start the mission").click());
   await frames();
   expect(document.activeElement).toBe(field);
 });

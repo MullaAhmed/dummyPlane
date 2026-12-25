@@ -110,7 +110,7 @@ it("says when it was opened, and its workspaces once there are several, with its
   expect(path.firstElementChild!.className).toContain("shrink-[9999]");
   expect(path.textContent).toBe("C:/Users/demo/src/acme-api");
   const opened = host.querySelector<HTMLElement>("[data-opened]")!;
-  expect(opened.textContent).toContain("2 workspaces");
+  expect(opened.textContent).toContain("2 canvases");
   expect(opened.className).toContain("whitespace-nowrap");
   await act(async () => root.render(<ProjectCard project={project(false)} />));
   expect(host.querySelector("[data-opened]")!.textContent).not.toContain("workspace");

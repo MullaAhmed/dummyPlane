@@ -417,7 +417,7 @@ function ModelName({ id, describedBy, value, placeholder, onChange, className }:
   );
 }
 
-/** A choice among a few, in a Select of the controls' width (`className` sets another: Settings › Fleets' roster fills its cell). */
+/** A choice among a few, in a Select of the controls' width (`className` sets another: Settings › Fleet types' roster fills its cell). */
 export function Choice(props: {
   id: string;
   describedBy?: string;

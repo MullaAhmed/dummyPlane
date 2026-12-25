@@ -21,7 +21,7 @@ export const agentPresetsMessages = defineMessages({
   proposedCreate: (agent: string) => `New preset, proposed by ${agent}`,
   proposedUpdate: (agent: string) => `Changes proposed by ${agent}`,
   /** The way to the templates from a repo with no preset. */
-  gallery: { here: "In this repo", browse: "Browse templates" },
+  gallery: { here: "In this project", browse: "Browse templates" },
   /** Under "No presets in this repo yet": what one is. */
   emptyLine: "A preset sets up one kind of agent in advance: its model, the skills, plugins and servers it loads, and its instructions",
   /** The empty state's first way: the New preset dialog on its blank preset. */
@@ -44,9 +44,9 @@ export const agentPresetsMessages = defineMessages({
     /** The blank preset's kit, where a template names its own. */
     blankKit: "Empty until you pick",
     createBlank: "Create blank preset",
-    add: "Add to this repo",
+    add: "Add to this project",
     /** A template whose name the repo already has: it is added under a free name. */
-    hereNext: (name: string) => `Already in this repo: it is added as ${name}`,
+    hereNext: (name: string) => `Already in this project: it is added as ${name}`,
     instructions: "Instructions",
     clearSearch: "Clear the search",
     /** What is chosen, read before it is added: the pane's name to a screen reader. */
@@ -57,22 +57,22 @@ export const agentPresetsMessages = defineMessages({
   readFailed: "Could not read the presets",
   readNext: "Try again. Nothing was changed",
   retry: "Try again",
-  list: "Presets of this repo",
+  list: "Presets of this project",
   /** The name a new preset gets, made free ("New preset (2)") when it is taken. */
   newName: "New preset",
-  empty: "No presets in this repo yet",
+  empty: "No presets in this project yet",
   pickOne: "Pick a preset to edit it",
   // The marks, as words beside a name (docs/design-system.md, Marks): never a dot.
   defaultMark: "Default",
   subagentMark: "Sub-agents",
-  defaultMarkHint: "New terminals in this repo start from it",
+  defaultMarkHint: "New agents in this project start from it",
   subagentMarkHint: "Sub-agents opened with no preset start from it",
   duplicate: "Duplicate",
   delete: "Delete",
   deleteTitle: (name: string) => `Delete the preset ${name}?`,
-  deleteBody: "Running terminals keep going and start without it next time",
+  deleteBody: "Running agents keep going and start without it next time",
   deleteDefault: (name: string) =>
-    `Running terminals keep going and start without it next time. New ones no longer start from ${name}`,
+    `Running agents keep going and start without it next time. New ones no longer start from ${name}`,
   deleteConfirm: "Delete",
   deleted: (name: string) => `Preset ${clip(name, 30)} deleted`,
   undo: "Undo",
@@ -81,18 +81,18 @@ export const agentPresetsMessages = defineMessages({
   saveNext: "Try again: what you see will be saved",
   /** A preset's changes reach the terminals started from it at their next launch, never a running one. */
   /** The editor's resting foot: when a change takes effect. Alone, "offered a restart" had no subject (COPY-02). */
-  appliesNext: "Changes save as you go; running terminals are offered a restart",
+  appliesNext: "Changes save as you go; running agents are offered a restart",
   /** The same foot for a few seconds after a save, until the next edit. */
-  appliesSaved: "Saved. Running terminals offer a restart",
+  appliesSaved: "Saved. Running agents offer a restart",
   /** How many of a kind a preset names: a list row's summary, a template's contents. */
   counts: {
     skills: (n: number) => plural(n, "skill", "skills"),
     plugins: (n: number) => plural(n, "plugin", "plugins"),
     mcpServers: (n: number) => plural(n, "MCP server", "MCP servers"),
-    subagents: (n: number) => plural(n, "subagent", "subagents"),
+    subagents: (n: number) => plural(n, "sub-agent", "sub-agents"),
   },
   /** The kit's four kinds, each a part of the preset's page. */
-  kinds: { skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Subagents" },
+  kinds: { skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Sub-agents" },
   /** The preset page's head: its name, what it is for, and what it can do. */
   head: {
     description: "What it is for",
@@ -119,7 +119,7 @@ export const agentPresetsMessages = defineMessages({
       skills: "None: it loads no skills of yours",
       plugins: "None: it loads no plugins",
       mcp: "None: only dummyPlane's own tools",
-      agents: "None: it can start no subagents of yours",
+      agents: "None: it can start no sub-agents of yours",
     },
     /** Beside the count: what its plugins bring of this kind, on without being named. */
     withPlugins: (n: number) => `+${n} with its plugins`,
@@ -136,7 +136,7 @@ export const agentPresetsMessages = defineMessages({
     agent: "Runs on",
     // Under the agent: a preset runs on one CLI, and the model and effort are that CLI's.
     agentHint: "Changing it clears the model and effort",
-    launch: "Launch",
+    launch: "Start",
     model: "Model",
     // No model: the router picks it from a sub-agent's level, else the terminal's own model or the agent's settings.
     routerDecides: "Picked for each task",
@@ -161,7 +161,7 @@ export const agentPresetsMessages = defineMessages({
     notYet: (cli: string) => `Not yet on ${cli}`,
     // Subagents and carried servers are files of one CLI's own: its `.claude` folder and its `--mcp-config`.
     ownTo: (cli: string) => `${cli} has none of its own`,
-    parts: { model: "Model", effort: "Effort", permission: "Permissions", skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Subagents", carried: "Its own MCP servers", instructions: "Instructions" },
+    parts: { model: "Model", effort: "Effort", permission: "Permissions", skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Sub-agents", carried: "Its own MCP servers", instructions: "Instructions" },
   },
   instructions: {
     label: "Instructions",
@@ -277,7 +277,7 @@ export const agentPresetsMessages = defineMessages({
     "docs-fixer": "fixes the drift a checker found",
   } as Readonly<Record<string, string>>,
   /** The list's headings: the presets for any repo, the roles of each fleet type by its name, and a role no type names. */
-  templateGroups: { general: "General", fleet: (name: string) => `${name} fleet`, roles: "Fleet roles" },
+  templateGroups: { general: "General", fleet: (name: string) => `${name} Fleet`, roles: "Fleet roles" },
   templates: {
     model: "Model",
     effort: "Effort",
@@ -293,8 +293,8 @@ export const agentPresetsMessages = defineMessages({
    * of the pop-up. Their names say what each does, in plain words: the marks keep the short ones.
    */
   pickers: {
-    label: "Defaults of this repo",
-    default: "New terminals start from",
+    label: "Defaults of this project",
+    default: "New agents start from",
     subagents: "Sub-agents with no preset start from",
     none: "No preset",
     /** A preset of another CLI than Claude, in a picker: which one it runs. */
@@ -331,7 +331,7 @@ export const agentPresetsMessages = defineMessages({
       skills: "Skills",
       plugins: "Plugins",
       mcpServers: "MCP servers",
-      subagents: "Subagents",
+      subagents: "Sub-agents",
       carried: "Its own MCP servers",
       instructions: "Instructions",
     },
@@ -348,7 +348,7 @@ export const agentPresetsMessages = defineMessages({
     env: "Env",
     /** Beside a permission the proposal loosens. */
     looser: "Looser: it asks you less",
-    permissionWord: { ask: "Ask", edits: "Edit files", work: "Edit files and run commands" } as Readonly<Record<string, string>>,
+    permissionWord: { ask: "Ask first", edits: "Edit files", work: "Edit and run" } as Readonly<Record<string, string>>,
     /** What the user's Apply did, after the preset's name, as a change of the agent that proposed it. */
     applied: "its proposal is applied",
     appliedCreate: "its new preset is saved",
@@ -369,7 +369,7 @@ export const agentPresetsMessages = defineMessages({
     /** On a tab that is no canvas (Settings, Code Studio): a click brings the last canvas back and starts there. */
     startOnLast: "Starts on your last canvas",
     launchFailed: "Could not start the agent",
-    launchNext: "Check the repo's folder, then try again",
+    launchNext: "Check the project's folder, then try again",
     /** A preset whose CLI is not on this PC: its row says so, and Install opens the ＋ menu's install step. */
     notInstalled: (cli: string) => `${cli} not installed`,
     install: "Install",

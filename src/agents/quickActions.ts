@@ -26,7 +26,7 @@ export function launchAt(agent: AgentId, at?: Point, options: LaunchOptions = de
   void launchAgent(agent, options, center).then(arriveLaunched).catch(reportLaunchError);
 }
 
-/** "New console": the default agent. */
+/** "New agent": the default agent. */
 export async function newConsole(at?: Point) {
   launchAt(defaultAgent(await loadedAgents()), at);
 }

@@ -4,7 +4,7 @@ import { isGenericName, MAX_ROLE_NAME, readFleetType, sameName, scratchFolderRef
 import { freeTypeName } from "./rosterEdit";
 import { EMPTY_PROJECT_FLEET_TYPES, GENERIC_SWITCHES, type FleetType, type ProjectFleetTypes } from "./types";
 
-/** Why a change to the fleet types was refused: Settings › Fleets says it in the user's language (`fleetTypesMessages.errors`). */
+/** Why a change to the fleet types was refused: Settings › Fleet types says it in the user's language (`fleetTypesMessages.errors`). */
 export type FleetTypeErrorCode =
   | "blankName"
   | "reservedName"

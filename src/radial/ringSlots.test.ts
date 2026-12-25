@@ -91,7 +91,7 @@ describe("a ring follows the layout the person saved", () => {
   it("gives Console, Overview, Copy link and Minimize a ring word and a glyph", () => {
     // A saved layout names what it hides: a default it does not mention comes back where the default puts it.
     layout("ring.canvas", ["agent.console", "canvas.overview"], [], ["launch.default", "launch.second", "agent.inFolder", "agent.fleet", "drawing.paste", "scene.arrange", "agent.other", "studio.kanban"]);
-    expect(ringSlotsOf("canvas", ctx).map((slot) => lineOf(slot, ctx)!.short)).toEqual(["Console", "Overview"]);
+    expect(ringSlotsOf("canvas", ctx).map((slot) => lineOf(slot, ctx)!.short)).toEqual(["Agent", "Overview"]);
     layout("ring.terminal", ["terminal.copyLink", "terminal.minimize"], [], [...TERMINAL, ...TERMINAL_MORE, "terminal.addToChat"]);
     expect(ringSlotsOf("terminal", ctx).map((slot) => lineOf(slot, ctx)!.short)).toEqual(["Copy link", "Minimize"]);
   });

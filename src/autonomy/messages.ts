@@ -11,7 +11,7 @@ export const autonomyMessages = defineMessages({
   },
   /** Beside the status pill of an autonomous agent (`./AutonomyMark`). */
   mark: {
-    auto: "Auto",
+    auto: "Autonomous",
     autoHint: "Autonomous: the Decider answers for it",
     decider: "Decider",
     deciderHint: "Answers for the autonomous agents",

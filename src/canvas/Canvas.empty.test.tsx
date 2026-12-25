@@ -78,7 +78,7 @@ const invitation = () => host.querySelector<HTMLElement>("[data-empty-canvas]");
 
 it("invites the first launch on an empty canvas, and goes once a terminal is launched", async () => {
   await open([]);
-  expect(invitation()?.textContent).toContain("Right-click to launch an agent");
+  expect(invitation()?.textContent).toContain("Right-click to start an agent");
   // Excalidraw's first change, still nothing on the scene: it stays.
   await change([]);
   expect(invitation()).not.toBeNull();

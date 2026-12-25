@@ -91,10 +91,10 @@ describe("the rings", () => {
   });
 
   it("names each ring's positions clockwise from the top, More last", () => {
-    expect(labels("canvas")).toEqual(["Launch Claude", "Launch Terminal", "New terminal in folder…", "Fleet", "Paste", "Arrange", "Other agent…", "Kanban"]);
+    expect(labels("canvas")).toEqual(["Start Claude", "Start Terminal", "New terminal in folder…", "Fleet", "Paste", "Arrange", "Other agent…", "Board"]);
     expect(labels("terminal")).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note", "Pause", "More"]);
     expect(labels("group")).toEqual(["Add an agent…", "Rename the group", "Link a Fleet", "Pause group", "Close the group", "Arrange the group", "Resume group", "More"]);
-    expect(labels("fleet")).toEqual(["Write an instruction", "Rename", "Close the fleet", "Link", "Paste", "Quick note", "More"]);
+    expect(labels("fleet")).toEqual(["Write an instruction", "Rename", "Close the Fleet", "Link", "Paste", "Quick note", "More"]);
     expect(labels("selection")).toEqual(["Copy", "Paste", "Duplicate", "Bring to front", "Delete", "Send to back", "Arrange the selection", "More"]);
   });
 
@@ -255,7 +255,7 @@ describe("the rings", () => {
   it("puts the default agent at the top of the canvas ring, with its icon", () => {
     agentsStore.setState({ agents: [{ id: "codex", available: true }] } as never);
     const top = lineOf(RINGS.canvas[0]!, ctx)!;
-    expect([top.label, top.Icon]).toEqual(["Launch Codex", AGENTS.codex.Icon]);
+    expect([top.label, top.Icon]).toEqual(["Start Codex", AGENTS.codex.Icon]);
     agentsStore.setState({ agents: [{ id: "claude", available: true }] } as never);
   });
 
@@ -311,7 +311,7 @@ describe("the wedges' short names", () => {
   };
 
   it("names each wedge in a word or two, clockwise from the top", () => {
-    expect(shorts("canvas")).toEqual(["Claude", "Terminal", "In folder", "Fleet", "Paste", "Arrange", "Other agent", "Kanban"]);
+    expect(shorts("canvas")).toEqual(["Claude", "Terminal", "In folder", "Fleet", "Paste", "Arrange", "Other agent", "Board"]);
     expect(shorts("terminal")).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
     expect(shorts("group")).toEqual(["Add agent", "Rename", "Link Fleet", "Pause", "Close", "Arrange", "Resume", "More"]);
     expect(shorts("fleet")).toEqual(["Write", "Rename", "Close", "Link", "Paste", "Note", "More"]);
@@ -341,9 +341,9 @@ describe("the wedges' short names", () => {
     expect(launches()).toEqual(["Codex", "Terminal"]);
     agentsStore.setState({ agents: [{ id: "shell", available: true }, { id: "qwen", available: true }] } as never);
     // Any installed CLI is the Default agent before the Shell is (D-6): the Shell takes the second place.
-    expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Qwen", "Terminal"], "Launch Terminal"]);
+    expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Qwen", "Terminal"], "Start Terminal"]);
     agentsStore.setState({ agents: [{ id: "shell", available: true }] } as never);
-    expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Terminal", "Custom"], "Launch a custom agent…"]);
+    expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Terminal", "Custom"], "Start a custom agent…"]);
     agentsStore.setState({ agents: [{ id: "claude", available: true }] } as never);
   });
 
@@ -501,21 +501,21 @@ describe("the selection ring's Ungroup", () => {
 });
 
 describe("the canvas ring when the default agent is the Shell", () => {
-  it("does not offer « Launch Terminal » twice: its second place goes to another agent, else to the custom one", () => {
+  it("does not offer « Start Terminal » twice: its second place goes to another agent, else to the custom one", () => {
     const canvas = () => RINGS.canvas.map((slot) => lineOf(slot, ctx)!.label);
     // An installed CLI is the Default agent, the Shell second.
     agentsStore.setState({ agents: [{ id: "shell", available: true }, { id: "gemini", available: true }] } as never);
-    expect(canvas()[0]).toBe("Launch Gemini");
-    expect(canvas()[1]).toBe("Launch Terminal");
+    expect(canvas()[0]).toBe("Start Gemini");
+    expect(canvas()[1]).toBe("Start Terminal");
     // Ollama starts with a model: it is no Default agent, so the Shell is, and the second place cannot be Ollama's.
     agentsStore.setState({ agents: [{ id: "shell", available: true }, { id: "ollama", available: true }] } as never);
-    expect(canvas().filter((label) => label === "Launch Terminal")).toHaveLength(1);
-    expect(canvas()[1]).toBe("Launch a custom agent…");
+    expect(canvas().filter((label) => label === "Start Terminal")).toHaveLength(1);
+    expect(canvas()[1]).toBe("Start a custom agent…");
     agentsStore.setState({ agents: [{ id: "shell", available: true }] } as never);
-    expect(canvas().filter((label) => label === "Launch Terminal")).toHaveLength(1);
-    expect(canvas()[1]).not.toBe("Launch Terminal");
+    expect(canvas().filter((label) => label === "Start Terminal")).toHaveLength(1);
+    expect(canvas()[1]).not.toBe("Start Terminal");
     agentsStore.setState({ agents: [{ id: "claude", available: true }] } as never);
-    expect(canvas()[1]).toBe("Launch Terminal");
+    expect(canvas()[1]).toBe("Start Terminal");
   });
 });
 
@@ -596,6 +596,6 @@ describe("one name per action", () => {
     expect([named("terminal.leaveGroup"), named("fleet.leaveGroup")]).toEqual(["Leave the group", "Leave the group"]);
     expect(named("group.linkFleet")).toBe("Link a Fleet");
     expect([named("terminal.note"), named("fleet.note")]).toEqual(["Quick note", "Quick note"]);
-    expect(named("fleet.remove")).toBe("Close the fleet");
+    expect(named("fleet.remove")).toBe("Close the Fleet");
   });
 });

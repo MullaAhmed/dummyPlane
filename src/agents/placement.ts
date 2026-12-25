@@ -22,7 +22,7 @@ export function clientOf(scene: Point, view: Viewport): Point {
   };
 }
 
-/** The scene point at the middle of the canvas less `area` ("New console"): the work area's, clear of an occupied lane. */
+/** The scene point at the middle of the canvas less `area` ("New agent"): the work area's, clear of an occupied lane. */
 export function viewportCenter(view: Viewport & Pick<CanvasView, "width" | "height">, area: Insets = WHOLE): Point {
   return sceneOf(areaMiddle(view, area), view);
 }

@@ -102,9 +102,9 @@ describe("nextDefaultName", () => {
   it("uses the smallest free number", () => {
     const ws = (...n: string[]) =>
       n.map((name, i) => ({ id: String(i), projectId: "p1", name, position: i, pantheon: null, kind: "canvas" as const, folder: null }));
-    expect(nextDefaultName([])).toBe("Workspace 1");
-    expect(nextDefaultName(ws("Workspace 2"))).toBe("Workspace 1");
-    expect(nextDefaultName(ws("Workspace 1", "Workspace 2"))).toBe("Workspace 3");
+    expect(nextDefaultName([])).toBe("Canvas 1");
+    expect(nextDefaultName(ws("Canvas 2"))).toBe("Canvas 1");
+    expect(nextDefaultName(ws("Canvas 1", "Canvas 2"))).toBe("Canvas 3");
   });
 });
 
@@ -112,7 +112,7 @@ describe("workspaces store", () => {
   it("creates a first workspace when a project has none", async () => {
     const db = fakeBackend();
     await state().load("p1");
-    expect(names()).toEqual(["Workspace 1"]);
+    expect(names()).toEqual(["Canvas 1"]);
     expect(db.workspaces).toHaveLength(1);
     expect(state().status).toBe("ready");
     expect(state().projectId).toBe("p1");
@@ -131,11 +131,11 @@ describe("workspaces store", () => {
   });
 
   it("creates a workspace in the project, makes it active and remembers it", async () => {
-    const db = fakeBackend(["Workspace 1"]);
+    const db = fakeBackend(["Canvas 1"]);
     await state().load("p1");
     await state().create();
     await settled();
-    expect(names()).toEqual(["Workspace 1", "Workspace 2"]);
+    expect(names()).toEqual(["Canvas 1", "Canvas 2"]);
     expect(db.workspaces[1].projectId).toBe("p1");
     expect(db.settings.get("ui.activeWorkspaceId.p1")).toBe(state().activeId);
   });

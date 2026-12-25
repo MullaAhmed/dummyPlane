@@ -91,7 +91,7 @@ it("lays the workspaces as pills in the title bar, then +: no surface of its own
 });
 
 it("tells which workspace is on screen: the row is a navigation, the active tab its current page", async () => {
-  const nav = getByRole(host, "navigation", "Workspaces");
+  const nav = getByRole(host, "navigation", "Tabs");
   expect(nav).toBe(row());
   expect(getByRole(nav, "button", "Backend").getAttribute("aria-current")).toBe("page");
   expect(getByRole(nav, "button", "Workspace 1").hasAttribute("aria-current")).toBe(false);
@@ -223,7 +223,7 @@ describe("tabs out of sight", () => {
   it("says how many tabs are not wholly in view, on either side, between the tabs and +", async () => {
     await layOut(250);
     expect(menuButton()!.textContent).toBe("3");
-    expect(menuButton()!.getAttribute("aria-label")).toBe("All workspaces, 3 out of sight");
+    expect(menuButton()!.getAttribute("aria-label")).toBe("All tabs, 3 out of sight");
     expect(menuButton()!.previousElementSibling).toBe(scroller());
     expect(menuButton()!.nextElementSibling).toBe(row().querySelector('[aria-label="Open a tab"]'));
     // Scrolled between two tabs: one gone at the left, one cut at each edge, one gone at the right.
@@ -360,7 +360,7 @@ it("opens a tab's name editor on request (\"Rename the workspace\")", async () =
   expect(field.value).toBe("Backend");
   expect(document.activeElement).toBe(field);
   // A field that takes focus says what it edits.
-  expect(field.getAttribute("aria-label")).toBe("Workspace name");
+  expect(field.getAttribute("aria-label")).toBe("Canvas name");
 });
 
 it("moves a tab with Alt+arrows from the keyboard, or by dragging it onto another", async () => {
@@ -492,8 +492,8 @@ describe("the folder of a workspace", () => {
     await withFolder(null, [{ kind: "code", name: "Code" }]);
     await openMenu("w1");
     expect([...document.body.querySelectorAll<HTMLElement>("[data-scene-action]")].map((e) => e.textContent)).toEqual([
-      "Export the workspace…",
-      "Import a workspace…",
+      "Export the canvas…",
+      "Import a canvas…",
       "Export as image…",
     ]);
     await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));

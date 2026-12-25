@@ -175,7 +175,7 @@ const openGroupMenu = async () => {
   return { host, root };
 };
 /** The rows, the Pantheon's current name left off its own. */
-const menuRows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')].map((i) => i.textContent?.trim().replace(/^Pantheon.+/, "Pantheon"));
+const menuRows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')].map((i) => i.textContent?.trim().replace(/^Agent names.+/, "Agent names"));
 
 it("puts the frequent rows first, Remote Control in one row, then Fold and Ungroup, and Close the group alone at the end", async () => {
   mockIPC(() => []);
@@ -192,7 +192,7 @@ it("puts the frequent rows first, Remote Control in one row, then Fold and Ungro
     "Remote Control",
     "Notes of the group…",
     "Speciality",
-    "Pantheon",
+    "Agent names",
     "Fold the group",
     "Ungroup",
     "Close the group",

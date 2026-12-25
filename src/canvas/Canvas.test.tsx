@@ -25,7 +25,7 @@ it("says that a workspace could not load, and tries again, the keyboard kept on 
   const status = host.querySelector<HTMLElement>("[role='status']")!;
   // The app's words, what to do, then the error's own line, without its class name: never the error as the title.
   const lines = [...status.querySelectorAll("[data-problem] p")].map((p) => p.textContent);
-  expect(lines).toEqual(["Could not load this workspace", "Try again, or open another workspace", "database is locked"]);
+  expect(lines).toEqual(["Could not load this canvas", "Try again, or open another canvas", "database is locked"]);
   expect(status.textContent).not.toContain("Error:");
   // The status around it speaks: the problem is no second live region.
   expect(status.querySelector("[data-problem]")!.getAttribute("role")).toBeNull();

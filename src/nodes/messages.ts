@@ -89,7 +89,7 @@ export const nodesMessages = defineMessages(
       title: (name: string) => `Options for ${name}`,
       thisTerminal: "this terminal",
       cancel: "Cancel",
-      apply: "Apply at next launch",
+      apply: "Apply at next start",
     },
     header: {
       agent: "Agent",
@@ -175,7 +175,7 @@ export const nodesMessages = defineMessages(
       notFound: "Terminal not found",
       duplicate: "Duplicate",
       close: "Close",
-      duplicateFailed: "Could not duplicate the terminal",
+      duplicateFailed: "Could not duplicate the agent",
       imagePasteFailed: "Could not paste the image",
       nothingToPaste: "Nothing to paste",
       nothingToPasteDetail: "The clipboard has no text or supported image",
@@ -189,7 +189,7 @@ export const nodesMessages = defineMessages(
       worktreeHint: (root: string, branch: string, linked: boolean) => `${linked ? "Worktree" : "Main worktree"} ${root} · branch ${branch}`,
       link: "Link",
       done: "Done",
-      linkTitle: "Link this agent to another agent, a fleet or a Kanban board",
+      linkTitle: "Link this agent to another agent, a Fleet or a board",
     },
     session: {
       restartMarker: "── restart ──",
@@ -211,15 +211,15 @@ export const nodesMessages = defineMessages(
       noAgentLinked: "no agent linked",
       remoteTeam: "Remote Control for the team",
       remoteOff: "Turn off Remote Control",
-      close: "Close the fleet",
+      close: "Close the Fleet",
     },
     toolsUnavailable: {
       title: "dummyPlane tools unavailable",
-      consequence: "Without them, the fleet could change your branch: it does not start",
+      consequence: "Without them, the Fleet could change your branch: it does not start",
       retry: "Try again",
       openLogs: "Open the logs folder",
     },
     /** A terminal's agent preset could not be read: it waits rather than start with everything. */
-    presetsNotRead: "This repo's agent presets could not be read: this terminal waits, so as not to start without its preset",
+    presetsNotRead: "This project's agent presets could not be read: this terminal waits, so as not to start without its preset",
   },
 );

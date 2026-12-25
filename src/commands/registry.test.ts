@@ -157,7 +157,7 @@ describe("what each context lists", () => {
     expect(sectionsOf(empty)).toMatchInlineSnapshot(`
       [
         "Navigation",
-        "Workspaces",
+        "Tabs",
         "Agents",
         "Drawing",
         "Scene",
@@ -202,9 +202,9 @@ it("a failed command says what its button says", async () => {
   await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(4));
   // What the button says it does, in a title of its own; the error under it, never "Error:" in the title (Alerts).
   expect(errorToasts(error)).toEqual([
-    { title: "Could not duplicate the terminal", description: "boom" },
-    { title: "Could not create the workspace", description: "boom" },
+    { title: "Could not duplicate the agent", description: "boom" },
+    { title: "Could not create the canvas", description: "boom" },
     { title: "Could not delete the canvas", description: "boom" },
-    { title: "Could not create the fleet", description: "boom" },
+    { title: "Could not create the Fleet", description: "boom" },
   ]);
 });

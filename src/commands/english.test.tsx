@@ -36,9 +36,9 @@ afterEach(() => {
 
 describe("the palette's catalogs in English", () => {
   it("reads labels and sections in English", () => {
-    expect(labelOf(find("terminal.next"), busy)).toBe("Next terminal");
+    expect(labelOf(find("terminal.next"), busy)).toBe("Next agent");
     expect(labelOf(find("agent.nextWaiting"), busy)).toBe("Go to the next waiting agent");
-    expect(labelOf(find("agent.launch.claude"), busy)).toBe("Launch Claude");
+    expect(labelOf(find("agent.launch.claude"), busy)).toBe("Start Claude");
     expect(labelOf(find("agent.launch.ollama"), busy)).toBe("Install Ollama…");
     expect(labelOf(find("tool.rectangle"), busy)).toBe("Rectangle");
     expect(labelOf(find("tool.freedraw"), busy)).toBe("Pen");
@@ -112,7 +112,7 @@ describe("the palette component in English", () => {
   it("writes its placeholder, footer and empty state in English", async () => {
     await act(async () => openPalette("goTo", home));
     const input = document.querySelector<HTMLInputElement>("[cmdk-input]")!;
-    expect(input.placeholder).toBe("Go to an agent, a workspace, a file (file:line)… (> for functions)");
+    expect(input.placeholder).toBe("Go to an agent, a tab, a file (file:line)… (> for actions)");
     expect(document.body.textContent).toContain("↑↓ navigate · Enter open · Esc close");
     await act(async () => setPaletteQuery("zzzzzz"));
     expect(document.body.textContent).toContain("No results");

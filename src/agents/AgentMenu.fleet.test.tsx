@@ -173,7 +173,7 @@ describe("Fleet in the ＋ menu, with fleet types in the repo", () => {
     await openMenu();
     await act(async () => requestUi({ kind: "agentMenu", view: "agents", at }));
     await act(async () => fleetRow().click());
-    expect(document.body.textContent).toContain("launched where you clicked");
+    expect(document.body.textContent).toContain("started where you clicked");
     await act(async () => pick("t-bugs").click());
     expect(placeFleet).toHaveBeenLastCalledWith(at, "t-bugs");
     expect(uiStore.getState().placing).toBeNull();

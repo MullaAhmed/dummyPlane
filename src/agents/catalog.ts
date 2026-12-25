@@ -77,7 +77,7 @@ export const INDIGO = "#707de3";
 /** Agents that start without options: Ollama needs a model, Custom a command. */
 export const AGENTS_WITHOUT_OPTIONS = AGENT_ORDER.filter((id) => id !== "ollama" && id !== "custom");
 
-/** The Default agent, which "New console" and the ring's first wedge start: see `./defaultAgent`. */
+/** The Default agent, which "New agent" and the ring's first wedge start: see `./defaultAgent`. */
 export function defaultAgent(agents: readonly AgentInfo[]): AgentId {
   return resolveDefaultAgent(agents);
 }

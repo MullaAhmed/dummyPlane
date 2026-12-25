@@ -420,7 +420,7 @@ describe("Kanban boards in the link mode", () => {
     const tasks = board("tasks", 2400, 400);
     await show([batman, tasks], "batman");
     expect(hint()).toContain("Click one, or pick below");
-    expect(options().map((o) => o.textContent)).toEqual(["Kanban board · 2 cardsBoard"]);
+    expect(options().map((o) => o.textContent)).toEqual(["Board · 2 cardsBoard"]);
     await click(tasks);
     expect(linkAgentToBoard).toHaveBeenCalledWith("batman", "tasks");
     expect(linkAgents).not.toHaveBeenCalled();
@@ -431,7 +431,7 @@ describe("Kanban boards in the link mode", () => {
   it("wires an agent to a board picked in the list, a board it is already wired to marked", async () => {
     const batman = at("terminal", "batman", 400, 400);
     await show([batman, board("tasks", 2400, 400), board("synced", 2400, 2000)], "batman");
-    expect(options().map((o) => o.textContent)).toEqual(["Kanban board · 2 cardsBoard", "Kanban board · o/rBoard"]);
+    expect(options().map((o) => o.textContent)).toEqual(["Board · 2 cardsBoard", "Board · o/rBoard"]);
     await press(listbox()!, "ArrowDown");
     await press(listbox()!, "Enter");
     expect(linkAgentToBoard).toHaveBeenCalledWith("batman", "tasks");
@@ -454,7 +454,7 @@ describe("Kanban boards in the link mode", () => {
     const tasks = board("tasks", 2400, 400);
     await show([atlas, tasks], "atlas");
     expect(hint()).toContain("agent or board, or pick below");
-    expect(options().map((o) => o.textContent)).toEqual(["Kanban board · 2 cardsBoard"]);
+    expect(options().map((o) => o.textContent)).toEqual(["Board · 2 cardsBoard"]);
     await click(tasks);
     expect(linkAgentToBoard).toHaveBeenCalledWith("atlas", "tasks");
     expect(linkFleet).not.toHaveBeenCalled();
@@ -465,7 +465,7 @@ describe("Kanban boards in the link mode", () => {
     const tasks = board("tasks", 400, 400);
     const batman = at("terminal", "batman", 2400, 400);
     await show([tasks, batman, at("terminal", "sh", 2400, 1600), at("terminal", "boss", 2400, 2800), at("fleet", "atlas", 400, 2800), board("synced", 4400, 400)], "tasks");
-    expect(hint()).toContain("Click an agent or fleet, or pick below");
+    expect(hint()).toContain("Click an agent or Fleet, or pick below");
     // Not the other board, a plain shell or the Manager.
     expect(options().map((o) => o.textContent)).toEqual(["BatmanAgent", "AtlasFleet"]);
     await click(batman);

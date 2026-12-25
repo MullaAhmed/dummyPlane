@@ -69,14 +69,14 @@ describe("the lines of the palette", () => {
     const [, deploy] = presetCommands([preset("Dev HQ", "1")]);
     runCommand(deploy, project);
     await vi.waitFor(() => expect(deployPreset).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Team “Dev HQ” deployed", { description: "2 groups, 3 agents, 1 fleet" }));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Team “Dev HQ” deployed", { description: "2 groups, 3 agents, 1 Fleet" }));
     expect(toast.warning).toHaveBeenCalledWith("1 agent uses the default instead", { description: "Its own is not on this computer" });
   });
 
   it("names the CLIs that run a Fleet, from the capability table, when a fleet could not be placed", async () => {
     vi.mocked(deployPreset).mockResolvedValueOnce({ groups: 1, agents: 1, fleets: 0, substituted: 0, fleetsSkipped: 2 });
     runCommand(presetCommands([preset("Dev HQ", "1")])[1], project);
-    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith("2 fleets not placed", { description: "Fleets need Claude or Codex" }));
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith("2 Fleets not placed", { description: "Fleets need Claude or Codex" }));
   });
 
   it("deletes a preset", async () => {

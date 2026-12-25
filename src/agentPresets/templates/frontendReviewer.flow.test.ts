@@ -29,7 +29,7 @@ const workspace = (id: string, projectId: string): Workspace => ({ id, projectId
 
 const entry = () => AGENT_PRESET_TEMPLATES.find((template) => template.id === FRONTEND_REVIEWER_ID)!;
 
-/** The template added to the project p1, as "Add to this repo" does. */
+/** The template added to the project p1, as "Add to this project" does. */
 const addToRepo = () => agentPresetsStore.getState().create("p1", entry().preset);
 
 beforeEach(() => {

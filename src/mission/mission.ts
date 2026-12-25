@@ -269,7 +269,7 @@ export interface Mission {
   name?: string;
   task?: string;
   plan?: SubTask[];
-  /** Set by "Launch the mission". */
+  /** Set by "Start the mission". */
   project?: string;
   slug?: string;
   branch?: string;

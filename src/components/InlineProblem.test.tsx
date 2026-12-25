@@ -29,10 +29,10 @@ describe("a problem shown inside a panel: the error toast's parts (docs/design-s
   });
 
   it("offers one way on at most, the toasts' outline button, under the lines", () => {
-    const html = renderToStaticMarkup(<InlineProblem title="Could not load this workspace" action={{ label: "Try again", onClick: () => undefined }} />);
+    const html = renderToStaticMarkup(<InlineProblem title="Could not load this canvas" action={{ label: "Try again", onClick: () => undefined }} />);
     expect(html.match(/<button/g)).toHaveLength(1);
     expect(html).toMatch(/<button[^>]*data-variant="outline"[^>]*data-size="sm"[^>]*>Try again<\/button>/);
-    expect(html.indexOf("Could not load this workspace")).toBeLessThan(html.indexOf("Try again"));
+    expect(html.indexOf("Could not load this canvas")).toBeLessThan(html.indexOf("Try again"));
   });
 
   it("speaks as an alert, unless a live region around it already does; its tone is a shape and a colour, never the colour alone", () => {

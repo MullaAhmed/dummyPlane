@@ -35,7 +35,7 @@ export const pluginsMessages = defineMessages({
   noCliTitle: "No agent with plugins",
   noCli: (clis: string) => `Plugins come with ${clis}: install one to manage its plugins here`,
   emptyTitle: "No plugins yet",
-  empty: "A plugin packs skills, subagents, servers and hooks that an agent loads together",
+  empty: "A plugin packs skills, sub-agents, servers and hooks that an agent loads together",
 
   /** What a plugin brings, counted: "12 skills". */
   count: (kind: BringsKind, n: number): string => {
@@ -45,7 +45,7 @@ export const pluginsMessages = defineMessages({
       case "commands":
         return plural(n, "command", "commands");
       case "agents":
-        return plural(n, "subagent", "subagents");
+        return plural(n, "sub-agent", "sub-agents");
       case "servers":
         return plural(n, "MCP server", "MCP servers");
       case "hooks":
@@ -59,7 +59,7 @@ export const pluginsMessages = defineMessages({
   kinds: {
     skills: "Skills",
     commands: "Commands",
-    agents: "Subagents",
+    agents: "Sub-agents",
     servers: "MCP servers",
     hooks: "Hooks",
     languageServers: "Language servers",
@@ -102,7 +102,7 @@ export const pluginsMessages = defineMessages({
   updated: "Updated",
   saved: "Saved data",
   options: "Options",
-  optionsHint: "To see or fill in its options, type this in a session",
+  optionsHint: "To see or fill in its options, type this in a conversation",
   copy: "Copy",
   copied: "Copied",
   openSource: (name: string) => `Open ${name} on the web`,

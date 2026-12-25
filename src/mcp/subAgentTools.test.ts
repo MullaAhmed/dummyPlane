@@ -401,7 +401,7 @@ describe("a mission's Yes once", () => {
       waits("robin");
       const refused = await pick("boss", "Robin", "Yes");
       expect(refused.isError, String(mode)).toBe(true);
-      expect(textOf(refused)).toContain(`This mission runs in ${mode === "edits" ? "Edit files" : "Ask"}: only the user approves a command there`);
+      expect(textOf(refused)).toContain(`This mission runs in ${mode === "edits" ? "Edit files" : "Ask first"}: only the user approves a command there`);
       waits("boss");
       expect(textOf(await pick("chef", "Manager", "Yes"))).toContain("only the user approves a command there");
       expect(ptyWrite).not.toHaveBeenCalled();
@@ -410,7 +410,7 @@ describe("a mission's Yes once", () => {
     }
   });
 
-  it("is allowed to a Manager and a Fleet in a mission run in Work (Edit files and run commands)", async () => {
+  it("is allowed to a Manager and a Fleet in a mission run in Work (Edit and run)", async () => {
     setMission("chef", { permission: "work" });
     waits("robin");
     const read = JSON.parse(textOf(await answer("boss", { agent: "Robin" })));

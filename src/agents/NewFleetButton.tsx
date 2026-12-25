@@ -12,7 +12,7 @@ import { placeFleet } from "./quickActions";
 
 /**
  * "New fleet", in the agents panel's header: a team is started with a Fleet, which plans the work and runs its agents
- * (it took the place of "Compose a group", which only opened terminals side by side). Placed as "New console" is, in
+ * (it took the place of "Compose a group", which only opened terminals side by side). Placed as "New agent" is, in
  * the middle of the view. A repo with fleet types lists them first, Generic at the top, as the ＋ menu's Fleet does;
  * with none the click makes the Generic fleet at once. Greyed, with why, while no installed CLI runs a Fleet.
  */

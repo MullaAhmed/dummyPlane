@@ -10,7 +10,7 @@ import { agentStartedInShell, applyShellAgent, leaveShellAgent, shellAgentPatch 
 const ID = "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10";
 const OTHER_ID = "6c1f0e2a-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
 
-/** A Shell terminal as "New console" makes one: named after its folder, started with the shell's settings. */
+/** A Shell terminal as "New agent" makes one: named after its folder, started with the shell's settings. */
 const shellIn = (cwd: string, patch: Partial<TerminalPayload> = {}): TerminalPayload => {
   const payload: TerminalPayload = { title: defaultTitle("shell", cwd), name: "Batman", agent: "shell", cwd, shell: "powershell", command: "", ...patch };
   return { ...payload, launched: launchSettingsOf(payload) };

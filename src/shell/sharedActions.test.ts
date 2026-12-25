@@ -76,7 +76,7 @@ it("keeps one implementation of each action: the buttons call the shared ones", 
   expect(readSource("shell/WindowControls.tsx")).toContain("toggleMaximizeWindow");
 });
 
-it("waits for the agent list before New console, instead of launching a Shell", async () => {
+it("waits for the agent list before New agent, instead of launching a Shell", async () => {
   agentsStore.setState({ agents: [], shells: [], loaded: false });
   mockIPC((cmd) => (cmd === "list_agents" ? [{ id: "claude", available: true }] : cmd === "list_shells" ? [] : undefined));
   await newConsole({ x: 1, y: 2 });

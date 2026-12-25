@@ -23,7 +23,7 @@ interface Asked {
  * "Arrange as…" (./PointMenu.tsx): the agents found on this machine, and no more (./otherAgents.ts; an agent that is not
  * installed is not listed: the ＋ menu and the palette's "Install …" offer it). The canvas ring's "Other agent" opens
  * the same agents as an arc of its own (src/radial/petals.ts). The default agent, the one of
- * "New console", is ticked and under the keyboard first. Up and Down move, Enter or a click launches the agent where the
+ * "New agent", is ticked and under the keyboard first. Up and Down move, Enter or a click launches the agent where the
  * ring was pressed, Escape closes and starts nothing. The Shell is the ring's and the palette's own; a Custom command and
  * Ollama, which need a command or a model first, go on in the ＋ menu's own view for them. On a machine where no agent's
  * program was found (the Custom command is all there is) a notice says so above it; where the look found nothing at all

@@ -112,7 +112,7 @@ export interface DialogContext {
  *   permission mode to accept), the user's, but for going on without a project's new MCP servers;
  * - a guard's prompt (a recursive delete outside the agent's folder, any guard after it): No only, Yes is the user's;
  * - a permission request: Yes for this once, or No; never what approves for the session or for good. A mission's Fleet
- *   or Manager says Yes only in a mission run in Work (Edit files and run commands): in any other mode the user chose
+ *   or Manager says Yes only in a mission run in Work (Edit and run): in any other mode the user chose
  *   to approve its commands themselves, and the parent says No or tells them. Nor does a chat, or a terminal under one,
  *   say Yes for its helper unless that chat is in auto: the user would not be asked what they chose to be asked;
  * - Claude Code's new MCP servers: only going on without them, approving a repository's own server stays the user's;

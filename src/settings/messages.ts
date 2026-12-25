@@ -16,7 +16,7 @@ export const settingsMessages = defineMessages({
     themes: "Themes",
     agents: "Agents",
     agentPresets: "Agent presets",
-    fleets: "Fleets",
+    fleets: "Fleet types",
     skills: "Skills",
     plugins: "Plugins",
     library: "Library",
@@ -27,22 +27,22 @@ export const settingsMessages = defineMessages({
   /** Under a section's name, in the page's header: what the section holds. */
   descriptions: {
     general: "Alerts, the canvas's layout, updates and help",
-    themes: "The palette, the text, the background and the glass",
-    agents: "How agents launch, how sub-agents run and which model a task gets",
+    themes: "The colours, the text, the background and the glass",
+    agents: "How agents start, how sub-agents run and which model a task gets",
     agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
-    fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this repo",
-    skills: "Procedures for one kind of work, for the agents of this repo",
-    plugins: "Skills, subagents, servers and hooks, packed together for an agent to load",
+    fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this project",
+    skills: "Procedures for one kind of work, for the agents of this project",
+    plugins: "Skills, sub-agents, MCP servers and hooks, packed together. An MCP server for one kind of agent is added in its preset",
     library: "Plugins, skills, presets and fleet types in this project's files, for everyone on it",
     worktrees: "The folders agents and chats work in apart from yours, and which can be removed",
     webAccess: "Your chats in a browser on this PC, with the same agents as here",
     /** `key`: the function palette's own shortcut, as the app registers it. */
-    menus: (key: string) => `Pin, hide and move what each ring and menu shows; what you hide stays in the function palette (${key})`,
+    menus: (key: string) => `Pin, hide and move what each ring and menu shows; what you hide stays in the search bar (${key})`,
   },
   /** A section's error, in the crash notice's words: what failed. */
   sectionScope: (section: string) => `the ${section} settings`,
   groups: {
-    launch: "Launch",
+    launch: "Start",
     subagents: "Sub-agents",
     /** What selecting text does, in a chat and a terminal alike. */
     selecting: "Chats and terminals",
@@ -79,11 +79,11 @@ export const settingsMessages = defineMessages({
   fleetAgentInline: "Fleets run on",
   defaultAgent: "Default agent",
   /** The first choice, and the one a fresh install has: no CLI is fixed. */
-  defaultLast: "The one you launched last",
+  defaultLast: "The one you started last",
   /** On the row of a CLI that is not on this PC: greyed, and why. */
   defaultNotInstalled: "Not installed",
   /** Under Default agent: the preset a new terminal starts from is the repo's, set with its own picker. */
-  presetsPointer: "The preset new terminals start from is set per repo in",
+  presetsPointer: "The preset new agents start from is set per project in",
   presetsPointerLink: "Agent presets",
   /** The switch of `@/app/selectCopySetting`. */
   copyOnSelect: "Copy selected text",
@@ -96,13 +96,13 @@ export const settingsMessages = defineMessages({
   },
   hints: {
     copyOnSelect: "Text you select with the mouse is copied when you let go",
-    defaultAgent: "Used by New console, the ring and the ＋ menu",
+    defaultAgent: "Used by New agent, the ring and the ＋ menu",
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",
     subagentTerminals: "On: you can type to each one. Off: you only watch",
     maxSpawned: "How many sub-agents run at once, across all agents",
     stopFinished: "A finished sub-agent stops within about a minute; its screen is kept",
-    stopIdle: "An agent idle 10 minutes, nothing running, stops; a message wakes it",
+    stopIdle: "After 10 minutes with nothing to do; a message wakes it",
     lowPriority: "On a busy PC, your own apps go before what agents run",
     /** The same where a change does not reach the agents that run (macOS, Linux). */
     lowPriorityNextStart: "Your own apps go before what agents run, from their next start",

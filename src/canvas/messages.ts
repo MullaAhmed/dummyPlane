@@ -6,16 +6,16 @@ export const canvasMessages = defineMessages(
   {
     saveFailed: "Could not save the canvas",
     imagesNotSaved: "Could not save the canvas images",
-    loadFailed: "Could not load this workspace",
-    loadNext: "Try again, or open another workspace",
+    loadFailed: "Could not load this canvas",
+    loadNext: "Try again, or open another canvas",
     retryLoad: "Try again",
     loading: "Loading…",
     /** Over an empty canvas: the two ways to start an agent that exist (the ring of a right-click, the palette's functions). */
     empty: {
       type: "Type a task below to start an agent",
       typeOr: "Or right-click the canvas",
-      rightClick: "Right-click to launch an agent",
-      palette: (keys: string) => `Or ${keys}, then type “launch”`,
+      rightClick: "Right-click to start an agent",
+      palette: (keys: string) => `Or ${keys}, then type “start”`,
       noAgent: "No coding agent found",
       install: "Install one…",
     },
@@ -80,7 +80,7 @@ export const canvasMessages = defineMessages(
       edit: "Edit",
       editTerminal: (name: string) => `Edit ${name}`,
       thisTerminal: "this terminal",
-      thisFleet: "this fleet",
+      thisFleet: "this Fleet",
       closePanel: "Close the panel",
       // The icon button beside the Name field is the registry's Duplicate (menus/CommandIconButton).
       name: "Name",
@@ -103,7 +103,7 @@ export const canvasMessages = defineMessages(
       // there; nothing restarts. Then said once (a move says "new conversation"; this one keeps it).
       adoptFolder: (folder: string) => `Make ${folder} this terminal's folder`,
       folderAdopted: (folder: string) => `This terminal's folder is now ${clip(folder, 30)}`,
-      folderAdoptedNext: "Its next launch resumes that conversation",
+      folderAdoptedNext: "Its next start resumes that conversation",
       copyPath: "Copy the path",
       pathCopied: "Path copied",
       copyPathFailed: "Could not copy the path",
@@ -158,7 +158,7 @@ export const canvasMessages = defineMessages(
       // `--effort`, Claude Code's levels on a slider; its first stop, Auto, gives no flag. With no level chosen here the
       // thumb rests on the level in force, and the line under it says where that one comes from.
       effort: "Effort",
-      effortAuto: "Auto",
+      effortAuto: "Default",
       efforts: { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra" },
       // Under Auto, when the level in force cannot be told (not running, and its settings name none).
       effortAutoHint: "Your settings, else the model's default",
@@ -205,7 +205,7 @@ export const canvasMessages = defineMessages(
       // Beside its box: where Remote Control stands; it applies to a running session at once.
       remoteStates: { on: "On", connecting: "Connecting…", pending: "At the end of its turn", requested: "Requested", nextStart: "At next start" },
       // Beside "Restart now": the running session still has the settings it started with (its folder aside: the Folder row says that one).
-      launchChanged: "Running with the old launch settings",
+      launchChanged: "Running with the settings it started with",
       // Instead, while a change restarts it by itself (canvas/launchRestart.ts): after a quiet moment, when the panel
       // closes (a list's switches), or once its agent has finished the work under way.
       restartSoon: "Restarts with the new settings in a moment",
@@ -218,7 +218,7 @@ export const canvasMessages = defineMessages(
       // Toasts of that restart: when it happens, and when it waits for the agent's work.
       restartingWith: (name: string) => `Restarting ${clip(name, 40)} with the new settings`,
       restartAfterWork: (name: string) => `New settings apply when ${clip(name, 40)} finishes`,
-      tabs: { general: "General", skills: "Skills", plugins: "Plugins", mcp: "MCP", agents: "Subagents" },
+      tabs: { general: "General", skills: "Skills", plugins: "Plugins", mcp: "MCP", agents: "Sub-agents" },
       // The panel's last line: a fold of what the terminal's CLI does not do, each with its reason or "not yet".
       notOn: {
         title: (cli: string) => `Not on ${cli}`,
@@ -243,7 +243,7 @@ export const canvasMessages = defineMessages(
         skills: (folder: string) => `No skills in ${folder} or your Claude folder`,
         plugins: (_folder: string) => "No plugins installed",
         mcp: (folder: string) => `No MCP servers in ${folder} or your Claude settings`,
-        agents: (folder: string) => `No subagents in ${folder} or your Claude folder`,
+        agents: (folder: string) => `No sub-agent files in ${folder} or your Claude folder`,
       },
       noMatch: (query: string) => `Nothing matches “${query}”`,
       // Above a list: how many of its items are on for this terminal; while a search narrows it, of the items shown,
@@ -262,10 +262,10 @@ export const canvasMessages = defineMessages(
       cliExtraPlugin: "Comes with its plugin: switch the plugin",
       cliExtraLocked: "Not switched from here",
       cliExtrasOwn: "Following its CLI's own settings: switch one to choose which are on",
-      cliExtrasPicked: "Chosen for this terminal: what is left off stays off",
+      cliExtrasPicked: "Chosen for this agent: what is left off stays off",
       cliExtrasPreset: "Set by its preset: switch one to choose which are on",
       cliExtrasReset: "Back to its CLI's own settings",
-      cliExtrasNextLaunch: "Changes apply when the terminal restarts",
+      cliExtrasNextLaunch: "Changes apply when the agent restarts",
       sources: { user: "user", project: "project", local: "local", plugin: "plugin", builtin: "built-in", synced: "claude.ai", app: "dummyPlane" },
       sourceHints: {
         user: "From your Claude folder",
@@ -296,7 +296,7 @@ export const canvasMessages = defineMessages(
       // The choices of the Preset row: the repo's presets, and none.
       presetNone: "No preset",
       // Under the choice while its repo has no preset, and the button beside it that makes one (Settings, Agent presets).
-      presetNoneYet: (cli: string) => `No ${cli} presets in this repo yet`,
+      presetNoneYet: (cli: string) => `No ${cli} presets in this project yet`,
       presetNew: "New",
       presetNewLabel: "New preset",
       // Under the preset's name: the switches of the other tabs and the fields above act on top of it, for this terminal.
@@ -321,19 +321,19 @@ export const canvasMessages = defineMessages(
       // dummyPlane's own server has no switch: its tools are how the terminal reports, marks steps and opens agents.
       ownServerAlwaysOn: "dummyPlane's tools: always on",
       // A fleet's session always has dummyPlane's own server: it carries the mission's tools, so it has no switch.
-      missionServerAlwaysOn: "The fleet's mission server is always on",
+      missionServerAlwaysOn: "The Fleet's mission server is always on",
       // Under each list: what Claude loads that nothing on disk names, so the list can't show it.
       notListed: {
         skills: "Claude Code's bundled skills aren't listed here: they ship inside Claude Code",
         plugins: "Built-in plugins: run /plugin in a terminal",
         mcp: "claude.ai connectors aren't listed here",
-        agents: "Claude Code's built-in subagents aren't listed here",
+        agents: "Claude Code's built-in sub-agents aren't listed here",
       },
-      appliesOnRestart: "Changes apply when the terminal restarts",
+      appliesOnRestart: "Changes apply when the agent restarts",
       // Under the lists of the folder Claude runs in, started by hand, instead: a choice is kept on the terminal by name
       // and read at its next launch, in its saved folder. A name that folder lacks changes nothing there, harmlessly.
-      liveChoice: (saved: string) => `Saved by name for the next launch, which starts in ${saved}: only items of the same name change there`,
-      appliesOnRestartFleet: "Changes apply when the fleet restarts",
+      liveChoice: (saved: string) => `Saved by name. The next start is in ${saved}: only items of the same name change there`,
+      appliesOnRestartFleet: "Changes apply when the Fleet restarts",
       // Beside "Restart now": the running session still has the choices it started with.
       runningOldChoice: "Running with the old choices",
       restartNow: "Restart now",

@@ -132,22 +132,22 @@ describe("the instructions view", () => {
 
   it("says how much of the two a new session reads at launch, and how much of each field", async () => {
     await mountEditing();
-    expect(total().textContent).toBe("59 of 4,000 characters read at launch, every project's first");
+    expect(total().textContent).toBe("59 of 4,000 characters read at the start, every project's first");
     expect(total().hasAttribute("data-over")).toBe(false);
-    expect(budgetOf("project")!.textContent).toBe("33 characters, read whole at launch");
-    expect(budgetOf("global")!.textContent).toBe("26 characters, read whole at launch");
+    expect(budgetOf("project")!.textContent).toBe("33 characters, read whole at the start");
+    expect(budgetOf("global")!.textContent).toBe("26 characters, read whole at the start");
     // Past the budget: every project's are read first, so this project's are cut.
     await type(projectField(), "x".repeat(4_100));
     expect(total().getAttribute("data-over")).toBe("true");
-    expect(total().textContent).toBe("4,000 of 4,000 characters read at launch, every project's first");
-    expect(budgetOf("project")!.textContent).toBe("4,100 characters: a launch reads up to the first 3,974, cut at a paragraph, the rest on request");
+    expect(total().textContent).toBe("4,000 of 4,000 characters read at the start, every project's first");
+    expect(budgetOf("project")!.textContent).toBe("4,100 characters: a new agent reads up to the first 3,974, cut at a paragraph, the rest on request");
     expect(budgetOf("project")!.hasAttribute("data-cut")).toBe(true);
     expect(budgetOf("global")!.hasAttribute("data-cut")).toBe(false);
-    // Every project's alone fill it: none of this project's is read at launch.
+    // Every project's alone fill it: none of this project's is read at the start.
     await type(projectField(), "Short.");
     await type(globalField(), "y".repeat(4_000));
-    expect(budgetOf("project")!.textContent).toBe("6 characters: every project's fill the launch, so these are read on request only");
-    expect(budgetOf("global")!.textContent).toBe("4,000 characters, read whole at launch");
+    expect(budgetOf("project")!.textContent).toBe("6 characters: every project's take all of it, so these are read on request only");
+    expect(budgetOf("global")!.textContent).toBe("4,000 characters, read whole at the start");
     // An empty field says nothing.
     await type(projectField(), "");
     expect(budgetOf("project")).toBeNull();

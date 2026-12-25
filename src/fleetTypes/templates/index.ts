@@ -6,7 +6,7 @@ import { docsDriftTemplate } from "./docsDrift";
 import { securitySweepTemplate } from "./securitySweep";
 
 /**
- * Ready-made fleet types (docs/design/fleets.md): what Settings › Fleets' "New from template" offers. One file per
+ * Ready-made fleet types (docs/design/fleets.md): what Settings › Fleet types' "New from template" offers. One file per
  * template in this folder, each listed here once. Generic is not a template: it is the fleet with no type.
  *
  * Each role names an agent preset template (src/agentPresets/templates.ts) by id; adding the type makes the presets the

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { IconButton } from "@/shell/buttons";
 
 /**
- * The fields of Settings › Fleets' editor, which saves each change as it is made: a text field commits when it is left
+ * The fields of Settings › Fleet types' editor, which saves each change as it is made: a text field commits when it is left
  * (Enter too, Escape puts the stored text back), never at each key, and says a refusal in place under it.
  */
 

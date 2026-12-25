@@ -123,7 +123,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   // A whole plan's phase at its gate, which the foot's GatePrompt opens: it stands whatever else is asked meanwhile.
   const gate = mission.state === "en_cours" && !mission.amendment ? gateForUser(mission) : null;
   const body = useRef<HTMLDivElement>(null);
-  // Its rows and its actions (Launch the mission, Clean up, Stop): the toasts keep off the panel where it stands in view.
+  // Its rows and its actions (Start the mission, Clean up, Stop): the toasts keep off the panel where it stands in view.
   const panel = useRef<HTMLElement>(null);
   const panelRef = useKeepToastsOff(panel);
   const keepFocus = useMemo(() => keepFocusIn(() => panel.current), []);
@@ -613,7 +613,7 @@ function discardPlan(nodeId: string): void {
   });
 }
 
-/** The go-ahead: "Launch the mission" at the right end, its total on the status line, out of the waiting notice's corner. */
+/** The go-ahead: "Start the mission" at the right end, its total on the status line, out of the waiting notice's corner. */
 function PlanActions({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
   const keepFocus = useKeepFocus();

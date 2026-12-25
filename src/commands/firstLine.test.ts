@@ -36,8 +36,8 @@ describe("the line chosen by a search, from a Claude terminal", () => {
   });
 
   it("still finds the others by their own words", () => {
-    expect(chosen("rename workspace")?.label).toBe("Rename workspace");
+    expect(chosen("rename workspace")?.label).toBe("Rename the canvas");
     expect(chosen("all pause")?.label).toBe("Pause all");
-    expect(chosen("launch claude")?.label).toBe("Launch Claude");
+    expect(chosen("launch claude")?.label).toBe("Start Claude");
   });
 });

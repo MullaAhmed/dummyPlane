@@ -89,10 +89,10 @@ export const ShellView: Story = { play: async () => press('[data-agent-pick="she
 /** The footer's Options: folder, shell and title of the next launches. */
 export const LaunchOptionsView: Story = { play: async () => press("[data-launch-options]") };
 
-/** "Launch a custom agent…": its command first. Launch is greyed until there is one. */
+/** "Start a custom agent…": its command first. Launch is greyed until there is one. */
 export const CustomView: Story = { render: () => <Opened view="options" /> };
 
-/** "Launch Ollama…": the models installed, the field that pulls one, and suggestions. */
+/** "Start Ollama…": the models installed, the field that pulls one, and suggestions. */
 export const OllamaView: Story = {
   render: () => <Opened view="ollama" />,
   parameters: world({ ipc: { list_ollama_models: ["llama3.2:3b", "qwen2.5-coder:7b"] } }),

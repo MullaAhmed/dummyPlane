@@ -91,7 +91,7 @@ export const kanbanNodeMessages = defineMessages<{
 }>(
   {
     notFound: "Board not found",
-    title: "Kanban",
+    title: "Board",
     empty: "No columns yet",
     addColumn: "Add a column",
     linkAgent: "Link an agent…",
@@ -122,11 +122,11 @@ export const kanbanNodeMessages = defineMessages<{
       alreadyLast: "Already last in its column",
       noOtherColumn: "No other column",
       sendTo: "Send to",
-      noTerminal: "No terminal on this canvas",
+      noTerminal: "No agent on this canvas",
       moved: (column, position, count) => `Moved to ${column}, ${position} of ${count}`,
       openIssue: "Open the issue on GitHub",
     },
-    fleet: { plan: "Plan with the fleet", create: "New fleet", linked: (name) => `${name} (linked)`, numbered: (name, rank) => `${name} #${rank}`, noCards: "no cards" },
+    fleet: { plan: "Plan with the Fleet", create: "New Fleet", linked: (name) => `${name} (linked)`, numbered: (name, rank) => `${name} #${rank}`, noCards: "no cards" },
     doubleClickRename: "Double-click to rename",
     cardCount: (count) => `${count} card${count === 1 ? "" : "s"}`,
     newCard: "New card",

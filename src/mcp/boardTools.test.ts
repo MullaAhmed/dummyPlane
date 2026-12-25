@@ -604,8 +604,8 @@ describe("the tools of an agent wired to a board", () => {
       expect(boardOf("b1")).toEqual({ ...freshBoard(), title: "Sprint" });
       // A board with no name is the Kanban the user sees.
       nodesStore.getState().update("b1", { title: undefined });
-      expect(textOf(await call("batman", "delete_board_card", { card: "c2" }))).toContain("of Kanban.");
-      expect(told().text).toEqual({ who: "batman", what: "Login", did: "deleted from Kanban" });
+      expect(textOf(await call("batman", "delete_board_card", { card: "c2" }))).toContain("of Board.");
+      expect(told().text).toEqual({ who: "batman", what: "Login", did: "deleted from Board" });
     });
 
     it("puts a card back at the index it had, in a column where others came since", async () => {
@@ -769,7 +769,7 @@ describe("the tools of an agent wired to a board", () => {
     it("adds a column at the end or at a place, tells the user once, and takes it away with the Undo while it is empty", async () => {
       const result = await call("batman", "add_board_column", { title: "  Review\n" });
       expect(result.isError).toBeUndefined();
-      expect(textOf(result)).toMatch(/^Column "Review" added to Kanban, at position 4 \(id [0-9a-f-]{36}\)\. Its columns now: To do, In progress, Done, Review\.$/);
+      expect(textOf(result)).toMatch(/^Column "Review" added to Board, at position 4 \(id [0-9a-f-]{36}\)\. Its columns now: To do, In progress, Done, Review\.$/);
       expect(order()).toEqual(["To do", "In progress", "Done", "Review"]);
       expect(boardOf("b1").columns[3].cardIds).toEqual([]);
       expect(agentChanged).toHaveBeenCalledTimes(1);
@@ -779,7 +779,7 @@ describe("the tools of an agent wired to a board", () => {
       // Taken away already: nothing to take back.
       expect(await told().undo!()).toEqual({ done: true });
 
-      expect(textOf(await call("batman", "add_board_column", { title: "Ideas", position: 1 }))).toContain('added to Kanban, at position 1');
+      expect(textOf(await call("batman", "add_board_column", { title: "Ideas", position: 1 }))).toContain('added to Board, at position 1');
       expect(order()).toEqual(["Ideas", "To do", "In progress", "Done"]);
       expect(textOf(await call("batman", "add_board_column", { title: "Later", position: 3 }))).toContain("at position 3");
       expect(order()).toEqual(["Ideas", "To do", "Later", "In progress", "Done"]);
@@ -832,7 +832,7 @@ describe("the tools of an agent wired to a board", () => {
       const which = await call("batman", "add_board_column", { title: "Review" });
       expect(which.isError).toBe(true);
       expect(textOf(which)).toContain("b1, b2");
-      expect(textOf(await call("batman", "add_board_column", { title: "Review", board: "b2" }))).toContain("added to Kanban");
+      expect(textOf(await call("batman", "add_board_column", { title: "Review", board: "b2" }))).toContain("added to Board");
       expect(order("b2")).toContain("Review");
       expect(order("b1")).not.toContain("Review");
       expect(told()).toMatchObject({ nodeId: "b2" });
@@ -841,21 +841,21 @@ describe("the tools of an agent wired to a board", () => {
     it("renames and moves a column, by its id or its title, tells the user once, and the Undo puts both back", async () => {
       const renamed = await call("batman", "update_board_column", { column: "doing", title: "Review" });
       expect(renamed.isError).toBeUndefined();
-      expect(textOf(renamed)).toBe('Column "In progress" of Kanban renamed to "Review". Its columns now: To do, Review, Done.');
+      expect(textOf(renamed)).toBe('Column "In progress" of Board renamed to "Review". Its columns now: To do, Review, Done.');
       expect(told().text).toEqual({ who: "batman", what: "Review", did: "renamed the column, was In progress" });
       expect(await told().undo!()).toEqual({ done: true });
       expect(boardOf("b1")).toEqual(freshBoard());
 
       // By title, case aside; a move alone.
       const moved = await call("batman", "update_board_column", { column: " DONE ", position: 1 });
-      expect(textOf(moved)).toBe('Column "Done" of Kanban moved to position 1. Its columns now: Done, To do, In progress.');
+      expect(textOf(moved)).toBe('Column "Done" of Board moved to position 1. Its columns now: Done, To do, In progress.');
       expect(told().text).toEqual({ who: "batman", what: "Done", did: "moved the column" });
       expect(await told().undo!()).toEqual({ done: true });
       expect(boardOf("b1")).toEqual(freshBoard());
 
       // Both at once, one toast and one Undo.
       const both = await call("batman", "update_board_column", { column: "To do", title: "Backlog", position: 2 });
-      expect(textOf(both)).toBe('Column "To do" of Kanban renamed to "Backlog" and moved to position 2. Its columns now: In progress, Backlog, Done.');
+      expect(textOf(both)).toBe('Column "To do" of Board renamed to "Backlog" and moved to position 2. Its columns now: In progress, Backlog, Done.');
       expect(agentChanged).toHaveBeenCalledTimes(3);
       expect(told().text).toEqual({ who: "batman", what: "Backlog", did: "renamed and moved the column, was To do" });
       expect(boardOf("b1").columns[1].cardIds).toEqual(["c1", "c2"]);
@@ -928,7 +928,7 @@ describe("the tools of an agent wired to a board", () => {
     it("deletes a column with its cards, tells the user once, and the Undo puts it back as the user's own delete does", async () => {
       const result = await call("batman", "delete_board_column", { column: "To do" });
       expect(result.isError).toBeUndefined();
-      expect(textOf(result)).toBe('Column "To do" deleted from Kanban with its 2 cards. The user can put it back with Undo.');
+      expect(textOf(result)).toBe('Column "To do" deleted from Board with its 2 cards. The user can put it back with Undo.');
       expect(order()).toEqual(["In progress", "Done"]);
       expect(boardOf("b1").cards).toEqual({});
       expect(moveCardWithGithub).not.toHaveBeenCalled();
@@ -941,7 +941,7 @@ describe("the tools of an agent wired to a board", () => {
       expect(boardOf("b1")).toEqual(freshBoard());
 
       // An empty one says no cards; by id too.
-      expect(textOf(await call("batman", "delete_board_column", { column: "doing" }))).toBe('Column "In progress" deleted from Kanban. The user can put it back with Undo.');
+      expect(textOf(await call("batman", "delete_board_column", { column: "doing" }))).toBe('Column "In progress" deleted from Board. The user can put it back with Undo.');
       expect(told().text).toEqual({ who: "batman", what: "In progress", did: "deleted the column" });
       expect(await told().undo!()).toEqual({ done: true });
       expect(order()).toEqual(["To do", "In progress", "Done"]);
@@ -981,7 +981,7 @@ describe("the tools of an agent wired to a board", () => {
       const before = JSON.parse(JSON.stringify(boardOf("b1"))) as KanbanPayload;
       const result = await call("batman", "delete_board_column", { column: "todo", move_cards_to: "In progress" });
       expect(result.isError).toBeUndefined();
-      expect(textOf(result)).toBe('Column "To do" deleted from Kanban; its 2 cards moved to In progress. The user can put it back with Undo.');
+      expect(textOf(result)).toBe('Column "To do" deleted from Board; its 2 cards moved to In progress. The user can put it back with Undo.');
       expect(order()).toEqual(["In progress", "Done"]);
       expect(titles("b1", "doing")).toEqual(["Deploy", "Docs", "Login"]);
       // The card with an issue goes through the board's own move, so that its issue follows; the other too, in order.
@@ -1213,7 +1213,7 @@ describe("the tools of an agent wired to a board", () => {
     it("tells the Manager of a deleted task card in one line that ends with the way back, and keeps the card and its task", async () => {
       const result = await call("batman", "delete_board_card", { card: "c1" });
       expect(result.isError).toBeUndefined();
-      expect(textOf(result)).toContain('"Docs" deleted from To do of Kanban.');
+      expect(textOf(result)).toContain('"Docs" deleted from To do of Board.');
       expect(textOf(result)).toContain("it was told of your delete");
       expect(titles("b2", "todo")).toEqual(["Login"]);
       expect(heard()).toHaveLength(1);
@@ -1224,7 +1224,7 @@ describe("the tools of an agent wired to a board", () => {
       expect(line.endsWith('restore_board_card "c1" brings it back.')).toBe(true);
       // Told to the user too, once, with an Undo.
       expect(agentChanged).toHaveBeenCalledTimes(1);
-      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b2", text: { who: "batman", what: "Docs", did: "deleted from Kanban" } });
+      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b2", text: { who: "batman", what: "Docs", did: "deleted from Board" } });
       // What a later `restore_board_card` needs: the card as it was, and where it stood.
       expect(cardSnapshot("c1")).toMatchObject({ fleetId: "chef", boardId: "b2", card: freshBoard().cards.c1, columnId: "todo", index: 0 });
     });
@@ -1353,7 +1353,7 @@ describe("the tools of an agent wired to a board", () => {
       it("lets the to do column be renamed to a plain title, tells the Manager, and tells it of the user's Undo", async () => {
         const result = await call("batman", "update_board_column", { column: "todo", title: "Backlog" });
         expect(result.isError).toBeUndefined();
-        expect(textOf(result)).toContain('Column "To do" of Kanban renamed to "Backlog".');
+        expect(textOf(result)).toContain('Column "To do" of Board renamed to "Backlog".');
         expect(textOf(result)).toContain("it was told of your change in one line");
         expect(order()[0]).toBe("Backlog");
         expect(heard()).toEqual([
@@ -1384,7 +1384,7 @@ describe("the tools of an agent wired to a board", () => {
       it("deletes a plain column with its cards, tells the Manager the cards and their tasks, and keeps them for later", async () => {
         const result = await call("batman", "delete_board_column", { column: "later" });
         expect(result.isError).toBeUndefined();
-        expect(textOf(result)).toContain('Column "Later" deleted from Kanban with its card.');
+        expect(textOf(result)).toContain('Column "Later" deleted from Board with its card.');
         expect(textOf(result)).toContain("it was told of your change in one line");
         expect(order()).toEqual(["To do", "In progress", "Reported, not merged", "Done"]);
         expect(heard()).toEqual([
@@ -1447,7 +1447,7 @@ describe("the tools of an agent wired to a board", () => {
       });
 
       it("adds and moves a plain column, each told to the Manager in one line", async () => {
-        expect(textOf(await call("batman", "add_board_column", { title: "Review", position: 3 }))).toContain("added to Kanban, at position 3");
+        expect(textOf(await call("batman", "add_board_column", { title: "Review", position: 3 }))).toContain("added to Board, at position 3");
         expect(heard()).toEqual([
           {
             who: "boss",
@@ -1513,10 +1513,10 @@ describe("rename_board and delete_board", () => {
       const named = boardOf("b1").title!;
       expect(named).toHaveLength(80);
       expect(named.startsWith("Sprint xxx")).toBe(true);
-      expect(textOf(result)).toBe(`Board "Kanban" renamed to "${named}". The user can undo it.`);
+      expect(textOf(result)).toBe(`Board "Board" renamed to "${named}". The user can undo it.`);
       expect(boardOf("b2").title).toBeUndefined();
       expect(agentChanged).toHaveBeenCalledTimes(1);
-      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: { who: "batman", what: named, did: "renamed the board, was Kanban" } });
+      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: { who: "batman", what: named, did: "renamed the board, was Board" } });
       // By its name: the board with that name alone on the canvas.
       expect((await call("batman", "rename_board", { board: named, title: "Release" })).isError).toBeUndefined();
       expect(boardOf("b1").title).toBe("Release");
@@ -1555,10 +1555,10 @@ describe("rename_board and delete_board", () => {
       expect(await refusal({ title: "x" })).toContain("Give the board (board)");
       expect(await refusal({ board: "b1", title: " \n " })).toBe("Give the board its name (title).");
       expect(await refusal({ board: "b1" })).toBe("Give the board its name (title).");
-      expect(await refusal({ board: "b1", title: "Kanban" })).toBe('The board is already named "Kanban": nothing was changed.');
+      expect(await refusal({ board: "b1", title: "Board" })).toBe('The board is already named "Board": nothing was changed.');
       expect(await refusal({ board: "nowhere", title: "x" })).toContain('"nowhere" is not on your canvas');
       expect(await refusal({ board: "chef", title: "x" })).toBe('"chef" is not a Kanban board: this tool works on boards (list_nodes lists them).');
-      expect(await refusal({ board: "Kanban", title: "x" })).toBe("More than one board is named \"Kanban\": give its id instead (b1, b2).");
+      expect(await refusal({ board: "Board", title: "x" })).toBe("More than one board is named \"Board\": give its id instead (b1, b2).");
       expect(await refusal({ board: "b1", title: 4 })).toBe("title is text: give it as a string.");
       expect(boardOf("b1").title).toBeUndefined();
       expect(agentChanged).not.toHaveBeenCalled();
@@ -1591,13 +1591,13 @@ describe("rename_board and delete_board", () => {
       expect(boardLinksOf(scene, "batman")).toEqual(["b1"]);
       const result = await call("batman", "delete_board", { board: "b1" });
       expect(result.isError).toBeUndefined();
-      expect(textOf(result)).toBe('Board "Kanban" deleted with its 2 cards. The user can put it back with Undo.');
+      expect(textOf(result)).toBe('Board "Board" deleted with its 2 cards. The user can put it back with Undo.');
       expect(live("b1")).toBe(false);
       expect(wires().every((w) => w.isDeleted)).toBe(true);
       expect(boardLinksOf(scene, "batman")).toEqual([]);
       expect(nodesStore.getState().isClosed("b1")).toBe(true);
       expect(agentChanged).toHaveBeenCalledTimes(1);
-      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: { who: "batman", what: "Kanban", did: "deleted the board, 2 cards with it" } });
+      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: { who: "batman", what: "Board", did: "deleted the board, 2 cards with it" } });
       // Undo: the node, its wire and its row are back, the cards as they were.
       expect(await lastChange().undo!()).toEqual({ done: true });
       expect(live("b1")).toBe(true);
@@ -1624,7 +1624,7 @@ describe("rename_board and delete_board", () => {
       nodesStore.getState().update("chef", { mission: running("en_cours") });
       const result = await call("batman", "delete_board", { board: "b2" });
       expect(result.isError).toBe(true);
-      expect(textOf(result)).toContain('Chef runs a mission on the board "Kanban"');
+      expect(textOf(result)).toContain('Chef runs a mission on the board "Board"');
       expect(textOf(await call("chef", "delete_board", { board: "b2" }))).toContain("cannot be deleted while the mission runs");
       expect(live("b2")).toBe(true);
       expect(wires().every((w) => !w.isDeleted)).toBe(true);
@@ -1636,7 +1636,7 @@ describe("rename_board and delete_board", () => {
 
     it("refuses a board out of reach, a node that is no board, and none named; deleting nothing", async () => {
       await nodesStore.getState().create("far", { workspaceId: "w2", kind: "kanban", payload: freshBoard() });
-      for (const [board, text] of [["far", "is not on your canvas"], ["nowhere", "is not on your canvas"], ["batman", "is not a Kanban board"], ["Kanban", "More than one board"], [undefined, "Give the board (board)"]] as const) {
+      for (const [board, text] of [["far", "is not on your canvas"], ["nowhere", "is not on your canvas"], ["batman", "is not a Kanban board"], ["Board", "More than one board"], [undefined, "Give the board (board)"]] as const) {
         const result = await call("batman", "delete_board", { board });
         expect(result.isError, String(board)).toBe(true);
         expect(textOf(result), String(board)).toContain(text);
@@ -1865,7 +1865,7 @@ describe("open_board while a board is wired", () => {
   it("names every board wired when several are", async () => {
     wire("batman", "b1");
     wire("batman", "b2");
-    expect(textOf(await call("batman", "open_board", { title: "Another" }))).toContain('"Kanban" (b1), "Kanban" (b2) are already wired to you');
+    expect(textOf(await call("batman", "open_board", { title: "Another" }))).toContain('"Board" (b1), "Board" (b2) are already wired to you');
   });
 
   it("is refused to a Fleet with its mission's board wired, and points to add_tasks too", async () => {
@@ -1874,7 +1874,7 @@ describe("open_board while a board is wired", () => {
     const before = kanbans();
     const result = await call("chef", "open_board", { title: "Follow-ups" });
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain('"Kanban" (b2) is already handed or wired to this Fleet');
+    expect(textOf(result)).toContain('"Board" (b2) is already handed or wired to this Fleet');
     expect(textOf(result)).toContain("add_board_card");
     expect(textOf(result)).toContain("add_tasks");
     expect(kanbans()).toBe(before);
@@ -1885,7 +1885,7 @@ describe("open_board while a board is wired", () => {
     try {
       const refused = await call("chef", "open_board", { title: "Follow-ups" });
       expect(refused.isError).toBe(true);
-      expect(textOf(refused)).toContain('"Kanban" (b1) is already handed or wired to this Fleet');
+      expect(textOf(refused)).toContain('"Board" (b1) is already handed or wired to this Fleet');
       // Handed only: no mission works it, so no add_tasks.
       expect(textOf(refused)).not.toContain("add_tasks");
       // A plain agent is not told of a board handed to a Fleet: it is not its own.

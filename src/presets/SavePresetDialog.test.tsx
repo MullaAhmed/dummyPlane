@@ -106,7 +106,7 @@ it("refuses clearly when no canvas is on screen, instead of saving an empty team
   await act(async () => requestUi({ kind: "savePreset" }));
   await type("X");
   await act(async () => button("Save").click());
-  expect(toast.error).toHaveBeenCalledWith("No workspace on screen", expect.anything());
+  expect(toast.error).toHaveBeenCalledWith("No canvas on screen", expect.anything());
   expect(saved).toHaveLength(0);
   expect(presetsStore.getState().presets).toEqual([]);
 });

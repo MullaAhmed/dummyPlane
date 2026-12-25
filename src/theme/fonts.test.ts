@@ -28,7 +28,7 @@ function specificity(selector: string): [number, number, number] {
 function nodeFont(sheets: string[]): string {
   const root = document.createElement("div");
   document.documentElement.append(root);
-  root.innerHTML = '<div class="excalidraw"><div data-node-chrome=""><button>Launch the mission</button></div></div>';
+  root.innerHTML = '<div class="excalidraw"><div data-node-chrome=""><button>Start the mission</button></div></div>';
   const host = root.querySelector(".excalidraw")!;
   let best: { spec: [number, number, number]; value: string } | null = null;
   for (const sheet of sheets) {

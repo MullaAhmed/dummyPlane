@@ -254,7 +254,7 @@ it("keeps the essentials on its row and the rest behind « ⋯ »: Review, Resta
   // Chat | Terminal: a Claude agent with a conversation has both views (decision of 2026-12-22).
   expect(labels).toEqual(["Agent", expect.stringContaining("Remote Control"), "Chat", "Terminal", expect.stringMatching(/^Edit /), "More actions", "Close"]);
   const items = await openMore(view.host);
-  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Duplicate", "Quick note", "Copy link", "Resume the session", "New session", "Latest in the folder", "Chat view", "Stop the process"]);
+  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Duplicate", "Quick note", "Copy link", "Resume the conversation", "New conversation", "Latest in the folder", "Chat view", "Stop the process"]);
   await act(async () => items()[2]!.click());
   expect(onDuplicate).toHaveBeenCalledOnce();
   await act(async () => view.host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
@@ -270,14 +270,14 @@ it("holds its restart entries back while the terminal is being started again, an
     const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, sessionId: "s-old" }} status={{ state: "exited", code: 0 }} />);
     const items = await openMore(view.host);
     // Greyed, each says why beside its name.
-    const restarts = items().filter((item) => ["Resume the session", "New session", "Latest in the folder"].some((label) => item.textContent === `${label}a restart is under way`));
+    const restarts = items().filter((item) => ["Resume the conversation", "New conversation", "Latest in the folder"].some((label) => item.textContent === `${label}a restart is under way`));
     expect(restarts.map((item) => item.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"]);
     for (const item of restarts) await act(async () => item.click());
     expect(relaunchTerminal).not.toHaveBeenCalled();
     expect((nodesStore.getState().nodes.batman?.payload as { sessionId?: string }).sessionId).toBe("s-old");
     // Once it is up, they are offered again.
     await act(async () => terminalStatusStore.getState().restart("batman", -1));
-    const again = items().find((item) => item.textContent === "Resume the session")!;
+    const again = items().find((item) => item.textContent === "Resume the conversation")!;
     expect(again.getAttribute("aria-disabled")).toBeNull();
     await act(async () => again.click());
     expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ sessionId: "s-old" }), "resume");
@@ -310,11 +310,11 @@ it("restarts a Claude session three ways, and stops the process, from its menu",
     const items = await openMore(view.host);
     await act(async () => items().find((item) => item.textContent === text)!.click());
   };
-  await pick("Resume the session");
+  await pick("Resume the conversation");
   expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", claude, "resume");
   await pick("Latest in the folder");
   expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", claude, "continue");
-  await pick("New session");
+  await pick("New conversation");
   expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent: "claude", sessionId: expect.any(String) }), "new");
   await pick("Stop the process");
   expect(stopTerminal).toHaveBeenCalledWith("batman");
@@ -349,8 +349,8 @@ describe("the restart rows follow the capability table", () => {
   it("gives Gemini and Grok Build the three ways, on the conversation id dummyPlane gave them", async () => {
     for (const agent of ["gemini", "grok"] as const) {
       const { view, pick, labels } = await rowsOf({ agent }, "s-held");
-      expect(labels, agent).toEqual(["Resume the session", "New session", "Latest in the folder"]);
-      await pick("Resume the session");
+      expect(labels, agent).toEqual(["Resume the conversation", "New conversation", "Latest in the folder"]);
+      await pick("Resume the conversation");
       expect(relaunchTerminal, agent).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent, sessionId: "s-held" }), "resume");
       await pick("Latest in the folder");
       expect(relaunchTerminal, agent).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent }), "continue");
@@ -370,10 +370,10 @@ describe("the restart rows follow the capability table", () => {
 
   it("gives Codex Resume and New once it has saved its conversation, and no Latest: its continue is not built", async () => {
     const { view, pick, labels } = await rowsOf({ agent: "codex" }, "thread-1");
-    expect(labels).toEqual(["Resume the session", "New session"]);
-    await pick("Resume the session");
+    expect(labels).toEqual(["Resume the conversation", "New conversation"]);
+    await pick("Resume the conversation");
     expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent: "codex", sessionId: "thread-1" }), "resume");
-    await pick("New session");
+    await pick("New conversation");
     const [, started, mode] = vi.mocked(relaunchTerminal).mock.lastCall!;
     expect(mode).toBe("new");
     // A new Codex conversation names its own once it has saved it: none is held meanwhile.
@@ -646,7 +646,7 @@ describe("autonomous mode's marks", () => {
       await view.unmount();
       return text;
     };
-    expect(await mark({ ...claude, autonomous: true })).toBe("Auto");
+    expect(await mark({ ...claude, autonomous: true })).toBe("Autonomous");
     // Beside its name once renamed; its default name already says it (2026-12-17).
     expect(await mark({ ...claude, name: "Heimdall", decider: true })).toBe("Decider");
     expect(await mark({ ...claude, name: "Decider", decider: true })).toBeNull();
@@ -662,7 +662,7 @@ it("follows the person's layout: a hidden row is gone, a pinned one comes first,
     const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "running" }} />);
     const items = await openMore(view.host);
     // Copy link first (pinned, then a separator), Review and the note gone, Stop the process still there: it is locked.
-    expect(textOf(items())).toEqual(["Copy link", "Minimize", "Resume the session", "New session", "Latest in the folder", "Chat view", "Stop the process"]);
+    expect(textOf(items())).toEqual(["Copy link", "Minimize", "Resume the conversation", "New conversation", "Latest in the folder", "Chat view", "Stop the process"]);
     expect(document.querySelector('[role="menu"]')!.children[1]!.getAttribute("role")).toBe("separator");
     await view.unmount();
   } finally {

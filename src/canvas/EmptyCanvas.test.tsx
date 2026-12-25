@@ -19,7 +19,7 @@ const render = async (show: boolean) => {
 
 it("names the two ways to start an agent that exist, and no key that does nothing", async () => {
   const text = (await render(true)).textContent;
-  expect(text).toBe("Right-click to launch an agentOr Ctrl+Shift+P, then type “launch”");
+  expect(text).toBe("Right-click to start an agentOr Ctrl+Shift+P, then type “start”");
   expect(text).not.toContain("Ctrl+K");
 });
 

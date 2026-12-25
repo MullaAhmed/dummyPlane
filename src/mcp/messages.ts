@@ -225,7 +225,7 @@ export const agentMessages = defineMessages({
       answerDialog:
         "Answer a dialog a sub-agent of yours waits on (one you opened with spawn_agent; for a Manager, its team; for a Fleet, also its Manager), by picking one of its options, never by typing. " +
         "Without option: reads it (its lines, its options, which you may pick and why not, and its dialog id). With dialog (that id) and option (its number or its exact words): picks it, if the same dialog is still on its screen. " +
-        "Yours: a permission request's Yes for this once, or No, never one that approves for the session or for good (a mission's Fleet or Manager: Yes only in a mission run in Edit files and run commands, else No; a chat, or a terminal under one: Yes only while that chat is in auto mode); a project's new MCP servers: only going on without them; a question: an option. " +
+        "Yours: a permission request's Yes for this once, or No, never one that approves for the session or for good (a mission's Fleet or Manager: Yes only in a mission run in Edit and run, else No; a chat, or a terminal under one: Yes only while that chat is in auto mode); a project's new MCP servers: only going on without them; a question: an option. " +
         "The user's: a login, a project's MCP server to approve, a question its CLI asks before its session opens (but going on without new MCP servers), and Yes to a prompt dummyPlane's guard raised (a recursive delete outside its folder): only No is yours. The user is shown every answer.",
       subAgent: "Your sub-agent's name (or its id).",
       subAgentCommand: "The command, as typed: /compact [instructions] or /clear.",
@@ -328,7 +328,7 @@ export const agentMessages = defineMessages({
       mission: "Fleet and Manager. The mission: state, name, task, who runs it (runs: \"manager\" once the go-ahead put a board and its Manager beside the Fleet, \"fleet\" for a mission launched before Managers existed), the Manager's name and the board's id, maximum number of agents working at once (max_agents) and how many are (active_agents), model router, branch, plan, the linked Claude agents available and the linked groups, with each one's group and speciality; overnight, the time the user is away (away_min) and what is left of it (left_min); amendment, the change to the waiting tasks you proposed that the user has yet to answer (task, add, edit, drop titles), else null. The plan lists each brief cut short, and the answer is kept short whatever the plan's size: subtask (a sub-task's title) answers that sub-task alone, with its whole brief.",
       missionSubtask: "A sub-task of the plan, by its title: the answer is that sub-task alone, with its whole brief (the plan cuts the briefs short).",
       proposePlan:
-        "Fleet. Propose your plan: it replaces the pending plan and waits for the user's go-ahead (\"Launch the mission\" in the fleet's panel). One sub-task per agent; beyond Max active agents, sub-tasks (agent \"new\") wait in the queue and start as seats free up. " +
+        "Fleet. Propose your plan: it replaces the pending plan and waits for the user's go-ahead (\"Start the mission\" in the fleet's panel). One sub-task per agent; beyond Max active agents, sub-tasks (agent \"new\") wait in the queue and start as seats free up. " +
         "Only once the user has answered your questions and finished reviewing; in task, restate what the user asked. " +
         "While the mission runs, it proposes an amendment instead: add, edit or drop only the tasks waiting in the queue (subtasks adds a task, or replaces the waiting one of the same title; drop lists the titles to drop). Nothing changes until the user approves it in the fleet's panel, as for the first plan; a later call replaces the pending amendment. " +
         "Tasks an agent holds or finished stay as they are: an amendment naming one is refused. Plan later waves ahead this way: a task may wait for named tasks of the mission (waits_for), and no agent takes it before each is done and merged. A brief needs no mission branch name: each agent is told its own branch when its task is sent. " +
@@ -778,9 +778,9 @@ export const agentMessages = defineMessages({
       trustOwn: "dummyPlane answers the question whether to trust a folder itself: leave it.",
       mcpWithoutOnly: "Approving a project's own MCP servers is the user's: you may only go on without them.",
       /** The permission modes a mission's agents run in, as the mission's panel names them. */
-      modes: { ask: "Ask", edits: "Edit files", work: "Edit files and run commands" },
+      modes: { ask: "Ask first", edits: "Edit files", work: "Edit and run" },
       notWork: (mode: string) =>
-        `This mission runs in ${mode}: only the user approves a command there (a Fleet's or a Manager's Yes once is for missions in Edit files and run commands). Answer No, or tell the user.`,
+        `This mission runs in ${mode}: only the user approves a command there (a Fleet's or a Manager's Yes once is for missions in Edit and run). Answer No, or tell the user.`,
       chatNotAuto: (mode: ChatMode) =>
         `Yes is not yours here: a chat that works ${MODE_WORDS[mode]} approves nothing for its helpers, nor do they for theirs. The user has to say it, and sees this one waiting. Answer No, or leave it to them and carry on.`,
       onceOnly: "That option approves more than this one request (for the session, for good) or changes the permission mode: the user's. Yours: Yes for this once, or No.",
@@ -1253,7 +1253,7 @@ export const agentMessages = defineMessages({
         state === "redaction"
           ? "The team is not formed yet: the mission is still a draft. Propose a plan with propose_plan; the team forms when the user gives the go-ahead."
           : state === "plan"
-            ? 'The team is not formed yet: the plan waits for the user\'s go-ahead ("Launch the mission" in the fleet\'s panel). mission shows it.'
+            ? 'The team is not formed yet: the plan waits for the user\'s go-ahead ("Start the mission" in the fleet\'s panel). mission shows it.'
             : state === "lancement"
               ? "The mission is starting: its team is being formed. Try again in a moment."
               : "The team is not formed yet.",
@@ -1328,7 +1328,7 @@ export const agentMessages = defineMessages({
       duplicatePlan: (found: readonly { n: number; title: string; who: Holder }[]) =>
         `No plan proposed: ${taken(found)} Message or read that agent instead of planning another, then propose the plan without that sub-task.`,
       proposed: (count: number, max: number) =>
-        `Plan proposed: ${plural(count, "sub-task", "sub-tasks")}.${count > max ? ` The first ${max} start at the go-ahead, the rest wait in the queue for a seat.` : ""} It waits for the user's go-ahead ("Launch the mission" in the fleet's panel). Tell the user once, in a line, before they launch: git shares branches between worktrees, so while the mission runs \`git branch\` in their folder lists dummyplane/<mission> and a branch for each agent at work (they cannot be hidden); they go at the clean-up once the mission is landed, and their own branch only moves when they click Land.`,
+        `Plan proposed: ${plural(count, "sub-task", "sub-tasks")}.${count > max ? ` The first ${max} start at the go-ahead, the rest wait in the queue for a seat.` : ""} It waits for the user's go-ahead ("Start the mission" in the fleet's panel). Tell the user once, in a line, before they launch: git shares branches between worktrees, so while the mission runs \`git branch\` in their folder lists dummyplane/<mission> and a branch for each agent at work (they cannot be hidden); they go at the clean-up once the mission is landed, and their own branch only moves when they click Land.`,
       emptyTerminal: "(empty terminal)",
       /** read_output of a stopped agent whose screen is not loaded (dummyPlane restarted since): not a dead agent. */
       stoppedUnread: (name: string) =>
@@ -1423,7 +1423,7 @@ export const agentMessages = defineMessages({
       needUserSent: (fleet: string) => `Passed on to ${fleet}, which tells the user. Carry on with what does not wait for them.`,
       /** message_manager (the Fleet) and message_fleet (the Manager). */
       nothingToSend: "Nothing to send (text).",
-      noManagerYet: "No Manager runs a mission of yours yet: the go-ahead (\"Launch the mission\" in your panel) puts one under the mission's board. Nothing is sent.",
+      noManagerYet: "No Manager runs a mission of yours yet: the go-ahead (\"Start the mission\" in your panel) puts one under the mission's board. Nothing is sent.",
       managerStarting: "The mission is starting: its Manager gets its orders first. Nothing is sent; try again in a moment.",
       noManagerOldWay: "No Manager runs this mission: it was launched before Managers existed, and you run its team yourself. write reaches one of its agents.",
       noManagerFinished:
@@ -1952,7 +1952,7 @@ export const agentMessages = defineMessages({
         scratchLater: (shown: string) =>
           `Scratch folder, outside the repo: ${shown}, {mission} being the mission's slug: dummyPlane makes it at the go-ahead and grants it to every Claude session of the mission (--add-dir). What the roles build and nobody keeps goes there, never into the repo.`,
         scratchCodex: "Codex sessions are not granted it: their sandbox may refuse it.",
-        scratchRefused: (template: string, why: string) => `Scratch folder: ${template} cannot be used. ${why} The go-ahead is refused until the user fixes it in Settings › Fleets.`,
+        scratchRefused: (template: string, why: string) => `Scratch folder: ${template} cannot be used. ${why} The go-ahead is refused until the user fixes it in Settings › Fleet types.`,
         deleted: "This fleet was made with a fleet type since deleted: it runs as Generic, with no playbook, roster or phases. Name presets, not roles.",
         unread: "This fleet's type could not be read: it runs as Generic for now, with no playbook, roster or phases. Name presets, not roles.",
       },

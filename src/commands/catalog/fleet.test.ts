@@ -44,7 +44,7 @@ describe("Fleet · <nom>", () => {
       "Rename",
       "Link",
       "Paste",
-      "Close the fleet",
+      "Close the Fleet",
       "Quick note",
       "Copy link",
       "Pause all",

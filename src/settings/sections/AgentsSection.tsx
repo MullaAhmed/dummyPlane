@@ -29,7 +29,7 @@ import { GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "
 /**
  * Agents: what a launch starts, how sub-agents run, and the model router with its models by level, and the way to where
  * routing is steered in words (the Memory tab's instructions). The CLI the Fleet runs on is with the Fleets
- * (`FleetAgentRow`, Settings > Fleets).
+ * (`FleetAgentRow`, Settings > Fleet types).
  * In the order they are used; Auto mode, which lets agents go on without asking, is last.
  */
 export function AgentsSection() {

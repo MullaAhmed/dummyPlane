@@ -61,7 +61,7 @@ afterEach(async () => {
 
 it("makes the Generic fleet at once in a repo with no fleet type, in the middle of the view", async () => {
   await act(async () => root.render(<NewFleetButton />));
-  expect(button().getAttribute("aria-label")).toBe("New fleet");
+  expect(button().getAttribute("aria-label")).toBe("New Fleet");
   expect(button().disabled).toBe(false);
   await act(async () => button().click());
   expect(placeFleet).toHaveBeenCalledWith();

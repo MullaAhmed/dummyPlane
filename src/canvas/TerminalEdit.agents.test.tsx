@@ -160,7 +160,7 @@ describe("a Codex terminal's skills, plugins and MCP servers", () => {
     expect(payloadOf().extras).toEqual({ skills: ["deploy", "review"] });
     await act(async () => box("deploy").click());
     expect(payloadOf().extras).toEqual({ skills: ["review"] });
-    expect(host.textContent).toContain("Chosen for this terminal");
+    expect(host.textContent).toContain("Chosen for this agent");
     const reset = [...host.querySelectorAll("button")].find((b) => b.textContent === "Back to its CLI's own settings")!;
     await act(async () => reset.click());
     expect(payloadOf().extras).toBeUndefined();

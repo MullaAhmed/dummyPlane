@@ -321,7 +321,7 @@ describe("Themes", () => {
 });
 
 describe("Agents", () => {
-  it("leaves the Fleet's agent to Settings > Fleets, where it is a list as the Default agent's is (DS-03, NAV-06, STATE-01)", async () => {
+  it("leaves the Fleet's agent to Settings > Fleet types, where it is a list as the Default agent's is (DS-03, NAV-06, STATE-01)", async () => {
     expect((await show("agents")).querySelector("[data-fleet-agent]")).toBeNull();
     // No choice saved: the list still shows the CLI in use, never a value its own question would not tick.
     await show("fleets");
@@ -345,7 +345,7 @@ describe("Agents", () => {
   it("points from the Default agent to the repo's default presets, in Agent presets (NAV-02)", async () => {
     const content = await show("agents");
     const pointer = content.querySelector<HTMLElement>('[data-setting="default-preset-pointer"]')!;
-    expect(pointer.textContent).toBe("The preset new terminals start from is set per repo in Agent presets");
+    expect(pointer.textContent).toBe("The preset new agents start from is set per project in Agent presets");
     // Under the Default agent's row.
     expect(content.querySelector('[data-setting="default-agent"]')!.nextElementSibling).toBe(pointer);
     await act(async () => pointer.querySelector("button")!.click());
@@ -385,11 +385,11 @@ describe("Agents", () => {
     const content = await show("agents");
     const row = content.querySelector<HTMLElement>('[data-setting="default-agent"]')!;
     expect(content.querySelector("section, [data-group]")?.textContent ?? content.textContent).toContain("Default agent");
-    expect(row.querySelector('[role="combobox"]')!.textContent).toBe("The one you launched last");
+    expect(row.querySelector('[role="combobox"]')!.textContent).toBe("The one you started last");
     await act(async () => void row.querySelector('[role="combobox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(options.map((option) => option.textContent)).toEqual([
-      "The one you launched last",
+      "The one you started last",
       "Claude",
       "Codex",
       "Gemini · Not installed",

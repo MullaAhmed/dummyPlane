@@ -159,12 +159,12 @@ export function inSavedOrder(workspaces: Workspace[], saved: unknown): Workspace
   return [...workspaces].sort((a, b) => rank(a) - rank(b));
 }
 
-/** "Workspace N" with the smallest N not already taken. */
+/** "Canvas N" with the smallest N not already taken. */
 export function nextDefaultName(workspaces: readonly { name: string }[]): string {
   const taken = new Set(workspaces.map((w) => w.name));
   let n = 1;
-  while (taken.has(`Workspace ${n}`)) n++;
-  return `Workspace ${n}`;
+  while (taken.has(`Canvas ${n}`)) n++;
+  return `Canvas ${n}`;
 }
 
 /** The project's closed canvases; none, said in the console, when they could not be read: the open ones show all the same. */

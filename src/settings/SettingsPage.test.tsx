@@ -88,7 +88,7 @@ describe("the floating page, with no project open", () => {
       await act(async () => openSettings());
       expect(page()).not.toBeNull();
       expect(page()!.hasAttribute("data-floating")).toBe(true);
-      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Plugins", "Library", "Worktrees", "Web access", "Menus"]);
+      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleet types", "Skills", "Plugins", "Library", "Worktrees", "Web access", "Menus"]);
       expect(chosen()?.dataset.section).toBe("general");
       expect(document.activeElement).toBe(chosen());
       expect(page()!.querySelector("h3")?.textContent).toBe("General");
@@ -314,7 +314,7 @@ describe("the project's Settings tab", () => {
     expect(page()).not.toBeNull();
     expect(page()!.closest("[data-settings-workspace]")).not.toBeNull();
     expect(page()!.hasAttribute("data-floating")).toBe(false);
-    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Plugins", "Library", "Worktrees", "Web access", "Menus"]);
+    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleet types", "Skills", "Plugins", "Library", "Worktrees", "Web access", "Menus"]);
   });
 
   it("gives the chosen section's row the keyboard once it is drawn", async () => {

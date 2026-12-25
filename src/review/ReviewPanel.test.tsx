@@ -93,7 +93,7 @@ it("says when the list of changes was cut", async () => {
 it("takes remarks on lines and sends them to the agent in one message", async () => {
   await vi.waitFor(() => expect(host.querySelectorAll("[data-diff-line]").length).toBe(4));
   await act(async () => (host.querySelector('[data-diff-line="add"]') as HTMLElement).click());
-  const field = host.querySelector<HTMLInputElement>('[aria-label="Remark on this line"]')!;
+  const field = host.querySelector<HTMLInputElement>('[aria-label="Comment on this line"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Why 3?");
     field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -118,7 +118,7 @@ it("reaches every line of the diff from the keyboard: one tab stop, moved by the
   await vi.waitFor(() => expect(cells()).toHaveLength(3));
   const grid = host.querySelector<HTMLElement>('[role="grid"]')!;
   expect(grid.getAttribute("aria-label")).toBe("Diff of src/a.ts");
-  expect(document.getElementById(grid.getAttribute("aria-describedby")!)?.textContent).toContain("Enter adds a remark");
+  expect(document.getElementById(grid.getAttribute("aria-describedby")!)?.textContent).toContain("Enter adds a comment");
   // A row each, the hunk's included; only the lines that take a remark are stops.
   expect([...grid.children].map((row) => row.getAttribute("role"))).toEqual(["row", "row", "row", "row"]);
   expect(host.querySelector('[data-diff-line="hunk"]')!.getAttribute("role")).toBe("gridcell");
@@ -166,12 +166,12 @@ it("keeps exactly one tab stop in the diff through a Refresh that drops the line
   expect(cells().map((c) => c.tabIndex)).toEqual([-1, 0]);
 });
 
-it("adds a remark from the keyboard, then gives the keyboard back to its line, kept or cancelled (P1-8)", async () => {
+it("adds a comment from the keyboard, then gives the keyboard back to its line, kept or cancelled (P1-8)", async () => {
   await vi.waitFor(() => expect(cells()).toHaveLength(3));
   const added = () => host.querySelector<HTMLElement>('[data-diff-line="add"]')!;
   added().focus();
   await act(async () => press(added(), "Enter"));
-  const field = () => host.querySelector<HTMLInputElement>('[aria-label="Remark on this line"]');
+  const field = () => host.querySelector<HTMLInputElement>('[aria-label="Comment on this line"]');
   expect(document.activeElement).toBe(field());
   // The field sits in a row of the grid, under its line.
   expect(field()!.closest('[role="gridcell"]')?.parentElement?.getAttribute("role")).toBe("row");
@@ -318,7 +318,7 @@ it("shows the review's labels", async () => {
   expect([...host.querySelectorAll(".sr-only")].map((e) => e.textContent)).toContain("modified");
   await vi.waitFor(() => expect(host.querySelectorAll("[data-diff-line]").length).toBe(4));
   await act(async () => reviewStore.getState().add({ file: "src/a.ts", line: 2, text: "Why 3?" }));
-  expect(text()).toContain("1 remark");
+  expect(text()).toContain("1 comment");
   expect(button("Send to Batman")).toBeDefined();
   await act(async () => button("Send to Batman").click());
   // At the app's one toaster place: no position of its own.
@@ -328,7 +328,7 @@ it("shows the review's labels", async () => {
 it("keeps the file read and the remark being typed through Refresh and a click on another line (backlog 27 oct)", async () => {
   await vi.waitFor(() => expect(host.querySelectorAll("[data-diff-line]").length).toBe(4));
   await act(async () => (host.querySelector('[data-diff-line="add"]') as HTMLElement).click());
-  const field = () => host.querySelector<HTMLInputElement>('[aria-label="Remark on this line"]')!;
+  const field = () => host.querySelector<HTMLInputElement>('[aria-label="Comment on this line"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), "half-way");
     field().dispatchEvent(new Event("input", { bubbles: true }));
@@ -434,7 +434,7 @@ it("names what it could not read, and to refresh, when git is only busy", async 
 
 const typeRemark = (value: string) =>
   act(async () => {
-    const field = host.querySelector<HTMLInputElement>('[aria-label="Remark on this line"]')!;
+    const field = host.querySelector<HTMLInputElement>('[aria-label="Comment on this line"]')!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -447,7 +447,7 @@ it("keeps an open remark on its line when a refresh moves it, and files it there
   diffText = "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,5 @@\n+// one\n+// two\n+// three\n const x = 1;\n-const y = 2;\n+const y = 3;\n";
   await act(async () => button("Refresh").click());
   await vi.waitFor(() => expect(host.querySelectorAll("[data-diff-line]").length).toBe(7));
-  const field = host.querySelector<HTMLInputElement>('[aria-label="Remark on this line"]')!;
+  const field = host.querySelector<HTMLInputElement>('[aria-label="Comment on this line"]')!;
   // The field sits under the same line, its words with it.
   expect(field.closest('[role="row"]')!.previousElementSibling!.textContent).toContain("const y = 3;");
   expect(field.value).toBe("Why 3?");
@@ -463,11 +463,11 @@ it("closes an open remark whose line a refresh made ambiguous, rather than file 
   diffText = "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,4 @@\n+const y = 3;\n const x = 1;\n-const y = 2;\n+// moved\n+const y = 3;\n";
   await act(async () => button("Refresh").click());
   await vi.waitFor(() => expect(host.querySelectorAll("[data-diff-line]").length).toBe(6));
-  expect(host.querySelector('[aria-label="Remark on this line"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Comment on this line"]')).toBeNull();
   expect(reviewStore.getState().remarks).toEqual([]);
   // The words typed are not lost: the next field opens with them.
   await act(async () => (host.querySelector('[data-diff-line="ctx"]') as HTMLElement).click());
-  expect(host.querySelector<HTMLInputElement>('[aria-label="Remark on this line"]')!.value).toBe("kept for later");
+  expect(host.querySelector<HTMLInputElement>('[aria-label="Comment on this line"]')!.value).toBe("kept for later");
 });
 
 it("does not draw the diff's lines again while a remark is typed (P2-59)", async () => {
@@ -487,7 +487,7 @@ it("offers back the remarks Clear dropped", async () => {
   await act(async () => button("Clear").click());
   expect(reviewStore.getState().remarks).toEqual([]);
   const [said, options] = vi.mocked(toast.success).mock.calls.at(-1) as unknown as [string, { action: { label: string; onClick: () => void } }];
-  expect([said, options.action.label]).toEqual(["1 remark cleared", "Undo"]);
+  expect([said, options.action.label]).toEqual(["1 comment cleared", "Undo"]);
   await act(async () => options.action.onClick());
   expect(reviewStore.getState().remarks).toEqual([remark]);
 });

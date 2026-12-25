@@ -57,7 +57,7 @@ const type = async (input: HTMLInputElement, value: string) => {
   });
 };
 const apply = async () => {
-  const button = [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Apply at next launch")!;
+  const button = [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Apply at next start")!;
   await act(async () => button.click());
 };
 const stored = () => terminalOf(nodesStore.getState().nodes.batman)!;

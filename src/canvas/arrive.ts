@@ -231,7 +231,7 @@ function centredIn(element: Rect, app: { width: number; height: number; zoom: { 
  * only when it fits: a fit held to the zoom the view has centres without zooming.
  * - A node in sight in the window, even partly, beside the rails included, leaves the view alone.
  * - One the occupied lane hides whole moves the view only if the node the person was at (the active one: the Fleet
- *   whose Launch the mission was pressed) stays in sight after it; else the view stays where the press was.
+ *   whose Start the mission was pressed) stays in sight after it; else the view stays where the press was.
  * - `alongside`: nodes that came with it and stand beside it (the board a mission's Manager hangs under): the view
  *   shows them together, so none of them runs under the lane (`revealTogether`).
  */

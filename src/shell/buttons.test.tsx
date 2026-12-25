@@ -129,19 +129,19 @@ it("marks every rail's real toggles, and only them (the tools, the pen, the shap
   expect(readSource("shell/ActivityRail.tsx").match(/aria-current=\{(code|notes)OnScreen \? "page" : undefined\}/g)).toHaveLength(2);
 });
 
-it("keeps a button's hint shut on a focus the app hands back (New console after its launch, Notifications after Escape), and closes it on blur", async () => {
+it("keeps a button's hint shut on a focus the app hands back (New agent after its launch, Notifications after Escape), and closes it on blur", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   const hint = () => document.querySelector('[role="tooltip"]')?.textContent ?? null;
-  await act(async () => root.render(<IconButton label="New console" />));
+  await act(async () => root.render(<IconButton label="New agent" />));
   const button = host.querySelector("button")!;
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
   await act(async () => button.focus());
   expect(hint()).toBeNull();
   await act(async () => button.blur());
   await act(async () => tabTo(button));
-  expect(hint()).toBe("New console");
+  expect(hint()).toBe("New agent");
   await act(async () => button.blur());
   expect(hint()).toBeNull();
   await act(async () => root.unmount());

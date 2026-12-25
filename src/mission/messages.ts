@@ -19,10 +19,10 @@ export const missionMessages = defineMessages({
     },
     // Instead of the state, beside the red dot, when the go-ahead did not start the mission (`mission.error`): nothing
     // ran, it waits at its plan. The reason is the line's hint, and the problem in the foot says it with the next step.
-    stateError: "Not launched",
+    stateError: "Not started",
     launchFailed: {
-      title: "The mission did not launch",
-      next: "The Fleet was told why: launch again once it is fixed, or ask it for another plan",
+      title: "The mission did not start",
+      next: "The Fleet was told why: start again once it is fixed, or ask it for another plan",
       // The refusal is a folder or branch an earlier mission left: the fix is the Fleet's "Clean up leftovers…".
       inTheWay: "A folder or branch from an earlier mission is in the way",
     },
@@ -52,7 +52,7 @@ export const missionMessages = defineMessages({
     hideBriefs: "Hide briefs",
     // A lane whose tasks go to an agent linked before the mission, which gave the lane its name.
     linkedAgent: "linked agent",
-    // The mission's lanes, in the words of Settings > Fleets: each with its agents, what waits in it and what is in.
+    // The mission's lanes, in the words of Settings > Fleet types: each with its agents, what waits in it and what is in.
     lanes: {
       label: "Lanes",
       // The tasks with no lane, last: a new agent for each, which closes once its work is merged.
@@ -206,7 +206,7 @@ export const missionMessages = defineMessages({
       teamLabel: "Linear team key or name",
       teamPlaceholder: "ENG",
       permission: "What agents may do unasked",
-      permissions: { ask: "Ask, as usual", edits: "Edit files", work: "Edit files and run commands" },
+      permissions: { ask: "Ask first", edits: "Edit files", work: "Edit and run" },
       // Each one reads on its own line, under its option's name.
       permissionHelp: {
         ask: "An agent stops at its first question until you are back",
@@ -230,7 +230,7 @@ export const missionMessages = defineMessages({
       start: "Start",
       starts: { wait: "When I approve the plan", auto: "As soon as the plan is ready" },
       startHelp: {
-        wait: "You check the plan in the Fleet's panel, then launch it",
+        wait: "You check the plan in the Fleet's panel, then start it",
         auto: "Leave now: nobody needs to answer",
       },
       checks: "Before you go",
@@ -245,7 +245,7 @@ export const missionMessages = defineMessages({
         awake: "Keeps the PC awake (closing the lid still sleeps it)",
       },
       blocked: {
-        git: "The workspace's folder is not a git repository",
+        git: "The canvas's folder is not a git repository",
         gh: "gh does not answer: install GitHub CLI and sign in, or choose another source",
         linear: "Linear is not connected to the Fleet yet",
       },
@@ -278,7 +278,7 @@ export const missionMessages = defineMessages({
       permission: "Unasked",
       start: "Start",
     },
-    launching: "Launching…",
+    launching: "Starting…",
     // A mission its Manager runs: who runs the team, and where its cards are.
     runBy: (manager: string) => `Run by ${manager}`,
     showManager: "Manager",
@@ -288,7 +288,7 @@ export const missionMessages = defineMessages({
     newBoard: "New board",
     showBoard: "Board",
     showBoardTitle: "Show the mission's board",
-    launch: "Launch the mission",
+    launch: "Start the mission",
     // Beside it, before the go-ahead: how to change the plan, and the way to drop it.
     changePlan: "To change the plan, tell the Fleet what you want",
     discard: "Discard",
@@ -391,8 +391,8 @@ export const missionMessages = defineMessages({
       show: "Show",
       showHint: "Show it in your file manager",
       // Who may use it: every Claude session of the mission is started with --add-dir on it, no other CLI's.
-      grant: "Every Claude session of the mission may read and write it",
-      grantOther: (cli: string) => `${cli} sessions are not granted it: their sandbox may refuse it`,
+      grant: "Every Claude agent of the mission may read and write it",
+      grantOther: (cli: string) => `${cli} agents are not granted it: their sandbox may refuse it`,
       showFailed: "Could not show the scratch folder",
       showNext: "It may have been moved or deleted",
     },
@@ -406,7 +406,7 @@ export const missionMessages = defineMessages({
     cleanedMoved: (folders: readonly string[]) => `Files kept in ${folders.join(", ")}`,
     // `reasons`: why they stay, as the backend said each, the same ones said once.
     cleanedKept: (count: number, reasons: string) => `${count} kept${reasons ? ` (${reasons})` : ""}`,
-    cleanedOpen: (count: number, reasons: string) => `${plural(count, "terminal", "terminals")} left open${reasons ? ` (${reasons})` : ""}`,
+    cleanedOpen: (count: number, reasons: string) => `${plural(count, "agent", "agents")} left open${reasons ? ` (${reasons})` : ""}`,
     cleanUnderWay: "This clean-up is already under way",
     cleanUnderWayNext: "Its result shows here when it ends",
     // "Clean up leftovers", the worktrees and branches past missions left in the project, and the question it asks
@@ -423,7 +423,7 @@ export const missionMessages = defineMessages({
       body: (worktrees: number, branches: number) => `${plural(worktrees, "worktree", "worktrees")}, ${plural(branches, "branch", "branches")}. Nothing is pushed; the running mission is untouched.`,
       /** The question's toast, while its panel is out of sight: one line. `closing`: the finished terminals that close first. */
       asks: (worktrees: number, branches: number, closing: number) =>
-        `${plural(worktrees, "worktree", "worktrees")}, ${plural(branches, "branch", "branches")}${closing > 0 ? `; closes ${plural(closing, "finished terminal", "finished terminals")}` : ""}`,
+        `${plural(worktrees, "worktree", "worktrees")}, ${plural(branches, "branch", "branches")}${closing > 0 ? `; closes ${plural(closing, "finished agent", "finished agents")}` : ""}`,
       // `wip`: how many of the worktrees that go hold uncommitted work, committed on their branch first; `target`: the branch their work is on.
       removes: (plan: { worktrees: number; wip: number; branches: number; folders: number; target: string }) => {
         const parts = [
@@ -453,7 +453,7 @@ export const missionMessages = defineMessages({
           .join(" "),
       worktreeGoes: "will be removed",
       // The finished terminals (an agent that reported or stopped) still in the worktrees that go: the click closes them first.
-      closing: (names: readonly string[]) => `Finished terminals still in them close first: ${names.join(", ")}`,
+      closing: (names: readonly string[]) => `Finished agents still in them close first: ${names.join(", ")}`,
       wip: (branch: string) => `its uncommitted work is committed on ${branch} first ("WIP saved at clean-up")`,
       moves: (files: readonly string[], count: number, folder: string) =>
         `${files.join(", ")}${count > files.length ? `, +${count - files.length} more` : ""} go to ${folder} first`,
@@ -473,7 +473,7 @@ export const missionMessages = defineMessages({
       underWay: "Clean-up already under way",
       // Under a failed clean-up's title, what to do: the lines above are the agent's words.
       launchingNext: "A mission is starting: try once it runs",
-      noProject: "This Fleet's workspace has no project folder",
+      noProject: "This Fleet's canvas has no project folder",
     },
     // Why a team terminal stays open (`./keptOpen.ts`): at the cleanup, and to its Manager's close_agent.
     /** Why the clean-up keeps a shared worktree dummyPlane never committed (`@/mission/sharedGroups`): its agents, by name. */

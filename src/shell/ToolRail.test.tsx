@@ -72,11 +72,11 @@ it("holds the catalog, the terminal, Fleet, Kanban, Open a conversation and Mark
   expect(entries.slice(-6, -1)).toEqual([
     expect.stringMatching(/^dummyPlane terminal/),
     expect.stringContaining("Fleet"),
-    expect.stringContaining("Kanban"),
+    expect.stringContaining("Board"),
     expect.stringMatching(/^Open a conversation/),
     expect.stringMatching(/^Markdown/),
   ]);
-  expect(entries).not.toContain("New console");
+  expect(entries).not.toContain("New agent");
   expect(entries).not.toContain("Launch 4 agents");
   // No shell known yet (none listed): Shell places a terminal in the default one at once.
   await act(async () => document.querySelector<HTMLButtonElement>('[data-agent-pick="shell"]')!.click());
@@ -86,17 +86,17 @@ it("holds the catalog, the terminal, Fleet, Kanban, Open a conversation and Mark
 
 it("opens the ＋ menu on request, on the custom command's options or on Ollama's models", async () => {
   await act(async () => requestUi({ kind: "agentMenu", view: "options" }));
-  expect(document.querySelector('[data-slot="popover-content"]')!.textContent).toContain("Launch the custom command");
+  expect(document.querySelector('[data-slot="popover-content"]')!.textContent).toContain("Start the custom command");
 });
 
 it("launches the agent chosen in the ＋ menu where a request pointed (the scene point of the radial menu's press)", async () => {
   await act(async () => requestUi({ kind: "agentMenu", view: "agents", at: { x: 10, y: 20 } }));
   await act(async () => agentsStore.setState({ agents: [{ id: "claude", available: true }] } as never));
   const menu = document.querySelector('[data-slot="popover-content"]')!;
-  expect(menu.textContent).toContain("launched where you clicked");
+  expect(menu.textContent).toContain("started where you clicked");
   // The whole menu: the ring's "Other agent…" is its own list (src/agents/OtherAgentMenu.tsx), not this one.
-  for (const part of ["Agents", "Terminals", "Fleet", "Kanban"]) expect(menu.textContent, part).toContain(part);
-  expect(menu.textContent).not.toContain("Launch an agent");
+  for (const part of ["Agents", "Terminals", "Fleet", "Board"]) expect(menu.textContent, part).toContain(part);
+  expect(menu.textContent).not.toContain("Start an agent");
   const claude = [...menu.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith("Claude"))!;
   await act(async () => claude.click());
   expect(launchAgent).toHaveBeenCalledWith("claude", expect.objectContaining({ shell: expect.any(String) }), { x: 10, y: 20 });

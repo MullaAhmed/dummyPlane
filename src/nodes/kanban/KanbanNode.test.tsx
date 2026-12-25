@@ -90,7 +90,7 @@ it("shows its columns with their counts, and adds a card through the dialog (iss
   document.body.replaceChildren();
 });
 
-it("names a board in its header: an agent's by the name it gave it (open_board), the user's \"Kanban\"", async () => {
+it("names a board in its header: an agent's by the name it gave it (open_board), the user's \"Board\"", async () => {
   mockIPC(() => undefined);
   const columns = [{ id: "todo", title: "To do", cardIds: [] }];
   await nodesStore.getState().create("named", { workspaceId: "w1", kind: "kanban", payload: { title: "Issues to fix", columns, cards: {} } });
@@ -101,7 +101,7 @@ it("names a board in its header: an agent's by the name it gave it (open_board),
   await act(async () => root.render(<KanbanNode nodeId="named" />));
   expect(header()).toBe("Issues to fix");
   await act(async () => root.render(<KanbanNode nodeId="plain" />));
-  expect(header()).toBe("Kanban");
+  expect(header()).toBe("Board");
   await act(async () => root.unmount());
 });
 
@@ -348,7 +348,7 @@ it("moves a card and sends it to a terminal from its menu, without a drag and wi
   canvasStore.setState({ api: { getSceneElements: () => [], getSceneElementsIncludingDeleted: () => [] } as never });
   await openMenu("c2");
   await act(async () => press(item("Send to"), "ArrowRight"));
-  expect(subItems().map((i) => i.textContent)).toEqual(["No terminal on this canvas"]);
+  expect(subItems().map((i) => i.textContent)).toEqual(["No agent on this canvas"]);
   expect(subItems()[0].hasAttribute("data-disabled")).toBe(true);
   canvasStore.setState({ api: null });
   await view.unmount();

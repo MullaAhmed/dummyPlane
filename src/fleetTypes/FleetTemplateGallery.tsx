@@ -8,7 +8,7 @@ import { sameName } from "./read";
 import type { FleetType, FleetTypeTemplate } from "./types";
 
 /**
- * The Templates tab of Settings > Fleets: every fleet type template as a card (its name, what kind of mission it is
+ * The Templates tab of Settings > Fleet types: every fleet type template as a card (its name, what kind of mission it is
  * for, how many roles and phases it brings) with "Add", as the agent presets' templates are (`TemplateGallery`). It
  * was a drop-down under "New fleet type". One the repo already holds under the template's name says so.
  */

@@ -113,7 +113,7 @@ it("gives the placed terminal the keyboard, not a placed fleet", async () => {
 it("places with Enter where the ghost is once the pointer has moved over the canvas, and a fleet too", async () => {
   workspacesStore.setState({ activeId: "w1" });
   await place({ fleet: true });
-  expect(host.querySelector("[role='status']")!.textContent).toBe("Click or press Enter to place the fleet · Esc to cancel");
+  expect(host.querySelector("[role='status']")!.textContent).toBe("Click or press Enter to place the Fleet · Esc to cancel");
   const layer = host.querySelector<HTMLElement>(".cursor-crosshair")!;
   await act(async () => layer.dispatchEvent(new PointerEvent("pointermove", { clientX: 200, clientY: 140, bubbles: true })));
   press(document.body);

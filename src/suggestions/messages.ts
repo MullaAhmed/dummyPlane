@@ -11,10 +11,10 @@ export const suggestionsMessages = defineMessages({
     agent: (name: string) => (name ? `From ${name}` : "From an agent"),
   },
   detector: {
-    presetName: (word: string) => (word ? `${word} kit` : "Repeated kit"),
+    presetName: (word: string) => (word ? `${word} setup` : "Repeated setup"),
     presetTitle: (name: string) => `Save “${name}” as a preset`,
     presetWhy: (count: number, since: string, items: number) => `Started ${plural(count, "time", "times")} since ${since} with the same ${plural(items, "item", "items")}`,
-    kitLine: (names: readonly string[]) => `Kit: ${names.join(", ")}`,
+    kitLine: (names: readonly string[]) => `With: ${names.join(", ")}`,
     spawnedLine: (title: string) => `Spawned: ${title}`,
     roleWriter: "Writer",
     roleVerifier: "Verifier",

@@ -64,10 +64,10 @@ describe("the dialogs a parent may answer", () => {
   it("lets a mission's Fleet or Manager say Yes once only in a mission run in Work, and No in any mode", () => {
     const { dialog } = read(PERMISSION);
     const yes = (mode?: "ask" | "edits" | "work") => parentMayPick(dialog, "1. Yes", { mission: { mode } });
-    expect(yes("edits")).toBe("This mission runs in Edit files: only the user approves a command there (a Fleet's or a Manager's Yes once is for missions in Edit files and run commands). Answer No, or tell the user.");
-    expect(yes("ask")).toContain("This mission runs in Ask:");
+    expect(yes("edits")).toBe("This mission runs in Edit files: only the user approves a command there (a Fleet's or a Manager's Yes once is for missions in Edit and run). Answer No, or tell the user.");
+    expect(yes("ask")).toContain("This mission runs in Ask first:");
     // A mission by day sets no mode: the user's usual Ask.
-    expect(yes(undefined)).toContain("This mission runs in Ask:");
+    expect(yes(undefined)).toContain("This mission runs in Ask first:");
     expect(yes("work")).toBeNull();
     for (const mode of ["ask", "edits", "work", undefined] as const) expect(parentMayPick(dialog, "2. No", { mission: { mode } }), mode).toBeNull();
     // An ordinary parent, to the sub-agents it opened: Yes once.

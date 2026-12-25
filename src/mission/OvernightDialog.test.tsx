@@ -122,7 +122,7 @@ it("will not start without a time, too many agents, or a label: a repository's i
 it("defaults to files: commands stay an explicit choice (review)", async () => {
   await show();
   expect(isChecked("Edit files")).toBe(true);
-  expect(isChecked("Edit files and run commands")).toBe(false);
+  expect(isChecked("Edit and run")).toBe(false);
   await prepare();
   expect(missionNow().permission).toBe("edits");
 });
@@ -133,7 +133,7 @@ it("says plainly what each permission costs a night, as Claude Code applies it",
   expect(text()).toContain("Edits and mkdir, mv, cp run unasked; other commands stop the agent");
   // dontAsk: nothing asks, so every command runs: the network and the accounts are open.
   expect(text()).toContain("Every command runs unasked; the network and your signed-in accounts are open");
-  await act(async () => field("Edit files and run commands").click());
+  await act(async () => field("Edit and run").click());
   await prepare();
   expect(missionNow().permission).toBe("work");
 });
@@ -151,7 +151,7 @@ it("marks the widest option, and only it, with the warning triangle in the wait 
   await show();
   const risks = [...document.querySelectorAll("[data-risk]")];
   expect(risks).toHaveLength(1);
-  expect(risks[0].closest("button")?.getAttribute("aria-label")).toBe("Edit files and run commands");
+  expect(risks[0].closest("button")?.getAttribute("aria-label")).toBe("Edit and run");
   expect(risks[0].className).toContain("text-dp-text");
   const mark = risks[0].querySelector("svg")!;
   expect(mark.getAttribute("class")).toContain("text-dp-wait");
@@ -270,7 +270,7 @@ it("opens again on a night already set, to change it", async () => {
   expect(field("Time away (hours)").value).toBe("5");
   expect(field("Number of agents working at once").value).toBe("2");
   expect(isChecked("BACKLOG.md")).toBe(true);
-  expect(isChecked("Edit files and run commands")).toBe(true);
+  expect(isChecked("Edit and run")).toBe(true);
   expect(isChecked("As soon as the plan is ready")).toBe(true);
   await act(async () => type(field("Time away (hours)"), "6"));
   await act(async () => button("Update the night").click());

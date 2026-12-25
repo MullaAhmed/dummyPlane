@@ -13,7 +13,7 @@ const meta: Meta<{ bare: boolean }> = { title: "Redesign/NewPresetDialog", args:
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The example presets, and one a template made, for its "In this repo" tag. */
+/** The example presets, and one a template made, for its "In this project" tag. */
 const PRESETS = { ...examplePresets(), presets: [...examplePresets().presets, preset("a5", "Capture engineer")] };
 
 /** The dialog stands in a frame of its own, the size of its picture. */

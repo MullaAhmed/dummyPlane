@@ -72,7 +72,7 @@ beforeEach(async () => {
   await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: fleet("Chef", "C:/code/proj", {}) });
   await nodesStore.getState().create("other", { workspaceId: "w1", kind: "fleet", payload: fleet("Other", "C:/code/proj", { state: "en_cours", slug: "gamma", project: "C:\\code\\proj\\" }) });
   await nodesStore.getState().create("night", { workspaceId: "w1", kind: "fleet", payload: fleet("Night", "C:/code/else", { state: "terminee", slug: "beta", project: "C:/code/else" }) });
-  // Storm is at work in alpha-storm: it keeps its worktree (the finished ones do not: see "A finished terminal" below).
+  // Storm is at work in alpha-storm: it keeps its worktree (the finished ones do not: see "A finished agent" below).
   await nodesStore.getState().create("storm", { workspaceId: "w1", kind: "terminal", payload: terminal("Storm", "C:/code/proj.worktrees/alpha-storm") });
   terminalStatusStore.getState().set("storm", { state: "running" });
   agentActivityStore.setState({ activities: { storm: { activity: "working", since: 1 } } });
@@ -195,7 +195,7 @@ describe("Clean up leftovers", () => {
   });
 });
 
-describe("A finished terminal does not keep its worktree", () => {
+describe("A finished agent does not keep its worktree", () => {
   type How = "stopped" | "reported" | "working" | "waiting";
   const THOR = "C:/code/proj.worktrees/alpha-thor";
   /** A terminal in `cwd`: stopped, reported and resting, at work, or waiting for the user's answer. */
@@ -226,7 +226,7 @@ describe("A finished terminal does not keep its worktree", () => {
       { id: "batman", name: "Batman", cwd: "C:\\Code\\Proj.worktrees\\Alpha-Thor" },
     ]);
     expect(asked.text).toContain("Their click also closes the finished terminals still in those worktrees: Robin, Batman.");
-    expect(showDecisionToast).toHaveBeenCalledWith("leftovers-chef", expect.objectContaining({ description: "2 worktrees, 2 branches; closes 2 finished terminals" }));
+    expect(showDecisionToast).toHaveBeenCalledWith("leftovers-chef", expect.objectContaining({ description: "2 worktrees, 2 branches; closes 2 finished agents" }));
     // Asking closes nothing.
     expect(stopTerminal).not.toHaveBeenCalled();
     await answerLeftovers("chef", ask.at, true);
@@ -276,7 +276,7 @@ describe("A finished terminal does not keep its worktree", () => {
     expect(stopTerminal).not.toHaveBeenCalled();
   });
 
-  it("lists only the finished terminals in the worktrees that go: not a kept worktree's, nor another folder's", async () => {
+  it("lists only the finished agents in the worktrees that go: not a kept worktree's, nor another folder's", async () => {
     await place("storm2", "Storm2", "C:/code/proj.worktrees/alpha-storm", "stopped");
     await place("main", "Main", "C:/code/proj", "stopped");
     await place("near", "Near", "C:/code/proj.worktrees/alpha-thor-2", "stopped");

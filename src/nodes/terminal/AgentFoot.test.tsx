@@ -230,7 +230,7 @@ describe("Link from the agent's end", () => {
     expect(linkButton()!.hasAttribute("title")).toBe(false);
     await act(async () => tabTo(linkButton()!));
     await later();
-    expect(tooltip()).toBe("Link this agent to another agent, a fleet or a Kanban board");
+    expect(tooltip()).toBe("Link this agent to another agent, a Fleet or a board");
     const button = linkButton();
     await act(async () => linkButton()!.click());
     await later();

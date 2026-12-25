@@ -390,7 +390,7 @@ describe("revealNode", () => {
   it("keeps the view where the press was when that move would take the launcher out of sight", () => {
     laneStore.setState({ occupants: ["agents"] });
     const hidden = { ...chef, id: "hidden", x: 1060, y: 150 };
-    // The Fleet whose Launch the mission was pressed, at the window's left: centring the arrival would push it off.
+    // The Fleet whose Start the mission was pressed, at the window's left: centring the arrival would push it off.
     const fleet = { ...chef, id: "fleet", x: 80, y: 150 };
     scene([hidden, fleet], 1440, 900, fleet);
     expect(revealNode("hidden")).toBe(true);

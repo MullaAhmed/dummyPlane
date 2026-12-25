@@ -486,11 +486,11 @@ describe("the board wired to the Fleet runs its mission (A8)", () => {
       await wired("k2", { title: "Sprint" });
       await wired("k1", { wire: false, orchestrator: { nodeId: "chef", columnId: "x" } });
       await wired("k3");
-      // The board handed with "Plan with the fleet" first, then the wired ones in the order they were drawn; an untitled one is "Kanban".
+      // The board handed with "Plan with the Fleet" first, then the wired ones in the order they were drawn; an untitled one is "Board".
       expect(boardChoices("chef")).toEqual([
-        { id: "k1", title: "Kanban" },
+        { id: "k1", title: "Board" },
         { id: "k2", title: "Sprint" },
-        { id: "k3", title: "Kanban" },
+        { id: "k3", title: "Board" },
         { id: NEW_BOARD, title: "New board" },
       ]);
       expect(chosenBoard("chef")).toBe("k1");
@@ -566,7 +566,7 @@ describe("the board wired to the Fleet runs its mission (A8)", () => {
       await wired("k2");
       await wired("k3", { wire: false, orchestrator: { nodeId: "chef", columnId: "x" } });
       expect(boardChoices("chef").map((c) => c.id)).toEqual(["k3", "k2", "old", NEW_BOARD]);
-      // "Plan with the fleet" on the old board hands it again: that is the user's word.
+      // "Plan with the Fleet" on the old board hands it again: that is the user's word.
       nodesStore.getState().update("old", { orchestrator: { nodeId: "chef", columnId: "x" } });
       expect(boardChoices("chef").map((c) => c.id)).toEqual(["old", "k3", "k2", NEW_BOARD]);
     });

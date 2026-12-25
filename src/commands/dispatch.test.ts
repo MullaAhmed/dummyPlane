@@ -11,7 +11,7 @@ vi.mock("./registry", () => ({ COMMANDS: [], commandContext: () => ({}) }));
 const ctx: CommandContext = { project: true, workspaceId: "w1", terminalCount: 2, terminalId: "batman" };
 let available: boolean;
 const run = vi.fn();
-const next: Command = { id: "terminal.next", label: "Next terminal", section: "Navigation", keywords: [], shortcut: "Ctrl+Tab", available: () => available, run };
+const next: Command = { id: "terminal.next", label: "Next agent", section: "Navigation", keywords: [], shortcut: "Ctrl+Tab", available: () => available, run };
 let uninstall: () => void;
 let xterm: HTMLTextAreaElement;
 const reachedXterm = vi.fn();

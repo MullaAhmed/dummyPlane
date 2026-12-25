@@ -76,7 +76,7 @@ it("a project card counts in English", async () => {
   expect(host.textContent).toContain("just now");
   await act(async () => root.render(<ProjectCard project={{ ...project, workspaceCount: 2 }} unread={2} />));
   expect(host.textContent).toContain("2 more agents");
-  expect(host.textContent).toContain("2 workspaces");
+  expect(host.textContent).toContain("2 canvases");
 });
 
 it("the close agent dialog speaks English", async () => {
@@ -88,7 +88,7 @@ it("the close agent dialog speaks English", async () => {
   uiStore.getState().setClosing({ agents: ["t1"], remove: ["t1"] } as never);
   await act(async () => root.render(<CloseAgentDialog />));
   expect(document.body.textContent).toContain("Close Batman?");
-  expect(document.body.textContent).toContain("Batman is still running. Closing it ends its session.");
+  expect(document.body.textContent).toContain("Batman is still running. Closing it stops it.");
   expect(document.body.textContent).toContain("Cancel");
   expect(document.body.textContent).toContain("Close the agent");
   uiStore.getState().setClosing(null);
@@ -115,5 +115,5 @@ it("sentences with a count follow English grammar", () => {
   expect(t.closed.holds(6, 0, 1, 1)).toBe("6 agents, 1 board, 1 note");
   expect(t.closed.holds(0, 0, 0, 0)).toBe("drawings only");
   expect(t.percent(56)).toBe("56%");
-  expect(messages(homeMessages).card.workspaces(0)).toBe("0 workspaces");
+  expect(messages(homeMessages).card.workspaces(0)).toBe("0 canvases");
 });

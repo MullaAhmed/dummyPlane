@@ -202,7 +202,7 @@ describe("its header, the same chrome as a terminal's", () => {
     expect(header.querySelector("span[title]")!.getAttribute("title")).toBe("Double-click to rename");
     expect(header.querySelector("[data-status]")).not.toBeNull();
     expect(header.querySelector('button[aria-label="Fleet menu"]')).not.toBeNull();
-    expect(header.querySelector('button[aria-label="Close the fleet"]')).not.toBeNull();
+    expect(header.querySelector('button[aria-label="Close the Fleet"]')).not.toBeNull();
   });
 
   it("says where its session stands in the words of an agent's status", async () => {
@@ -244,7 +244,7 @@ describe("its header, the same chrome as a terminal's", () => {
     expect([word(), dot()]).toEqual(["Morning report", "done"]);
     // A go-ahead that did not start it: the panel's word, the red square.
     await mission({ state: "plan", error: "no seat" });
-    expect([word(), dot()]).toEqual(["Not launched", "error"]);
+    expect([word(), dot()]).toEqual(["Not started", "error"]);
     // The Fleet's own turn, and a decision it waits on, are what it reads while they last.
     await mission({ state: "en_cours" });
     await act(async () => agentActivityStore.getState().apply({ nodeId: "chef", activity: "working", since: 2 }));

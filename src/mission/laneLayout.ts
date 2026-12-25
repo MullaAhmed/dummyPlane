@@ -1,5 +1,5 @@
 /**
- * The lanes' frame, the plan's and the running mission's alike, as Settings > Fleets draws a type's (fleetTypes/WorkflowTab):
+ * The lanes' frame, the plan's and the running mission's alike, as Settings > Fleet types draws a type's (fleetTypes/WorkflowTab):
  * a hairline box, a lane a row, its name first, a hairline between two lanes.
  */
 export const LANES_BOX = "@container/lanes rounded-lg border border-dp-line";

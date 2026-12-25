@@ -38,7 +38,7 @@ export const appMessages = defineMessages(
       history: "A project's command history was unreadable",
       folders: "A project's recent folders were unreadable",
       notifications: "Your notification history was unreadable",
-      order: "A project's workspace order was unreadable",
+      order: "A project's tab order was unreadable",
       levels: "Your model router levels were unreadable",
       /** A setting that is no list: its key goes to the log, never to the person. */
       other: "A saved setting was unreadable",
@@ -49,7 +49,7 @@ export const appMessages = defineMessages(
         history: "Part of a command history was unreadable",
         folders: "Some recent folders were unreadable",
         levels: "Some model router levels were unreadable",
-        order: "Part of a workspace order was unreadable",
+        order: "Part of a tab order was unreadable",
       },
       // Under the title: what stands in its place, and that the old text is not lost.
       keptEmpty: "Starting empty; the old text is kept in settings",

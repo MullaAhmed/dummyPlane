@@ -66,7 +66,7 @@ describe("the list of Other agent…", () => {
     expect(names()).toEqual(["Claude", "Codex", "Custom"]);
     const anchor = document.querySelector<HTMLElement>("[data-other-agent-anchor]")!;
     expect([anchor.style.left, anchor.style.top]).toEqual(["120px", "80px"]);
-    expect(menu()!.getAttribute("aria-label")).toBe("Launch an agent");
+    expect(menu()!.getAttribute("aria-label")).toBe("Start an agent");
   });
 
   it("hides what is missing, not greys it: no row for it, no Install, no disabled row, no hint of its own", async () => {
@@ -110,7 +110,7 @@ describe("the list of Other agent…", () => {
     expect(document.querySelector('[role="menu"] [data-slot="dropdown-menu-radio-item-indicator"]')).not.toBeNull();
   });
 
-  it("ticks the default agent, the one of New console, and puts the keyboard on it first", async () => {
+  it("ticks the default agent, the one of New agent, and puts the keyboard on it first", async () => {
     detected = found("codex", "gemini");
     agentsStore.setState({ agents: detected });
     await ask();

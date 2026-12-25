@@ -129,30 +129,30 @@ export const shellMessages = defineMessages(
       finished: (names: string[], kept: string[]) =>
         `Finished: ${names.join(", ")}. ${names.length === 1 ? "The conversation is" : "Their conversations are"} kept, under “Open a conversation…”.` +
         (kept.length > 0 ? ` Left open, since work ${kept.length === 1 ? "it" : "they"} started may still run: ${kept.join(", ")}` : ""),
-      several: (names: string[]) => `These agents are still running; closing them ends their session: ${names.join(", ")}`,
+      several: (names: string[]) => `These agents are still running; closing them stops them: ${names.join(", ")}`,
       inMission: (name: string) =>
-        `${name} is leading a mission in progress. Closing it stops its session; its agents keep going, but nobody will read their reports. The mission's worktrees and branches stay on disk.`,
-      fleet: (name: string) => `${name} is still running. Closing it ends its session.`,
-      agent: (name: string) => `${name} is still running. Closing it ends its session.`,
+        `${name} is leading a mission in progress. Closing it stops it; its agents keep going, but nobody will read their reports. The mission's worktrees and branches stay on disk.`,
+      fleet: (name: string) => `${name} is still running. Closing it stops it.`,
+      agent: (name: string) => `${name} is still running. Closing it stops it.`,
       /** A chat: its conversation stays with the engine, and "Open a conversation…" brings it back. */
       chatWorking: (name: string) => `${name} is working: closing it stops the work. The conversation is kept, under “Open a conversation…”.`,
       chatReady: (name: string) => `The conversation is kept, under “Open a conversation…”. Anything ${name} left running, such as a dev server, stops.`,
-      agentWorking: (name: string) => `${name} is working. Closing it ends its session.`,
-      agentReady: (name: string) => `${name} is ready. Closing it ends its session.`,
-      fleetWorking: (name: string) => `${name} is working. Closing it ends its session.`,
-      fleetReady: (name: string) => `${name} is ready. Closing it ends its session.`,
+      agentWorking: (name: string) => `${name} is working. Closing it stops it.`,
+      agentReady: (name: string) => `${name} is ready. Closing it stops it.`,
+      fleetWorking: (name: string) => `${name} is working. Closing it stops it.`,
+      fleetReady: (name: string) => `${name} is ready. Closing it stops it.`,
       stopped: (name: string) => `${name} is stopped`,
       alsoChildren: (names: string[]) => `Also close the sub-agents it opened: ${names.join(", ")}`,
       titleOne: (name: string) => `Close ${name}?`,
       titleMany: (count: number) => `Close ${count} agents?`,
       cancel: "Cancel",
-      confirmFleet: "Close the fleet",
+      confirmFleet: "Close the Fleet",
       confirmOne: "Close the agent",
       confirmMany: "Close the agents",
     },
     closeGroup: {
       title: (name: string | undefined) => (name ? `Close the group ${name}?` : "Close this group?"),
-      description: (names: string[]) => `These agents are still running; closing the group ends their session: ${names.join(", ")}`,
+      description: (names: string[]) => `These agents are still running; closing the group stops them: ${names.join(", ")}`,
       cancel: "Cancel",
       confirm: "Close the group",
     },
@@ -210,14 +210,14 @@ export const shellMessages = defineMessages(
       maxSpawned: "Sub-agents at once",
       // On, a finished sub-agent shrunk to its card stops its process a minute later; an expand or new work resumes it.
       stopFinished: "Stop finished agents",
-      stopIdle: "Stop idle agents",
+      stopIdle: "Stop agents with nothing to do",
       // On, an agent's terminal and all it starts (builds, tests, servers) run below normal priority; a plain Shell never does.
       lowPriority: "Run agents at low priority",
       // On, every agent's sub-agents, hand_off tasks and mission agents take the model of their level; a node's switch set off still vetoes it.
       modelRouter: "Model router",
       // One noun, the tab's: a workspace (the palette says the same: commands/catalog/messages.ts).
-      exportScene: "Export the workspace…",
-      importScene: "Import a workspace…",
+      exportScene: "Export the canvas…",
+      importScene: "Import a canvas…",
       exportPng: "Export as image…",
       autoUpdates: "Check automatically",
       checkUpdates: "Check now",
@@ -269,7 +269,7 @@ export const shellMessages = defineMessages(
       server: "Local server",
       running: "running",
       stopped: "stopped",
-      serverDown: "Agent states and the fleet's tools depend on it: restart dummyPlane, and if it goes on, attach the log to your report",
+      serverDown: "Agent states and the Fleet's tools depend on it: restart dummyPlane, and if it goes on, attach the log to your report",
       checkAgain: "Check again",
       copy: "Copy the diagnostics",
       copied: "Diagnostics copied",
@@ -343,7 +343,7 @@ export const shellMessages = defineMessages(
       closeOutput: "Close the tab",
       rename: "Rename",
       /** The rename field's name: it takes focus with the old name selected, and says what it edits. */
-      nameField: "Workspace name",
+      nameField: "Canvas name",
       moveLeft: "Move left",
       moveRight: "Move right",
       /** Why a greyed row is: said in its hint, never left to be guessed. */
@@ -366,19 +366,19 @@ export const shellMessages = defineMessages(
       /** After a row whose tab is one per project and open already: the row goes to it. */
       alreadyOpen: "Open",
       /** The menu of every tab, there while some are out of sight: its figure is how many. */
-      allTabs: (hidden: number) => `All workspaces, ${hidden} out of sight`,
+      allTabs: (hidden: number) => `All tabs, ${hidden} out of sight`,
       workingAgents: agentsWorking,
       /** The row's name, a navigation landmark. */
-      row: "Workspaces",
+      row: "Tabs",
       /** A tab's name: what it shows, in words ("Backend, in api, 2 agents working"); a bare badge digit says nothing. */
       tabName: (name: string, folder: string | null, working: number) =>
         [name, folder === null ? null : `in ${folder}`, working > 0 ? agentsWorking(working) : null].filter((part) => part !== null).join(", "),
-      renameFailed: "Could not rename the workspace",
+      renameFailed: "Could not rename the canvas",
       deleteFailed: "Could not delete the canvas",
       closeFailed: "Could not close the tab",
       reopenFailed: "Could not open the canvas again",
-      createFailed: "Could not create the workspace",
-      folderFailed: "Could not change the workspace's folder",
+      createFailed: "Could not create the canvas",
+      folderFailed: "Could not change the canvas's folder",
     },
     removeWorkspace: {
       title: (name: string) => `Delete “${name}” for good?`,
@@ -438,12 +438,12 @@ export const shellMessages = defineMessages(
       },
       names: listed,
     },
-    projectView: { loadFailed: "Could not load the workspaces" },
+    projectView: { loadFailed: "Could not load the tabs" },
     usage: {
       /** `source` is the CLI the figures come from: "Claude". */
       title: (source: string) => `${source} usage`,
       titleWithLimits: (source: string) => `Usage of your ${source} plan · click for details`,
-      titleWithoutLimits: (source: string) => `What the ${source} sessions used · click for details`,
+      titleWithoutLimits: (source: string) => `What the ${source} agents used · click for details`,
       noLimits: (source: string) => `${source} has not sent its plan limits`,
       session: "Session",
       week: "Week",
@@ -463,8 +463,8 @@ export const shellMessages = defineMessages(
       /** A CLI that shows tokens and no plan windows. */
       cliTokens: (source: string) => `${source} tokens`,
       threadsTokens: "Tokens this run",
-      sessionsTitle: (count: number) => `dummyPlane sessions since it opened · ${count}`,
-      closedSession: "Closed session",
+      sessionsTitle: (count: number) => `dummyPlane agents since it opened · ${count}`,
+      closedSession: "Closed agent",
       totalCost: "Total cost",
       apiTime: "API time",
       wallTime: "Elapsed time",
@@ -479,7 +479,7 @@ export const shellMessages = defineMessages(
       cold: "cold",
       warm: (ratioPercent: number | null, until: string | null) =>
         `warm${ratioPercent !== null ? ` · ${ratioPercent}%` : ""}${until ? ` · until ${until}` : ""}`,
-      footnote: "From each Claude session's status line",
+      footnote: "From each Claude agent's status line",
       tokensLink: "Tokens over 30 days",
       tokensBack: "Usage",
       tokensTitle: "Tokens · 30 days",
@@ -488,11 +488,11 @@ export const shellMessages = defineMessages(
       tokensNext: "Check that Claude's folder can be read, then try again",
       tokensRetry: "Try again",
       tokensEmpty: "No tokens found in Claude's logs over 30 days",
-      tokensDefaultOnly: "Default account only: Claude profiles are not counted here",
+      tokensDefaultOnly: "Default account only: Claude accounts are not counted here",
       tokensChart: (peak: string) => `Tokens per day (peak: ${peak})`,
       tokensDay: (date: string, total: string, output: string) => `${date} · ${total} in all · ${output} output`,
       tokensByAgent: "By agent",
-      tokensOtherSessions: "Other Claude sessions",
+      tokensOtherSessions: "Other Claude conversations",
       tokensByModel: "By model",
       /** The chart's legend, a swatch each: a day's whole column, then its output part. */
       tokensLegendTotal: "All tokens",

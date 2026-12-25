@@ -65,7 +65,7 @@ const press = (key: string) => input().dispatchEvent(new KeyboardEvent("keydown"
 describe("the palette", () => {
   it("opens on Go to, the first line chosen; at home, the projects, most recent first", async () => {
     await act(async () => openPalette("goTo", home));
-    expect(input().placeholder).toBe("Go to an agent, a workspace, a file (file:line)… (> for functions)");
+    expect(input().placeholder).toBe("Go to an agent, a tab, a file (file:line)… (> for actions)");
     expect(items().map((i) => i.textContent)).toEqual(["apiC:/code/api", "mk-webappC:/code/mk-webapp"]);
     expect(selected()).toBe(items()[0]);
     expect(document.body.textContent).toContain("↑↓ navigate · Enter open · Esc close");
@@ -122,7 +122,7 @@ describe("the palette", () => {
     await act(async () => openPalette("functions", busy));
     expect(input().value).toBe("> ");
     const rows = items().map((i) => i.textContent);
-    expect(rows).toContain("Next terminalCtrl+Tab");
+    expect(rows).toContain("Next agentCtrl+Tab");
     expect(rows).toContain("Go to…Ctrl+P");
     expect(rows.some((r) => r?.startsWith("Rechercher une fonction"))).toBe(false);
   });
@@ -176,7 +176,7 @@ describe("the palette", () => {
     } as never);
     await act(async () => openPalette("goTo", busy));
     await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-    expect(error).toHaveBeenCalledWith("Workspace Backend is unreadable", expect.objectContaining({ description: undefined }));
+    expect(error).toHaveBeenCalledWith("Tab Backend is unreadable", expect.objectContaining({ description: undefined }));
     expect(items()[0].textContent).toContain("Batman");
     expect(document.body.textContent).not.toContain("Loading…");
   });
@@ -185,7 +185,7 @@ describe("the palette", () => {
     agentsStore.setState({ agents: [{ id: "shell", available: false }], loaded: true } as never);
     await act(async () => openPalette("functions", busy));
     await act(async () => setPaletteQuery("> launch terminal"));
-    const line = items().find((i) => i.textContent?.startsWith("Launch Terminal"))!;
+    const line = items().find((i) => i.textContent?.startsWith("Start Terminal"))!;
     expect(line.getAttribute("data-disabled")).toBe("true");
     expect(line.textContent).toContain("was not found on this PC");
     expect(selected()).not.toBe(line);
@@ -269,7 +269,7 @@ describe("agents in the functions list", () => {
     agentsStore.setState({ agents: [], loaded: false });
     await act(async () => openPalette("functions", busy));
     await act(async () => setPaletteQuery("> launch terminal"));
-    const line = items().find((i) => i.textContent?.includes("Launch Terminal"));
+    const line = items().find((i) => i.textContent?.includes("Start Terminal"));
     expect(line?.getAttribute("data-disabled")).not.toBe("true");
     expect(line?.textContent).not.toContain("introuvable");
   });

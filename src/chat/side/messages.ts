@@ -31,6 +31,6 @@ export const chatSideMessages = defineMessages({
   board: {
     none: "No board is linked to this chat. Link one on the canvas, with + Link under its card.",
     pick: "Board shown",
-    untitled: "Kanban",
+    untitled: "Board",
   },
 });

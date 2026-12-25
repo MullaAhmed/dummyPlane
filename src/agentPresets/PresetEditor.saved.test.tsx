@@ -12,7 +12,7 @@ import { agentPresetsStore } from "./store";
 import { presetsKey, type AgentPreset, type ProjectPresets } from "./types";
 
 /**
- * The editor's foot (audit 3, copy row 59): a short resting line, "Saved. Running terminals offer a restart" for a few
+ * The editor's foot (audit 3, copy row 59): a short resting line, "Saved. Running agents offer a restart" for a few
  * seconds after a save, back to the resting line after them or at the next edit.
  */
 
@@ -105,7 +105,7 @@ describe("the preset editor's footer", () => {
   it("rests on one short line at the page's foot: the same wherever the page is scrolled", async () => {
     await show();
     // What it says at rest has a subject: when a change takes effect (COPY-02).
-    expect(footer().textContent).toBe("Changes save as you go; running terminals are offered a restart");
+    expect(footer().textContent).toBe("Changes save as you go; running agents are offered a restart");
     // Beside the page's scroller, not inside it: it stays in sight, and a change of any part of the page says it too.
     expect(footer().parentElement).toBe(host.querySelector("[data-preset-editor]"));
     expect(host.querySelector("[data-preset-scroll]")!.contains(footer())).toBe(false);
@@ -159,7 +159,7 @@ describe("the preset editor's footer", () => {
     await show();
     await typeIn(nameField(), "Alpha 2");
     await leave(nameField());
-    await vi.waitFor(() => expect(footer().textContent).toBe("Saved. Running terminals offer a restart"));
+    await vi.waitFor(() => expect(footer().textContent).toBe("Saved. Running agents offer a restart"));
     expect(footer().textContent).toBe(t.appliesSaved);
     expect(footer().hasAttribute("data-saved")).toBe(true);
     // And it was saved.

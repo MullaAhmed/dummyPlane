@@ -45,12 +45,12 @@ describe("rank", () => {
 
   it("breaks a tie by the share of the label the search covers", () => {
     const tied = [
-      { label: "Rename workspace", keywords: [] },
+      { label: "Rename the canvas", keywords: [] },
       { label: "Rename", keywords: [] },
       { label: "Pause all", keywords: [] },
       { label: "Pause", keywords: [] },
     ];
-    expect(rank(tied, "rename", textOf).map((i) => i.label)).toEqual(["Rename", "Rename workspace"]);
+    expect(rank(tied, "rename", textOf).map((i) => i.label)).toEqual(["Rename", "Rename the canvas"]);
     expect(rank(tied, "pause", textOf).map((i) => i.label)).toEqual(["Pause", "Pause all"]);
   });
 });

@@ -115,7 +115,7 @@ const control = (text: string) => {
   const l = label(text);
   return l ? host.querySelector<HTMLElement>(`[id="${l.htmlFor}"]`) : null;
 };
-const DEFAULT = "New terminals start from";
+const DEFAULT = "New agents start from";
 const SUBAGENT = "Sub-agents with no preset start from";
 const optionsOf = async (text: string) => {
   await act(async () => {
@@ -170,7 +170,7 @@ describe("the pickers on their own", () => {
     hold([preset("a", "Alpha"), preset("b", "Beta")]);
     await renderPickers();
     expect(pickers()!.getAttribute("role")).toBe("group");
-    expect(pickers()!.getAttribute("aria-label")).toBe("Defaults of this repo");
+    expect(pickers()!.getAttribute("aria-label")).toBe("Defaults of this project");
     expect([...host.querySelectorAll("label")].map((l) => l.textContent)).toEqual([DEFAULT, SUBAGENT]);
     expect(control(DEFAULT)).toBe(host.querySelector('[data-default-picker="default"] [role="combobox"]'));
     expect(control(SUBAGENT)).toBe(host.querySelector('[data-default-picker="subagent"] [role="combobox"]'));
@@ -195,7 +195,7 @@ describe("the pickers on their own", () => {
     hold([preset("a", "Alpha")]);
     await renderPickers();
     const hint = (text: string) => host.querySelector<HTMLElement>(`[id="${control(text)!.getAttribute("aria-describedby")}"]`)!;
-    expect(hint(DEFAULT).textContent).toBe("New terminals in this repo start from it");
+    expect(hint(DEFAULT).textContent).toBe("New agents in this project start from it");
     expect(hint(SUBAGENT).textContent).toBe("Sub-agents opened with no preset start from it");
     for (const text of [DEFAULT, SUBAGENT]) expect(hint(text).className).toContain("sr-only");
     expect(hint(DEFAULT).id).not.toBe(hint(SUBAGENT).id);
@@ -282,7 +282,7 @@ describe("the pickers on their own", () => {
 async function showSection() {
   await act(async () => root.render(<AgentPresetsSection />));
   // Read: the list, or with none yet the one message and its two ways to make one.
-  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Presets of this repo"], [data-presets-empty]')).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Presets of this project"], [data-presets-empty]')).not.toBeNull());
 }
 /** The marks of a preset's row in the section's list. */
 const marksOf = (name: string) => {
@@ -297,7 +297,7 @@ describe("the pickers in Settings' Agent presets section", () => {
     expect(pickers()).not.toBeNull();
     // Over everything the section shows: a child of the section itself, before the list and its New preset….
     expect(pickers()!.parentElement!.hasAttribute("data-agent-presets")).toBe(true);
-    expect(pickers()!.compareDocumentPosition(host.querySelector('ul[aria-label="Presets of this repo"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pickers()!.compareDocumentPosition(host.querySelector('ul[aria-label="Presets of this project"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pickers()!.compareDocumentPosition(host.querySelector("button[data-new-preset]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pickers()!.className).toContain("flex-wrap");
     expect(valueOf(DEFAULT)).toBe("Alpha");
@@ -389,7 +389,7 @@ describe("an agent's proposal", () => {
     // The last one answered: its heading goes, and the presets show again.
     expect(proposalRows()).toHaveLength(0);
     expect(host.querySelector('section[aria-label="Proposals"]')).toBeNull();
-    expect(host.querySelector('ul[aria-label="Presets of this repo"]')).not.toBeNull();
+    expect(host.querySelector('ul[aria-label="Presets of this project"]')).not.toBeNull();
   });
 
   it("re-diffs when the preset changes, and Decline drops it with nothing saved", async () => {

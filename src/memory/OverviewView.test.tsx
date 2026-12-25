@@ -83,7 +83,7 @@ describe("the memory at a glance", () => {
     await mount();
     expect(rowOf("instructions").textContent).toContain("59 of 4,000 characters");
     expect(rowOf("learned").textContent).toContain("3 facts in 2 subjects");
-    expect(rowOf("learned").textContent).toContain("3 read at launch · 1 new");
+    expect(rowOf("learned").textContent).toContain("3 read at the start · 1 new");
     expect(rowOf("notes").textContent).toContain("2 notes");
     expect(rowOf("notes").getAttribute("aria-label")).toBe("Open Notes");
     await act(async () => rowOf("notes").click());
@@ -95,14 +95,14 @@ describe("the memory at a glance", () => {
     await mount();
     expect(launchFacts()).toEqual(Array.from({ length: 12 }, (_, index) => `long-${index}`));
     expect(host.textContent).toContain("the newest 12 of 14 learned facts");
-    expect(rowOf("learned").textContent).toContain("12 read at launch");
+    expect(rowOf("learned").textContent).toContain("12 read at the start");
   });
 
   it("says when the instructions pass what a launch reads", async () => {
     project = "x".repeat(4_100);
     await mount();
     expect(rowOf("instructions").textContent).toContain("4,126 characters");
-    expect(rowOf("instructions").textContent).toContain("A launch reads up to the first 4,000");
+    expect(rowOf("instructions").textContent).toContain("A new agent reads up to the first 4,000");
   });
 
   it("says what is empty, in words", async () => {
@@ -134,7 +134,7 @@ describe("the memory at a glance", () => {
   });
 });
 
-it("says the facts could not be read at launch, not that there is none (audit 54)", async () => {
+it("says the facts could not be read at the start, not that there is none (audit 54)", async () => {
   failing = "memory_learned";
   await mount();
   const launch = host.querySelector("[data-overview-launch]")!.textContent;

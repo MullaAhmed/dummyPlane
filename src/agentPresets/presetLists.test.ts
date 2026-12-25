@@ -197,7 +197,7 @@ describe("presetFacts", () => {
 
   it("is one line: the model first when it names one, then each count, joined by ' · '", () => {
     const full = preset({ skills: ["a", "b"], plugins: ["p"], mcpServers: ["m"], carriedMcpServers: [carried], subagents: ["Explore"] });
-    expect(presetFacts(full, counts, "Opus 4.5")).toBe(["Opus\u00a04.5", "2\u00a0skills", "1\u00a0plugin", "2\u00a0MCP\u00a0servers", "1\u00a0subagent"].join(" · "));
+    expect(presetFacts(full, counts, "Opus 4.5")).toBe(["Opus\u00a04.5", "2\u00a0skills", "1\u00a0plugin", "2\u00a0MCP\u00a0servers", "1\u00a0sub-agent"].join(" · "));
   });
 
   it("starts with the model and no word for the router when none is named", () => {
@@ -225,6 +225,6 @@ describe("presetFacts", () => {
 
   it("keeps the counts' own order: skills, plugins, MCP servers, subagents", () => {
     const text = presetFacts(preset({ subagents: ["x"], mcpServers: ["m"], plugins: ["p"], skills: ["s"] }), counts, null);
-    expect(text.split(" · ").map((fact) => fact.replace(/\u00a0/g, " "))).toEqual(["1 skill", "1 plugin", "1 MCP server", "1 subagent"]);
+    expect(text.split(" · ").map((fact) => fact.replace(/\u00a0/g, " "))).toEqual(["1 skill", "1 plugin", "1 MCP server", "1 sub-agent"]);
   });
 });

@@ -2,7 +2,7 @@ import type { Level } from "@/mission/router";
 
 /**
  * Fleet types (docs/design/fleets.md): a Fleet set up in advance for one kind of work, per repo (a dummyPlane project).
- * Only the user writes one (Settings › Fleets, or a template they pick): they live in dummyPlane's database
+ * Only the user writes one (Settings › Fleet types, or a template they pick): they live in dummyPlane's database
  * (`fleetTypesKey`), never in the repo nor in `~/.claude`. A fleet with no `fleetTypeId` is Generic, today's Fleet:
  * Generic is never stored, has no editor and cannot be deleted.
  */

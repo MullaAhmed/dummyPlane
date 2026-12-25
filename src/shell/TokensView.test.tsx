@@ -46,7 +46,7 @@ it("shows a column per day and the part of each agent, named by dummyPlane's own
   const rows = [...host.querySelectorAll("[data-agent-row]")].map((row) => row.textContent);
   expect(rows[0]).toContain("Batman");
   expect(rows[0]).toContain("800");
-  expect(rows[1]).toContain("Other Claude sessions");
+  expect(rows[1]).toContain("Other Claude conversations");
   expect(host.textContent).toContain("3 files read");
   expect(host.textContent).toContain("reading cut short");
   expect(host.textContent).toContain("nothing is sent");
@@ -68,7 +68,7 @@ const profile = { id: "work", name: "Travail", configDir: "C:/profiles/work" };
 it("says it covers the default folder only, when profiles exist (review)", async () => {
   accountsStore.setState({ profiles: [profile] });
   const { host, done } = await show(() => report);
-  expect(host.querySelector("[data-tokens-scope]")?.textContent).toBe("Default account only: Claude profiles are not counted here");
+  expect(host.querySelector("[data-tokens-scope]")?.textContent).toBe("Default account only: Claude accounts are not counted here");
   await done();
   accountsStore.setState({ profiles: [] });
 });

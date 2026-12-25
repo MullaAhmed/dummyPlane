@@ -300,7 +300,7 @@ it("makes the same offer when the folder changes in the options dialog", async (
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "D:/work/web");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await act(async () => [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Apply at next launch")!.click());
+  await act(async () => [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Apply at next start")!.click());
   expect(stored().cwd).toBe("D:/work/web");
   const [title, options] = info.mock.calls[0] as [string, { action?: { label: string } }];
   expect(title).toBe("Still running in api");
@@ -382,7 +382,7 @@ it("resumes the conversation Claude runs by hand in another folder there, once t
   expect(adoptButton()).toBeUndefined();
   // Nothing restarted, nor said of a new conversation.
   expect(spawns).toHaveLength(1);
-  expect(info.mock.calls).toEqual([["This terminal's folder is now upload", { description: "Its next launch resumes that conversation" }]]);
+  expect(info.mock.calls).toEqual([["This terminal's folder is now upload", { description: "Its next start resumes that conversation" }]]);
 
   // Its next start resumes that conversation, in that folder.
   restartTerminal("t1");

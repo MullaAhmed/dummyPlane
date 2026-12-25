@@ -114,7 +114,7 @@ async function show(templates?: readonly FleetTypeTemplate[]) {
       </>,
     ),
   );
-  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Fleet types of this repo"]')).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Fleet types of this project"]')).not.toBeNull());
 }
 
 const rows = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-fleet-type]")];
@@ -215,7 +215,7 @@ describe("the list", () => {
     await show();
     expect(names()).toEqual(["Generic"]);
     expect(chosen()?.dataset.fleetType).toBe("generic");
-    expect(host.querySelector("[data-fleet-type-generic]")?.textContent).toContain("No fleet types in this repo yet");
+    expect(host.querySelector("[data-fleet-type-generic]")?.textContent).toContain("No fleet types in this project yet");
   });
 
   it("edits the type picked", async () => {
@@ -372,7 +372,7 @@ describe("New from template", () => {
     expect(card.textContent).toContain("Audits a UI, page by page");
     expect(card.textContent).toContain("1 lane · 1 phase");
     // A type of that name is in the repo already, whatever the case: the card says so.
-    expect(card.querySelector("[data-template-here]")?.textContent).toBe("In this repo");
+    expect(card.querySelector("[data-template-here]")?.textContent).toBe("In this project");
     // No drop-down of templates is left beside "New fleet type".
     expect(host.querySelector("[data-template-menu]")).toBeNull();
   });
@@ -380,7 +380,7 @@ describe("New from template", () => {
   it("leads from a repo with no type to the templates, and to a blank one", async () => {
     await show([template]);
     const empty = host.querySelector<HTMLElement>("[data-fleet-types-empty]")!;
-    expect(empty.textContent).toContain("No fleet types in this repo yet");
+    expect(empty.textContent).toContain("No fleet types in this project yet");
     expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New fleet type", "Browse templates"]);
     await press(empty.querySelector<HTMLElement>("[data-browse-templates]")!);
     expect(sectionTab("templates")!.getAttribute("aria-selected")).toBe("true");
@@ -468,7 +468,7 @@ describe("General", () => {
     await goTo("general");
     expect(input("[data-fleet-type-scratch]").value).toBe("{tmp}/design-audit/{mission}");
     expect(host.querySelector("[data-fleet-type-scratch]")?.textContent).toContain("Scratch folder");
-    expect(host.querySelector("[data-fleet-type-scratch]")?.textContent).toContain("Outside the repo");
+    expect(host.querySelector("[data-fleet-type-scratch]")?.textContent).toContain("Outside the project");
     await press(row("Beta"));
     await goTo("general");
     expect(input("[data-fleet-type-scratch]").value).toBe("");
@@ -498,7 +498,7 @@ describe("General", () => {
     await goTo("general");
     for (const inside of ["D:/repo", "d:\\REPO\\scratch\\{mission}", "D:/repo/"]) {
       await typeAndLeave(input("[data-fleet-type-scratch]"), inside);
-      await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")?.textContent).toBe("The scratch folder lies inside the repo: its agents could commit it"));
+      await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")?.textContent).toBe("The scratch folder lies inside the project: its agents could commit it"));
       expect(input("[data-fleet-type-scratch]").getAttribute("aria-invalid")).toBe("true");
       expect(savedType("a").scratchFolder).toBe("{tmp}/keep");
     }
@@ -600,8 +600,8 @@ describe("Workflow: lanes", () => {
     seed([type("a", "Alpha", { roles: [role("Auditor", { presetId: "p1", level: "eleve", maxAtOnce: 2, isolation: "shared" }), role("Writer", { maxAtOnce: 1 }), role("Scout")] })]);
     await show();
     await vi.waitFor(() => expect(host.querySelector('[data-workflow-lane="Auditor"]')?.textContent).toContain("Reviewer preset · High · up to 2 at once · shared worktree"));
-    expect(host.querySelector('[data-workflow-lane="Writer"]')?.textContent).toContain("Fleet's kit · one at a time");
-    expect(host.querySelector('[data-workflow-lane="Scout"]')?.textContent).toContain("Fleet's kit");
+    expect(host.querySelector('[data-workflow-lane="Writer"]')?.textContent).toContain("Fleet's setup · one at a time");
+    expect(host.querySelector('[data-workflow-lane="Scout"]')?.textContent).toContain("Fleet's setup");
     expect(lanes()).toEqual(["Auditor", "Writer", "Scout"]);
   });
 
@@ -651,11 +651,11 @@ describe("Workflow: lanes", () => {
     await show();
     await openLane("Auditor");
     await vi.waitFor(() => expect(combo("[data-role-preset]").textContent).toBe("Preset deleted"));
-    expect(await optionsOf("[data-role-preset]")).toEqual(["The Fleet's own kit", "Frontend", "Backend", "Preset deleted"]);
+    expect(await optionsOf("[data-role-preset]")).toEqual(["The Fleet's own setup", "Frontend", "Backend", "Preset deleted"]);
     await pick("[data-role-preset]", "Backend");
     await vi.waitFor(() => expect(savedType("a").roles[0].presetId).toBe("p2"));
-    expect(await optionsOf("[data-role-preset]")).toEqual(["The Fleet's own kit", "Frontend", "Backend"]);
-    await pick("[data-role-preset]", "The Fleet's own kit");
+    expect(await optionsOf("[data-role-preset]")).toEqual(["The Fleet's own setup", "Frontend", "Backend"]);
+    await pick("[data-role-preset]", "The Fleet's own setup");
     await vi.waitFor(() => expect(savedType("a").roles[0].presetId).toBeNull());
   });
 

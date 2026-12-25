@@ -705,7 +705,7 @@ it("says which model and effort the running session really uses, from its status
   // Its conversation resumes on the new model: the change restarts it by itself after a quiet moment (launchRestart.test.ts).
   expect(host.textContent).toContain("Restarts with the new settings in a moment");
   // Until then what it reports is the old process's: no longer where the thumb rests, said as what runs.
-  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Auto");
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Default");
   expect(host.querySelector("[data-running-effort]")?.textContent).toBe("Running at High");
   // Not running: what it last reported is no longer what it uses.
   await act(async () => terminalStatusStore.getState().set("t1", { state: "stopped" }));
@@ -807,8 +807,8 @@ it("says the level a session runs at when it is another than the one chosen here
 
 it("sets the effort on a slider of Claude's levels, Auto giving none", async () => {
   await mountTerminal(terminal());
-  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Auto");
-  expect(host.querySelector("[data-effort]")?.textContent).toBe("Auto");
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Default");
+  expect(host.querySelector("[data-effort]")?.textContent).toBe("Default");
   expect(host.textContent).toContain("Your settings, else the model's default");
   await pressOnEffort("ArrowRight");
   expect(payloadOf().effort).toBe("low");
@@ -822,7 +822,7 @@ it("sets the effort on a slider of Claude's levels, Auto giving none", async () 
   expect(host.querySelector("[data-effort]")?.textContent).toBe("Extra high");
   await pressOnEffort("Home");
   expect(payloadOf().effort).toBeUndefined();
-  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Auto");
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Default");
 });
 
 it("keeps the effort thumb on the stored level after a key's step: an undo moves it back, another terminal shows its own", async () => {
@@ -835,7 +835,7 @@ it("keeps the effort thumb on the stored level after a key's step: an undo moves
   expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Low");
   expect(host.querySelector("[data-effort]")?.textContent).toBe("Low");
   await act(async () => nodesStore.getState().update("t1", { effort: undefined }));
-  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Auto");
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Default");
   // Another terminal selected: its own level, whatever the last one's thumb did.
   await pressOnEffort("End");
   await act(async () => nodesStore.getState().update("t2", { effort: "high" }));
@@ -1016,7 +1016,7 @@ it("reads a Claude terminal's lists once a list tab opens, from its folder and i
   serveExtensions();
   accountsStore.setState({ profiles: [{ id: "p1", name: "Work", configDir: "C:/profiles/work" }], loaded: true });
   await mountTerminal(terminal({ accountId: "p1" }));
-  expect(tabs().map((b) => b.textContent)).toEqual(["General", "Skills", "Plugins", "MCP", "Subagents"]);
+  expect(tabs().map((b) => b.textContent)).toEqual(["General", "Skills", "Plugins", "MCP", "Sub-agents"]);
   // The five fit the panel: their strip never scrolls (a scroller drew a scrollbar beside them).
   expect(host.querySelector("[role='tablist']")!.className).not.toMatch(/overflow/);
   await settle();
@@ -1065,8 +1065,8 @@ it("reads the four lists from the folder Claude runs in while its run is live, a
   expect(listCalls).toEqual([{ cwd: "D:/work/wt/upload", configDir: null }]);
   // The empty list names the folder it was read from.
   expect(host.textContent).toContain("No skills in upload or your Claude folder");
-  for (const kind of ["Plugins", "MCP", "Subagents"]) await openTab(kind);
-  expect(host.textContent).toContain("No subagents in upload or your Claude folder");
+  for (const kind of ["Plugins", "MCP", "Sub-agents"]) await openTab(kind);
+  expect(host.textContent).toContain("No sub-agent files in upload or your Claude folder");
   // One call brings the four lists: they all come from the live folder.
   expect(listCalls).toHaveLength(1);
 
@@ -1077,7 +1077,7 @@ it("reads the four lists from the folder Claude runs in while its run is live, a
     { cwd: "D:/work/wt/upload", configDir: null },
     { cwd: "D:/work/api", configDir: null },
   ]);
-  expect(host.textContent).toContain("No subagents in api or your Claude folder");
+  expect(host.textContent).toContain("No sub-agent files in api or your Claude folder");
   await openTab("General");
   expect(runningNote()).toBeNull();
 });
@@ -1132,12 +1132,12 @@ it("says once, under the lists of the folder Claude runs in, that changes are fo
   await mountTerminal(terminal({ sessionId: CONVERSATION }));
   await openTab("Skills");
   expect(liveChoice()).toHaveLength(1);
-  expect(liveChoice()[0].textContent).toBe("Saved by name for the next launch, which starts in api: only items of the same name change there");
+  expect(liveChoice()[0].textContent).toBe("Saved by name. The next start is in api: only items of the same name change there");
   expect(liveChoice()[0].getAttribute("title")).toBe("D:/work/api");
   // Not on a row: once, under the list.
   expect(host.querySelector("[data-extension='commit'] [data-live-choice]")).toBeNull();
-  // Not "when the terminal restarts": a restart starts in api, not where Claude runs.
-  expect(host.textContent).not.toContain("Changes apply when the terminal restarts");
+  // Not "when the agent restarts": a restart starts in api, not where Claude runs.
+  expect(host.textContent).not.toContain("Changes apply when the agent restarts");
 
   // A switch is kept on the terminal, by name; the restart it offers starts in api, and the line stays.
   await act(async () => checkbox("commit")!.click());
@@ -1163,7 +1163,7 @@ it("keeps the usual line under the lists while Claude runs in the saved folder",
   await mountTerminal(terminal());
   await openTab("Skills");
   expect(liveChoice()).toHaveLength(0);
-  expect(host.textContent).toContain("Changes apply when the terminal restarts");
+  expect(host.textContent).toContain("Changes apply when the agent restarts");
 });
 
 // "Make upload this terminal's folder": the folder a `claude` started by hand runs in becomes the terminal's own.
@@ -1192,8 +1192,8 @@ it("makes the folder Claude runs in the terminal's own, on the conversation it r
   expect(adoptButton()).toBeUndefined();
   expect(host.querySelector("[data-folder-move]")).toBeNull();
   expect(restartNow()).toBeUndefined();
-  expect(host.textContent).not.toContain("Running with the old launch settings");
-  expect(info).toHaveBeenCalledWith("This terminal's folder is now upload", { description: "Its next launch resumes that conversation" });
+  expect(host.textContent).not.toContain("Running with the settings it started with");
+  expect(info).toHaveBeenCalledWith("This terminal's folder is now upload", { description: "Its next start resumes that conversation" });
   // Nothing restarted: Claude goes on where it runs.
   expect(resumeTerminal).not.toHaveBeenCalled();
   info.mockRestore();
@@ -1235,7 +1235,7 @@ it("turns a skill off for this terminal alone, and a plugin the user's settings 
   expect(checkbox("figma")!.getAttribute("aria-checked")).toBe("false");
   await act(async () => checkbox("figma")!.click());
   expect(payloadOf().extensions).toEqual({ plugins: { "figma@claude": true } });
-  expect(host.textContent).toContain("Changes apply when the terminal restarts");
+  expect(host.textContent).toContain("Changes apply when the agent restarts");
   // A stopped terminal starts with the choice anyway: nothing to restart.
   expect(restartNow()).toBeUndefined();
 });
@@ -1466,7 +1466,7 @@ it("says when a list cannot be read, reads it again, and says when it is empty",
     return { ...EXTENSIONS, agents: [] };
   });
   await mountTerminal(terminal());
-  await openTab("Subagents");
+  await openTab("Sub-agents");
   expect(host.querySelector("[role='alert']")?.textContent).toContain("Could not read the list");
   expect(host.querySelector("[role='alert']")?.textContent).toContain("Check that the folder can be read, then try again");
   expect(host.querySelector("[role='alert']")?.textContent).toContain("no access");
@@ -1479,7 +1479,7 @@ it("says when a list cannot be read, reads it again, and says when it is empty",
   await act(async () => retry.click());
   await settle();
   expect(listCalls).toHaveLength(2);
-  expect(host.textContent).toContain("No subagents in api or your Claude folder");
+  expect(host.textContent).toContain("No sub-agent files in api or your Claude folder");
   expect(host.textContent).not.toContain("Changes apply");
 });
 
@@ -1533,12 +1533,12 @@ it("gives a Fleet its header's Edit, named after it, and opens its panel from th
   expect(select("Model")!.textContent).toBe("Your plan's default model");
   expect(select("Shell")).not.toBeNull();
   expect(select("Permissions")).toBeNull();
-  expect(button("Close the fleet")).toBeNull();
+  expect(button("Close the Fleet")).toBeNull();
   expect(button("Duplicate")).toBeNull();
   expect(host.textContent).toContain("Runs with");
   // Said in the fleet's words, never the code's.
   expect(host.textContent?.toLowerCase()).not.toContain("orchestrator");
-  expect(tabs().map((b) => b.textContent)).toEqual(["General", "Skills", "Plugins", "MCP", "Subagents"]);
+  expect(tabs().map((b) => b.textContent)).toEqual(["General", "Skills", "Plugins", "MCP", "Sub-agents"]);
 });
 
 it("renames a fleet on its node; its X closes the panel, not the fleet", async () => {
@@ -1607,7 +1607,7 @@ it("lists the mission's own MCP server once, fixed and on, so it cannot be switc
   const own = checkbox("dummyplane")!;
   expect(own.disabled).toBe(true);
   expect(own.getAttribute("aria-checked")).toBe("true");
-  expect(document.getElementById(own.getAttribute("aria-describedby")!)?.textContent).toBe("The fleet's mission server is always on");
+  expect(document.getElementById(own.getAttribute("aria-describedby")!)?.textContent).toBe("The Fleet's mission server is always on");
   expect(host.querySelector("[data-extension='dummyplane']")?.textContent).toContain("dummyPlane");
   // "Unselect all" turns off what can be switched: the mission's server is not.
   await act(async () => buttonText("Unselect all")!.click());
@@ -1671,7 +1671,7 @@ it("offers a running Fleet to restart on the choice it was changed to, in its ow
   terminalStatusStore.getState().set("f1", { state: "running" });
   await mountFleet();
   await openTab("Skills");
-  expect(host.textContent).toContain("Changes apply when the fleet restarts");
+  expect(host.textContent).toContain("Changes apply when the Fleet restarts");
   await act(async () => checkbox("commit")!.click());
   await act(async () => restartNow()!.click());
   expect(resumeTerminal).toHaveBeenCalledWith("f1");
@@ -2095,7 +2095,7 @@ describe("the Edit panel of a Shell terminal an agent was started in", () => {
 
     await startedByHand("claude");
     // Claude's own Edit panel: its tabs, and its settings, with nothing to restart: the process runs as the shell started it.
-    expect(tabs().map((b) => b.textContent)).toEqual(["General", "Skills", "Plugins", "MCP", "Subagents"]);
+    expect(tabs().map((b) => b.textContent)).toEqual(["General", "Skills", "Plugins", "MCP", "Sub-agents"]);
     expect(select("Model")).not.toBeNull();
     expect(host.textContent).toContain("Effort");
     expect(select("Permissions")).not.toBeNull();

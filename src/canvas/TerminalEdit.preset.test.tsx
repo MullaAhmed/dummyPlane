@@ -132,7 +132,7 @@ describe("a terminal's preset in its edit panel", () => {
     await show(terminal());
     await vi.waitFor(() => expect(presetLine()).not.toBeNull());
     expect(presetLine()?.textContent).toBe("No preset");
-    await vi.waitFor(() => expect(host.textContent).toContain("No Claude presets in this repo yet"));
+    await vi.waitFor(() => expect(host.textContent).toContain("No Claude presets in this project yet"));
     expect(host.textContent).not.toContain("Its own settings here act on top of the preset");
     const create = [...presetLine()!.parentElement!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "New")!;
     expect(create.getAttribute("aria-label")).toBe("New preset");
@@ -155,7 +155,7 @@ describe("a terminal's preset in its edit panel", () => {
     const buttons = () => [...presetLine()!.parentElement!.querySelectorAll<HTMLButtonElement>("button")].map((b) => b.textContent);
     await vi.waitFor(() => expect(buttons()).toContain("New"));
     // Its repo has presets: nothing to say under the choice.
-    expect(host.textContent).not.toContain("presets in this repo yet");
+    expect(host.textContent).not.toContain("presets in this project yet");
     await show(terminal({ presetId: "p1" }));
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
     expect(buttons()).toContain("Edit");
@@ -326,7 +326,7 @@ describe("a terminal's preset in its edit panel", () => {
     // One switch stores the preset's set with that change: the preset's list is never lost to Codex's own defaults.
     await act(async () => box("deploy")!.click());
     expect(nodesStore.getState().nodes.t1?.payload).toMatchObject({ extras: { skills: ["deploy", "review"] } });
-    expect(host.textContent).toContain("Chosen for this terminal");
+    expect(host.textContent).toContain("Chosen for this agent");
     expect(agentPresetsStore.getState().get(PROJECT, "p9")?.skills).toEqual(["review"]);
   });
 });

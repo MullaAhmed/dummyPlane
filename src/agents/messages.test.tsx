@@ -136,7 +136,7 @@ describe("components in English", () => {
     canvasStore.setState({ frames: [] });
     await act(async () => root.render(<AgentsPanel />));
     const byLabel = (label: string) => host.querySelector(`[aria-label="${label}"]`);
-    for (const label of ["New console", "New fleet", "Pause all", "Resume all", "More actions", "Close the panel"]) {
+    for (const label of ["New agent", "New Fleet", "Pause all", "Resume all", "More actions", "Close the panel"]) {
       expect(byLabel(label), label).not.toBeNull();
     }
     const filters = [...host.querySelectorAll<HTMLButtonElement>("[data-filter]")];
@@ -159,7 +159,7 @@ describe("components in English", () => {
     await act(async () => host.querySelector("button")!.click());
     const text = document.body.textContent ?? "";
     for (const heading of ["Agents", "Terminals", "Fleet and boards", "Files"]) expect(text).toContain(heading);
-    expect(text).not.toContain("New console");
+    expect(text).not.toContain("New agent");
     expect(text).toContain("dummyPlane terminal");
     expect(text).toContain("Fleet");
     expect(text).toContain("Plans a big goal and runs several agents");

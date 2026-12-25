@@ -77,7 +77,7 @@ describe("the header's autonomy mark", () => {
 
   it("says Auto on an autonomous agent", async () => {
     await render(<AutonomyMark payload={{ ...claude, autonomous: true }} />);
-    expect(mark()).toBe("Auto");
+    expect(mark()).toBe("Autonomous");
   });
 
   it("says Decider on the Decider", async () => {

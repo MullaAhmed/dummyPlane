@@ -112,7 +112,7 @@ it("says what a change did, with Undo when there is one, and what was refused in
   calls.change.mockResolvedValue(done(["carded", "second"], { undo, refused: [{ id: "cardless", words: "It is running" }] }));
   await act(async () => now.actions.change(["carded", "second", "cardless"], { type: "settle" }));
   const [title, { action, description }] = calls.success.mock.calls[0];
-  expect([title, description, action.label]).toEqual(["Settled 2 chats", "Their sessions ended. A new message brings one back", "Undo"]);
+  expect([title, description, action.label]).toEqual(["Settled 2 chats", "They stopped. A new message brings one back", "Undo"]);
   await act(async () => action.onClick());
   expect(undo).toHaveBeenCalledOnce();
   expect(calls.error).toHaveBeenCalledExactlyOnceWith("Could not change 1 chat", { error: new Error("It is running") });

@@ -59,7 +59,7 @@ describe("a launch the user asks for", () => {
     expect(added().payload).toMatchObject({ cwd: "D:\\code\\api", title: "Claude · api" });
   });
 
-  it("becomes the Default agent: New console then starts the CLI launched last, while it is installed", async () => {
+  it("becomes the Default agent: New agent then starts the CLI launched last, while it is installed", async () => {
     agentsStore.setState({ loaded: true, shells: [], agents: [{ id: "claude", available: true }, { id: "codex", available: true }, { id: "shell", available: true }] } as never);
     launchAt("codex");
     await settle();
@@ -79,7 +79,7 @@ describe("a launch the user asks for", () => {
     expect(added()).toMatchObject({ payload: { agent: "claude", cwd: "D:\\work\\lib", title: "Claude · lib" }, center: { x: 10, y: 20 } });
   });
 
-  it("is what New console does too, with the default agent", async () => {
+  it("is what New agent does too, with the default agent", async () => {
     await launchFolderStore.getState().choose("D:\\work\\lib");
     await newConsole();
     await settle();

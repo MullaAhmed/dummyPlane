@@ -84,7 +84,7 @@ describe("the list of Add agent of a group", () => {
     }
   });
 
-  it("ticks the default agent, the one of New console, and puts the keyboard on it first", async () => {
+  it("ticks the default agent, the one of New agent, and puts the keyboard on it first", async () => {
     detected = found("codex", "gemini");
     agentsStore.setState({ agents: detected });
     await ask();
@@ -138,7 +138,7 @@ describe("the list of Add agent of a group", () => {
     vi.mocked(addAgentToGroup).mockRejectedValueOnce(new Error("no folder"));
     await ask();
     await act(async () => void items()[0].click());
-    expect(toastError).toHaveBeenCalledWith("Could not launch the agent", expect.objectContaining({ error: expect.any(Error) }));
+    expect(toastError).toHaveBeenCalledWith("Could not start the agent", expect.objectContaining({ error: expect.any(Error) }));
     expect(menu()).toBeNull();
   });
 

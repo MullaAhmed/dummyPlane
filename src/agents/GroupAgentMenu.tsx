@@ -26,7 +26,7 @@ interface Asked {
  * The list of agents a group's "Add an agent" offers (the group ring's wedge, the palette's Add an agent…), at the point asked
  * for, in the same menu as "Other agent…" (./OtherAgentMenu.tsx) and the layouts of "Arrange as…" (./PointMenu.tsx): the
  * agents found on this machine, the Shell with them, and no more (an agent that is not installed is not listed; a Custom
- * command and Ollama, which need a command or a model first, are the ＋ menu's). The default agent, the one of "New console",
+ * command and Ollama, which need a command or a model first, are the ＋ menu's). The default agent, the one of "New agent",
  * is ticked and under the keyboard first. Up and Down move, Enter or a click starts the agent in the group's next free cell,
  * or the one nearest the request's `place` when it carries one (./groups.ts addAgentToGroup), Escape closes and starts nothing. It answers by itself, mounted once in the app: the group
  * need not be listed in the Agents panel, nor the panel open.

@@ -464,7 +464,7 @@ async function assignChat(fleetId: string, member: Member, text: string, awaited
   updateMember(fleetId, id, { sentAt: Date.now(), brief: undefined });
 }
 
-/** "Launch the mission": the plan's go-ahead. A second click while it launches does nothing. */
+/** "Start the mission": the plan's go-ahead. A second click while it launches does nothing. */
 export async function launchMission(fleetId: string): Promise<void> {
   const record = nodesStore.getState().nodes[fleetId];
   const mission = missionOf(record);
