@@ -63,3 +63,22 @@ it("draws a submenu out of its menu, whose scrolling and glass would cut it to a
   expect(submenu.closest("[data-slot='dropdown-menu-content']")).toBeNull();
   await act(async () => root.unmount());
 });
+
+it("greys a destructive row that cannot act by its ink: no red is left on it to read as ready", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <DropdownMenu open>
+        <DropdownMenuTrigger>⋯</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem variant="destructive" disabled>Delete</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    ),
+  );
+  const row = document.querySelector("[role='menuitem'][data-disabled]")!;
+  expect([...row.classList]).toEqual(expect.arrayContaining(["data-[variant=destructive]:data-disabled:text-dp-text-3", "data-[variant=destructive]:data-disabled:opacity-100", "data-[variant=destructive]:data-disabled:*:[svg]:text-dp-text-3"]));
+  await act(async () => root.unmount());
+  host.remove();
+});
