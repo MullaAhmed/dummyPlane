@@ -566,14 +566,14 @@ describe("a closed canvas", () => {
   });
 
   it("keeps its name from new canvases, and gives way to an open one that took it", async () => {
-    fakeBackend(["Workspace 1", "Workspace 2"]);
+    fakeBackend(["Canvas 1", "Canvas 2"]);
     await state().load("p1");
     await state().close("w1");
     await state().create();
-    expect(names()).toEqual(["Workspace 2", "Workspace 3"]);
-    await state().rename("w2", "workspace 1");
+    expect(names()).toEqual(["Canvas 2", "Canvas 3"]);
+    await state().rename("w2", "canvas 1");
     await state().reopen("w1");
-    expect(names()).toEqual(["workspace 1", "Workspace 3", "Workspace 1 (2)"]);
+    expect(names()).toEqual(["canvas 1", "Canvas 3", "Canvas 1 (2)"]);
   });
 
   it("opens again at the start of a project with no open canvas, rather than an empty one", async () => {

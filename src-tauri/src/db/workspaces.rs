@@ -447,6 +447,8 @@ mod tests {
                 let closed = list_closed(conn, &p)?;
                 assert_eq!(closed.len(), 1);
                 assert_eq!((closed[0].name.as_str(), closed[0].nodes.len()), ("A", 2));
+                // A save that comes late, naming no node, drops none.
+                scenes::save(conn, &a.id, "[]", "{}", &[])?;
                 // The last open one stays; closing a closed one again changes nothing.
                 assert_eq!(close(conn, &b.id).unwrap_err().kind(), "invalidInput");
                 assert_eq!(delete(conn, &b.id).unwrap_err().kind(), "invalidInput");

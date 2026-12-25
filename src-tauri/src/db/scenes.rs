@@ -74,7 +74,8 @@ pub fn load(conn: &Connection, workspace_id: &str) -> AppResult<WorkspaceData> {
 }
 
 /// Saves the scene and, in the same transaction, deletes the nodes of this workspace
-/// that are no longer on it (their scrollback follows by cascade).
+/// that are no longer on it (their scrollback follows by cascade). A closed canvas is left as it is: a save that
+/// comes after its close would name none of its nodes, and drop them all.
 pub fn save(
     conn: &mut Connection,
     workspace_id: &str,
@@ -83,6 +84,15 @@ pub fn save(
     node_ids: &[String],
 ) -> AppResult<()> {
     let tx = conn.transaction()?;
+    let closed: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = ?1 AND closed_at IS NOT NULL)",
+        [workspace_id],
+        |row| row.get(0),
+    )?;
+    if closed {
+        log::warn!("scene of {workspace_id} not saved: its canvas was closed meanwhile");
+        return Ok(());
+    }
     tx.execute(
         "INSERT INTO scenes (workspace_id, elements_json, app_state_json, updated_at) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(workspace_id) DO UPDATE SET elements_json = excluded.elements_json,

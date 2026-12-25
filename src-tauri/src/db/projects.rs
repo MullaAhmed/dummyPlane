@@ -90,7 +90,7 @@ pub fn create(conn: &Connection, path: &str) -> AppResult<Project> {
         "INSERT INTO projects (id, name, path, position, created_at, last_opened_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
         params![id, name_from_path(&path), path, position, now],
     )?;
-    workspaces::create(&tx, &id, "Workspace 1", "canvas")?;
+    workspaces::create(&tx, &id, "Canvas 1", "canvas")?;
     tx.commit()?;
     get(conn, &id)
 }
@@ -410,7 +410,7 @@ mod tests {
                     .into_iter()
                     .map(|w| w.name)
                     .collect();
-                assert_eq!(first, vec!["Workspace 1"]);
+                assert_eq!(first, vec!["Canvas 1"]);
                 Ok(())
             })
             .unwrap();
