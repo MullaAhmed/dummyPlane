@@ -23,6 +23,7 @@ export const conversationMessages = defineMessages({
   sessionLine: (id: string, title: string, where: string) => `- session ${id}: ${title}${where}`,
   archived: "archived",
   onCard: (name: string) => `on the canvas as ${name}`,
+  onClosed: (name: string, canvas: string) => `${name}'s, on the closed canvas "${canvas}": only the user opens it again`,
   inTerminal: (name: string) => `held by ${name}'s terminal`,
   opened: (name: string) => `${name} opened beside you with that conversation. Link it with link_agent to talk to it.`,
   already: (name: string) => `${name} shows that conversation already: nothing was opened.`,

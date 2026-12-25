@@ -12,7 +12,7 @@ import { addProject } from "@/home/addProject";
 import { focusCommandBar } from "@/shell/commandBarFocus";
 import { closeWindow, minimizeWindow, toggleMaximizeWindow, windowStore } from "@/shell/windowState";
 import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
-import { removeWorkspace } from "@/shell/workspaceActions";
+import { closeTab, deleteCanvas, reopenLast } from "@/shell/workspaceActions";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
@@ -34,7 +34,7 @@ vi.mock("@/canvas/viewActions", () => ({ fitScene: vi.fn(), zoomTo: vi.fn() }));
 vi.mock("@/agents/waitingAgents", () => ({ currentWaitingAgents: vi.fn(() => []) }));
 vi.mock("../goToRun", () => ({ goToNextWaiting: vi.fn() }));
 vi.mock("@/shell/commandBarFocus", () => ({ focusCommandBar: vi.fn() }));
-vi.mock("@/shell/workspaceActions", () => ({ removeWorkspace: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/shell/workspaceActions", () => ({ closeTab: vi.fn(() => Promise.resolve()), deleteCanvas: vi.fn(() => Promise.resolve()), reopenLast: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/suggestions/analyst", () => ({ startHarnessReview: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/app/about", () => ({ showAbout: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/home/addProject", () => ({ addProject: vi.fn(() => Promise.resolve()) }));
@@ -254,13 +254,29 @@ describe("Workspaces", () => {
     await find(WORKSPACES, "workspace.rename").run(busy);
     expect(pendingUiRequest()).toEqual({ kind: "renameWorkspace", id: "w1" });
     await find(WORKSPACES, "workspace.delete").run(busy);
-    expect(removeWorkspace).toHaveBeenCalledWith(expect.objectContaining({ id: "w1" }), 0);
+    expect(deleteCanvas).toHaveBeenCalledWith(expect.objectContaining({ id: "w1" }));
+    await find(WORKSPACES, "workspace.close").run(busy);
+    expect(closeTab).toHaveBeenCalledWith(expect.objectContaining({ id: "w1" }));
   });
 
   it("never deletes the last workspace", () => {
     expect(find(WORKSPACES, "workspace.delete").available(busy)).toBe(true);
     workspacesStore.setState({ workspaces: [{ id: "w1", projectId: "p1", name: "Workspace 1", position: 0, pantheon: null }] } as never);
     expect(find(WORKSPACES, "workspace.delete").available(busy)).toBe(false);
+    expect(find(WORKSPACES, "workspace.close").available(busy)).toBe(false);
+  });
+
+  it("opens a closed canvas again, only while one is closed", async () => {
+    workspacesStore.setState({ closed: [] });
+    expect(find(WORKSPACES, "workspace.reopen").available(busy)).toBe(false);
+    expect(find(WORKSPACES, "workspace.closed").available(busy)).toBe(false);
+    workspacesStore.setState({ closed: [{ id: "w9" }] } as never);
+    expect(find(WORKSPACES, "workspace.reopen").shortcut).toBe("Ctrl+Shift+T");
+    await find(WORKSPACES, "workspace.reopen").run(busy);
+    expect(reopenLast).toHaveBeenCalled();
+    await find(WORKSPACES, "workspace.closed").run(busy);
+    expect(pendingUiRequest()).toEqual({ kind: "closedCanvases" });
+    workspacesStore.setState({ closed: [] });
   });
 });
 

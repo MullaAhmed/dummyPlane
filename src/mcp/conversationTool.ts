@@ -44,7 +44,7 @@ const day = (at: number) => (at > 0 ? new Date(at).toISOString().slice(0, 10) : 
 
 function line(conversation: Conversation): string {
   const m = t();
-  const where = [conversation.folder, day(conversation.at), conversation.archived ? m.archived : "", conversation.card ? (conversation.card.terminal ? m.inTerminal(conversation.card.name) : m.onCard(conversation.card.name)) : ""].filter(Boolean).join(", ");
+  const where = [conversation.folder, day(conversation.at), conversation.archived ? m.archived : "", conversation.card ? (conversation.card.closed ? m.onClosed(conversation.card.name, conversation.card.closed) : conversation.card.terminal ? m.inTerminal(conversation.card.name) : m.onCard(conversation.card.name)) : ""].filter(Boolean).join(", ");
   const tail = where ? ` (${where})` : "";
   return conversation.kind === "chat" ? m.chatLine(conversation.id, conversation.title, tail) : m.sessionLine(conversation.id, conversation.title, tail);
 }

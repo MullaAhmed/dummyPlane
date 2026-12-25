@@ -89,6 +89,18 @@ export const setWorkspaceFolder = (id: string, folder: string | null) =>
   write(() => call<void>("set_workspace_folder", { id, folder }));
 export const renameWorkspace = (id: string, name: string) =>
   write(() => call<void>("rename_workspace", { id, name }));
+/** A closed canvas and the rows of its agents, Fleets, boards and quick notes: what its line in a list says. */
+export interface ClosedCanvasRow {
+  id: string;
+  name: string;
+  closedAt: number;
+  nodes: StoredNode[];
+}
+/** Closes a canvas and stops its terminals: every row of it stays. Refused on the last open canvas. */
+export const closeWorkspace = (id: string) => write(() => call<void>("close_workspace", { id }));
+export const reopenWorkspace = (id: string) => write(() => call<Workspace>("reopen_workspace", { id }));
+/** The last closed first. */
+export const listClosedWorkspaces = (projectId: string) => call<ClosedCanvasRow[]>("list_closed_workspaces", { projectId });
 export const deleteWorkspace = (id: string) => write(() => call<void>("delete_workspace", { id }));
 export const saveScene = (workspaceId: string, elementsJson: string, appStateJson: string, nodeIds: string[]) =>
   write(() => call<void>("save_scene", { workspaceId, elementsJson, appStateJson, nodeIds }));

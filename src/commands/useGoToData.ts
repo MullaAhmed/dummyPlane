@@ -26,6 +26,7 @@ export function useGoToData(): { items: GoToItem[]; loading: boolean } {
   const activeProjectId = useProjects((s) => s.activeId);
   const workspaces = useWorkspaces((s) => s.workspaces);
   const activeWorkspaceId = useWorkspaces((s) => s.activeId);
+  const closed = useWorkspaces((s) => s.closed);
   const nodes = useNodes((s) => s.nodes);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const activities = useActivities();
@@ -65,6 +66,6 @@ export function useGoToData(): { items: GoToItem[]; loading: boolean } {
   // A workspace's "N working": its agents at work, as its tab's badge counts them.
   const working = Object.fromEntries(workspaces.map((w) => [w.id, tallyAgents(workspaceNodeIds(nodes, w.id), nodes, statuses, activities, subagents).working]));
   // At home no project is open, even if "All projects…" kept the last one's id.
-  const items = goToItems({ home, projects, activeProjectId: home ? null : activeProjectId, workspaces, activeWorkspaceId, scenes, nodes, working });
+  const items = goToItems({ home, projects, activeProjectId: home ? null : activeProjectId, workspaces, closed, activeWorkspaceId, scenes, nodes, working });
   return { items, loading: !home && workspaces.some((w) => !(w.id in scenes)) };
 }

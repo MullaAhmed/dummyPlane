@@ -47,7 +47,7 @@ function unheard(seen: SeenLink): string | null {
   if (standing === "projectClosed") return l.projectClosed(name, placeOf(seen.peer, seen.own).name);
   if (standing === "starting" || standing === "closed" || standing === "projectGone") return l[standing](name);
   if (standing === "manager") return l.managerNow(name);
-  return l[standing as "reported" | "resting" | "stopped" | "tabClosed"](name, whereOf(seen));
+  return l[standing as "reported" | "resting" | "stopped" | "tabClosed" | "canvasClosed"](name, whereOf(seen));
 }
 
 /**

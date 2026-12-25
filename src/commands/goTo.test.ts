@@ -47,6 +47,13 @@ const input = (fields: Partial<GoToInput> = {}): GoToInput => ({
 });
 
 describe("goToItems", () => {
+  it("lists the closed canvases after the open ones, found by an agent on them too", () => {
+    const items = goToItems(input({ closed: [{ id: "w9", name: "Sign-in", closedAt: 5, agents: [{ id: "a", name: "Robin" }], consoles: 0, boards: [], notes: 0, nodes: {} }] }));
+    expect(items.map((i) => i.kind).slice(5)).toEqual(["workspace", "workspace", "closed", "project", "project"]);
+    expect(goToSections(items, "robin").map((s) => [s.label, s.items.map((i) => i.label)])).toEqual([["Closed canvases", ["Sign-in"]]]);
+    expect(items.find((i) => i.kind === "closed")).toMatchObject({ workspaceId: "w9", closed: { at: 5, names: ["Robin"] } });
+  });
+
   it("lists the workspace on screen first, then the others in tab order, terminals in Ctrl+Tab order", () => {
     const items = goToItems(input());
     expect(items.filter((i) => i.kind === "terminal").map((i) => i.label)).toEqual(["Cyclops", "Cyborg", "Batman"]);

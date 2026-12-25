@@ -57,7 +57,7 @@ describe("the registry", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const shortcuts = COMMANDS.flatMap((c) => (c.shortcut ? [c.shortcut] : []));
     expect(new Set(shortcuts).size).toBe(shortcuts.length);
-    expect(new Set(shortcuts)).toEqual(new Set(["Ctrl+Tab", "Ctrl+Shift+Tab", "Ctrl+P", "Ctrl+Shift+P", "Shift+Escape", "Ctrl+Shift+A", "Ctrl+G", "Ctrl+Shift+G", "Ctrl+Shift+B", "Ctrl+Shift+M", "Ctrl+,"]));
+    expect(new Set(shortcuts)).toEqual(new Set(["Ctrl+Tab", "Ctrl+Shift+Tab", "Ctrl+P", "Ctrl+Shift+P", "Shift+Escape", "Ctrl+Shift+A", "Ctrl+G", "Ctrl+Shift+G", "Ctrl+Shift+B", "Ctrl+Shift+M", "Ctrl+Shift+T", "Ctrl+,"]));
   });
 
   it("offers the terminal steps only with terminals, the palette everywhere", () => {
@@ -204,7 +204,7 @@ it("a failed command says what its button says", async () => {
   expect(errorToasts(error)).toEqual([
     { title: "Could not duplicate the terminal", description: "boom" },
     { title: "Could not create the workspace", description: "boom" },
-    { title: "Could not delete the workspace", description: "boom" },
+    { title: "Could not delete the canvas", description: "boom" },
     { title: "Could not create the fleet", description: "boom" },
   ]);
 });

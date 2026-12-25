@@ -23,7 +23,8 @@ it("names one action with one word across the menus and the palette (final revie
   expect(labels["group.linkFleet"].label).toBe("Link a Fleet");
   expect(labels["fleet.link"].label).toBe("Link");
   expect(labels["project.close"].label).toBe("Close the project");
-  expect(labels["workspace.delete"].label).toBe("Delete the workspace");
+  expect(labels["workspace.delete"].label).toBe("Delete this canvas…");
+  expect(labels["workspace.close"].label).toBe("Close this canvas");
   expect(labels["group.close"].label).toBe("Close the group");
   expect(labels["group.rename"].label).toBe("Rename the group");
 });

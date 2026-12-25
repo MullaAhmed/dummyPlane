@@ -3,6 +3,7 @@ import { viewportCenter } from "@/agents/placement";
 import type { Point } from "@/agents/terminals";
 import { showNode } from "@/canvas/arrive";
 import { canvasStore } from "@/canvas/canvasStore";
+import { goToNode } from "@/commands/goToRun";
 import { useUiRequest } from "@/commands/uiRequests";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -100,7 +101,9 @@ export function ConversationPicker() {
       return;
     }
     setAt(undefined);
-    showNode(opened.nodeId);
+    // On another canvas, or one just opened again: it is gone to once its canvas is on screen.
+    if (opened.workspaceId !== workspaceId) goToNode(opened.workspaceId, opened.nodeId, conversation.title, true);
+    else showNode(opened.nodeId);
   };
 
   const row = (conversation: Conversation) => {
@@ -109,7 +112,7 @@ export function ConversationPicker() {
       conversation.at > 0 ? formatAgo(conversation.at) : "",
       folder,
       conversation.archived ? t.archived : "",
-      conversation.card ? (conversation.card.terminal ? t.inTerminal(conversation.card.name) : t.onCanvas(conversation.card.name)) : "",
+      conversation.card ? (conversation.card.closed ? t.onClosed(conversation.card.closed) : conversation.card.terminal ? t.inTerminal(conversation.card.name) : t.onCanvas(conversation.card.name)) : "",
     ].filter(Boolean);
     return (
       <Button

@@ -24,17 +24,21 @@ export const commandsMessages = defineMessages({
     failedLike: {
       "terminal.duplicate": "Could not duplicate the terminal",
       "workspace.new": "Could not create the workspace",
-      "workspace.delete": "Could not delete the workspace",
+      "workspace.close": "Could not close the tab",
+      "workspace.reopen": "Could not open the canvas again",
+      "workspace.delete": "Could not delete the canvas",
       "group.linkFleet": "Could not create the fleet",
     } as Record<string, string | undefined>,
     goTo: {
-      sections: { terminal: "Agents", group: "Groups", fleet: "Fleets", workspace: "Workspaces", project: "Projects", file: "Files" },
+      sections: { terminal: "Agents", group: "Groups", fleet: "Fleets", workspace: "Workspaces", closed: "Closed canvases", project: "Projects", file: "Files" },
       // Words split on spaces: "orchestrator", the fleet's former name, still finds it.
-      keywords: { group: "group", fleet: "fleet orchestrator", workspace: "workspace", tab: "tab" },
+      keywords: { group: "group", fleet: "fleet orchestrator", workspace: "canvas workspace", closed: "closed", tab: "tab" },
       members: (count: number) => plural(count, "agent", "agents"),
       linked: (count: number) => `linked to ${count}`,
       working: (count: number) => `${count} working`,
       shown: "shown",
+      /** At the end of a closed canvas's line: what Enter does. */
+      opensAgain: "opens it again",
       /** The last line of a search: past chats are not on a canvas, so nothing above can list them. */
       conversations: (words: string) => `Search past conversations for “${clip(words, 40)}”`,
       openFailed: "Could not open the project",

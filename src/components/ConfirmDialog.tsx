@@ -15,7 +15,7 @@ export function ConfirmDialog() {
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{pending?.title}</DialogTitle>
-          <DialogDescription>{pending?.description}</DialogDescription>
+          <DialogDescription className="whitespace-pre-line">{pending?.description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <QuietButton onClick={() => answerConfirm(false)}>{pending?.cancel}</QuietButton>

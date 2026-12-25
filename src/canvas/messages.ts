@@ -39,7 +39,7 @@ export const canvasMessages = defineMessages(
       unlinked: (name: string) => `Unlinked ${name}`,
       undo: "Undo",
       /** Where it stands, when its own state has no word for it (`@/agents/elsewhere/standing`). */
-      words: { tabClosed: "Not opened", projectClosed: "Not opened", closed: "Closed", projectGone: "Removed" },
+      words: { tabClosed: "Not opened", canvasClosed: "Canvas closed", projectClosed: "Not opened", closed: "Closed", projectGone: "Removed" },
       /** Why a message does not reach it, and what to do. */
       hints: {
         reported: "It has reported, so no message reaches it",
@@ -47,6 +47,7 @@ export const canvasMessages = defineMessages(
         stopped: "Start it again to message it",
         manager: "It runs a mission now, and answers its team alone",
         tabClosed: "Open its tab once to message it",
+        canvasClosed: "Open its canvas again to message it",
         projectClosed: "Open its project once to message it",
         closed: "This agent was closed",
         projectGone: "Its project was removed from dummyPlane",

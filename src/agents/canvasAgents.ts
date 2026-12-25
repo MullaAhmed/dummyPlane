@@ -24,6 +24,13 @@ export async function readCanvasAgents(projectId: string): Promise<void> {
   canvasAgentsStore.setState((s) => ({ byProject: { ...s.byProject, [projectId]: agents } }));
 }
 
+/** Drops the agents of a canvas that was closed: they are counted, followed and told of no more. */
+export function forgetCanvasAgents(workspaceId: string) {
+  canvasAgentsStore.setState((s) => ({
+    byProject: Object.fromEntries(Object.entries(s.byProject).map(([id, agents]) => [id, Object.fromEntries(Object.entries(agents).filter(([, record]) => record.workspaceId !== workspaceId))])),
+  }));
+}
+
 /** `nodes`, with the agents of the canvases not read since: a canvas once read says itself which of them are there. */
 export function withUnreadAgents(nodes: Agents, byProject: Readonly<Record<string, Agents>>): Agents {
   const unread = Object.values(byProject).flatMap((agents) => Object.entries(agents).filter(([, record]) => cachedElements(record.workspaceId) === undefined));

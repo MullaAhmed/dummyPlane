@@ -8,7 +8,9 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { notify } from "./events";
 import type { Member, Mission } from "./mission";
-import { installMissionRestore, isRestoring } from "./restore";
+import { installMissionRestore, isRestoring, pauseMission } from "./restore";
+import { isFleetClosed } from "./store";
+import { agentActivityStore } from "@/store/agentActivity";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/nodes/terminal/registry", () => ({ relaunchTerminal: vi.fn() }));
@@ -148,5 +150,40 @@ describe("a mission dummyPlane's restart stopped", () => {
     watching();
     expect(relaunchTerminal).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledExactlyOnceWith("chef", expect.stringContaining("the terminal of its Manager (Manager) is no longer on the canvas: its team stays stopped"));
+  });
+});
+
+describe("a mission whose canvas was closed, then opened again", () => {
+  it("stays held until the person starts its Fleet or its Manager, though it ran earlier in the session", async () => {
+    await mission([member("batman", "Batman")]);
+    const watching = installMissionRestore(["chef", "m1", "batman"]);
+    resumeByHand("chef");
+    pauseMission("chef");
+    for (const id of ["chef", "m1", "batman"]) terminalStatusStore.getState().remove(id);
+    // An agent of its team started by hand is not the mission.
+    resumeByHand("batman");
+    expect(isFleetClosed("chef")).toBe(true);
+    terminalStatusStore.getState().remove("batman");
+    resumeByHand("m1");
+    expect(isFleetClosed("chef")).toBe(false);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled());
+    watching();
+    expect(vi.mocked(relaunchTerminal).mock.calls.map(([id]) => id)).toEqual(["batman"]);
+  });
+
+  it("run by a chat, waits for that chat's work: a chat reads as running as soon as it shows", async () => {
+    await mission([member("batman", "Batman")]);
+    const manager = nodesStore.getState().nodes.m1;
+    nodesStore.setState((s) => ({ nodes: { ...s.nodes, m1: { ...manager, payload: { ...manager.payload, engine: { threadId: "t", model: "m" } } } as never } }));
+    const watching = installMissionRestore([]);
+    pauseMission("chef");
+    resumeByHand("m1");
+    expect(isFleetClosed("chef")).toBe(true);
+    expect(relaunchTerminal).not.toHaveBeenCalled();
+    agentActivityStore.setState({ activities: { m1: { activity: "working", since: 1 } } } as never);
+    expect(isFleetClosed("chef")).toBe(false);
+    await vi.waitFor(() => expect(relaunchTerminal).toHaveBeenCalled());
+    watching();
+    agentActivityStore.setState({ activities: {} });
   });
 });

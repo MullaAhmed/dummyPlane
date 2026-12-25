@@ -5,7 +5,8 @@ import { cardOfThread, openThread } from "./openThread";
 import { emptyShell } from "./shell";
 import { shellStore } from "./roster";
 
-const mocks = vi.hoisted(() => ({ loadScene: vi.fn(), placeChatOf: vi.fn() }));
+const mocks = vi.hoisted(() => ({ loadScene: vi.fn(), placeChatOf: vi.fn(), reopenCanvas: vi.fn() }));
+vi.mock("@/shell/workspaceActions", () => ({ reopenCanvas: mocks.reopenCanvas }));
 vi.mock("@/canvas/sceneCache", () => ({ loadScene: mocks.loadScene }));
 vi.mock("./placeChat", () => ({ placeChatOf: mocks.placeChatOf }));
 vi.mock("./roster", async () => ({ shellStore: (await import("zustand")).createStore(() => ({ shell: {} })) }));
@@ -21,7 +22,7 @@ beforeEach(() => {
   mocks.loadScene.mockResolvedValue({});
   mocks.placeChatOf.mockResolvedValue("new");
   nodesStore.setState({ nodes: {}, isClosed: (id) => closed.has(id) });
-  workspacesStore.setState({ workspaces: [{ id: "w1", kind: "canvas" }, { id: "w2", kind: "canvas" }, { id: "w3", kind: "code" }] as never });
+  workspacesStore.setState({ closed: [], workspaces: [{ id: "w1", kind: "canvas" }, { id: "w2", kind: "canvas" }, { id: "w3", kind: "code" }] as never });
   shellStore.setState({ shell: { ...emptyShell, records: { t1: thread }, projects: { p1: { id: "p1", title: "Example", workspaceRoot: "C:/Work/example-project" } } } });
 });
 
@@ -45,6 +46,17 @@ describe("openThread", () => {
   it("goes to the card a chat has, and places none", async () => {
     nodesStore.setState({ nodes: { n1: card("t1") } });
     await expect(openThread("w1", "t1", AT)).resolves.toEqual({ workspaceId: "w2", nodeId: "n1" });
+    expect(mocks.placeChatOf).not.toHaveBeenCalled();
+  });
+
+  it("opens the closed canvas that holds its card, and never places a second one", async () => {
+    workspacesStore.setState({ closed: [{ id: "w9", name: "Sign-in", closedAt: 1, agents: [{ id: "n9", name: "Robin", threadId: "t1" }], consoles: 0, boards: [], notes: 0, nodes: { n9: "Robin" } }] });
+    mocks.reopenCanvas.mockResolvedValue(true);
+    await expect(openThread("w1", "t1", AT)).resolves.toEqual({ workspaceId: "w9", nodeId: "n9" });
+    expect(mocks.reopenCanvas).toHaveBeenCalledExactlyOnceWith("w9", { nodeId: "n9" });
+    // It would not open: said, rather than a second card made.
+    mocks.reopenCanvas.mockResolvedValue(false);
+    await expect(openThread("w1", "t1", AT)).rejects.toThrow(/closed canvas/);
     expect(mocks.placeChatOf).not.toHaveBeenCalled();
   });
 

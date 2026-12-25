@@ -48,3 +48,21 @@ it("stops the chats of a deleted workspace, and no other", async () => {
   expect(commands).not.toContain("engine_unbind_chat b");
   expect(Object.keys(nodesStore.getState().nodes)).toEqual(["b"]);
 });
+
+it("keeps what was written in the chats of a closed canvas, and closes their browser tabs", async () => {
+  mockIPC(() => undefined);
+  const connection = new FakeConnection();
+  const call = vi.spyOn(connection, "call");
+  const link = superviseEngine({ connect: () => Promise.resolve(connection), probe: () => Promise.resolve(), isBlocked: () => false });
+  mocks.link = link;
+  link.want();
+  await vi.waitFor(() => expect(link.connection).toBe(connection));
+  nodesStore.setState({ nodes: { c: chat("w1", "t-c") } });
+  chatStore.getState().setDraft("c", "not sent yet");
+
+  forgetWorkspaces(["w1"], { kept: true });
+
+  expect(chatStore.getState().drafts.c).toBe("not sent yet");
+  expect(nodesStore.getState().nodes).toEqual({});
+  expect((call.mock.calls as unknown as [string, unknown][]).some(([tag, payload]) => tag === "preview.list" && (payload as { threadId?: string }).threadId === "t-c")).toBe(true);
+});

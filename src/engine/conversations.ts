@@ -10,7 +10,9 @@ import type { Point } from "@/agents/terminals";
 import { messages } from "@/i18n";
 import { claudeSessionInfo, claudeSessionLive, claudeSessionsList, type ClaudeSession } from "@/ipc/claudeSessions";
 import type { ChatMode } from "@/nodes/types";
+import { closedHolding } from "@/store/closedCanvases";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
+import { workspacesStore } from "@/store/workspaces";
 import { stricter } from "./chatMode";
 import { messageOf, type EngineConnection } from "./connection";
 import { firstShell, sameFolder } from "./engine";
@@ -19,7 +21,7 @@ import { searchMessages } from "./manage/changes";
 import { nodeOfThread } from "./nodes";
 import { launchModel } from "./launchChat";
 import { engineMessages } from "./messages";
-import { cardOfThread } from "./openThread";
+import { cardOfThread, closedCardOf, reopenOn } from "./openThread";
 import { placeChatOf } from "./placeChat";
 import type { Raw } from "./reducer";
 import { connected, forget, gateThread, holdBack, importSession, isImportOf, unarchive } from "./sessions";
@@ -39,8 +41,8 @@ export interface Conversation {
   archived?: true;
   /** The line of a message that has the words, where the title does not. */
   line?: string;
-  /** The card that shows it already: its chat's, or the terminal that holds the session ("Continue as chat" there). */
-  card?: { nodeId: string; name: string; terminal?: true };
+  /** The card that shows it already: its chat's, or the terminal that holds the session ("Continue as chat" there). `closed`: the closed canvas it stands on. */
+  card?: { nodeId: string; name: string; terminal?: true; closed?: string };
 }
 
 /**
@@ -78,6 +80,17 @@ const terminalOfSession = (sessionId: string) =>
     return !nodesStore.getState().isClosed(id) && payload !== undefined && !payload.engine && payload.sessionId === sessionId;
   })?.[0];
 
+/** The agent of a closed canvas whose terminal holds session `sessionId`. */
+const closedTerminalOf = (sessionId: string) => closedHolding(workspacesStore.getState().closed, (agent) => agent.sessionId === sessionId);
+type Held = NonNullable<ReturnType<typeof closedCardOf>>;
+const closedCard = ({ canvas, agent }: Held) => ({ nodeId: agent.id, name: agent.name, closed: canvas.name });
+
+/** An agent of a closed canvas has the conversation: the person gets the canvas open again on it, an agent is told where it is. */
+async function onClosed({ canvas, agent }: Held, at: OpenAt): Promise<Opened> {
+  if (at.by) return { ok: false, why: t().why.onClosedCanvas(agent.name, canvas.name) };
+  return { ok: true, ...(await reopenOn(canvas.id, agent.id)), already: true };
+}
+
 const holds = (title: string, words: readonly string[]) => words.every((word) => title.toLowerCase().includes(word));
 
 /** How long the search of the messages is waited for. */
@@ -112,6 +125,7 @@ export async function conversations(query: { words?: string; folder?: string; li
     .filter(([id, { record }]) => !heldImport(id, record))
     .map(([id, { record, archived }]): Conversation => {
       const card = cardOfChat(id);
+      const shut = card ? null : closedCardOf(id);
       return {
         kind: "chat",
         id,
@@ -119,7 +133,7 @@ export async function conversations(query: { words?: string; folder?: string; li
         folder: folderOf(record),
         at: timeOf(record.updatedAt),
         ...(archived ? { archived: true as const } : {}),
-        ...(card ? { card: { nodeId: card, name: nameOf(card) } } : {}),
+        ...(card ? { card: { nodeId: card, name: nameOf(card) } } : shut ? { card: closedCard(shut) } : {}),
       };
     })
     .filter((chat) => !query.folder || (chat.folder !== undefined && sameFolder(chat.folder, query.folder)))
@@ -134,13 +148,14 @@ export async function conversations(query: { words?: string; folder?: string; li
     .slice(0, limit)
     .map((session): Conversation => {
       const terminal = terminalOfSession(session.id);
+      const shut = terminal ? null : closedTerminalOf(session.id);
       return {
         kind: "session",
         id: session.id,
         title: session.first ?? session.id,
         folder: session.cwd,
         at: session.modifiedMs,
-        ...(terminal ? { card: { nodeId: terminal, name: nameOf(terminal), terminal: true as const } } : {}),
+        ...(terminal ? { card: { nodeId: terminal, name: nameOf(terminal), terminal: true as const } } : shut ? { card: { ...closedCard(shut), terminal: true as const } } : {}),
       };
     });
   const titled = [...chats, ...sessions];
@@ -188,6 +203,8 @@ export function openConversation(target: ConversationTarget, at: OpenAt): Promis
 async function openChatThread(threadId: string, at: OpenAt): Promise<Opened> {
   const card = await cardOfThread(threadId);
   if (card) return { ok: true, ...card, already: true };
+  const shut = closedCardOf(threadId);
+  if (shut) return onClosed(shut, at);
   const connection = await connected();
   const { rows, folderOf } = await threadsOf(connection);
   const row = rows[threadId];
@@ -235,20 +252,22 @@ async function openSession(sessionId: string, at: OpenAt, home = false): Promise
   if (session.engine && !home) return { ok: false, why: why.chatsOwn };
   const terminal = terminalOfSession(sessionId);
   if (terminal) return { ok: false, why: why.inTerminal(nameOf(terminal)), card: terminal };
+  const shut = closedTerminalOf(sessionId);
+  if (shut) return onClosed(shut, at);
   // Carried into a chat already (its card on a canvas, or closed since): that chat, as it was set up, never gated again.
   const chat = Object.entries(rows).find(([id, { record }]) => isImportOf(id, sessionId) && !heldImport(id, record))?.[0];
   if (chat) return openChatThread(chat, at);
   if (await claudeSessionLive(sessionId).catch(() => false)) return { ok: false, why: why.live };
   const cwd = session.cwd;
   if (!cwd) return { ok: false, why: why.noTranscript };
-  const imported = await importSession(connection, sessionId, cwd, (id) => cardOfChat(id) !== undefined);
+  const imported = await importSession(connection, sessionId, cwd, (id) => cardOfChat(id) !== undefined || closedCardOf(id) !== null);
   let brought = imported.others;
   let onKit: string | undefined;
   let placed = false;
   const { threadId } = imported;
   try {
     if (!threadId) return { ok: false, why: t().notImported };
-    if (cardOfChat(threadId)) return { ok: false, why: why.chatAlready };
+    if (cardOfChat(threadId) || closedCardOf(threadId)) return { ok: false, why: why.chatAlready };
     markGating(threadId, true);
     brought = [...brought, threadId];
     const mode = stricter("auto", at.ceiling ?? "auto");

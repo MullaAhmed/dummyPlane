@@ -9,8 +9,8 @@ import { openChatView } from "@/chat/chatViewStore";
 export async function showChatThread(threadId: string, options: { environmentId?: string } = {}): Promise<boolean> {
   if (options.environmentId !== undefined && options.environmentId !== ownEnvironment) return false;
   // Loaded on use: the canvas's scenes are not the App's to load at its start.
-  const { cardOfThread } = await import("@/engine/openThread");
-  const card = await cardOfThread(threadId).catch(() => null);
+  const { cardForPerson } = await import("@/engine/openThread");
+  const card = await cardForPerson(threadId).catch(() => null);
   if (!card) return false;
   openChatView(card.nodeId);
   return true;

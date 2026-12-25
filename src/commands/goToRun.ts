@@ -1,6 +1,7 @@
 import { toastError } from "@/lib/errorToast";
 import { currentWaitingAgents, nextWaiting, type OpenAgent } from "@/agents/waitingAgents";
 import { messages } from "@/i18n";
+import { reopenCanvas, reopenFailed } from "@/shell/workspaceActions";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
@@ -26,6 +27,9 @@ export function goTo(item: GoToItem) {
   switch (item.kind) {
     case "workspace":
       if (item.workspaceId) workspacesStore.getState().select(item.workspaceId);
+      return;
+    case "closed":
+      if (item.workspaceId) void reopenCanvas(item.workspaceId).catch(reopenFailed);
       return;
     case "project":
       if (item.projectId) {

@@ -5,17 +5,17 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { useUiRequest } from "@/commands/uiRequests";
+import { requestUi, useUiRequest } from "@/commands/uiRequests";
 import { useWorkspaceWorkingAgents } from "@/agents/agentCounts";
 import { folderName, launchFolderStore, pickFolder } from "@/agents/launchFolder";
 import { messages, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useProjects } from "@/store/projects";
-import { useRunningCount } from "@/store/running";
 import { ownFolder } from "@/store/workspaceFolder";
 import { canRemove as removable, isCanvas, isCode, isNotes, isOutput, isSettings, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { GreyedItem } from "@/menus/GreyedItem";
@@ -23,9 +23,10 @@ import { HintedButton, IconButton } from "./buttons";
 import { barMenuOffset } from "./layout";
 import { shellMessages } from "./messages";
 import { exportCurrentPng, exportCurrentScene, importIntoScene } from "./sceneActions";
-import { removeWorkspace } from "./workspaceActions";
+import { closedLine } from "./closedLine";
+import { closeTab, deleteCanvas, reopenCanvas, reopenFailed } from "./workspaceActions";
 
-type Failure = "renameFailed" | "deleteFailed" | "createFailed" | "folderFailed";
+type Failure = "renameFailed" | "deleteFailed" | "closeFailed" | "createFailed" | "folderFailed";
 
 const fail = (what: Failure) => (error: unknown) => {
   const t = messages(shellMessages);
@@ -70,9 +71,8 @@ function WorkspaceTab(props: WorkspaceTabProps) {
   const scene = useMessages(shellMessages).settings;
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  // The badge counts its workspace's working agents, on screen or not; closing it warns of every process.
+  // The badge counts its workspace's working agents, on screen or not.
   const working = useWorkspaceWorkingAgents(workspace.id);
-  const running = useRunningCount([workspace.id]);
   // The folder it picked is shown after its name; the project's own is only in the hint.
   const own = ownFolder(workspace);
   // An output shown large: its title is its agent's, and closing it deletes nothing, the output stays on its canvas.
@@ -198,9 +198,8 @@ function WorkspaceTab(props: WorkspaceTabProps) {
       </HintedButton>
       {canRemove && (
         <IconButton
-          // Only a canvas is deleted: every other tab just closes.
-          label={isCanvas(workspace) ? t.deleteWorkspace : t.closeOutput}
-          onClick={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
+          label={isCanvas(workspace) ? t.closeCanvas : t.closeOutput}
+          onClick={() => void closeTab(workspace).catch(fail("closeFailed"))}
           data-tab-close
           className="size-6 w-0 overflow-hidden rounded-full border-x-0 opacity-0 transition-[color,background-color,opacity,scale,width,margin] group-hover:ml-1 group-hover:w-6 group-hover:opacity-100 group-has-[:focus-visible]:ml-1 group-has-[:focus-visible]:w-6 group-has-[:focus-visible]:opacity-100 focus-visible:transition-none [&_svg:not([class*='size-'])]:size-3.5"
         >
@@ -259,13 +258,18 @@ function WorkspaceTab(props: WorkspaceTabProps) {
           <GreyedItem why={index === count - 1 ? t.alreadyLast : null} onSelect={() => void workspacesStore.getState().move(workspace.id, index + 1)}>
             {t.moveRight}
           </GreyedItem>
-          <GreyedItem
-            why={canRemove ? null : t.onlyCanvas}
-            variant={isCanvas(workspace) ? "destructive" : "default"}
-            onSelect={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
-          >
-            {isCanvas(workspace) ? t.delete : t.closeOutput}
+          {isCanvas(workspace) && <DropdownMenuSeparator />}
+          <GreyedItem why={canRemove ? null : t.onlyCanvas} onSelect={() => void closeTab(workspace).catch(fail("closeFailed"))}>
+            {isCanvas(workspace) ? t.close : t.closeOutput}
           </GreyedItem>
+          {isCanvas(workspace) && (
+            <>
+              <DropdownMenuSeparator />
+              <GreyedItem why={canRemove ? null : t.onlyCanvas} variant="destructive" onSelect={() => void deleteCanvas(workspace).catch(fail("deleteFailed"))}>
+                {t.delete}
+              </GreyedItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -439,6 +443,9 @@ export function WorkspaceTabs() {
   );
 }
 
+/** How many closed canvases the + menu shows. */
+const CLOSED_SHOWN = 3;
+
 /** Opens a canvas in `path`: picked first, so that a cancelled pick makes no tab. */
 async function newCanvasIn(projectFolder: string) {
   const picked = await pickFolder(projectFolder);
@@ -451,10 +458,11 @@ async function newCanvasIn(projectFolder: string) {
 
 /**
  * "+": every kind a tab can hold. A canvas is new each time; the project's code, memory and settings tabs are one each,
- * so their rows go to the one open, and say so.
+ * so their rows go to the one open, and say so. The canvases closed last are under them, to open again.
  */
 function NewTabMenu({ projectFolder, workspaces }: { projectFolder: string; workspaces: readonly Workspace[] }) {
   const t = useMessages(shellMessages).tabs;
+  const closed = useWorkspaces((s) => s.closed);
   const store = () => workspacesStore.getState();
   const singles = [
     { kind: "code", icon: Code2, label: t.newCode, open: () => store().openCode(), here: workspaces.some(isCode) },
@@ -468,7 +476,7 @@ function NewTabMenu({ projectFolder, workspaces }: { projectFolder: string; work
           <Plus />
         </IconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={barMenuOffset(28)} className="w-60">
+      <DropdownMenuContent align="end" sideOffset={barMenuOffset(28)} className={closed.length > 0 ? "w-76" : "w-60"}>
         <DropdownMenuItem data-new-tab-kind="canvas" onSelect={() => void store().create().catch(fail("createFailed"))}>
           <Shapes aria-hidden className={ICON} />
           {t.newCanvas}
@@ -485,6 +493,26 @@ function NewTabMenu({ projectFolder, workspaces }: { projectFolder: string; work
             {here && <span className="text-xs text-dp-text-3">{t.alreadyOpen}</span>}
           </DropdownMenuItem>
         ))}
+        {closed.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{t.closedCanvases}</DropdownMenuLabel>
+            {closed.slice(0, CLOSED_SHOWN).map((canvas) => (
+              <DropdownMenuItem key={canvas.id} data-closed-row={canvas.id} onSelect={() => void reopenCanvas(canvas.id).catch(reopenFailed)}>
+                <Shapes aria-hidden className={ICON} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{canvas.name}</span>
+                  <span className="truncate text-xs text-dp-text-2">{closedLine(canvas)}</span>
+                </span>
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuItem data-closed-all="" onSelect={() => requestUi({ kind: "closedCanvases" })}>
+              <span aria-hidden className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{t.allClosed}</span>
+              <span className="font-mono text-xs tabular-nums text-dp-text-2">{closed.length}</span>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -38,9 +38,12 @@ beforeEach(async () => {
     calls.push(cmd);
     if (cmd === "set_workspace_folder") folderWrites.push(args as { id: string; folder: string | null });
     if (cmd === "plugin:dialog|open") return picked;
+    if (cmd === "load_workspace") return { elementsJson: null, appStateJson: null, files: [], nodes: [] };
+    if (cmd === "list_closed_workspaces") return [];
     return cmd.startsWith("plugin:dialog|") ? false : undefined;
   });
   workspacesStore.setState({
+    projectId: "p1",
     workspaces: [
       { id: "w1", projectId: "p1", name: "Workspace 1", position: 0, pantheon: null, folder: null },
       { id: "w2", projectId: "p1", name: "Backend", position: 1, pantheon: null, folder: null },
@@ -280,22 +283,33 @@ it("selects a tab from anywhere on it, its badge included", async () => {
   expect(badge.closest("button")!.className).toContain("self-stretch");
 });
 
-it("deletes a workspace from its × after the app's own confirmation, never the last one", async () => {
-  const close = tabs()[0].querySelector<HTMLButtonElement>('[aria-label="Delete the workspace"]')!;
+it("closes a canvas from its ×, asks nothing when nothing would stop, and never closes the last one", async () => {
+  nodesStore.setState({ nodes: {} });
+  const close = tabs()[0].querySelector<HTMLButtonElement>('[aria-label="Close the canvas"]')!;
   expect(close.className).toContain("group-hover:opacity-100");
   await act(async () => close.click());
+  await vi.waitFor(() => expect(calls).toContain("close_workspace"), { timeout: 30_000 });
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(calls).not.toContain("delete_workspace");
+  await vi.waitFor(() => expect(tabs().map((t) => t.dataset.tab)).toEqual(["w2"]));
+  expect(host.querySelector('[aria-label="Close the canvas"]')).toBeNull();
+});
+
+it("deletes a canvas from the last row of its menu, after the app's own question", async () => {
+  await act(async () => void tabs()[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  const rows = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  expect(rows.slice(-2).map((row) => row.textContent)).toEqual(["Close", "Delete…"]);
+  await act(async () => rows[rows.length - 1].click());
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Delete “Workspace 1” for good?"), { timeout: 30_000 });
   // Asked in the app's dialog, in its look: never the system's message box.
   expect(calls.some((cmd) => cmd.startsWith("plugin:dialog|"))).toBe(false);
-  const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.textContent).toContain("Delete “Workspace 1”?");
-  await act(async () => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click());
+  await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click());
   expect(workspacesStore.getState().workspaces).toHaveLength(2);
-  await act(async () => workspacesStore.setState({ workspaces: workspacesStore.getState().workspaces.slice(0, 1) }));
-  expect(host.querySelector('[aria-label="Delete the workspace"]')).toBeNull();
+  expect(calls).not.toContain("delete_workspace");
 });
 
 it("keeps no room for a × at rest: the tab opens to it under the pointer or with the keyboard", () => {
-  const close = tabs()[0].querySelector<HTMLButtonElement>('[aria-label="Delete the workspace"]')!;
+  const close = tabs()[0].querySelector<HTMLButtonElement>('[aria-label="Close the canvas"]')!;
   const classes = close.className.split(" ");
   expect(classes).toContain("w-0");
   expect(classes).not.toContain("ml-1");
@@ -331,7 +345,7 @@ it("shows the Settings tab with an icon of its own, and closes it without the er
   expect(canvas.querySelector("[data-settings-icon]")).toBeNull();
   expect(settings.querySelector("[data-notes-icon], [data-code-icon]")).toBeNull();
   // The last canvas has no ×; the Settings tab always does.
-  expect(canvas.querySelector('[aria-label="Delete the workspace"]')).toBeNull();
+  expect(canvas.querySelector('[aria-label="Close the canvas"]')).toBeNull();
   await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Close the tab"]')!.click());
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   await vi.waitFor(() => expect(workspacesStore.getState().workspaces.map((w) => w.id)).toEqual(["w1"]));
@@ -455,7 +469,7 @@ describe("the folder of a workspace", () => {
     expect(left!.hasAttribute("data-disabled")).toBe(true);
     expect(await reasonOf(left)).toBe("Already the first tab");
     expect(item("Move right")!.hasAttribute("data-disabled")).toBe(false);
-    expect(item("Delete")!.hasAttribute("data-disabled")).toBe(false);
+    expect(item("Delete…")!.hasAttribute("data-disabled")).toBe(false);
   });
 
   it("shows the folder in force on the Folder… row, and no sentence in the menu", async () => {
@@ -555,6 +569,20 @@ describe("+", () => {
     expect(kinds().map((row) => row.dataset.newTabKind)).toEqual(["canvas", "canvas-folder", "code", "notes", "settings"]);
     expect(kind("settings").textContent).toContain("Open");
     expect(kind("code").textContent).not.toContain("Open");
+  });
+
+  it("lists the three canvases closed last, then the way to all of them; nothing of it while none is closed", async () => {
+    await openPlus();
+    expect(document.body.textContent).not.toContain("Closed canvases");
+    await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    const closed = ["a", "b", "c", "d"].map((id) => ({ id, name: `Canvas ${id}`, closedAt: Date.now(), agents: [{ id: `${id}1`, name: "Robin" }], consoles: 0, boards: [], notes: 0, nodes: {} }));
+    await act(async () => workspacesStore.setState({ closed }));
+    await openPlus();
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-closed-row]")];
+    expect(rows.map((row) => row.dataset.closedRow)).toEqual(["a", "b", "c"]);
+    expect(rows[0].textContent).toBe("Canvas aClosed just now · 1 agent");
+    expect(document.querySelector("[data-closed-all]")?.textContent).toBe("All closed canvases…4");
+    await act(async () => workspacesStore.setState({ closed: [] }));
   });
 
   it("makes a canvas, or goes to the code, memory or settings tab", async () => {

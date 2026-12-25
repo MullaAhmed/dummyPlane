@@ -53,7 +53,12 @@ export async function goToPlane(plane: Pick<Plane, "projectId" | "workspaceId" |
     return;
   }
 
-  if (!workspacesStore.getState().workspaces.some((w) => w.id === workspaceId)) return;
+  if (!workspacesStore.getState().workspaces.some((w) => w.id === workspaceId)) {
+    // Its canvas was closed since: the click opens it again, on the node.
+    const { reopenCanvas, reopenFailed } = await import("@/shell/workspaceActions");
+    await reopenCanvas(workspaceId, nodeId ? { nodeId } : {}).catch(reopenFailed);
+    return;
+  }
   if (target) goToNode(workspaceId, target.nodeId, target.label, true);
   else workspacesStore.getState().select(workspaceId);
 }

@@ -71,7 +71,7 @@ export function finishedAgent(nodeId: string): boolean {
 export const finishedAgents = (): string[] => canvasStore.getState().nodeIds.filter(finishedAgent);
 
 /** Whether the engine says nothing chat `nodeId` started runs on; false too when it does not say. */
-async function nothingBehind(nodeId: string): Promise<boolean> {
+export async function nothingBehind(nodeId: string): Promise<boolean> {
   const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
   // A terminal's last turn says it itself (Claude's `Stop` hook); one that said nothing is unknown, never "none".
   if (!engine) return backgroundOf(nodeId)?.running === 0 || terminalStatusStore.getState().statuses[nodeId]?.state !== "running";

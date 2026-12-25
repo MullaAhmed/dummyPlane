@@ -8,6 +8,7 @@ import { ROLES } from "@/agents/roles";
 import { fleetLinks } from "@/agents/wires";
 import { workLine } from "@/agents/workLine";
 import type { Project } from "@/ipc/db";
+import type { ClosedCanvas } from "@/store/closedCanvases";
 import type { Workspace } from "@/store/workspaces";
 import type { AgentId } from "@/ipc/pty";
 import { readFleetPayload } from "@/nodes/types";
@@ -15,7 +16,7 @@ import { terminalOf, type NodeRecord } from "@/store/nodes";
 import { commandsMessages } from "./messages";
 import { rank, rankSections } from "./search";
 
-export type GoToKind = "terminal" | "group" | "fleet" | "workspace" | "project";
+export type GoToKind = "terminal" | "group" | "fleet" | "workspace" | "closed" | "project";
 
 /** A line of "Go to". */
 export interface GoToItem {
@@ -38,10 +39,12 @@ export interface GoToItem {
   links?: number;
   working?: number;
   current?: boolean;
+  /** A closed canvas: when it was closed, and its agents' names. */
+  closed?: { at: number; names: string[] };
   path?: string;
 }
 
-export const GO_TO_SECTIONS: readonly GoToKind[] = ["terminal", "group", "fleet", "workspace", "project"];
+export const GO_TO_SECTIONS: readonly GoToKind[] = ["terminal", "group", "fleet", "workspace", "closed", "project"];
 
 export interface GoToInput {
   home: boolean;
@@ -49,6 +52,8 @@ export interface GoToInput {
   activeProjectId: string | null;
   /** In tab order. */
   workspaces: readonly Workspace[];
+  /** The project's closed canvases, the last closed first. */
+  closed?: readonly ClosedCanvas[];
   activeWorkspaceId: string | null;
   /** Each workspace's scene; missing while it is read. */
   scenes: Readonly<Record<string, readonly ExcalidrawElement[] | undefined>>;
@@ -140,7 +145,18 @@ export function goToItems(input: GoToInput): GoToItem[] {
       current: w.id === input.activeWorkspaceId,
     }),
   );
-  return [...terminals, ...groups, ...fleets, ...workspaces, ...projectItems(input)];
+  const closed = (input.closed ?? []).map((canvas): GoToItem => {
+    const names = canvas.agents.map((agent) => agent.name).filter(Boolean);
+    return {
+      key: `closed:${canvas.id}`,
+      kind: "closed",
+      label: canvas.name,
+      keywords: [words.closed, words.workspace, words.tab, ...names],
+      workspaceId: canvas.id,
+      closed: { at: canvas.closedAt, names },
+    };
+  });
+  return [...terminals, ...groups, ...fleets, ...workspaces, ...closed, ...projectItems(input)];
 }
 
 export interface GoToSection {
