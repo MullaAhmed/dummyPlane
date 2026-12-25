@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Folder, LayoutGrid } from "lucide-react";
+import { Check, ChevronDown, Folder, FolderPlus, LayoutGrid } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -7,6 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { addProject } from "@/home/addProject";
 import { toastError } from "@/lib/errorToast";
 import { useMessages } from "@/i18n";
 import { missionWorks } from "@/agents/agentState";
@@ -95,6 +96,10 @@ export function ProjectPicker() {
         <DropdownMenuItem onSelect={() => projectsStore.getState().goHome()}>
           <LayoutGrid />
           {t.allProjects}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void addProject()}>
+          <FolderPlus />
+          {t.add}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
