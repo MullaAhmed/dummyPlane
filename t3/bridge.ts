@@ -32,8 +32,17 @@ type Handed = "line" | "note";
  */
 type Sender = { from: "agent" | "app" | "claimed"; name?: string; what: string; label: string; text: string } | null;
 /** As src/engine/together/sender.ts `Who`, labelled. */
-type Who = { sender: Sender; note: string | null; text: string };
-type Words = { message: string; task: string; report: string; status: Record<string, string>; app: string; claimed: string; claimedApp: string; unchecked: string; stopped: string; more: string; open: string; fold: string };
+type Who = { sender: Sender; note: string | null; text: string; attachments?: Saved["attachments"]; named?: NamedFile[] };
+type Words = { message: string; task: string; report: string; status: Record<string, string>; app: string; claimed: string; claimedApp: string; unchecked: string; stopped: string; more: string; open: string; fold: string; files: string; line: string };
+/** A file a saved session only names, with the line that does. */
+type NamedFile = { name: string; line: string };
+/** The words and files the app read in a saved session's message (`handedMessage`, src/chat/client/bridge.ts). */
+type FromSaved = { text: string; files?: { type: "image" | "file"; id: string; name: string }[]; named?: NamedFile[] };
+/**
+ * The same, its files as T3 draws a message's own (`ChatAttachment`): asked of the engine by their ids. The line says no
+ * type but "image" or "file", and T3 must have one to open a file: the plainest, its name says the rest.
+ */
+type Saved = { text: string; attachments?: { type: "image" | "file"; id: string; name: string; mimeType: string; sizeBytes: number }[]; named?: NamedFile[] };
 /** What the page reads of a message of T3's (`OrchestrationMessage`). */
 type Message = { id: string; text: string; createdBy?: string; creationSource?: string };
 
@@ -61,7 +70,7 @@ type FromApp =
   | { dp: "sidebar" }
   | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; closed?: string }
-  | { dp: "handed"; marks: Record<string, Handed | null> }
+  | { dp: "handed"; marks: Record<string, Handed | null>; files?: Record<string, FromSaved> }
   | { dp: "copySelect"; on: boolean; word?: string };
 
 // Who frames the page: only the app may (the proxy's frame-ancestors). Its origin is learned from its answer to the
@@ -73,11 +82,13 @@ let parentOrigin: string | null = null;
 const agents = new Map<string, Agent>();
 const terminals = new Map<string, Terminal>();
 const listeners = new Set<() => void>();
-let words: Words = { message: "sent a message", task: "gave this task", report: "reported: {status}", status: {}, app: "From dummyPlane", claimed: "says it is from {name}", claimedApp: "says it is from dummyPlane", unchecked: "", stopped: "dummyPlane stopped this turn", more: "Show what it says", open: "Open", fold: "Fold" };
+let words: Words = { message: "sent a message", task: "gave this task", report: "reported: {status}", status: {}, app: "From dummyPlane", claimed: "says it is from {name}", claimedApp: "says it is from dummyPlane", unchecked: "", stopped: "dummyPlane stopped this turn", more: "Show what it says", open: "Open", fold: "Fold", files: "Attached files", line: "{name}" };
 /** What dummyPlane handed of a message's words, by message id, as the app answered (`handedMessage`, src/chat/client/bridge.ts). */
 const marks = new Map<string, Handed | null>();
+/** The files of messages read back from a saved session, by message id: the same objects at every draw. */
+const savedFiles = new Map<string, Saved>();
 /** Messages to ask the app about, sent together at the end of the render. */
-const asking = new Map<string, string>();
+const asking = new Map<string, { text: string; saved: boolean }>();
 let version = 0;
 let closedWord = "Closed";
 /** The threads the canvas has a card for (`./listed.ts`): null until the app said, and then T3's lists show those alone. */
@@ -149,6 +160,8 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "handed" && message.marks && typeof message.marks === "object") {
     for (const [id, mark] of Object.entries(message.marks)) marks.set(id, mark === "line" || mark === "note" ? mark : null);
+    for (const [id, { text, files, named }] of Object.entries(message.files ?? {}))
+      savedFiles.set(id, { text, ...(files ? { attachments: files.map((file) => ({ ...file, mimeType: file.type === "image" ? "image/png" : "application/octet-stream", sizeBytes: 0 })) } : {}), ...(named ? { named } : {}) });
     version += 1;
     for (const listener of listeners) listener();
   }
@@ -282,16 +295,18 @@ const bridge = {
     const asks = !by && (origin !== undefined || message.text.includes("[dummyPlane] Your last turn was stopped by dummyPlane"));
     if (asks && !marks.has(message.id) && !asking.has(message.id)) {
       if (asking.size === 0) queueMicrotask(() => {
-        tell({ who: [...asking].map(([id, text]) => ({ id, text })) });
+        tell({ who: [...asking].map(([id, one]) => ({ id, ...one })) });
         asking.clear();
       });
-      asking.set(message.id, message.text);
+      asking.set(message.id, { text: message.text, saved: origin !== undefined });
     }
+    // Its files are lines of its text there: read back by the app, as the canvas card reads them.
+    const saved = origin ? savedFiles.get(message.id) : undefined;
     const read = (readWho as (m: { text: string; by?: "agent"; origin?: "unknown" }, handed: Handed | null) => { sender: Read; note: string | null; text: string })(
-      { text: message.text, by, origin },
+      { text: saved?.text ?? message.text, by, origin },
       asks ? (marks.get(message.id) ?? null) : null,
     );
-    return { ...read, sender: labelled(read.sender) };
+    return { ...read, sender: labelled(read.sender), ...(saved?.attachments ? { attachments: saved.attachments } : {}), ...(saved?.named ? { named: saved.named } : {}) };
   },
   /** The app's words for the rows of senders (src/chat/messages.ts `sender`). */
   words: () => words,

@@ -23,6 +23,7 @@ import { messages } from "@/i18n";
 import { clientColours } from "./colours";
 import { agentMarks, whoSent, type AgentMark } from "@/engine/together/sender";
 import type { ChatMessage } from "@/engine/reducer";
+import { readAttached, type NamedFile } from "@/engine/together/attached";
 import { handedAs, type Handed } from "@/engine/together/handed";
 import { agentActivityStore } from "@/store/agentActivity";
 import { asideNodeOf } from "@/engine/chatAside";
@@ -52,17 +53,27 @@ const WHO_MOST = 200;
 const WHO_LONGEST = 200_000;
 
 /**
- * What dummyPlane handed of each message the page asks about (`who`: `{ id, text }`, messages of a conversation read
+ * What dummyPlane handed of each message the page asks about (`who`: `{ id, text, saved }`, messages of a conversation read
  * back from a saved session, whose sender the engine does not know): "line", "note" or null, by id (`../../engine/together/handed.ts`).
  * The marks stay in the app: the page learns only the answer for the words it shows.
+ *
+ * `files`: a message read back from a saved session (`saved`) holds its files as lines of text. Answered with the words
+ * without them, and the files or their names, as the canvas card reads them (`../../engine/together/attached.ts`). A file
+ * is its id alone: the page asks the engine for it as for any other, which looks in its attachments folder only.
  */
 export function handedMessage(who: unknown) {
   const marks: Record<string, Handed | null> = {};
+  const files: Record<string, { text: string; files?: { type: "image" | "file"; id: string; name: string }[]; named?: NamedFile[] }> = {};
   for (const one of Array.isArray(who) ? who.slice(0, WHO_MOST) : []) {
-    const { id, text } = (one ?? {}) as { id?: unknown; text?: unknown };
-    if (typeof id === "string" && typeof text === "string" && text.length <= WHO_LONGEST) marks[id] = handedAs(text);
+    const { id, text, saved } = (one ?? {}) as { id?: unknown; text?: unknown; saved?: unknown };
+    if (typeof id !== "string" || typeof text !== "string" || text.length > WHO_LONGEST) continue;
+    const read = saved === true ? readAttached(text) : { text };
+    // Marked by its words alone, as they were sent.
+    marks[id] = handedAs(read.text);
+    if (read.files) files[id] = { text: read.text, files: read.files.map((file) => ({ type: file.type, id: file.id, name: file.name })) };
+    else if (read.named) files[id] = { text: read.text, named: read.named };
   }
-  return { dp: "handed", marks } as const;
+  return { dp: "handed", marks, files } as const;
 }
 
 export function themeMessage() {
@@ -76,7 +87,8 @@ export function themeMessage() {
  */
 export function wordsMessage() {
   const t = messages(chatMessages).sender;
-  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold }, closed: messages(chatMessages).client.closed } as const;
+  const files = messages(chatMessages).files;
+  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, closed: messages(chatMessages).client.closed } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */

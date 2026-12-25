@@ -3,7 +3,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ExcalidrawEmbeddableElement, NonDeleted } from "@excalidraw/excalidraw/element/types";
+import { signalArrival } from "@/canvas/arrivalSignal";
 import { canvasStore } from "@/canvas/canvasStore";
+import { readSource } from "@/theme/cssBlocks";
 import { keepTerminalWheel, type WheelTerminal } from "../terminal/terminalWheel";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { agentRamStore } from "@/store/agentRam";
@@ -135,16 +137,54 @@ it("gives the keyboard back to a terminal typed in when the zoom went out, unles
   const field = host.querySelector("textarea")!;
   field.focus();
   await act(async () => zoom(0.35));
-  // As the browser does to a field it hides.
-  field.blur();
+  // Unseen, it has no keyboard, and is given none meanwhile: nobody types into what they cannot see.
+  expect(document.activeElement).toBe(document.body);
+  field.focus();
+  expect(document.activeElement).toBe(document.body);
   await act(async () => zoom(1));
   expect(document.activeElement).toBe(field);
   await act(async () => zoom(0.35));
-  field.blur();
   document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
   await act(async () => zoom(1));
   expect(document.activeElement).not.toBe(field);
   host.remove();
+});
+
+it("keeps what it covers out of the Tab order, the active node's too, and gives it back", async () => {
+  canvasStore.setState({ activeNode: "a" });
+  await card();
+  const field = host.querySelector("textarea")!;
+  expect(field.tabIndex).toBe(-1);
+  await act(async () => zoom(1));
+  expect(field.tabIndex).toBe(0);
+  canvasStore.setState({ activeNode: null });
+});
+
+it("leaves what it covers to no screen reader while it is there, and hands it back whole", async () => {
+  await card();
+  const under = host.querySelector("[data-shown='a']")!;
+  expect(under.getAttribute("aria-hidden")).toBe("true");
+  expect(far()!.hasAttribute("aria-hidden")).toBe(false);
+  await act(async () => zoom(1));
+  expect(far()).toBeNull();
+  expect(host.contains(under)).toBe(true);
+  expect(under.hasAttribute("aria-hidden")).toBe(false);
+});
+
+it("flashes on the card when its agent arrives, as the node's own ring is unseen", async () => {
+  await card();
+  expect(far()!.querySelector("[data-arrival]")).toBeNull();
+  await act(async () => signalArrival("a"));
+  expect(far()!.querySelector("[data-arrival]")).not.toBeNull();
+});
+
+// Every element inherits visibility, and :not() names all of them: either way each conversation in sight was styled anew,
+// about 9,000 elements in one frame, as the zoom crossed the line. Under opacity the pointer still finds what is there.
+it("hides what it covers by a property nothing inherits, on the two nodes that have a card, and gives its controls no press", () => {
+  const [, covered, body] = /\[data-node-id\]\[data-covered\] > ([^{]*) \{([^}]*)\}/.exec(readSource("index.css"))!;
+  expect(covered).toBe(":is([data-terminal], [data-fleet])");
+  expect(body.trim()).toBe("opacity: 0 !important;");
+  expect(readSource("theme/excalidraw.css")).toMatch(/\[data-live-controls\]\s+\.excalidraw__embeddable-container\s+\[data-node-id\]:not\(\[data-covered\]\)\s+\[data-node-chrome\]/);
 });
 
 it("leaves the wheel to the canvas: a terminal under its card never scrolls unseen, and the active node's card hands it on", async () => {

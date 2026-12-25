@@ -52,6 +52,13 @@ describe("the files of a message read back from a saved session", () => {
       expect(readAttached(text)).toEqual({ text });
   });
 
+  it("are read by every id the engine makes: a file's with its extension, an imported chat's own", () => {
+    const file = `[Attached file "notes.md" is saved at: C:\\Users\\me\\engine\\home\\userdata\\attachments\\${ID}-md.md]`;
+    const again = `import-claudeagent-${ID}`;
+    markSentFiles("Read", ["notes.md", "a.png"]);
+    expect(readAttached(`Read\n\n${file}\n\n${line("a.png", again)}`)).toMatchObject({ text: "Read", files: [{ type: "file", id: `${ID}-md` }, { type: "image", id: again }] });
+  });
+
   it("are read when there were no words", () => {
     markSentFiles("", ["red.png"]);
     expect(readAttached(line("red.png"))).toMatchObject({ text: "", files: [{ id: ID }] });

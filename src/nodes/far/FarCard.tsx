@@ -20,6 +20,7 @@ import { isAsleep, readFleetPayload, type TerminalPayload } from "@/nodes/types"
 import { shellMessages } from "@/shell/messages";
 import { useFleetWord } from "../fleet/FleetStatusPill";
 import { nodesMessages } from "../messages";
+import { ArrivalFlash } from "../terminal/ArrivalFlash";
 import { cardLine } from "../terminal/MinimizedCard";
 import { pillActivity, pillOf, wordInk, type PillTone } from "../terminal/pill";
 import { DOT_OF_TONE, StatusDot } from "../terminal/StatusDot";
@@ -72,17 +73,26 @@ function edgeOf(selected: boolean, tone: PillTone): string {
 }
 
 /**
- * What the card covers is hidden, and the browser takes the keyboard from a hidden field: a terminal typed in when the
- * zoom went out gets it back when its card goes, unless a press or something else took it meanwhile.
+ * What the card covers is unseen (index.css), and takes no keyboard: nobody types into what they cannot see. A terminal
+ * typed in when the zoom went out gets it back when its card goes, unless a press or something else took it meanwhile.
  */
 function useKeyboardKept(card: RefObject<HTMLElement | null>) {
   const held = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
+    const node = card.current?.parentElement;
     const at = document.activeElement;
-    held.current = at instanceof HTMLElement && card.current?.parentElement?.contains(at) ? at : null;
+    held.current = at instanceof HTMLElement && node?.contains(at) ? at : null;
+    held.current?.blur();
     const drop = () => (held.current = null);
+    const refuse = ({ target }: FocusEvent) => {
+      if (target instanceof HTMLElement && !card.current?.contains(target)) target.blur();
+    };
     document.addEventListener("pointerdown", drop, true);
-    return () => document.removeEventListener("pointerdown", drop, true);
+    node?.addEventListener("focusin", refuse);
+    return () => {
+      document.removeEventListener("pointerdown", drop, true);
+      node?.removeEventListener("focusin", refuse);
+    };
   }, [card]);
   // Once the card is gone, not before: a hidden field takes no keyboard.
   useEffect(
@@ -92,6 +102,25 @@ function useKeyboardKept(card: RefObject<HTMLElement | null>) {
     },
     [],
   );
+}
+
+/** What the card covers is left out of what a screen reader reads, as it is out of sight; looked at after each drawing, as the node under it can become another (a chat turned into its terminal). */
+function useUnread(card: RefObject<HTMLElement | null>) {
+  const hidden = useRef(new Set<Element>());
+  useLayoutEffect(() => {
+    for (const under of card.current?.parentElement?.children ?? []) {
+      if (under === card.current || under.hasAttribute("aria-hidden")) continue;
+      under.setAttribute("aria-hidden", "true");
+      hidden.current.add(under);
+    }
+  });
+  useLayoutEffect(() => {
+    const all = hidden.current;
+    return () => {
+      all.forEach((under) => under.removeAttribute("aria-hidden"));
+      all.clear();
+    };
+  }, []);
 }
 
 /**
@@ -108,6 +137,7 @@ function Card({ nodeId, read, mission }: { nodeId: string; read: Read; mission: 
   const now = useNow(15_000);
   const box = useRef<HTMLDivElement>(null);
   useKeyboardKept(box);
+  useUnread(box);
   // Over the active node the card takes the wheel itself: the person could not zoom back in with the pointer on it.
   useCanvasWheel(box);
   const { name, payload, status, activity, label, tone, fleet, task } = read;
@@ -163,6 +193,8 @@ function Card({ nodeId, read, mission }: { nodeId: string; read: Read; mission: 
           </div>
         </div>
       </div>
+      {/* The node's own is unseen with it. */}
+      {!fleet && <ArrivalFlash nodeId={nodeId} />}
     </div>
   );
 }
