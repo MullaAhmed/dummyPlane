@@ -11,6 +11,7 @@ vi.mock("@/engine/sessions", () => ({ connected }));
 vi.mock("@/ipc/chatClient", () => ({ chatClientOpen: () => new Promise(() => undefined) }));
 vi.mock("./bridge", async () => ({ pageThreadStore: (await import("zustand")).createStore(() => ({ threadId: undefined })), nodeOnPage: () => null, connectClient: () => () => undefined, pathOfThread: () => "/e/t", tellClient: () => undefined }));
 vi.mock("../Damaged", () => ({ UnlessDamaged: ({ children }: { children: unknown }) => children }));
+vi.mock("./FramedBrowser", () => ({ FramedBrowser: () => <div data-framed-browser="" /> }));
 vi.mock("../terminal/ChatDock", () => ({ ChatDock: () => <section data-chat-dock="" /> }));
 
 const { ChatClientWorkspace, chatClientStore } = await import("./ChatClientWorkspace");
@@ -39,6 +40,16 @@ it("marks the pane once the page has drawn, so its unseen blur is dropped", () =
   expect(pane.hasAttribute("data-page-shown")).toBe(false);
   act(() => void frame.dispatchEvent(new Event("load")));
   expect(pane.hasAttribute("data-page-shown")).toBe(true);
+});
+
+it("lays the app's own browser in the frame's own box, which the bar over the page is no part of", () => {
+  act(() => root.render(<ChatClientWorkspace nodeId={null} />));
+  const box = host.querySelector<HTMLElement>("[data-client-frame]")!;
+  // Placed by the frame's coordinates: one more thing in the box, or the box not positioned, would move it off its slot.
+  expect([...box.children].map((child) => child.tagName + (child.hasAttribute("data-framed-browser") ? " browser" : ""))).toEqual(["IFRAME", "DIV browser"]);
+  expect(box.classList.contains("relative")).toBe(true);
+  // The blur's rule (index.css) looks for the box right under the pane.
+  expect(box.parentElement!.hasAttribute("data-chat-client")).toBe(true);
 });
 
 it("says in plain words that it could not open, the error under them, and Try again opens it anew", async () => {
@@ -72,6 +83,6 @@ it("starts the engine again on Try again, once the failed start is over, and say
 });
 
 it("drops the pane's blur only behind a drawn page, and never while the dock stands on it", () => {
-  const rule = /:root\[data-palette\] \[data-chat-client\]\[data-page-shown\]:has\(> iframe\):not\(:has\(> \[data-chat-dock\]\)\) \{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;\s*\}/;
+  const rule = /:root\[data-palette\] \[data-chat-client\]\[data-page-shown\]:has\(> \[data-client-frame\]\):not\(:has\(> \[data-chat-dock\]\)\) \{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;\s*\}/;
   expect(readSource("index.css")).toMatch(rule);
 });

@@ -3,6 +3,7 @@ import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
 import { AGENTS } from "@/agents/catalog";
 import { geminiExtensionMessages } from "@/agents/geminiExtensionMessages";
 import { AgentAccessSetting } from "@/chat/beside/browser/AgentAccess";
+import { NativeBrowserRow } from "@/chat/beside/browser/NativeSetting";
 import { setSelectCopy, useSelectCopy } from "@/app/selectCopySetting";
 import { linkGemini, refreshGeminiExtension, useGeminiExtension } from "@/agents/geminiExtension";
 import { setDefaultChoice, takesDefault, useDefaultAgent, type DefaultChoice } from "@/agents/defaultAgent";
@@ -164,7 +165,9 @@ export function AgentsSection() {
         <ToggleRow data-setting="copy-on-select" label={s.copyOnSelect} hint={s.hints.copyOnSelect} checked={copyOnSelect} onCheckedChange={(on) => void setSelectCopy(on)} />
       </SettingsGroup>
       <FullAutoGroup />
-      <AgentAccessSetting />
+      <AgentAccessSetting>
+        <NativeBrowserRow />
+      </AgentAccessSetting>
       <SettingsGroup label={s.groups.modelRouter}>
         {/* On, every agent routes by level unless a terminal's or a Fleet's switch is set off; its levels' models under it. */}
         <ToggleRow data-setting="model-router" label={t.modelRouter} hint={s.hints.modelRouter} checked={modelRouter} onCheckedChange={(on) => void setModelRouterOn(on)} />

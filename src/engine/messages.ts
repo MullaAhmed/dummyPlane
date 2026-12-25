@@ -20,6 +20,8 @@ export const engineMessages = defineMessages({
     deleteBound: "This chat has a card on the canvas: close it there",
     outside: "This folder is not one of this project's in dummyPlane",
     browserOff: "The browser is off for this project: turn it on in dummyPlane first",
+    browserNative: "Opened in dummyPlane's own browser, in this panel",
+    browserNativeOnly: "dummyPlane's own browser is on: the engine's browser is not used",
     unknown: "dummyPlane could not check this: try again",
   },
   /** "Continue as chat": an old Claude terminal goes on as a chat of the engine, its conversation carried (`./continueAsChat.ts`). */

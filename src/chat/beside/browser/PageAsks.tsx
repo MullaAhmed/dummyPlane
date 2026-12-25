@@ -28,6 +28,7 @@ export function PageDialog({
   takesKeyboard,
   onAnswer,
   onTakeOver,
+  details,
 }: {
   dialog: NonNullable<PreviewStreamControl["dialog"]>;
   site: string | null;
@@ -37,6 +38,8 @@ export function PageDialog({
   takesKeyboard: () => boolean;
   onAnswer: (input: PreviewStreamInput) => void;
   onTakeOver?: () => void;
+  /** Said by the app under the title: where a sign-in comes from. */
+  details?: ReactNode;
 }) {
   const t = useMessages(browserMessages);
   const auth = dialog.authChallengeId !== undefined;
@@ -82,6 +85,7 @@ export function PageDialog({
       className={cn(OVER, "flex max-h-full w-full max-w-sm flex-col gap-2 text-(length:--text-ui) leading-5 text-dp-text")}
     >
       <p className="font-medium break-all">{title}</p>
+      {details}
       {!auth && <p className="max-h-32 overflow-y-auto break-words whitespace-pre-wrap">{leaving ? t.leaveAsk : dialog.message}</p>}
       {mine && dialog.type === "prompt" && <Input aria-label={t.answer} value={text} onChange={(event) => setText(event.target.value)} />}
       {mine && auth && (
@@ -165,7 +169,7 @@ export function PageSelect({
   );
 }
 
-function Bar({ children, ...data }: { children: ReactNode } & { [key: `data-${string}`]: string }) {
+export function Bar({ children, ...data }: { children: ReactNode } & { [key: `data-${string}`]: string }) {
   return (
     <div {...data} role="group" onKeyDown={keep} className={cn(OVER, "flex w-full flex-wrap items-center gap-2 py-2 text-(length:--text-ui) text-dp-text")}>
       {children}

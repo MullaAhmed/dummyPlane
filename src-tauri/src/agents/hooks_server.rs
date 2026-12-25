@@ -260,6 +260,11 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
                 log::warn!("request abandoned: its announced body is absurd");
                 return;
             }
+            if from_a_web_page(&request) {
+                // No caller of ours is a web page: a browser's request is refused before anything reads it.
+                let _ = request.respond(Response::empty(403));
+                return;
+            }
             let sink = Arc::clone(&sink);
             if request.url().split('?').next() == Some("/mcp") {
                 dispatch(request, move |request| answer_mcp(request, &*sink));
@@ -1104,6 +1109,8 @@ fn chat_guard_of(
     }
     // Full auto, where the person turned it on and the app saw this chat run in auto: nothing asks, and what goes on is
     // written down. A chat nobody bound, or one held to a stricter mode, gets today's answers.
+    // Full auto's switch count before anything is decided on it: a browser ticket issued now carries it.
+    crate::browser::stamp_epoch(full_auto::epoch());
     let held = chat.as_deref().and_then(|chat| sink.chat_held(chat));
     if let Some((node, folder)) = home.as_ref().filter(|(node, _)| {
         !ran && full_auto::chat_applies(chat.as_deref(), node, held.is_some(), &json)
@@ -1402,6 +1409,16 @@ fn answer_mcp(mut request: Request, sink: &dyn HookSink) {
         );
     }
     let _ = request.respond(response);
+}
+
+/// A request sent by a web page: browsers name the page's origin (`Origin`) or how it relates to the server
+/// (`Sec-Fetch-Site`) on every request to a loopback port, and none of this server's callers (hooks, the MCP bridge,
+/// the engine) sends either. Any web page on the PC, in any browser, can reach a loopback port; this keeps them all out.
+fn from_a_web_page(request: &Request) -> bool {
+    request
+        .headers()
+        .iter()
+        .any(|header| header.field.equiv("Origin") || header.field.equiv("Sec-Fetch-Site"))
 }
 
 /// The value of the request's header `name`.
@@ -3707,6 +3724,39 @@ mod tests {
             *sink.subagents.lock().unwrap(),
             vec![("n1".to_string(), hook), ("n1".to_string(), stopped)]
         );
+    }
+
+    #[test]
+    fn a_web_page_is_refused_even_with_the_right_token() {
+        let (tx, _rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let call = br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+        let token = server.token.clone();
+        for page in [
+            ("Origin", "https://example.com"),
+            ("Origin", "null"),
+            ("Sec-Fetch-Site", "cross-site"),
+            ("Sec-Fetch-Site", "same-origin"),
+        ] {
+            let mcp = [("Authorization", "Bearer tok-n1"), page];
+            assert_eq!(
+                exchange(server.port, "POST", "/mcp", &mcp, call).0,
+                403,
+                "{page:?}"
+            );
+            let hook = [(TOKEN_HEADER, token.as_str()), page];
+            assert_eq!(
+                exchange(server.port, "POST", "/status/n1", &hook, b"{}").0,
+                403,
+                "{page:?}"
+            );
+        }
+        // Node's fetch sends Sec-Fetch-Mode by itself: that alone is not a page.
+        let engine = [
+            ("Authorization", "Bearer tok-n1"),
+            ("Sec-Fetch-Mode", "cors"),
+        ];
+        assert_eq!(exchange(server.port, "POST", "/mcp", &engine, call).0, 200);
     }
 
     #[test]

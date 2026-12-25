@@ -233,6 +233,7 @@ fn open(app: &AppHandle) -> Result<ChatClientInfo, String> {
         });
         let proxy = proxy::start(settings, engine, judge)
             .map_err(|err| format!("chat-client-failed: {err}"))?;
+        crate::browser::set_app_port(crate::browser::AppPort::ChatClient, proxy.port);
         *running = Some(Running { proxy, secret });
     }
     let running = running.as_ref().expect("started above");

@@ -786,7 +786,7 @@
    ground covers the whole pane, so its blur shows nowhere, yet it was drawn again on every frame the page moved and
    doubled the long frames of a scroll. Kept while the page loads and while the terminals' dock, which stands on the
    pane, is open. */
-:root[data-palette] [data-chat-client][data-page-shown]:has(> iframe):not(:has(> [data-chat-dock])) {
+:root[data-palette] [data-chat-client][data-page-shown]:has(> [data-client-frame]):not(:has(> [data-chat-dock])) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

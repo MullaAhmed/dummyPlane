@@ -33,6 +33,13 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 static ON: AtomicBool = AtomicBool::new(false);
+/// How many times Full auto was switched on: a ticket issued before a switch tells it by this count, not by a clock.
+static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Full auto's switch count (`EPOCH`).
+pub fn epoch() -> u64 {
+    EPOCH.load(Ordering::SeqCst)
+}
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
 type Listener = Box<dyn Fn(&Passed) + Send + Sync>;
 static LISTENER: OnceLock<Listener> = OnceLock::new();
@@ -120,6 +127,7 @@ pub(crate) fn set(on: bool) {
     let was = ON.swap(on, Ordering::SeqCst);
     match (was, on) {
         (false, true) => {
+            EPOCH.fetch_add(1, Ordering::SeqCst);
             state.since = Some(now_ms());
             state.passed.clear();
             log::warn!("Full auto turned on by the person: agents in auto are no longer asked");

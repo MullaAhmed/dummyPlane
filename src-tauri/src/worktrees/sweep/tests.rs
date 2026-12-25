@@ -381,15 +381,21 @@ fn a_worktree_a_program_works_in_stays_whole() {
     repo.known_since(10);
     let path = repo.worktree("cwd");
     // A program whose working folder is in it, that names it nowhere.
-    let mut child = hidden(std::process::Command::new("ping").args(["-n", "60", "127.0.0.1"]))
+    // An hour of it: on a loaded PC the sweep alone took longer than the minute it once had.
+    let mut child = hidden(std::process::Command::new("ping").args(["-n", "3600", "127.0.0.1"]))
         .current_dir(path.join("."))
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
     std::thread::sleep(Duration::from_millis(300));
-    let swept = repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D));
+    let swept = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        repo.run(&read(), Trigger::Timer, &world(&repo, 4 * D))
+    }));
+    let still_ran = matches!(child.try_wait(), Ok(None));
     child.kill().ok();
     child.wait().ok();
+    let swept = swept.unwrap();
+    assert!(still_ran, "the program ended before the sweep did");
     kept(&repo, &path, "cwd", &swept);
 }
 

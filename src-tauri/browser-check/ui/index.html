@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>browser-check host</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#EDE3CC;font:13px "Segoe UI",sans-serif;color:#173F32}</style>
+</head><body>
+<div id="boot">host page; loading host.js from the check's page server</div>
+<script>
+  // The check's own code is served by its page server (port 4620), so it can change without a rebuild.
+  const s = document.createElement('script');
+  s.src = 'http://127.0.0.1:4620/host.js?' + Date.now();
+  s.onerror = () => { document.getElementById('boot').textContent = 'host.js not reachable'; };
+  document.body.appendChild(s);
+</script>
+</body></html>

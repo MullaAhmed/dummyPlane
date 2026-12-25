@@ -51,6 +51,11 @@ export const browserMessages = defineMessages({
   watchOnly: "You can only watch this tab",
   says: (site: string) => `${site} says`,
   asksSignIn: (site: string) => `${site} asks you to sign in`,
+  /** The built-in browser's sign-in ask: where it comes from, said by the app. */
+  signInFrom: (project: string, chat: string) => `In ${project}, in ${chat}'s browser`,
+  signInScheme: (scheme: string) => `It asks by HTTP (${scheme}). What you type goes to this request only: dummyPlane keeps none of it, and no agent sees it.`,
+  signInOtherSite: (page: string) => `A part of the page from another site asks: the tab shows ${page}`,
+  signInNotSecure: "This address is not https: what you type travels unencrypted",
   thisPage: "This page",
   ok: "OK",
   cancel: "Cancel",
@@ -74,6 +79,42 @@ export const browserMessages = defineMessages({
   closeFailed: "Could not close the tab",
   sizeFailed: "Could not change the size",
   putOnCanvas: "Put on canvas",
+  /** The built-in browser (Windows). */
+  native: {
+    guardStopped: "The browser's guard stopped: pages are cut off until it restarts",
+    offer: (url: string) => `The chat's page asks to open ${url}. It opens in your browser, with your sign-ins, only if you open it.`,
+    openOffer: "Open",
+    thisProject: "this project",
+    thisChat: "this chat",
+    agentsProfile: "The agents' own browser: no sign-in of yours is here. Anything you sign in to in this tab, agents can use.",
+    locked: "Passkeys, Windows Hello, print and payment are off in this tab because an agent works in it. Pop-ups open as separate tabs, so a sign-in in a pop-up does not work here.",
+    openUnlocked: "Open in a new tab",
+    lockLeft: "An agent could not work in this tab, so it is yours alone again. Passkeys, print or payment may still be off in this page until you reload it. A reload clears what you typed.",
+    lockLeftReload: "Reload",
+    frameSilent: "A part of this page stays blank: it did not get its passkey lock in time. Agents get nothing more of this page until you reload it. A reload clears what you typed.",
+    popupsDropped: (n: number) =>
+      n === 1
+        ? "This page asked to open a window without a click, or too many at once: it was not opened"
+        : `This page asked to open ${n} windows without a click, or too many at once: they were not opened`,
+    closedLockGone: "dummyPlane closed a tab of this chat: its passkey lock no longer answered, so it was not safe to keep it open",
+    closedPageFailed: "dummyPlane closed a tab of this chat: its page stopped while its passkey lock was on, and the lock is not known to come back with a new page",
+    closedFrameHeld: "dummyPlane closed a tab of this chat: a part of its page did not get its passkey lock in time, so it was not let run",
+    closedSeen: "OK",
+    guardRestarting: "The browser's guard is starting again. No page is shown until it is back.",
+    guardPac: "This PC sets its proxy with a script (PAC), which the browser cannot follow: pages go out directly, not through that proxy. Local addresses stay closed to them.",
+    page: "The page. Click it to use it",
+    clickToUse: "Click to use the page",
+    offers: (name: string) => `The page offers ${name}`,
+    allow: "Save",
+    saved: (path: string) => `Saved to ${path}`,
+    interrupted: "The download did not finish",
+    refused: "The download was refused",
+    dismiss: "Dismiss",
+    /** Settings › Agents. */
+    setting: "Built-in browser (Windows)",
+    settingHint: "Tabs run in the app, apart per project. Off: the engine's browser.",
+    settingFailed: "Could not change the setting",
+  },
   /** The switch: whether agents may use the browser in a project. */
   access: {
     cannot: (project: string) => `Agents cannot use it in ${project}`,

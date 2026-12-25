@@ -517,6 +517,7 @@ pub fn settings(guard_url: &str, role: KitRole, added: Option<&Value>) -> Value 
                 { "matcher": guard_matcher(), "hooks": [hook] },
                 { "matcher": mode_gate::MATCHER, "hooks": [hook] },
                 { "matcher": engine_tools::MATCHER, "hooks": [hook] },
+                { "matcher": browser_guard::NATIVE_MATCHER, "hooks": [hook] },
                 { "matcher": full_auto::QUESTION_TOOL, "hooks": [hook] },
             ],
             // Only names the session's transcript, before its first call (`heard_calls`): it asks and answers nothing.
@@ -1112,6 +1113,7 @@ mod tests {
                 &guard_matcher(),
                 mode_gate::MATCHER,
                 "mcp__t3-code__.*",
+                browser_guard::NATIVE_MATCHER,
                 "AskUserQuestion"
             ]
         );

@@ -25,6 +25,7 @@ import { useSide } from "../side/sideStore";
 import { useListKey } from "../useListKey";
 import { connectClient, nodeOnPage, pageThreadStore, pathOfThread, tellClient } from "./bridge";
 import { keptFolds, keptSidebarHidden, layoutHash, widthsOf } from "./layout";
+import { FramedBrowser } from "./FramedBrowser";
 
 /** The page of the client and the engine's environment id, once known; "off" when no client was built. */
 interface ClientState {
@@ -147,7 +148,12 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
           <SidebarKey />
           <SideBar nodeId={around} side={side} agent />
           {src ? (
-            <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
+            // The app's own browser lies over T3's right panel, placed in the frame's own coordinates: the two share a box
+            // that holds nothing else, whatever stands over the page (`./FramedBrowser.tsx`).
+            <div data-client-frame="" className="relative flex min-h-0 w-full flex-1 flex-col">
+              <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
+              <FramedBrowser />
+            </div>
           ) : error !== null ? (
             <InlineProblem title={t.clientFailed.title} next={t.clientFailed.next} error={error} action={{ label: t.link.retry, onClick: retryChatClient, primary: true }} />
           ) : (

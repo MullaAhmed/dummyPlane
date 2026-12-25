@@ -169,7 +169,9 @@ pub const GUARD_MARKER: &str = "[dummyPlane-guard]";
 /// The query parameter of a session's hook URL that carries the folder it was started in.
 const SCOPE_PARAM: &str = "scope";
 
-/// How long the hook reads a command: its own answer is due in 2 s, and what is late is let through.
+/// How long the hook reads a command: past it, the command is asked about, or refused where nobody can answer
+/// (`unread`). The hook's own answer is due in 10 s (`claude_settings::keep_guard`): with none by then the command is
+/// refused, but by a Claude too old for `onFailure`, which runs it.
 const READ_BUDGET: Duration = Duration::from_millis(900);
 /// The text a command may make the guard go over (words read, values filled in) before it gives up:
 /// eight times the largest command it reads.

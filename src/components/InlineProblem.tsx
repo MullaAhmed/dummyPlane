@@ -1,4 +1,4 @@
-import { OctagonX, TriangleAlert } from "lucide-react";
+import { Info, OctagonX, TriangleAlert } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { errorDetail } from "@/lib/errorToast";
@@ -21,6 +21,8 @@ const PLACES: Record<ProblemPlace, string> = {
 const TONES = {
   error: { Icon: OctagonX, className: "text-dp-danger" },
   warning: { Icon: TriangleAlert, className: "text-dp-wait" },
+  /** Not a problem: a quiet word on how something stands. */
+  info: { Icon: Info, className: "text-dp-text-2" },
 } as const;
 
 export interface ProblemAction {

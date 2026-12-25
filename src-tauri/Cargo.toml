@@ -26,6 +26,35 @@ tauri-build = { version = "2", features = [] }
 name = "dummyplane-engine-remove"
 test = false
 
+# The built-in browser's check (`src/bin/browser-check.rs`): drives the real host, guard proxy and tools in a window of its
+# own. A dev tool, off by default, never in a release.
+[[bin]]
+name = "browser-check"
+test = false
+required-features = ["browser-check"]
+
+[features]
+browser-check = [
+  "windows/Graphics",
+  "windows/Graphics_Capture",
+  "windows/Graphics_DirectX",
+  "windows/Graphics_DirectX_Direct3D11",
+  "windows/Win32_Graphics_Direct3D",
+  "windows/Win32_Graphics_Direct3D11",
+  "windows/Win32_Graphics_Dxgi",
+  "windows/Win32_Graphics_Dxgi_Common",
+  "windows/Win32_System_Performance",
+  "windows/Win32_System_Console",
+  "windows/Win32_System_Diagnostics_Debug",
+  "windows/Win32_System_StationsAndDesktops",
+  "windows/Win32_Security",
+  "windows/Win32_System_JobObjects",
+  "windows/Win32_System_Threading",
+  "windows/Win32_System_WinRT",
+  "windows/Win32_System_WinRT_Direct3D11",
+  "windows/Win32_System_WinRT_Graphics_Capture",
+]
+
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
@@ -86,8 +115,10 @@ tar = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
-# The notifications that call the person back (`toasts`): the version and features the notification plugin's
-# tauri-winrt-notification builds already, so nothing more is compiled.
-windows = { version = "0.62", features = ["Win32_Foundation", "Foundation_Collections", "Win32_System_SystemInformation", "Data_Xml_Dom", "UI_Notifications"] }
 # The processes under a terminal's shell and their command lines (`pty::watch`), the job that ends them with it and the windows that spare some (`process::ProcessTree`), the memory they use (`process`); the free space of a disk (`mission::warm`); the cost of the connection (`agents::engine_prefetch`); a secret kept by Windows (`t3_home`).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Wdk_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinHttp", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Wdk_System_Threading"] }
+# The built-in browser (`browser`): native WebView2 views on child windows of the main window, driven over CDP. The versions are the ones tauri and wry use.
+webview2-com = "=0.39.1"
+# One entry for both: the notifications that call the person back (`toasts`: the features the notification plugin's
+# tauri-winrt-notification builds already) and the built-in browser's windows.
+windows = { version = "0.62", features = ["Win32_Foundation", "Foundation_Collections", "Win32_System_SystemInformation", "Data_Xml_Dom", "UI_Notifications", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

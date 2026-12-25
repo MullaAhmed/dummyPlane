@@ -4044,6 +4044,10 @@
     "apps/web/src/components/preview/RightPanelResizeHandle.tsx": {
       "upstreamBlob": "616adf12a29e5191eb7fc227a34757b14c9a90f3",
       "why": "the right panel's edge is 8 px to grab, not 4 (every section of the Chat view is resizable: the user asked)"
+    },
+    "apps/web/src/components/preview/PreviewPanel.tsx": {
+      "upstreamBlob": "c1c69d941cceea8fe0a40c62a5d00dddac0f00ea",
+      "why": "while dummyPlane's own browser is on (Windows), the right panel keeps T3's place, width, edge and close button and holds an empty slot the app lays its own browser over (t3/panelSlot.ts, src/chat/client/FramedBrowser.tsx): one browser, no engine tab behind it"
     }
   },
   "patches": {

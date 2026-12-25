@@ -22,6 +22,7 @@ import {
   spawnAgentTool,
 } from "./agentTools";
 import { BOARD_TOOLS, boardTool, boardTools } from "./boardTools";
+import { BROWSER_TOOLS, browserTool, browserToolSpecs, installBrowserEvents } from "./browserTools";
 import { DRAW_TOOLS, drawTool, drawTools } from "./drawTools";
 import { FLEET_LINK_TOOLS, fleetLinkTools, linkTool, linkTools } from "./linkTools";
 import { NODE_TOOLS, nodeEditTool, nodeEditTools } from "./nodeEdits";
@@ -66,7 +67,9 @@ export async function answer(call: McpCall): Promise<unknown> {
           [...agentTools(repo), makeWorktreeSpec(), warmWorktreeSpec(), openConversationSpec(), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools(), ...skillToolSpecs(), ...suggestTools()];
     // hand_off: every ordinary agent has it, wired to a Fleet yet or not (never a Fleet, a Manager or a mission's team).
     // run_command and answer_dialog: every role acts on its own sub-agents (a Manager on its team, a Fleet also on its Manager).
-    return { tools: [...own, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec(), memoryToolSpec()] };
+    // browser_*: a chat of the engine has them while the built-in browser is on (Windows, WebView2).
+    const browser = fleet || manager ? [] : await browserToolSpecs(call.nodeId);
+    return { tools: [...own, ...browser, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec(), memoryToolSpec()] };
   }
   const asked = String(call.params.name ?? "");
   const { name, args } = internalCall(asked, (call.params.arguments ?? {}) as Record<string, unknown>);
@@ -110,6 +113,13 @@ export async function answer(call: McpCall): Promise<unknown> {
   if (!terminalOf(record)) return refused(t().gone);
   if (MANAGER_ONLY.has(name)) return refused(t().managerOnly);
   if (FLEET_ONLY.has(name)) return refused(t().fleetOnly);
+  // The tabs of its own chat in the built-in browser: an agent of the engine drives them over CDP.
+  if (BROWSER_TOOLS.has(name)) {
+    // The agent's call id, when its client sends it: the guard's ticket for this very call is the one spent.
+    const meta = (call.params as { _meta?: Record<string, unknown> })._meta;
+    const callId = typeof meta?.["claudecode/toolUseId"] === "string" ? (meta["claudecode/toolUseId"] as string) : undefined;
+    return (await browserTool(call.nodeId, name, args, callId)) ?? refused(t().unknown(asked));
+  }
   switch (name) {
     case "declarer_etapes":
       return declareSteps(call.nodeId, args);
@@ -173,5 +183,7 @@ export async function handleCall(call: McpCall, reply: (callId: number, result: 
 
 /** For the app's whole life: every call gets an answer, a failure included. */
 export async function installMcp() {
+  // A page dialog is known from its event only: listened to from the start, not from the first browser call.
+  void installBrowserEvents().catch(() => undefined);
   await onMcpCall((call) => void handleCall(call));
 }

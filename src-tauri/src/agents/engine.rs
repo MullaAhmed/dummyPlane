@@ -423,6 +423,7 @@ impl EngineState {
     ) -> Result<EngineInfo, Fault> {
         let port = free_port().map_err(|err| failed(format!("no free port: {err}")))?;
         browser_guard::own_servers(port, &launch.guard_url);
+        crate::browser::set_app_port(crate::browser::AppPort::Engine, port);
         {
             let mut slot = lock(&self.process);
             // A stop asked before there was a process to end.
