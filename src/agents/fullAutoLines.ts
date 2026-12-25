@@ -6,7 +6,9 @@
  */
 import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
-import type { FeedRow } from "@/engine/feed";
+import { feedInput } from "@/engine/chatView";
+import type { FeedInput, FeedRow } from "@/engine/feed";
+import type { ChatState } from "@/engine/reducer";
 import type { FullAutoPassed } from "@/ipc/fullAuto";
 import { fullAutoMessages } from "./fullAutoMessages";
 
@@ -37,52 +39,73 @@ export function addFullAutoLine(passed: FullAutoPassed): void {
   fullAutoLinesStore.setState({ lines: { ...lines, [passed.node]: kept.length > MOST ? kept.slice(kept.length - MOST) : kept } });
 }
 
-/** When a row of the feed began, as far as it says: none for a row with no time. */
-function startOf(row: FeedRow): number | undefined {
-  switch (row.kind) {
-    case "message":
-    case "notice":
-    case "request":
-      return row.entry.at || undefined;
-    case "work":
-      return row.steps[0]?.at || undefined;
-    default:
-      return undefined;
+const timeOf = (iso: string | null | undefined): number | undefined => {
+  const at = iso ? Date.parse(iso) : Number.NaN;
+  return Number.isNaN(at) ? undefined : at;
+};
+
+/** The run a row is of; none for the plan. */
+const runOf = (row: FeedRow): number | undefined => ("run" in row ? row.run : "entry" in row ? row.entry.run : undefined);
+
+/**
+ * When a row began, by the engine's own times: `entry.at` is a place in its run, not a time. A row that says none began
+ * no sooner than its run. None when neither is known.
+ */
+function startOf(row: FeedRow, times: NonNullable<FeedInput["times"]>, runs: ReadonlyMap<number, number>): number | undefined {
+  const run = runOf(row);
+  const began = run === undefined ? undefined : runs.get(run);
+  if (row.kind === "message") {
+    const own = timeOf(times[row.id]?.startedAt);
+    // Just sent, or being written and not placed yet: all that was let through came before it.
+    if (row.entry.pending || (row.entry.streaming && own === undefined)) return Infinity;
+    if (row.entry.role === "user") {
+      // One that waited in the queue was written during the turn before: it stands where its own turn began.
+      const known = [own, timeOf(row.entry.createdAt), began].filter((at) => at !== undefined);
+      return known.length > 0 ? Math.max(...known) : undefined;
+    }
+    return own ?? began;
   }
+  const first = row.kind === "work" ? row.steps[0]?.id : row.kind === "agents" ? row.agents[0]?.id : row.id;
+  return timeOf(first === undefined ? undefined : times[first]?.startedAt) ?? began;
 }
 
 /** One row object per line, kept across calls so that nothing redraws for it. */
-const rowOfLine = new Map<string, FeedRow>();
+const rowOfLine = new Map<string, Extract<FeedRow, { kind: "notice" }>>();
 function lineRow(line: FullAutoLine, run: number): FeedRow {
   const known = rowOfLine.get(line.id);
-  if (known) return known;
-  const row: FeedRow = { kind: "notice", id: line.id, entry: { kind: "notice", id: line.id, type: "full-auto", text: line.text, status: "completed", run, at: line.at } };
+  if (known?.entry.run === run) return known;
+  const row = { kind: "notice" as const, id: line.id, entry: { kind: "notice" as const, id: line.id, type: "full-auto", text: line.text, status: "completed", run, at: 0 } };
   rowOfLine.set(line.id, row);
   return row;
 }
 
-const merged = new WeakMap<readonly FeedRow[], { lines: readonly FullAutoLine[]; rows: FeedRow[] }>();
+const merged = new WeakMap<readonly FeedRow[], readonly FeedRow[]>();
 
 /**
  * The feed's rows with Full auto's lines among them, each after the last row that began before it: the step it let
- * through is in that row. The same array back while nothing changed.
+ * through is in that row, and what is said next comes under it. The same array back while nothing changed.
  */
-export function withFullAutoLines(rows: readonly FeedRow[], lines: readonly FullAutoLine[]): readonly FeedRow[] {
+export function withFullAutoLines(rows: readonly FeedRow[], lines: readonly FullAutoLine[], state: ChatState): readonly FeedRow[] {
   if (lines.length === 0) return rows;
-  const known = merged.get(rows);
-  if (known?.lines === lines) return known.rows;
+  const { times = {} } = feedInput(state);
+  const runs = new Map<number, number>();
+  for (const run of Object.values(state.runs)) {
+    const at = timeOf(run.startedAt);
+    if (at !== undefined) runs.set(run.ordinal, at);
+  }
   const out: FeedRow[] = [];
   let next = 0;
   const ordered = [...lines].sort((a, b) => a.at - b.at);
   let run = 0;
   for (const row of rows) {
-    const start = startOf(row);
+    const start = startOf(row, times, runs);
     while (start !== undefined && next < ordered.length && ordered[next]!.at < start) out.push(lineRow(ordered[next++]!, run));
-    if ("run" in row && typeof row.run === "number") run = row.run;
-    else if (row.kind !== "plan" && "entry" in row) run = row.entry.run;
+    run = runOf(row) ?? run;
     out.push(row);
   }
   while (next < ordered.length) out.push(lineRow(ordered[next++]!, run));
-  merged.set(rows, { lines, rows: out });
+  const known = merged.get(rows);
+  if (known?.length === out.length && known.every((row, i) => row === out[i])) return known;
+  merged.set(rows, out);
   return out;
 }

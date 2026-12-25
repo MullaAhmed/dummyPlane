@@ -78,7 +78,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const start = chat.more ? startOfRead(chat) : "";
   const visits = useMemo(() => (start ? saved?.filter((visit) => visit.from >= start) : saved), [saved, start]);
   const fullAuto = useMemo(() => (start ? lineList.filter((line) => line.at >= Date.parse(start)) : lineList), [lineList, start]);
-  const rows = useMemo(() => withFullAutoLines(withTask(withVisits(engineRows, chat, visits), spawned), fullAuto), [engineRows, chat, visits, spawned, fullAuto]);
+  const rows = useMemo(() => withFullAutoLines(withTask(withVisits(engineRows, chat, visits), spawned), fullAuto, chat), [engineRows, chat, visits, spawned, fullAuto]);
   const link = useChatLink(nodeId);
   const draft = useChatDraft(nodeId);
   const files = useChatFiles(nodeId);
