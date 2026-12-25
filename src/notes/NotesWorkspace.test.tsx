@@ -340,3 +340,14 @@ describe("the notes", () => {
     expect(dialog().textContent).toContain("No notes yet");
   });
 });
+
+describe("Edit", () => {
+  it("gives the keyboard to the note's text", async () => {
+    await open("Plain");
+    const trigger = tab("Edit");
+    trigger.focus();
+    await act(async () => void trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    await click(trigger);
+    await vi.waitFor(() => expect(document.activeElement).toBe(dialog().querySelector(".cm-content")));
+  });
+});
