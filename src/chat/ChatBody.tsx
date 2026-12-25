@@ -213,7 +213,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
         onScroll={look}
         // What a press opens grows under the pointer: the list stays where it is, not at its bottom.
         onClickCapture={() => (atBottom.current = false)}
-        className={cn("min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
+        className={cn("group/log min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
       >
         {!listed ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center">

@@ -35,6 +35,15 @@ export function timeOf(at: string | undefined): string | null {
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
 }
 
+/**
+ * On the canvas's card a message's time is out of sight until the pointer or the keyboard is on the message (or the
+ * keyboard on the conversation): the words come first there. By opacity: its place is kept, so nothing moves, and a
+ * screen reader reads it always. The resting card, which takes no pointer, is told by `@/canvas/messageUnderPointer`.
+ * In the Chat view it stands as it did.
+ */
+export const CARD_TIME =
+  "transition-opacity duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none in-data-[chat]:opacity-0 group-hover/said:opacity-100 group-focus-within/said:opacity-100 group-data-[under-pointer]/said:opacity-100 group-focus-visible/log:opacity-100";
+
 /** An agent's mark: its initial on its tint (`agentMark`), the same in the T3 client. "?" for one only said to be. */
 export function AgentMark({ name }: { name: string | null }) {
   const marks = useContext(ChatMarks);
@@ -117,7 +126,7 @@ export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
             </span>
           )}
           <span className={cn("shrink-0", failed ? "text-dp-danger" : "text-dp-text-2")}>{words(sender)}</span>
-          {timeOf(at) && <span className="shrink-0 text-dp-text-2 tabular-nums">· {timeOf(at)}</span>}
+          {timeOf(at) && <span data-said-at="" className={cn("shrink-0 text-dp-text-2 tabular-nums", CARD_TIME)}>· {timeOf(at)}</span>}
         </header>
         <div className={cn("mt-1 w-fit max-w-full rounded-2xl rounded-tl-md border bg-dp-surface text-(length:--text-ui) leading-5 text-dp-text", claimed ? "border-dashed border-dp-line-strong" : "border-dp-line", open && "w-full")}>
           {!long ? (
