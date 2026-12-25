@@ -10,6 +10,7 @@ import { webAccessSay } from "@/ipc/webAccess";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
+import { forgetPages, notePageThread } from "./pageThreads";
 
 const SETTLE_MS = 400;
 
@@ -34,6 +35,7 @@ export function answerPage(page: number, message: unknown): void {
   if (typeof asked.back === "string") void goBack(asked.back);
   if (typeof asked.route === "string") {
     const threadId = threadOf(asked.route);
+    notePageThread(page, threadId);
     if (threadId && !nodeOfThread(threadId)) void bringBack(threadId, false);
   }
 }
@@ -64,5 +66,6 @@ export function feedPages(): () => void {
   return () => {
     clearTimeout(queued);
     for (const end of off) end();
+    forgetPages();
   };
 }

@@ -87,7 +87,7 @@ export const settingsMessages = defineMessages({
     codexGuard:
       "Codex cannot ask you, so dummyPlane refuses to delete folders outside the agent's own, and to open a program to type into; the agent gives you the command to run yourself. What a script, inline code or a program does once it runs is not seen, nor is what is typed into one left open. Each command waits for the check: a fraction of a second, some seconds on a busy PC. Counts from a Codex terminal's next start",
     maxSpawned: "How many sub-agents run at once, across all agents",
-    stopFinished: "A finished sub-agent stops after a minute; its screen is kept",
+    stopFinished: "A finished sub-agent stops within about a minute; its screen is kept",
     stopIdle: "An agent idle 10 minutes, nothing running, stops; a message wakes it",
     lowPriority: "On a busy PC, your own apps go before what agents run",
     /** The same where a change does not reach the agents that run (macOS, Linux). */
