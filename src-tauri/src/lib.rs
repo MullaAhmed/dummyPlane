@@ -81,6 +81,7 @@ pub fn run() {
         .manage(widget::WidgetState::default())
         .manage(agents::engine::EngineState::default())
         .manage(chat_client::ChatClientState::default())
+        .manage(chat_client::web_access::WebAccessState::default())
         .manage(links::PendingLinks::default())
         // The corner widget follows the main window: shown while it is minimized.
         .on_window_event(widget::on_window_event)
@@ -184,6 +185,12 @@ pub fn run() {
             chat_client::chat_client_open,
             chat_client::chat_client_gate_answer,
             chat_client::chat_client_available,
+            chat_client::web_access::web_access_state,
+            chat_client::web_access::web_access_start,
+            chat_client::web_access::web_access_stop,
+            chat_client::web_access::web_access_link,
+            chat_client::web_access::web_access_forget,
+            chat_client::web_access::web_access_say,
             browser::commands::browser_native_available,
             browser::commands::browser_native_setting,
             browser::commands::browser_native_counters,

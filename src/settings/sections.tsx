@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from "react";
-import { Bot, FolderGit2, Library, Menu, Network, Palette, Plug, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Bot, FolderGit2, Globe, Library, Menu, Network, Palette, Plug, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import type { settingsMessages } from "./messages";
@@ -47,6 +47,8 @@ const PluginsSection = lazy(() => import("@/plugins/PluginsSection"));
 const LibrarySection = lazy(() => import("@/library/LibrarySection"));
 // Worktrees' too (`src/worktrees/page/`): which may be removed, and what a new one starts from.
 const WorktreesSection = lazy(() => import("@/worktrees/page/WorktreesSection"));
+// Web access's too (`src/webAccess/`): the chats in the person's own browser.
+const WebAccessSection = lazy(() => import("@/webAccess/WebAccessSection"));
 // Menus' too: the editor of the menus' layouts (`src/menus/`).
 const MenusSection = lazy(() => import("./sections/MenusSection"));
 
@@ -60,6 +62,7 @@ export const SETTINGS_SECTIONS = [
   { id: "plugins", label: (t) => t.sections.plugins, icon: Plug, description: (t) => t.descriptions.plugins, component: PluginsSection, layout: "full" },
   { id: "library", label: (t) => t.sections.library, icon: Library, description: (t) => t.descriptions.library, component: LibrarySection, layout: "full" },
   { id: "worktrees", label: (t) => t.sections.worktrees, icon: FolderGit2, description: (t) => t.descriptions.worktrees, component: WorktreesSection, layout: "full" },
+  { id: "web-access", label: (t) => t.sections.webAccess, icon: Globe, description: (t) => t.descriptions.webAccess, component: WebAccessSection, layout: "form" },
   { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full" },
 ] as const satisfies readonly (SettingsSection & { id: SettingsSectionId })[];
 

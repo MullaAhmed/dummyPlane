@@ -104,9 +104,11 @@ fn serve_proxy(engine_port: u16, verdict: Verdict) -> (Proxy, Arc<Answers>, temp
     let judge = Arc::new(Answers(verdict, Mutex::default()));
     let settings = Settings {
         bundle: bundle.path().to_path_buf(),
-        frame_ancestors: "http://tauri.localhost".into(),
-        secret: SECRET.into(),
-        host: HOST.into(),
+        door: Door::App(AppDoor {
+            frame_ancestors: "http://tauri.localhost".into(),
+            secret: SECRET.into(),
+            host: HOST.into(),
+        }),
     };
     let proxy = start(settings, Arc::new(Fixed(engine_port)), judge.clone()).unwrap();
     (proxy, judge, bundle)
@@ -534,9 +536,11 @@ fn live() {
     let port: u16 = var("DP_LIVE_ENGINE_PORT").parse().unwrap();
     let settings = Settings {
         bundle: PathBuf::from(var("DP_LIVE_BUNDLE")),
-        frame_ancestors: "http://127.0.0.1:* http://localhost:*".into(),
-        secret: SECRET.into(),
-        host: "dp-live.localhost".into(),
+        door: Door::App(AppDoor {
+            frame_ancestors: "http://127.0.0.1:* http://localhost:*".into(),
+            secret: SECRET.into(),
+            host: "dp-live.localhost".into(),
+        }),
     };
     struct Env(u16, String);
     impl Engine for Env {
@@ -654,9 +658,11 @@ fn requests_waiting_for_the_app_are_capped() {
     let judge = Arc::new(Slow(Mutex::default()));
     let settings = Settings {
         bundle: bundle.path().to_path_buf(),
-        frame_ancestors: "http://tauri.localhost".into(),
-        secret: SECRET.into(),
-        host: HOST.into(),
+        door: Door::App(AppDoor {
+            frame_ancestors: "http://tauri.localhost".into(),
+            secret: SECRET.into(),
+            host: HOST.into(),
+        }),
     };
     let proxy = start(settings, Arc::new(Fixed(engine_port)), judge.clone()).unwrap();
     let mut page = Page::open(proxy.port);

@@ -1,0 +1,68 @@
+/**
+ * What the Chat view's pages in the person's browsers are told, and what they ask: the app's side of `t3/remote.ts`. The
+ * messages are those the app's own frame gets (`@/chat/client/bridge.ts`); a page in a browser moves nothing on this
+ * PC's screen: a closed chat opened there gets its card back without the app's view going to it.
+ */
+import { fullAutoLinesStore } from "@/agents/fullAutoLines";
+import { themeStore } from "@/app/theme";
+import { agentsMessage, bringBack, goBack, handedMessage, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
+import { webAccessSay } from "@/ipc/webAccess";
+import { agentActivityStore } from "@/store/agentActivity";
+import { nodesStore } from "@/store/nodes";
+import { workspacesStore } from "@/store/workspaces";
+
+const SETTLE_MS = 400;
+
+/** The thread a route of the client's names: `/<environment>/<thread>`. */
+function threadOf(route: string): string | undefined {
+  const parts = route.split("/").filter(Boolean);
+  if (parts.length !== 2) return undefined;
+  try {
+    return decodeURIComponent(parts[1]);
+  } catch {
+    return undefined;
+  }
+}
+
+const failed = (error: unknown) => console.warn("web access: a page was not told", error);
+
+/** A page's question, answered to it alone. */
+export function answerPage(page: number, message: unknown): void {
+  if (!message || typeof message !== "object") return;
+  const asked = message as { route?: unknown; who?: unknown; back?: unknown };
+  if (asked.who !== undefined) webAccessSay(handedMessage(asked.who), page).catch(failed);
+  if (typeof asked.back === "string") void goBack(asked.back);
+  if (typeof asked.route === "string") {
+    const threadId = threadOf(asked.route);
+    if (threadId && !nodeOfThread(threadId)) void bringBack(threadId, false);
+  }
+}
+
+/** Tells the pages the agents and the colours, now and as they change. Returns the end of it. */
+export function feedPages(): () => void {
+  // The built-in browser is a window of this PC's, laid over the app's own frame: never shown in a page.
+  for (const message of [themeMessage(), wordsMessage(), { dp: "browser", native: false }]) webAccessSay(message).catch(failed);
+  let last = "";
+  let queued: ReturnType<typeof setTimeout> | undefined;
+  const sayAgents = () => {
+    queued = undefined;
+    const message = agentsMessage();
+    const text = JSON.stringify(message);
+    if (text === last) return;
+    last = text;
+    webAccessSay(message).catch(failed);
+  };
+  const queue = () => void (queued ??= setTimeout(sayAgents, SETTLE_MS));
+  sayAgents();
+  const off = [
+    nodesStore.subscribe(queue),
+    workspacesStore.subscribe((state, before) => state.workspaces !== before.workspaces && queue()),
+    agentActivityStore.subscribe(queue),
+    fullAutoLinesStore.subscribe(queue),
+    themeStore.subscribe(() => requestAnimationFrame(() => void webAccessSay(themeMessage()).catch(failed))),
+  ];
+  return () => {
+    clearTimeout(queued);
+    for (const end of off) end();
+  };
+}

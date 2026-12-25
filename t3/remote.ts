@@ -1,0 +1,45 @@
+// The Chat view's client in a browser of the person's (web access): no app frames it, so what the app says comes from the
+// page's own server as events, and what the page asks goes back to it (src-tauri/src/chat_client/remote.rs).
+
+/** What the app can answer a page it has no window beside: the thread on screen, who sent a message, back to chat view. */
+const ASKED = ["route", "who", "back"];
+const AGAIN_MS = 3000;
+
+/** The server wrote that this page is a browser's, not the app's frame. */
+export const isRemote = (win: Window): boolean => win.parent === win && win.document.querySelector('meta[name="dp-remote"]') !== null;
+
+/** `take` gets each message of the app's; `arrived`, each time the server knows the page (anew after a cut). */
+export function connectRemote(win: Window & typeof globalThis, take: (message: unknown) => void, arrived: () => void) {
+  let page: number | null = null;
+  const again = () => win.setTimeout(() => void check(), AGAIN_MS);
+  /** The events ended for good: this browser was taken off the list (pair again), or the app is closed (wait for it). */
+  async function check() {
+    const answer = await win.fetch("/dp/me").catch(() => null);
+    if (answer?.status === 401) win.location.replace("/pair");
+    else if (answer?.ok) listen();
+    else again();
+  }
+  function listen() {
+    const events = new win.EventSource("/dp/events");
+    events.onmessage = ({ data }: MessageEvent<string>) => {
+      const message = JSON.parse(data) as { dp?: unknown; page?: unknown };
+      if (message.dp === "hello" && typeof message.page === "number") {
+        page = message.page;
+        arrived();
+      } else take(message);
+    };
+    events.onerror = () => {
+      page = null;
+      // Else the browser connects again by itself.
+      if (events.readyState === win.EventSource.CLOSED) again();
+    };
+  }
+  listen();
+  return {
+    connected: () => page !== null,
+    tell(message: Record<string, unknown>) {
+      if (page === null || !ASKED.some((key) => key in message)) return;
+      win.fetch(`/dp/tell?page=${page}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message) }).catch(() => {});
+    },
+  };
+}

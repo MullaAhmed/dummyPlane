@@ -21,6 +21,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::gate::{self, Decision};
+use super::remote::{Admitted, Remote};
 use super::ws;
 use crate::sync::lock;
 
@@ -56,6 +57,18 @@ pub enum Verdict {
 pub struct Settings {
     /// The built client (its `index.html` and `assets/`).
     pub bundle: PathBuf,
+    pub door: Door,
+}
+
+/// Who the server is for, and what lets them in.
+pub enum Door {
+    /// The app's own window, which frames the page.
+    App(AppDoor),
+    /// The person's browsers, each paired (`super::remote`).
+    Remote(Arc<Remote>),
+}
+
+pub struct AppDoor {
     /// Who may frame the page: the app's own origins.
     pub frame_ancestors: String,
     pub secret: String,
@@ -65,6 +78,7 @@ pub struct Settings {
 
 pub struct Proxy {
     pub port: u16,
+    /// Empty for a server of the person's browsers, whose address is its door's.
     host: String,
     stopped: Arc<AtomicBool>,
 }
@@ -96,10 +110,27 @@ pub fn start(
     engine: Arc<dyn Engine>,
     judge: Arc<dyn Judge>,
 ) -> io::Result<Proxy> {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    start_on(
+        TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?,
+        settings,
+        engine,
+        judge,
+    )
+}
+
+/// As `start`, on a port already taken: a loopback one.
+pub fn start_on(
+    listener: TcpListener,
+    settings: Settings,
+    engine: Arc<dyn Engine>,
+    judge: Arc<dyn Judge>,
+) -> io::Result<Proxy> {
     let port = listener.local_addr()?.port();
     let stopped = Arc::new(AtomicBool::new(false));
-    let host = settings.host.clone();
+    let host = match &settings.door {
+        Door::App(door) => door.host.clone(),
+        Door::Remote(_) => String::new(),
+    };
     let shared = Arc::new(Shared {
         settings,
         port,
@@ -159,17 +190,17 @@ impl Head {
             .map(|(_, v)| v.as_str())
     }
 
-    fn path(&self) -> &str {
+    pub(super) fn path(&self) -> &str {
         self.target.split(['?', '#']).next().unwrap_or("/")
     }
 
-    fn query(&self) -> &str {
+    pub(super) fn query(&self) -> &str {
         self.target
             .split_once('?')
             .map_or("", |(_, q)| q.split('#').next().unwrap_or(""))
     }
 
-    fn upgrade(&self) -> bool {
+    pub(super) fn upgrade(&self) -> bool {
         self.header("upgrade")
             .is_some_and(|u| u.eq_ignore_ascii_case("websocket"))
     }
@@ -221,17 +252,22 @@ fn cookie_name(port: u16) -> String {
     format!("dp_chat_{port}")
 }
 
-fn has_secret(head: &Head, port: u16, secret: &str) -> bool {
-    let name = cookie_name(port);
+/// Every value the request carries for a cookie of this name.
+pub(super) fn cookies<'a>(head: &'a Head, name: &'a str) -> impl Iterator<Item = &'a str> {
     head.headers
         .iter()
         .filter(|(n, _)| n.eq_ignore_ascii_case("cookie"))
         .flat_map(|(_, v)| v.split(';'))
         .filter_map(|c| c.trim().split_once('='))
-        .any(|(n, v)| n == name && constant_eq(v, secret))
+        .filter(move |(n, _)| *n == name)
+        .map(|(_, v)| v)
 }
 
-fn constant_eq(a: &str, b: &str) -> bool {
+fn has_secret(head: &Head, port: u16, secret: &str) -> bool {
+    cookies(head, &cookie_name(port)).any(|v| constant_eq(v, secret))
+}
+
+pub(super) fn constant_eq(a: &str, b: &str) -> bool {
     a.len() == b.len()
         && a.bytes()
             .zip(b.bytes())
@@ -239,7 +275,7 @@ fn constant_eq(a: &str, b: &str) -> bool {
             == 0
 }
 
-fn query_value<'a>(query: &'a str, key: &str) -> Option<&'a str> {
+pub(super) fn query_value<'a>(query: &'a str, key: &str) -> Option<&'a str> {
     query
         .split('&')
         .filter_map(|p| p.split_once('='))
@@ -325,7 +361,7 @@ fn same_origin(head: &Head, host: &str, port: u16) -> bool {
     site_ok && origin_ok
 }
 
-fn respond(
+pub(super) fn respond(
     to: &mut impl Write,
     status: &str,
     headers: &[(&str, String)],
@@ -344,7 +380,7 @@ fn respond(
     to.flush()
 }
 
-fn refuse(to: &mut impl Write, status: &str, words: &str) -> io::Result<()> {
+pub(super) fn refuse(to: &mut impl Write, status: &str, words: &str) -> io::Result<()> {
     let body = serde_json::json!({ "error": words }).to_string();
     respond(
         to,
@@ -363,15 +399,26 @@ fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
     let Some(head) = parse_head(&text) else {
         return refuse(&mut conn, "400 Bad Request", "bad request");
     };
+    let door = match &shared.settings.door {
+        Door::App(door) => door,
+        Door::Remote(remote) => {
+            // `_live` is held for as long as the call is served: a browser taken off the list has it cut.
+            return match remote.admit(&mut conn, &head, &rest)? {
+                Admitted::Done => Ok(()),
+                Admitted::File => serve_file(&shared.settings, &mut conn, &head),
+                Admitted::Api(_live) => api(shared, conn, &head, &rest),
+            };
+        }
+    };
     let port = shared.port;
-    let host = &shared.settings.host;
+    let host = &door.host;
     if !head
         .header("host")
         .is_some_and(|h| h.eq_ignore_ascii_case(&format!("{host}:{port}")))
     {
         return refuse(&mut conn, "421 Misdirected Request", "wrong host");
     }
-    let secret = &shared.settings.secret;
+    let secret = &door.secret;
     if let Some(given) = query_value(head.query(), "dpk") {
         if !constant_eq(given, secret) {
             return refuse(&mut conn, "403 Forbidden", "not allowed");
@@ -391,10 +438,9 @@ fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
             b"",
         );
     }
-    let path = head.path().to_string();
     // The bundle is the same for anyone (a manifest or a worker is fetched without cookies): only the engine's API
     // needs the secret, and only the app may frame the page.
-    if !is_api(&path) {
+    if !is_api(head.path()) {
         return serve_file(&shared.settings, &mut conn, &head);
     }
     if !has_secret(&head, port, secret) {
@@ -403,8 +449,13 @@ fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
     if !same_origin(&head, host, port) {
         return refuse(&mut conn, "403 Forbidden", "not allowed");
     }
+    api(shared, conn, &head, &rest)
+}
+
+/// A call of a page that was let in, passed on to the engine.
+fn api(shared: &Shared, mut conn: TcpStream, head: &Head, rest: &[u8]) -> io::Result<()> {
     conn.set_read_timeout(None)?;
-    match route(&head.method, &path) {
+    match route(&head.method, head.path()) {
         Route::Refuse => refuse(&mut conn, "403 Forbidden", &gate::words("route")),
         Route::Swallow => respond(&mut conn, "204 No Content", &[], b""),
         Route::Forward => {
@@ -415,7 +466,7 @@ fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
                     "the engine is not running",
                 );
             };
-            forward(conn, &head, &rest, engine_port, &token)
+            forward(conn, head, rest, engine_port, &token)
         }
         Route::Rpc if head.upgrade() => {
             let Some((engine_port, token)) = shared.engine.target() else {
@@ -425,7 +476,7 @@ fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
                     "the engine is not running",
                 );
             };
-            rpc(shared, conn, &head, engine_port, &token)
+            rpc(shared, conn, head, engine_port, &token)
         }
         Route::Rpc => refuse(&mut conn, "400 Bad Request", "not a WebSocket"),
     }
@@ -509,7 +560,10 @@ fn serve_file(settings: &Settings, to: &mut TcpStream, head: &Head) -> io::Resul
     let document = file.extension().is_some_and(|e| e == "html");
     // The page learns who may talk to it from what its own server wrote, never from its framer (`t3/bridge.ts`).
     let body = if document {
-        with_app_origins(&body, &settings.frame_ancestors)
+        match &settings.door {
+            Door::App(door) => with_app_origins(&body, &door.frame_ancestors),
+            Door::Remote(_) => in_head(&body, "<meta name=\"dp-remote\" content=\"1\">"),
+        }
     } else {
         body
     };
@@ -522,7 +576,13 @@ fn serve_file(settings: &Settings, to: &mut TcpStream, head: &Head) -> io::Resul
     if document {
         headers.push((
             "Content-Security-Policy",
-            page_policy(&body, &settings.frame_ancestors),
+            page_policy(
+                &body,
+                match &settings.door {
+                    Door::App(door) => &door.frame_ancestors,
+                    Door::Remote(_) => "'none'",
+                },
+            ),
         ));
         headers.push(("Cache-Control", "no-store".into()));
     } else if head.path().starts_with("/assets/") {
@@ -546,7 +606,13 @@ pub fn with_app_origins(document: &[u8], origins: &str) -> Vec<u8> {
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || ":/.-* ".contains(*c))
         .collect();
-    let meta = format!("<meta name=\"dp-app-origins\" content=\"{safe}\">");
+    in_head(
+        document,
+        &format!("<meta name=\"dp-app-origins\" content=\"{safe}\">"),
+    )
+}
+
+fn in_head(document: &[u8], meta: &str) -> Vec<u8> {
     let html = String::from_utf8_lossy(document);
     match html.find("<head>") {
         Some(at) => {

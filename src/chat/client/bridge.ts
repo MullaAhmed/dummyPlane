@@ -170,7 +170,7 @@ export function agentsMessage() {
 }
 
 /** A chat in terminal view goes back to chat view from the client's slot, as from the own Chat view's banner. */
-async function goBack(threadId: string) {
+export async function goBack(threadId: string) {
   const nodeId = asideNodeOf(threadId);
   if (!nodeId) return;
   const name = nodeNameOf(nodesStore.getState().nodes[nodeId]) ?? "";
@@ -181,22 +181,22 @@ async function goBack(threadId: string) {
 /**
  * The card of a chat the canvas closed, placed again when the client opens it (its search still finds it, marked
  * Closed): the canvas and the Chat view show the same agents. Only a chat of the engine's list: never a sub-agent of
- * T3's own (seen inside its parent), nor a terminal's imported conversation.
+ * T3's own (seen inside its parent), nor a terminal's imported conversation. `show`: the app's own Chat view goes to it.
  */
-async function bringBack(threadId: string) {
+export async function bringBack(threadId: string, show = true) {
   const chat = chatChanges.view()[threadId];
   const { activeId } = workspacesStore.getState();
   if (!chat || chat.inside || threadId.startsWith("import:") || asideNodeOf(threadId) || activeId === null) return;
   try {
     const card = await openThread(activeId, threadId, viewportCenter(canvasStore.getState().view, currentWorkArea()));
-    if (card) chatViewStore.setState({ nodeId: card.nodeId });
+    if (card && show) chatViewStore.setState({ nodeId: card.nodeId });
   } catch (error) {
     toastError(messages(chatListMessages).openFailed, { error });
   }
 }
 
 /** The node of the chat on thread `threadId`, if it has a card. */
-const nodeOfThread = (threadId: string) =>
+export const nodeOfThread = (threadId: string) =>
   Object.entries(nodesStore.getState().nodes).find(([id, record]) => !nodesStore.getState().isClosed(id) && terminalOf(record)?.engine?.threadId === threadId)?.[0];
 
 /** Whether the page's right panel shows the app's own browser (Windows, its switch on) in place of T3's. */

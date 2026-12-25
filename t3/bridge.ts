@@ -8,6 +8,8 @@
 //   page when the app says where it saw the release (`pressed` to the app, `release` back: `./pressRelease.ts`);
 // - the widths of T3's columns, and the groups folded in its list, are kept by the app, not by this page's storage (new at every start): the page is
 //   opened with them (`#dp-layout=…`) and says each it saves (`layout`: `./columns.ts`).
+// In a browser of the person's (web access) no app frames the page: it hears the same messages from its own server and
+// asks there (`./remote.ts`). What only a window beside it could do (a card shown, a terminal, a width kept) is not said.
 
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
 import { agentMark, whoSent as readWho } from "dp:sender";
@@ -16,6 +18,7 @@ import { inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
+import { connectRemote, isRemote } from "./remote";
 import { watchSlot } from "./panelSlot";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
@@ -101,7 +104,11 @@ let listed: Listed | null = null;
 const listedListeners = new Set<() => void>();
 let hidden: { delegated: ReadonlySet<string>; listed: Listed | null; set: ReadonlySet<string> } | null = null;
 
+/** Web access: the page's way to the app, none in the app's own frame. */
+let remote: ReturnType<typeof connectRemote> | null = null;
+
 function tell(message: Record<string, unknown>) {
+  remote?.tell(message);
   if (window.parent !== window && parentOrigin) window.parent.postMessage({ dpClient: true, ...message }, parentOrigin);
 }
 
@@ -138,7 +145,11 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
     return;
   }
   if (event.source !== window.parent || event.origin !== parentOrigin) return;
-  const message = event.data;
+  take(event.data);
+});
+
+/** What the app says, from its window or, in a browser of the person's, from the page's own server. */
+function take(message: FromApp) {
   if (!message || typeof message !== "object" || !("dp" in message)) return;
   if (message.dp === "open" && typeof message.path === "string" && message.path.startsWith("/")) navigate(message.path);
   if (message.dp === "theme") {
@@ -183,7 +194,7 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
   if (message.dp === "sidebar") [...document.querySelectorAll<HTMLElement>("[data-sidebar-control] [data-slot=sidebar-trigger]")].find((button) => button.offsetWidth > 0)?.click();
   // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.
   if (message.dp === "release" && Number.isFinite(message.x) && Number.isFinite(message.y)) press.release(message.x, message.y);
-});
+}
 
 // The app's colours, held: T3 applies its own theme again when its settings or the system's scheme change (its
 // useTheme.ts, themePalette.ts write the same roles and the dark class on the root), and the app's must stay.
@@ -257,7 +268,7 @@ const bridge = {
   },
   /** True once the app answered the hello. */
   get framed() {
-    return parentOrigin !== null;
+    return parentOrigin !== null || remote?.connected() === true;
   },
   agent(threadId: string): Agent | undefined {
     const agent = agents.get(threadId);
@@ -341,3 +352,9 @@ const bridge = {
   },
 };
 (window as unknown as { __dpBridge: typeof bridge }).__dpBridge = bridge;
+if (isRemote(window)) {
+  remote = connectRemote(window, (message) => take(message as FromApp), () => {
+    said = "";
+    sayRoute();
+  });
+}

@@ -34,6 +34,8 @@ pub enum AppPort {
     Hooks,
     /// The Chat view's proxy (`chat_client::proxy`).
     ChatClient,
+    /// The same, for the person's browsers (`chat_client::web_access`).
+    WebAccess,
     /// The engine (`agents::engine`).
     Engine,
 }

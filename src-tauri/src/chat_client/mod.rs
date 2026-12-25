@@ -8,6 +8,8 @@
 
 pub mod gate;
 pub mod proxy;
+pub mod remote;
+pub mod web_access;
 pub mod ws;
 
 use std::collections::HashMap;
@@ -23,7 +25,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::agents::engine::EngineState;
 use crate::sync::lock;
-use proxy::{Judge, Proxy, Verdict};
+use proxy::{AppDoor, Door, Judge, Proxy, Verdict};
 
 /// What the proxy's session may do on the engine: the scopes the engine itself then refuses beyond, a second wall
 /// behind the gate's default refusal. No terminal: a shell as the person, in any folder (dummyPlane's terminals are
@@ -191,12 +193,57 @@ fn open(app: &AppHandle) -> Result<ChatClientInfo, String> {
             url: String::new(),
         });
     };
+    renew_session(app)?;
+    let state = app.state::<ChatClientState>();
+    let mut running = lock(&state.running);
+    if running.is_none() {
+        let secret = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
+        let settings = proxy::Settings {
+            bundle,
+            door: Door::App(AppDoor {
+                frame_ancestors: frame_ancestors(),
+                secret: secret.clone(),
+                host: page_host(),
+            }),
+        };
+        let (engine, judge) = engine_and_judge(app);
+        let proxy = proxy::start(settings, engine, judge)
+            .map_err(|err| format!("chat-client-failed: {err}"))?;
+        crate::browser::set_app_port(crate::browser::AppPort::ChatClient, proxy.port);
+        *running = Some(Running { proxy, secret });
+    }
+    let running = running.as_ref().expect("started above");
+    Ok(ChatClientInfo {
+        available: true,
+        url: running.proxy.url(&running.secret),
+    })
+}
+
+/// What a server of the client's calls the engine and the app by: one session and one gate for them all.
+fn engine_and_judge(app: &AppHandle) -> (Arc<dyn proxy::Engine>, Arc<dyn Judge>) {
+    let state = app.state::<ChatClientState>();
+    let engine = Arc::new(AppEngine {
+        session: state.session.clone(),
+    });
+    let judge = Arc::new(AppJudge {
+        app: app.clone(),
+        pending: state.pending.clone(),
+        next: state.next.clone(),
+    });
+    (engine, judge)
+}
+
+/// The proxy's session on the engine that runs: a new one after the engine started again.
+fn renew_session(app: &AppHandle) -> Result<(), String> {
     let engine = app.state::<EngineState>();
     let info = engine
         .running_info()
         .ok_or("engine-not-running: start the engine first")?;
     let state = app.state::<ChatClientState>();
-    // A session of the engine that runs: a new one after the engine started again.
     let renew = lock(&state.session)
         .as_ref()
         .is_none_or(|s| s.engine_url != info.url);
@@ -210,37 +257,7 @@ fn open(app: &AppHandle) -> Result<ChatClientInfo, String> {
             token,
         });
     }
-    let mut running = lock(&state.running);
-    if running.is_none() {
-        let secret = format!(
-            "{}{}",
-            uuid::Uuid::new_v4().simple(),
-            uuid::Uuid::new_v4().simple()
-        );
-        let settings = proxy::Settings {
-            bundle,
-            frame_ancestors: frame_ancestors(),
-            secret: secret.clone(),
-            host: page_host(),
-        };
-        let engine = Arc::new(AppEngine {
-            session: state.session.clone(),
-        });
-        let judge = Arc::new(AppJudge {
-            app: app.clone(),
-            pending: state.pending.clone(),
-            next: state.next.clone(),
-        });
-        let proxy = proxy::start(settings, engine, judge)
-            .map_err(|err| format!("chat-client-failed: {err}"))?;
-        crate::browser::set_app_port(crate::browser::AppPort::ChatClient, proxy.port);
-        *running = Some(Running { proxy, secret });
-    }
-    let running = running.as_ref().expect("started above");
-    Ok(ChatClientInfo {
-        available: true,
-        url: running.proxy.url(&running.secret),
-    })
+    Ok(())
 }
 
 /// The app's answer to a gated call (`chat-client-gate`).

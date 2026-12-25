@@ -18,6 +18,7 @@ import { connectNotifications } from "@/notifications/store";
 import { installMissionClock } from "@/mission/clock";
 import { installFleetDecisions } from "@/mission/decisions";
 import { installKeepAwake } from "@/mission/keepAwake";
+import { installWebAccess } from "@/webAccess/store";
 import { installMissionEvents } from "@/mission/events";
 import { installRedelivery } from "@/mission/redeliver";
 import { installCloseWatch } from "@/mission/closeWatch";
@@ -165,6 +166,8 @@ export function boot(): Promise<void> {
     installCloseWatch();
     installMissionClock();
     installKeepAwake();
+    // Turned on by the person, the Chat view is in their browser from the app's start.
+    installWebAccess();
     // Before the alerts: a Fleet's decision is a wait (a plan's go-ahead, Land, Clean up), and one already standing is no news.
     installFleetDecisions();
     // Before the alerts: the autonomous agents' waits the Decider answers are spared the user from the first.
