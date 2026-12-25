@@ -146,10 +146,13 @@ describe("the panel", () => {
     expect(rows()[1].textContent).toContain("1 h ago");
     expect(rows()[2].querySelector("[data-where]")).toBeNull();
     expect(rows()[2].textContent).toContain("3 d ago");
-    // What asks for the person says where a press goes; the rest does not.
-    expect(rows().map((r) => r.querySelector("[data-open]")?.textContent)).toEqual(["Open", undefined, undefined]);
-    // The word is the row's, not a second button.
-    expect(rows()[0].querySelector("button")).toBeNull();
+    // No line is spent on "Open": the whole row is the one button, and its name says that a press goes there.
+    for (const row of rows()) {
+      expect(row.textContent).toMatch(/^Open: /);
+      expect(row.querySelector(".sr-only")?.textContent).toBe("Open: ");
+      expect(row.querySelector("button, a, [role=button]")).toBeNull();
+    }
+    expect([...rows()[0].querySelectorAll("span:not(.sr-only)")].some((part) => part.textContent === "Open")).toBe(false);
   });
 
   it("marks a question with a question mark and a Ready agent with the resting ring: the check is for a reported Done", async () => {
@@ -264,7 +267,7 @@ describe("the sections", () => {
     expect(rows()[0].textContent).toContain("Alan · With the Decider");
     expect(rows()[0].textContent).toContain("Which parser stays?");
     // It asks nothing of the person, and is no unread news.
-    expect(rows()[0].querySelector("[data-open], [data-unread-dot]")).toBeNull();
+    expect(rows()[0].querySelector("[data-unread-dot]")).toBeNull();
     await act(async () => rows()[0].click());
     completeArrival("w2");
     expect(select).toHaveBeenCalledWith("w2");
