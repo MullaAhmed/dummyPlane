@@ -198,14 +198,14 @@ it("counts and lists the agents by Waiting, Working and Done; one that starts, o
   expect([dot("Eve"), dot("Dee"), dot("Fay")]).toEqual(["done", "idle", "working"]);
 });
 
-it("leads each agent row with its dot, then its name and CLI's mark, and ends it with its state's word", async () => {
+it("leads each agent row with its dot, then its CLI's mark and name, and ends it with its state's word", async () => {
   await seed("bob", "Bob", "w1", { state: "running" }, "waiting");
   await act(async () => canvasStore.getState().setNodeIds(["ada", "bob"]));
   const row = agentRowOf("Bob");
   const button = row.querySelector("button")!;
-  // In the button, in this order: the dot (named by the word beside it, so hidden), the name, the CLI's mark.
+  // In the button, in this order: the dot (named by the word beside it, so hidden), the CLI's mark, the name.
   const parts = [...button.children].map((c) => c.tagName.toLowerCase() + (c.getAttribute("data-status") ? `:${c.getAttribute("data-status")}` : ""));
-  expect(parts).toEqual(["span:waiting", "span", "svg"]);
+  expect(parts).toEqual(["span:waiting", "svg", "span"]);
   expect(button.querySelector("[data-status]")!.getAttribute("aria-hidden")).toBe("true");
   // The word, once, at the row's end, without a dot of its own: the dot leads the row.
   const status = row.querySelector("[data-row-actions]")!.previousElementSibling!;
