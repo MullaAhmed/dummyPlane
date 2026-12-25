@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ALIASES, ICONS, type IconName } from "./icons";
 import { RINGS, type RingKind, type RingSlot } from "@/radial/rings";
 import { arrangePetals } from "@/radial/petals";
+import { COMMANDS } from "@/commands/registry";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 
@@ -33,6 +34,11 @@ describe("the icon map", () => {
     const shared: [IconName, IconName][] = [];
     names.forEach((a, i) => names.slice(i + 1).forEach((b) => ICONS[a] === ICONS[b] && shared.push([a, b])));
     expect(shared).toEqual(ALIASES.map(([a, b]) => [a, b]));
+  });
+
+  it("tells a terminal's two copy-link rows apart by their glyphs", () => {
+    const glyph = (id: string) => COMMANDS.find((c) => c.id === id)?.icon;
+    expect([glyph("terminal.copyLink"), glyph("terminal.copyDummyPlaneLink")]).toEqual(["copyLink", "copyAddress"]);
   });
 
   it("holds the glyph of every chip of every ring and every layout, in its place of the moment too", () => {

@@ -186,6 +186,10 @@ it("tints the column a dragged card would land in, and clears the drag on every 
   expect(column("done").hasAttribute("data-drop-target")).toBe(true);
   expect(column("todo").hasAttribute("data-drop-target")).toBe(false);
   expect(column("done").className).toContain("data-drop-target:bg-dp-hover");
+  // The line stands in the gap there is: it takes its own height back, and no card moves for it.
+  expect(column("done").querySelector("[data-drop-line]")?.className).toContain("-mb-0.5");
+  // The strip of columns takes the keyboard when it scrolls: it rings as every other stop, not with the browser's line.
+  expect(column("done").parentElement!.className).toContain("focus-visible:ring-dp-accent/70");
   // No fade on the tint: it follows the pointer.
   expect(column("done").className).not.toMatch(/transition/);
   await act(async () => fire(host.querySelector('[data-card-id="c1"]')!, "dragend"));

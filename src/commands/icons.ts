@@ -60,6 +60,7 @@ import {
   Undo2,
   UserCog,
   UserPlus,
+  Waypoints,
   X,
 } from "lucide-react";
 
@@ -103,6 +104,8 @@ export const ICONS = {
   redraw: RefreshCw,
   minimize: Minimize2,
   copyLink: Link2,
+  /** A node's dummyplane:// address, which another agent reads: beside `copyLink`, never its twin. */
+  copyAddress: Waypoints,
   /** A Claude session taken up again, started anew, or the latest of the folder. */
   resumeSession: History,
   newSession: SquarePlus,
