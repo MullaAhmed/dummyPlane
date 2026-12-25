@@ -440,7 +440,7 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
       </span>
       {/* The header, the column heads and the two ways to add are live before the board is the active node
           (canvas/liveControls.ts). Never the card lists: the rule would give the pointer to a card's button, and break its drag. */}
-      <header data-node-chrome="" className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line px-3">
+      <header role="presentation" data-node-chrome="" className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line px-3">
         <KanbanSquare className="size-4 shrink-0 text-dp-text-2" />
         {/* An agent's board (open_board) carries its name; the user's own is "Kanban". */}
         {head ?? <span className="truncate text-(length:--text-ui) font-medium text-dp-text">{board.title || t.title}</span>}
