@@ -747,7 +747,8 @@
     [data-slot="popover-content"],
     [data-slot="select-content"],
     [data-slot="dialog-content"],
-    [data-sonner-toaster] [data-sonner-toast][data-styled="true"]
+    [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
+    [data-waiting-notice]
   ) {
   --dp-surface: var(--dp-glass-solid);
 }
