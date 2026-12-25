@@ -8,12 +8,14 @@ import { showTroubleshooting } from "@/shell/troubleshoot";
 import { askFresh } from "@/worktrees/fresh/freshStore";
 import { enterSettings, openSettings, openSettingsAt, settingsOpen } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
-import type { Command } from "../command";
+import type { Command, CommandContext } from "../command";
 import { command, sectionNamed } from "./define";
 import { catalog } from "./messages";
 import { inProject } from "./navigation";
 
 const always = () => true;
+/** Settings opens in a project (its tab) and on Home (its floating page). */
+const settingsAvailable = (ctx: CommandContext) => ctx.project || projectsStore.getState().view === "home";
 const projects = sectionNamed((s) => s.projects);
 const windowSection = sectionNamed((s) => s.window);
 const help = sectionNamed((s) => s.help);
@@ -35,9 +37,25 @@ export const APP: readonly Command[] = [
   command("app.settings", {
     section: help,
     shortcut: "Ctrl+,",
-    available: (ctx) => ctx.project || projectsStore.getState().view === "home",
+    available: settingsAvailable,
     run: () => (settingsOpen() ? void enterSettings() : openSettings()),
   }),
+  // One command for each section of Settings, so the search bar finds a page by its name or what it holds.
+  ...(
+    [
+      ["app.settings.general", "general", settingsAvailable],
+      ["app.settings.themes", "themes", settingsAvailable],
+      ["app.settings.agents", "agents", settingsAvailable],
+      ["app.settings.agentPresets", "agent-presets", inProject],
+      ["app.settings.fleets", "fleets", inProject],
+      ["app.settings.skills", "skills", inProject],
+      ["app.settings.plugins", "plugins", inProject],
+      ["app.settings.library", "library", inProject],
+      ["app.settings.worktrees", "worktrees", inProject],
+      ["app.settings.webAccess", "web-access", settingsAvailable],
+    ] as const
+  ).map(([id, section, available]) => command(id, { section: help, available, run: () => void openSettings(section) })),
+  command("app.settings.modelRouter", { section: help, available: settingsAvailable, run: () => openSettingsAt("agents", '[data-setting="model-router"]') }),
   command("app.settings.menus", { section: help, available: inProject, run: () => void openSettings("menus") }),
   command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-model-levels]") }),
   // Opens the choice itself, in its dialog, not Settings: a command opened it, so it shows at once. In Help with the other
