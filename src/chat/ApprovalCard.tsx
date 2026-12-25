@@ -7,6 +7,7 @@ import { HintedButton } from "@/shell/buttons";
 import { AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
 import type { ChatActions, ShownApproval } from "./shown";
+import { useCut } from "./useCut";
 
 /**
  * Leave the agent asks for: to run a command, change a file, or something else. An Allow is for what the person read:
@@ -17,6 +18,11 @@ import type { ChatActions, ShownApproval } from "./shown";
 export function ApprovalCard({ approval, more, answer }: { approval: ShownApproval; more: number; answer: ChatActions["answer"] }) {
   const t = useMessages(chatMessages).approval;
   const [sending, setSending] = useState(false);
+  // The whole of it, the command in it and the reason each scroll: an Allow is for what was read, so a cut one says so.
+  const words = useCut<HTMLDivElement>(approval);
+  const command = useCut<HTMLElement>(approval);
+  const reason = useCut<HTMLSpanElement>(approval);
+  const parts = [words, command, reason];
   const careful = approval.guarded === true || approval.endMissing === true;
   const allow = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -48,9 +54,11 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
   return (
     <AskCard kind={approval.kind} icon={icon} title={title} from={approval.from} more={more}>
       {/* In a low card the request and its reason scroll as one, so that the answers under them stay in sight. */}
-      <div data-approval-words="" className="-m-0.5 flex max-h-[max(2.5rem,calc(100cqh-11.5rem))] min-w-0 shrink-0 flex-col gap-2 overflow-y-auto p-0.5 *:shrink-0">
+      <div ref={words.ref} style={words.style} data-approval-words="" className="-m-0.5 flex max-h-[max(2.5rem,calc(100cqh-11.5rem))] min-w-0 shrink-0 flex-col gap-2 overflow-y-auto p-0.5 *:shrink-0">
         {approval.text ? (
           <code
+            ref={command.ref}
+            style={command.style}
             tabIndex={0}
             className="block max-h-[max(3rem,min(9rem,20cqh))] [@container_(max-height:18rem)]:max-h-none overflow-y-auto rounded-md bg-dp-field px-2.5 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
           >
@@ -62,12 +70,18 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
         {approval.reason && (
           <p className={cn("flex items-start gap-1.5 text-xs leading-4", approval.guarded ? "text-dp-text" : "text-dp-text-2")}>
             {approval.guarded && <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />}
-            <span data-approval-reason="" className="max-h-[max(2rem,min(8rem,16cqh))] [@container_(max-height:18rem)]:max-h-none min-w-0 overflow-y-auto break-words select-text">
+            <span ref={reason.ref} style={reason.style} data-approval-reason="" className="max-h-[max(2rem,min(8rem,16cqh))] [@container_(max-height:18rem)]:max-h-none min-w-0 overflow-y-auto break-words select-text">
               {approval.guarded ? approval.reason : `${t.reason} ${approval.reason}`}
             </span>
           </p>
         )}
       </div>
+      {/* Its room stays once the end is reached, or the buttons would move under the pointer. */}
+      {parts.some((part) => part.cut) && (
+        <p data-more-below="" className={cn("text-xs leading-4 text-dp-text-2", !parts.some((part) => part.below) && "invisible")}>
+          {t.moreBelow}
+        </p>
+      )}
       {warnings.length > 0 && (
         <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text">
           <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />

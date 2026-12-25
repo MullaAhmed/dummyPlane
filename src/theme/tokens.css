@@ -144,6 +144,9 @@
   --dp-text-3: #4D6859;
   --dp-secondary: #173F32;
   --dp-accent: #173F32;
+  /* A selected node: a light line between its frame and its body, or the dark ink is lost on a dark terminal. */
+  --dp-select-inner: #FFFFFF;
+  --dp-select-offset: 0px;
   --dp-accent-ink: #173F32;
   --dp-accent-soft: rgba(23,63,50,0.12);
   /* Selected text (index.css ::selection): the ink's tint under the ink, which keeps 4.5:1 on every
@@ -242,6 +245,8 @@
   --dp-text-3: #ADAFB5;
   --dp-secondary: #F4F4F1;
   --dp-accent: #F4F4F1;
+  --dp-select-inner: var(--dp-accent);
+  --dp-select-offset: -1px;
   --dp-accent-ink: #F4F4F1;
   --dp-accent-soft: rgba(244,244,241,0.12);
   /* Selected text (index.css ::selection): the ink's tint under the ink, which keeps 4.5:1 on every

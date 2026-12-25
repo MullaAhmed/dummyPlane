@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
 import type { ChatActions } from "./shown";
+import { useCut } from "./useCut";
 
 /** A ring in the quiet ink, and once chosen the accent's ring round a dot of it. */
 const RADIO = "appearance-none rounded-full border border-dp-text-3 checked:border-dp-accent checked:bg-[radial-gradient(circle,var(--dp-accent)_0_3px,transparent_3.5px)] disabled:opacity-50";
@@ -32,6 +33,7 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
     Object.fromEntries(ask.questions.flatMap((question) => (question.initialAnswer ? [[question.id, { customAnswer: question.initialAnswer }]] : []))),
   );
   const [sending, setSending] = useState(false);
+  const list = useCut<HTMLDivElement>(ask);
   const answers = buildPendingUserInputAnswers(ask.questions, drafts);
   // Taken, the card stays shut until the engine settles the request and it goes; not taken, it opens again.
   const send = (reached: Promise<boolean>) => {
@@ -50,7 +52,7 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
   return (
     <AskCard kind="question" icon={MessageCircleQuestion} title={titleOf(ask.questions, t.title)} from={ask.from} more={more}>
       <form onSubmit={submit} className="flex min-h-0 min-w-0 flex-col gap-3">
-        <div className="-m-0.5 flex max-h-[max(2.5rem,min(18rem,50cqh,100cqh-11.5rem))] min-h-10 min-w-0 flex-col gap-3 overflow-y-auto p-0.5 [@container_(max-height:18rem)]:max-h-[max(2.5rem,calc(100cqh-10.75rem))]">
+        <div ref={list.ref} style={list.style} data-cut={list.below ? "below" : undefined} className="-m-0.5 flex max-h-[max(2.5rem,min(18rem,50cqh,100cqh-11.5rem))] min-h-10 min-w-0 flex-col gap-3 overflow-y-auto p-0.5 [@container_(max-height:18rem)]:max-h-[max(2.5rem,calc(100cqh-10.75rem))]">
           {ask.questions.map((question) => (
             <Asked key={question.id} question={question} draft={drafts[question.id]} shut={sending} change={(draft) => setDrafts((all) => ({ ...all, [question.id]: draft }))} />
           ))}

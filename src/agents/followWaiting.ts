@@ -1,7 +1,7 @@
 import { followWaitingStore } from "@/app/followWaitingSetting";
 import { canvasStore } from "@/canvas/canvasStore";
 import { terminalWithKeyboard } from "@/canvas/keyboardFocus";
-import { lastKeyTime, TYPING_MS, userIsWriting } from "@/canvas/typing";
+import { lastKeyTime, lastPressTime, TYPING_MS, userIsWriting } from "@/canvas/typing";
 import { goToAgent } from "@/commands/goToRun";
 import { paletteStore } from "@/commands/paletteState";
 import { pendingUiRequest } from "@/commands/uiRequests";
@@ -57,6 +57,8 @@ function awayFromCanvas(): boolean {
   return !document.hasFocus() || projectsStore.getState().view !== "project";
 }
 
+const justPressed = () => Date.now() - lastPressTime() < TYPING_MS;
+
 function reset() {
   clearTimeout(retry);
   retry = undefined;
@@ -70,6 +72,8 @@ function reset() {
  * another terminal that waits, no agent taken to is still waiting, and the user has paused writing (no key for
  * 3 s, and no unsent draft in the focused field for 10 s: a field that merely rests focused does not hold it).
  * Only the view goes: the keyboard stays where it is, so words being typed never land in another agent's field.
+ * A press holds it for 3 s as a key does: whoever just pressed Allow is still at that card, and what they type next is
+ * for it, not for the next agent that asks.
  * An unsent line in the terminal or the chat the user is in holds it longer, until it is sent or left alone for `LINE_MS`;
  * a line left in another terminal does not, nor does one in the very terminal to go to.
  * Otherwise it looks again later, and an agent that stopped waiting meanwhile is dropped.
@@ -91,13 +95,13 @@ function follow() {
   if (holder !== null && !pending.has(holder)) followed = holder;
   const next = waiting.find((agent) => (holder === null ? pending.has(agent.id) : agent.id === holder && pending.has(holder)));
   const midLine = keyboard !== null && keyboard !== next?.id && (unsentChangedWithin(keyboard, LINE_MS) || midMessage());
-  if (next && (followed === null || next.id === holder) && !awayFromCanvas() && canvasStore.getState().view.mode !== "reading" && !overlayIsOpen() && !userIsWriting() && !midLine) {
+  if (next && (followed === null || next.id === holder) && !awayFromCanvas() && canvasStore.getState().view.mode !== "reading" && !overlayIsOpen() && !userIsWriting() && !justPressed() && !midLine) {
     pending.delete(next.id);
     followed = next.id;
     goToAgent(next, { viewOnly: true });
   }
-  // Keys keep the way shut for what is left of their 3 s at least; a draft or a terminal's line is looked at again every RETRY_MS.
-  if (pending.size > 0) retry = setTimeout(follow, Math.max(RETRY_MS, lastKeyTime() + TYPING_MS - Date.now()));
+  // Keys and presses keep the way shut for what is left of their 3 s at least; a draft or a terminal's line is looked at again every RETRY_MS.
+  if (pending.size > 0) retry = setTimeout(follow, Math.max(RETRY_MS, Math.max(lastKeyTime(), lastPressTime()) + TYPING_MS - Date.now()));
 }
 
 /**

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canvasStore } from "@/canvas/canvasStore";
 import { NODE_SIZE } from "@/canvas/nodeElement";
 import { nodesStore } from "@/store/nodes";
-import { BODY_PADDING, fadeStyle, fitNode, OUTPUT_CEILING, OUTPUT_CELL, OUTPUT_CHROME, OUTPUT_FLOOR, planFit, SETTLE_MS, useEdges, useFitHeight } from "./fitHeight";
+import { fadeStyle, useEdges } from "@/lib/scrollEdges";
+import { BODY_PADDING, fitNode, OUTPUT_CEILING, OUTPUT_CELL, OUTPUT_CHROME, OUTPUT_FLOOR, planFit, SETTLE_MS, useFitHeight } from "./fitHeight";
 
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }), CaptureUpdateAction: { NEVER: "NEVER", IMMEDIATELY: "IMMEDIATELY" } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

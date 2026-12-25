@@ -12,9 +12,9 @@ describe("frameStyle", () => {
   it("puts a selected node in a single ink frame, waiting or not: its outline lies on its border, no second line, no glow", () => {
     for (const waiting of [false, true]) {
       const style = frameStyle(true, waiting);
-      expect(style.border).toBe("1px solid var(--dp-accent)");
-      // Over the border and the 1px out of it, where Excalidraw's own box is drawn: one stroke, no gap.
-      expect([style.outline, style.outlineOffset]).toEqual(["2px solid var(--dp-accent)", "-1px"]);
+      expect(style.border).toBe("1px solid var(--dp-select-inner)");
+      // Dark: over the border and the 1px out of it, where Excalidraw's own box is drawn: one stroke, no gap. Light: outside it.
+      expect([style.outline, style.outlineOffset]).toEqual(["2px solid var(--dp-accent)", "var(--dp-select-offset)"]);
       expect(style.boxShadow).toBeUndefined();
     }
   });

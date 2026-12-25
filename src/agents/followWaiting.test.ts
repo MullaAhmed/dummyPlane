@@ -379,6 +379,20 @@ describe("several agents waiting", () => {
     expect(gone()).toEqual(["a", "b"]);
   });
 
+  it("stays 3 s at the card whose Allow was pressed, longer while its field is typed in", () => {
+    wait("a", 10);
+    wait("b", 20);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    answer("a");
+    pass(TYPING_MS - 1);
+    expect(gone()).toEqual(["a"]);
+    type(field());
+    pass(TYPING_MS - 1);
+    expect(gone()).toEqual(["a"]);
+    pass(1);
+    expect(gone()).toEqual(["a", "b"]);
+  });
+
   it("goes to the next one when the one gone to is stopped, not answered", () => {
     wait("a", 10);
     wait("b", 20);

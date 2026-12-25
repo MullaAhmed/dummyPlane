@@ -6,6 +6,7 @@ export const TYPING_MS = 3000;
 const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 let lastKey = -Infinity;
+let lastPress = -Infinity;
 
 const isField = (target: EventTarget | null): target is Element => target instanceof Element && target.matches(FIELD);
 
@@ -18,6 +19,7 @@ if (typeof document !== "undefined") {
     },
     true,
   );
+  document.addEventListener("pointerdown", () => (lastPress = Date.now()), true);
 }
 
 /** How long after the last key a focused field that holds an unsent draft still counts as being written in. */
@@ -29,6 +31,11 @@ const NO_TEXT_INPUT = new Set(["checkbox", "radio", "button", "submit", "reset",
 /** When the last key went to a field or a terminal, in ms; -Infinity when none has since the page loaded. */
 export function lastKeyTime(): number {
   return lastKey;
+}
+
+/** When the pointer last pressed anything in the window, in ms; -Infinity when it has not since the page loaded. */
+export function lastPressTime(): number {
+  return lastPress;
 }
 
 /** The focused element is a text field (not a terminal) that holds some text: one that was sent or never written in is empty. */
