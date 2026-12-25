@@ -7,6 +7,7 @@ import { logError, toastError } from "@/lib/errorToast";
 import { usePalette, useTheme } from "@/app/theme";
 import { InlineProblem } from "@/components/InlineProblem";
 import { completeArrival } from "@/commands/pendingArrival";
+import { createUnlinkWatch } from "@/agents/unlinkNotice";
 import { assignMissingNames } from "@/agents/naming";
 import { dismissResumeOffer, offerResumeAll } from "@/agents/ResumeAllToast";
 import { withSpawnedChildren } from "@/agents/spawnFamily";
@@ -257,6 +258,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
           onNodesRemoved: (ids) => {
             removedNow.current = ids;
           },
+          onElements: createUnlinkWatch(scene.initialData.elements ?? []),
         },
       ),
     [workspaceId, scene],

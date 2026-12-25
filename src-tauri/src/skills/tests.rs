@@ -143,10 +143,10 @@ fn dummyplane_s_skills_are_written_version_checked_and_deleted() {
         }
     );
     std::fs::write(file.with_file_name("helper.sh"), "echo").unwrap();
-    assert_eq!(
+    assert!(matches!(
         delete(p, "release-notes", &version).unwrap(),
-        DeleteOutcome::Deleted
-    );
+        DeleteOutcome::Deleted { .. }
+    ));
     assert!(!p.join(".dummyplane/skills/release-notes").exists());
     // Never anywhere but dummyPlane's own folder.
     assert!(delete(p, "../notes", &version).is_err());
@@ -400,4 +400,82 @@ fn a_skill_s_folder_is_said_as_the_project_names_it() {
         p.join(".dummyplane").join("skills").join("deploy")
     );
     assert!(!opened.path.starts_with(r"\\?\"), "{}", opened.path);
+}
+
+#[test]
+fn a_deleted_skill_comes_back_whole_and_never_over_another() {
+    let project = TempDir::new().unwrap();
+    let p = project.path();
+    skill_in(
+        p,
+        ".dummyplane/skills",
+        "ship",
+        "---\nname: ship\ndescription: d\n---\nbody\n",
+    );
+    let script = p.join(".dummyplane/skills/ship/scripts/run.sh");
+    std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+    std::fs::write(&script, "echo").unwrap();
+    let version = read(p, Source::Dummyplane, "ship").unwrap().version;
+    let DeleteOutcome::Deleted { kept } = delete(p, "ship", &version).unwrap() else {
+        panic!("not deleted");
+    };
+    assert!(list(p).skills.is_empty());
+    assert!(!script.exists());
+
+    // A skill made in its name meanwhile stays; the deleted one waits.
+    skill_in(p, ".dummyplane/skills", "ship", "new");
+    assert_eq!(restore(p, "ship", &kept).unwrap(), RestoreOutcome::Taken);
+    assert_eq!(
+        std::fs::read_to_string(p.join(".dummyplane/skills/ship/SKILL.md")).unwrap(),
+        "new"
+    );
+    std::fs::remove_dir_all(p.join(".dummyplane/skills/ship")).unwrap();
+
+    assert!(restore(p, "ship", "../skills").is_err());
+    assert_eq!(restore(p, "ship", &kept).unwrap(), RestoreOutcome::Restored);
+    assert_eq!(std::fs::read_to_string(&script).unwrap(), "echo");
+    assert_eq!(
+        read(p, Source::Dummyplane, "ship").unwrap().version,
+        version
+    );
+}
+
+#[test]
+fn a_deleted_skill_is_never_git_s_to_commit() {
+    let project = TempDir::new().unwrap();
+    let p = project.path();
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(args)
+            .current_dir(p)
+            .output()
+            .unwrap()
+    };
+    assert!(git(&["init", "-q"]).status.success());
+    skill_in(p, ".dummyplane/skills", "ship", "body");
+    let version = read(p, Source::Dummyplane, "ship").unwrap().version;
+    let DeleteOutcome::Deleted { kept } = delete(p, "ship", &version).unwrap() else {
+        panic!("not deleted");
+    };
+    let file = format!(".dummyplane/deleted-skills/{kept}/ship/SKILL.md");
+    assert!(p.join(&file).is_file());
+    assert!(git(&["check-ignore", "-q", &file]).status.success());
+    let untracked = git(&["status", "--porcelain", "--untracked-files=all"]);
+    assert!(!String::from_utf8_lossy(&untracked.stdout).contains("deleted-skills"));
+}
+
+#[test]
+fn what_was_kept_aside_goes_at_the_next_start_and_nothing_else() {
+    let project = TempDir::new().unwrap();
+    let p = project.path();
+    skill_in(p, ".dummyplane/skills", "ship", "body");
+    let version = read(p, Source::Dummyplane, "ship").unwrap().version;
+    let DeleteOutcome::Deleted { kept } = delete(p, "ship", &version).unwrap() else {
+        panic!("not deleted");
+    };
+    let other = p.join(".dummyplane/deleted-skills/mine");
+    std::fs::create_dir_all(&other).unwrap();
+    clear_deleted(p);
+    assert!(restore(p, "ship", &kept).is_err());
+    assert!(other.exists());
 }

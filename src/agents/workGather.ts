@@ -159,7 +159,7 @@ export function withWorkGathered(elements: readonly ExcalidrawElement[], agentId
     const members = new Set([id, ...work.flatMap((w) => w.elements.map((e) => e.id))]);
     const now = madeBy(next, id, null);
     const notes = notesStandingWith(agent, notesByHost(next).get(id) ?? []);
-    const frame = newGroupFrame(next, boundsOf([agent, ...notes, ...now.map((w) => w.box)]), options.pantheon([id]));
+    const frame = newGroupFrame(next, boundsOf([agent, ...notes, ...now.map((w) => w.box)]), options.pantheon([id]), [id]);
     next = withJoined([...next, frame], new Map([...members].map((member) => [member, frame.id] as const)));
     frames.add(frame.id);
   }

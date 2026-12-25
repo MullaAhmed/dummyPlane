@@ -1,5 +1,6 @@
-import { FolderOpen, Undo2 } from "lucide-react";
+import { FolderOpen, GitBranchPlus, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
 import { Hint } from "@/shell/buttons";
 import { agentsMessages } from "./messages";
@@ -28,13 +29,27 @@ function PathHint({ path, above }: { path: string; above?: string }) {
  * ones as chips under it, and the way back to the project's own.
  * The choice is the workspace's: it holds until it is changed, and terminals already started stay where they are.
  */
-export function LaunchFolderBar({ compact = false }: { /** The group's window: the folder and its button only. */ compact?: boolean }) {
+export function LaunchFolderBar({
+  compact = false,
+  onNewWorktree,
+}: {
+  /** The group's window: the folder and its button only. */
+  compact?: boolean;
+  /** A new worktree is a place to start in too: given, Change… offers it beside the folder picker. */
+  onNewWorktree?: () => void;
+}) {
   const t = useMessages(agentsMessages).launchFolder;
   const { folder, projectFolder, custom, recent } = useLaunchFolder();
   const change = async () => {
     const picked = await pickFolder(folder);
     if (picked) void launchFolderStore.getState().choose(picked).catch(folderSaveFailed);
   };
+  // A function, not a component: the hint and the menu's trigger hand their props and ref to the button itself.
+  const changeButton = (onClick?: () => void) => (
+    <Button type="button" variant="ghost" size="xs" className="shrink-0 rounded-sm px-2 text-(length:--text-ui) font-normal text-dp-text-2 hover:text-dp-text active:scale-100" onClick={onClick}>
+      {t.change}
+    </Button>
+  );
   const shownRecent = compact ? [] : recent.slice(0, SHOWN_RECENT);
 
   return (
@@ -70,11 +85,25 @@ export function LaunchFolderBar({ compact = false }: { /** The group's window: t
             </span>
           </span>
         </Hint>
-        <Hint label={<PathHint above={t.changeTooltip} path={folder} />}>
-          <Button type="button" variant="ghost" size="xs" className="shrink-0 rounded-sm px-2 text-(length:--text-ui) font-normal text-dp-text-2 hover:text-dp-text active:scale-100" onClick={() => void change()}>
-            {t.change}
-          </Button>
-        </Hint>
+        {onNewWorktree ? (
+          <DropdownMenu>
+            <Hint label={<PathHint above={t.changeTooltip} path={folder} />}>
+              <DropdownMenuTrigger asChild>{changeButton()}</DropdownMenuTrigger>
+            </Hint>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => void change()}>
+                <FolderOpen />
+                {t.chooseFolder}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onNewWorktree}>
+                <GitBranchPlus />
+                {t.newWorktree}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <Hint label={<PathHint above={t.changeTooltip} path={folder} />}>{changeButton(() => void change())}</Hint>
+        )}
       </div>
       {shownRecent.length > 0 && (
         // Short names share one line; long ones wrap to a second rather than all shorten to a few letters. A name wider than the menu shortens, its path in its hint.

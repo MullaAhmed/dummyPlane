@@ -43,6 +43,7 @@ it("names the open project in the title bar, lists the projects with their path 
     "apiC:/code/api11 agent working",
     "docsC:/code/docs",
     "All projects…",
+    "Add a project…",
   ]);
   expect(items[0].getAttribute("aria-current")).toBe("true");
   expect(document.querySelector("[data-close-project]")).toBeNull();
@@ -90,7 +91,7 @@ it("does not reopen the project already open when its row is picked, and tells w
   await act(async () => root.render(<ProjectPicker />));
   await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   let items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  expect(items.map((i) => i.textContent)).toEqual(["aC:/a", "bC:/b", "All projects…"]);
+  expect(items.map((i) => i.textContent)).toEqual(["aC:/a", "bC:/b", "All projects…", "Add a project…"]);
   await act(async () => items[0].click());
   expect(open).not.toHaveBeenCalled();
   await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));

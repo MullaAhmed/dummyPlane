@@ -140,6 +140,7 @@ pub fn run() {
             };
             // Full auto is off at every start; each call it lets through reaches the window.
             commands::full_auto::listen(app.handle().clone());
+            commands::skills::clear_deleted(&db);
             app.manage(db);
             browser::init(app.handle());
             app.manage(library::approvals::Approvals::default());
@@ -367,6 +368,7 @@ pub fn run() {
             commands::skills::skills_read,
             commands::skills::skills_write,
             commands::skills::skills_delete,
+            commands::skills::skills_restore,
             commands::skills::skills_copy,
             commands::skills::skills_agent_list,
             commands::skills::skills_agent_read,

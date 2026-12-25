@@ -113,7 +113,7 @@ export function withLinkGroup(elements: readonly ExcalidrawElement[], fromId: st
     [to, from],
   ]) {
     if (groupingOf(elements, [first.id]).blocked) continue;
-    const made = withNewGroup(elements, [first], options.pantheon([first.id, other.id]));
+    const made = withNewGroup(elements, [first], options.pantheon([first.id, other.id]), [], [from.id, to.id]);
     const next = joined(made.elements, other, made.frame.id);
     if (next) return { elements: next, outcome: { kind: "grouped", groupId: made.frame.id } };
   }

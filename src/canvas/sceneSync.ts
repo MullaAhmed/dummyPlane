@@ -20,6 +20,8 @@ export interface SceneSyncDeps {
   ) => void;
   onNodesAdded: (ids: string[]) => void;
   onNodesRemoved: (ids: string[]) => void;
+  /** Each changed scene, deleted elements and all. */
+  onElements?: (elements: readonly ExcalidrawElement[]) => void;
   /** A scene save that failed, told when it did: the timed saves nobody waits for included, whose rejection would be lost. */
   saveFailed?: (error: unknown) => void;
   /** New images that could not be saved: they are tried again at the next change, and the console says so when nothing else does. */
@@ -79,6 +81,7 @@ export function createSceneSync(
       knownNodes = liveSet;
       if (added.length) deps.onNodesAdded(added);
       if (removed.length) deps.onNodesRemoved(removed);
+      deps.onElements?.(elements);
     }
 
     const newFiles = Object.values(files).filter((f) => !savedFiles.has(f.id));

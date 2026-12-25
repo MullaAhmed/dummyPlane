@@ -132,11 +132,10 @@ pub struct OpenedSkill {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum DeleteOutcome {
-    Deleted,
+    /// Its folder was moved aside: `kept` brings it back (`restore`).
+    Deleted { kept: String },
     /// Nothing was deleted; `disk` is the SKILL.md's version now, None when it is gone.
-    Conflict {
-        disk: Option<String>,
-    },
+    Conflict { disk: Option<String> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -568,7 +567,19 @@ pub fn write(
     studio::write(&root, &file, &text, expected)
 }
 
-/// Deletes a skill of dummyPlane's own, its whole folder, if its SKILL.md still holds `expected`.
+/// Where a deleted skill waits for its Undo until the app next starts (`clear_deleted`): no CLI reads skills there.
+const DELETED_DIR: &str = ".dummyplane/deleted-skills";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum RestoreOutcome {
+    Restored,
+    /// A skill of that name was made meanwhile: the deleted one stays aside.
+    Taken,
+}
+
+/// Deletes a skill of dummyPlane's own, its whole folder, if its SKILL.md still holds `expected`. The folder is moved
+/// aside whole, never copied and removed: a move that fails deletes nothing.
 pub fn delete(project: &Path, name: &str, expected: &str) -> Result<DeleteOutcome, String> {
     if !is_valid_name(name) {
         return Err(refused(name));
@@ -580,9 +591,58 @@ pub fn delete(project: &Path, name: &str, expected: &str) -> Result<DeleteOutcom
         return Ok(DeleteOutcome::Conflict { disk });
     }
     let dir = skill_dir(&root, name)?;
-    // Never follows a link inside: std removes the link, not what it leads to.
-    std::fs::remove_dir_all(&dir).map_err(|err| err.to_string())?;
-    Ok(DeleteOutcome::Deleted)
+    let aside = notes::folder_root(project, DELETED_DIR, true)?;
+    // Git is told to leave it alone by a `.gitignore` of its own.
+    let ignore = aside.join(".gitignore");
+    if std::fs::symlink_metadata(&ignore).is_err() {
+        std::fs::write(&ignore, "*\n").map_err(|err| err.to_string())?;
+    }
+    let kept = Uuid::new_v4().to_string();
+    let slot = aside.join(&kept);
+    std::fs::create_dir(&slot).map_err(|err| err.to_string())?;
+    if let Err(err) = std::fs::rename(&dir, slot.join(name)) {
+        let _ = std::fs::remove_dir(&slot);
+        return Err(err.to_string());
+    }
+    Ok(DeleteOutcome::Deleted { kept })
+}
+
+/// Moves a deleted skill back, whole, unless its name is taken.
+pub fn restore(project: &Path, name: &str, kept: &str) -> Result<RestoreOutcome, String> {
+    if !is_valid_name(name) {
+        return Err(refused(name));
+    }
+    // Only an id `delete` made: never a path.
+    let kept = Uuid::parse_str(kept).map_err(|_| "no such deleted skill".to_string())?;
+    let aside = notes::folder_root(project, DELETED_DIR, false)?;
+    let slot = aside.join(kept.to_string());
+    let from = skill_dir(&slot, name)?;
+    let to = folder_of(project, Source::Dummyplane, true)?.join(name);
+    if to.symlink_metadata().is_ok() {
+        return Ok(RestoreOutcome::Taken);
+    }
+    std::fs::rename(from, to).map_err(|err| err.to_string())?;
+    let _ = std::fs::remove_dir(&slot);
+    Ok(RestoreOutcome::Restored)
+}
+
+/// Removes what past deletes left aside: their Undo went with the run of the app that offered it.
+pub fn clear_deleted(project: &Path) {
+    // A repository may hold a link under that name: only real folders, and only those `delete` named.
+    let aside = project.join(DELETED_DIR);
+    if aside.parent().is_none_or(is_link) || is_link(&aside) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(&aside) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let ours = Uuid::parse_str(&entry.file_name().to_string_lossy()).is_ok();
+        if ours && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            // Never follows a link inside: std removes the link, not what it leads to.
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 /// Copies `files` of `from` into a new folder `to`, made beside it under a temporary name and renamed once whole.

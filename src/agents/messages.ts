@@ -191,6 +191,8 @@ export const agentsMessages = defineMessages({
       label: "Launch folder",
       pickTitle: "Choose the launch folder",
       change: "Change…",
+      chooseFolder: "Choose a folder…",
+      newWorktree: "New worktree…",
       changeTooltip: "Choose another folder for this workspace's next terminals",
       projectFolder: "Project folder",
       backToProject: "Back to the project folder",

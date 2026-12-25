@@ -72,6 +72,8 @@ export const pluginsMessages = defineMessages({
   remove: "Remove",
   removing: "Removing…",
   thisProject: "This project",
+  /** Neither CLI can take a project's own setting back. */
+  choiceStays: "Once set here, the choice stays for this project",
   everyProject: "Every project",
   decidedBy: {
     everywhere: "Same as every project",
