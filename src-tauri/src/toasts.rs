@@ -38,7 +38,7 @@ pub struct ToastState {
     /// Its key is in the registry (always true off Windows).
     pub registered: bool,
     /// Windows' setting for the app: enabled, disabledForApplication, disabledForUser, disabledByGroupPolicy,
-    /// disabledByManifest, or unknown.
+    /// disabledByManifest, notYet (Windows has no record of the app until its first one shows), or unknown.
     pub setting: String,
     /// Why the state could not be read, if it could not.
     pub error: Option<String>,
@@ -84,6 +84,12 @@ pub fn clean_line(text: &str, max: usize) -> String {
     }
     let cut: String = words.chars().take(max.saturating_sub(1)).collect();
     format!("{}…", cut.trim_end())
+}
+
+/// Whether Windows' setting for the app stands in the way of sending one. `notYet` does not: the first one sent is what
+/// makes Windows record the app.
+pub fn blocks(setting: &str) -> bool {
+    setting.starts_with("disabled")
 }
 
 fn escape(text: &str) -> String {
@@ -136,7 +142,7 @@ mod win {
     use windows::UI::Notifications::{
         NotificationSetting, ToastNotification, ToastNotificationManager,
     };
-    use windows::core::{HSTRING, IInspectable};
+    use windows::core::{HRESULT, HSTRING, IInspectable};
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
 
@@ -204,12 +210,23 @@ mod win {
         Ok(())
     }
 
+    /// "Element not found": what Windows answers of an app none of whose notifications has shown yet.
+    pub const NO_RECORD: HRESULT = HRESULT(0x80070490_u32 as i32);
+
+    pub fn setting_of(
+        read: windows::core::Result<NotificationSetting>,
+    ) -> Result<&'static str, String> {
+        match read {
+            Ok(setting) => Ok(setting_name(setting)),
+            Err(e) if e.code() == NO_RECORD => Ok("notYet"),
+            Err(e) => Err(e.message().to_string()),
+        }
+    }
+
     pub fn setting(app_id: &str) -> Result<&'static str, String> {
         let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))
             .map_err(|e| e.message().to_string())?;
-        Ok(setting_name(
-            notifier.Setting().map_err(|e| e.message().to_string())?,
-        ))
+        setting_of(notifier.Setting())
     }
 
     pub fn show(
@@ -219,7 +236,7 @@ mod win {
         on_click: impl Fn(&str) + Send + Sync + 'static,
     ) -> Result<(), String> {
         let state = setting(app_id)?;
-        if state != "enabled" {
+        if blocks(state) {
             return Err(state.to_string());
         }
         let doc = XmlDocument::new().map_err(|e| e.message().to_string())?;
@@ -403,6 +420,27 @@ mod tests {
         assert!(!valid_app_id(""));
         assert!(!valid_app_id(r"dev\..\Run"));
         assert!(!valid_app_id("a b"));
+    }
+
+    #[test]
+    fn only_a_setting_turned_off_holds_one_back() {
+        assert!(blocks("disabledForApplication"));
+        assert!(blocks("disabledForUser"));
+        assert!(!blocks("enabled"));
+        assert!(!blocks("notYet"));
+        assert!(!blocks("unknown"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_app_windows_has_no_record_of_yet_is_not_an_error() {
+        use windows::Win32::Foundation::E_ACCESSDENIED;
+        use windows::core::Error;
+        assert_eq!(
+            win::setting_of(Err(Error::from_hresult(win::NO_RECORD))),
+            Ok("notYet")
+        );
+        assert!(win::setting_of(Err(Error::from_hresult(E_ACCESSDENIED))).is_err());
     }
 
     #[test]

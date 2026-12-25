@@ -15,7 +15,7 @@ import { nativeNotificationsStore } from "./nativeNotifications";
 export interface ToastState {
   appId: string;
   registered: boolean;
-  /** enabled, disabledForApplication, disabledForUser, disabledByGroupPolicy, disabledByManifest or unknown. */
+  /** enabled, disabledForApplication, disabledForUser, disabledByGroupPolicy, disabledByManifest, notYet or unknown. */
   setting: string;
   error?: string | null;
 }

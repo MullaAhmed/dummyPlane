@@ -181,6 +181,8 @@ export const settingsMessages = defineMessages({
   windowsNotifications: {
     /** Windows shows them. */
     ok: "Windows shows them as dummyPlane. Do not disturb holds the banners back; they wait in the notification centre.",
+    /** Registered, and none has shown yet: Windows has no setting for the app until one does. */
+    notYet: "Ready. None sent yet: send a test to see one.",
     /** Not read yet, or off another system than Windows. */
     unknown: "Windows did not say whether it shows them",
     disabledForApplication: "Windows has dummyPlane's notifications turned off. Turn them on in Windows Settings, System, Notifications.",

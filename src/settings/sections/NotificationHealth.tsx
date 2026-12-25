@@ -14,12 +14,14 @@ type Words = ReturnType<typeof wordsOf>;
 /** What Windows' setting for the app means, in plain words, and whether it is trouble. */
 export function healthLine(t: Words, state: ToastState | null, refused: string | null): { text: string; trouble: boolean } {
   const setting = state?.setting;
-  if (refused && setting === "enabled") return { text: t.refused(refused), trouble: true };
+  if (refused && (setting === "enabled" || setting === "notYet")) return { text: t.refused(refused), trouble: true };
   // Windows says "enabled" of an id it does not know, and drops what is sent under it.
   if (state && !state.registered) return { text: t.unregistered, trouble: true };
   switch (setting) {
     case "enabled":
       return { text: t.ok, trouble: false };
+    case "notYet":
+      return { text: t.notYet, trouble: false };
     case "disabledForApplication":
       return { text: t.disabledForApplication, trouble: true };
     case "disabledForUser":
@@ -41,7 +43,7 @@ export function NotificationHealth() {
   const t = useMessages(settingsMessages).windowsNotifications;
   const enabled = useNativeNotifications();
   const { state, refused } = useOsNotify();
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   useEffect(() => {
     void readToastState();
   }, [enabled]);
@@ -56,9 +58,9 @@ export function NotificationHealth() {
   }
   const { text, trouble } = healthLine(t, state, refused);
   const test = async () => {
-    setSent(null);
-    const why = await sendTestNotification(t.testTitle, t.testBody);
-    setSent(why === null ? t.sent : t.refused(why));
+    setSent(false);
+    // One that did not go out is told by the line above, once.
+    setSent((await sendTestNotification(t.testTitle, t.testBody)) === null);
   };
   return (
     <GroupBlock className="flex flex-col gap-2">
@@ -72,7 +74,7 @@ export function NotificationHealth() {
         </Button>
         {sent && (
           <span role="status" className={SETTING_HINT}>
-            {sent}
+            {t.sent}
           </span>
         )}
       </div>
