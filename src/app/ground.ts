@@ -17,8 +17,11 @@ import {
   GLASS_OPACITY_MIN,
   GLASS_VARS,
   mirroredLook,
+  PAGE_VARS,
+  pageOpacity,
   paletteLook,
   type GlassVar,
+  type PageVar,
   TERMINAL_OPACITY_MAX,
   TERMINAL_OPACITY_MIN,
   TERMINAL_OPACITY_VAR,
@@ -191,9 +194,17 @@ export function useTerminalGround(): TerminalGround {
   return useMemo(() => ({ opacity, dim, plain, text }), [opacity, dim, plain, text]);
 }
 
-/** The app's text in the colour chosen for this palette, fitted to the panes as they are now; null for the theme's own. */
-function inkFor(palette: ThemeChoice, { frost, opacity, dim }: GroundSettings, plain: boolean, chosen = textColorStore.getState().app[palette]): AppInk | null {
-  return chosen ? appInk(palette, chosen, paletteLook(palette, frost, opacity, plain, dim)) : null;
+/** The panes' look in a palette, and a page's, whose opacity is its own (glass.ts, pageOpacity). */
+function looksFor(palette: ThemeChoice, { frost, opacity, dim }: GroundSettings, plain: boolean) {
+  return { panes: paletteLook(palette, frost, opacity, plain, dim), page: paletteLook(palette, frost, pageOpacity(opacity), plain, dim) };
+}
+
+/** The app's text in the colour chosen for this palette, fitted to the panes and the pages as they are now, one colour for both; null for the theme's own. */
+function inkFor(palette: ThemeChoice, settings: GroundSettings, plain: boolean, chosen = textColorStore.getState().app[palette]): AppInk | null {
+  if (!chosen) return null;
+  const { panes, page } = looksFor(palette, settings, plain);
+  const both = (kind: "plain" | "hovered" | "selected") => [...panes.grounds[kind], ...page.grounds[kind]];
+  return appInk(palette, chosen, { opacity: panes.opacity, grounds: { plain: both("plain"), hovered: both("hovered"), selected: both("selected") } });
 }
 
 /** The same, for Settings, which says when the colour chosen was moved to be read. */
@@ -225,15 +236,16 @@ function mirror() {
 }
 
 /**
- * The panes' tokens on the root: the frost, the opacity and what keeps text legible at it in this palette over this
+ * The panes' tokens on the root, and the pages' (`--dp-page-*`): the frost, the opacity and what keeps text legible at it in this palette over this
  * ground (glass.ts: nothing lifted on a plain one), the text in the colour chosen for it, if one is, over them, and the
  * terminal body's own opacity (a number, which the terminal reads), held to the palette's floor.
  */
 function applyGlass(root: HTMLElement, settings: GroundSettings, plain: boolean) {
   const palette = paletteOf(root);
-  const { vars } = paletteLook(palette, settings.frost, settings.opacity, plain, settings.dim);
-  for (const name of GLASS_VARS) root.style.setProperty(name, vars[name]);
+  const { panes, page } = looksFor(palette, settings, plain);
+  for (const name of GLASS_VARS) root.style.setProperty(name, panes.vars[name]);
   const ink = inkFor(palette, settings, plain);
+  for (const [name, from] of Object.entries(PAGE_VARS) as [PageVar, GlassVar][]) root.style.setProperty(name, ink?.vars[from as keyof typeof ink.vars] ?? page.vars[from]);
   for (const name of TEXT_VARS) {
     if (ink) root.style.setProperty(name, ink.vars[name]);
     // The theme's own: tokens.css writes it, but for the quieter roles, which the panes' look has just written.

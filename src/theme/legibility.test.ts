@@ -8,7 +8,7 @@ import { displayColorFor } from "./sceneColors";
 import { PALETTES as SCHEMES, type ThemeChoice } from "@/app/theme";
 import { GROUND_TOKENS, PROGRESS_TOKEN, TEXT_TOKENS, TONES, TONE_FILL, TONE_SOFT_ALPHA, TONE_TOKEN } from "@/openui/tones";
 import { TOAST_CLASSES, TOAST_TONES } from "@/components/ui/sonner";
-import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, GLASS_SCHEMES, LIFTED_ROLES, MARK_TOKENS, OPACITY_STEPS, paletteLook } from "./glass";
+import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, GLASS_SCHEMES, LIFTED_ROLES, MARK_TOKENS, OPACITY_STEPS, PAGE_VARS, pageOpacity, paletteLook } from "./glass";
 
 const tokens = readSource("theme/tokens.css");
 
@@ -864,6 +864,52 @@ describe("the glass chrome's panes read over any background, in each palette (to
       }
     }
   }, 60_000);
+
+  it("reads the same on a page (.dp-page), whose pane is denser: every ink, boundary and mark, at every Opacity and Dim", () => {
+    for (const palette of IDS) {
+      const { canvas, dimMin } = GLASS_SCHEMES[palette];
+      for (const dim of [dimMin, 0.62, 0.85]) {
+        for (const opacity of OPACITY_STEPS) {
+          const look = paletteLook(palette, DEFAULT_GLASS_FROST, pageOpacity(opacity), false, dim);
+          const at = `${palette} page at Dim ${dim}, Opacity ${opacity}`;
+          expect(look.short, at).toEqual([]);
+          const v = { ...tokensOf(palette), ...look.vars } as Record<string, string>;
+          for (const picture of ["#FFFFFF", "#000000"]) {
+            for (const [where, bg] of Object.entries(inside(blend(picture, canvas, dim), v))) {
+              for (const ink of inksOn(where)) expect(contrast(v[ink], bg), `${ink} on the ${where} over ${picture}, ${at}`).toBeGreaterThanOrEqual(4.5);
+              if (SELECTED.includes(where)) expect(contrast(dangerOnSoft(v), bg), `danger-on-soft on the ${where}, ${at}`).toBeGreaterThanOrEqual(4.5);
+              expect(contrast(over(bg, v["--dp-line-strong"]), bg), `line-strong on the ${where}, ${at}`).toBeGreaterThanOrEqual(3);
+              for (const mark of MARK_TOKENS) expect(contrast(v[mark], bg), `${mark} on the ${where}, ${at}`).toBeGreaterThanOrEqual(3);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("hands a page every token worked out for it, after the panes' own, and only the panes that fill the window are pages", () => {
+    const rule = /:root\[data-palette\] :where\(\.dp-page\) \{([^}]*)\}/.exec(index);
+    expect(rule, "index.css has the page's rule").not.toBeNull();
+    for (const name of Object.keys(PAGE_VARS)) expect(rule![1], name).toContain(`var(${name})`);
+    // The bars' pane stays what it is inside one: Settings' preview draws it.
+    expect(rule![1]).not.toMatch(/--dp-glass-pane:/);
+    expect(index.indexOf(rule![0])).toBeGreaterThan(index.indexOf("--dp-surface: var(--dp-glass-pane);"));
+    const wearers = Object.entries(sourceFiles()).filter(([, text]) => /dp-glass-strong dp-page\b/.test(text)).map(([file]) => file).sort();
+    expect(wearers).toEqual([
+      "chat/ChatView.tsx",
+      "chat/ChatWorkspace.tsx",
+      "chat/InTerminalView.tsx",
+      "chat/TerminalAgentView.tsx",
+      "chat/client/ChatClientWorkspace.tsx",
+      "chat/list/ChatList.tsx",
+      "chat/side/ChatSide.tsx",
+      "memory/MemoryWorkspace.tsx",
+      "nodes/output/OutputWorkspace.tsx",
+      "settings/SettingsPage.tsx",
+      "shell/PanelSkeleton.tsx",
+      "studio/CodeWorkspace.tsx",
+    ]);
+  });
 
   it("keeps the second and third inks apart: a darker picture never brings them closer, and at a Dim of 62 % they are two", () => {
     const apart = (palette: ThemeChoice, dim: number) => {

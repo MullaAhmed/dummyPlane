@@ -24,6 +24,8 @@ const contrast = (a: string, b: string) => {
  *   Opacity: the alpha of the pane's tint, 55 % to 100 %. The lower it is, the more of the picture shows through. Its
  *   floor is the least at which the status marks still hold 3:1 on the bare pane over the worst picture (2.8:1 at 50 %
  *   in Expressive), and a selected row and a card are still told from their pane while the ink holds 4.5:1.
+ *   A page, a pane that fills the window (Settings, Memory, Code, an output's tab, the Chat view: .dp-page), is read at
+ *   length and lets much less through: pageOpacity, 86 % where a bar is at 60 %. The same slider moves both.
  *   Terminal opacity: how much of the picture a terminal's body lets through (read by the terminal, not measured here).
  *
  * A lighter pane lets a bright picture through, and the inks the palette writes on it (tokens.css) would stop reading.
@@ -233,6 +235,34 @@ export function clampOpacity(value: unknown): number {
   const v = typeof value === "number" && Number.isFinite(value) ? value : DEFAULT_GLASS_OPACITY;
   return Math.round(Math.min(GLASS_OPACITY_MAX, Math.max(GLASS_OPACITY_MIN, v)) * 100) / 100;
 }
+
+/** How much of what a bar lets through a page still does. */
+const PAGE_SHARE = 0.35;
+
+/** The opacity of a page for the panes': 0.86 at the default 0.6, 0.84 at the least, solid where they are. */
+export function pageOpacity(opacity: number): number {
+  return clampOpacity(1 - (1 - clampOpacity(opacity)) * PAGE_SHARE);
+}
+
+/** A page's own tokens, each with the token of the look worked out at its opacity: index.css hands them to what a page holds (.dp-page). */
+export const PAGE_VARS = {
+  "--dp-page-pane": "--dp-glass-pane",
+  "--dp-page-solid": "--dp-glass-solid",
+  "--dp-page-inner": "--dp-glass-inner",
+  "--dp-page-inner-2": "--dp-glass-inner-2",
+  "--dp-page-hover": "--dp-glass-hover",
+  "--dp-page-hover-alpha": "--dp-glass-hover-alpha",
+  "--dp-page-soft": "--dp-glass-soft",
+  "--dp-page-tab-on": "--dp-glass-tab-on",
+  "--dp-page-field": "--dp-glass-field",
+  "--dp-page-line-strong": "--dp-line-strong",
+  "--dp-page-text-2": "--dp-text-2",
+  "--dp-page-text-3": "--dp-text-3",
+  "--dp-page-ok": "--dp-ok",
+  "--dp-page-wait": "--dp-wait",
+  "--dp-page-danger": "--dp-danger",
+} as const satisfies Record<string, GlassVar>;
+export type PageVar = keyof typeof PAGE_VARS;
 
 /** A terminal's opacity from a slider or a saved setting: held to its range, to two decimals. */
 export function clampTerminalOpacity(value: unknown): number {

@@ -143,7 +143,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
   return (
     <div className="absolute inset-0 z-20 flex" style={{ gap: FLOAT_INSET, paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
-      <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <UnlessDamaged>
           <SidebarKey />
           <SideBar nodeId={around} side={side} agent />

@@ -66,6 +66,21 @@
   --dp-glass-opacity: 0.6;
   --dp-glass-frost: 20px;
   --dp-terminal-opacity: 0.85;
+  /* What a page (.dp-page, index.css: a pane that fills the window) holds: the panes' own until src/app/ground.ts works
+     them out at the page's opacity (src/theme/glass.ts, pageOpacity). Its pane and its opaque reading are each palette's. */
+  --dp-page-inner: var(--dp-glass-inner);
+  --dp-page-inner-2: var(--dp-glass-inner-2);
+  --dp-page-hover: var(--dp-glass-hover);
+  --dp-page-hover-alpha: var(--dp-glass-hover-alpha);
+  --dp-page-soft: var(--dp-glass-soft);
+  --dp-page-tab-on: var(--dp-glass-tab-on);
+  --dp-page-field: var(--dp-glass-field);
+  --dp-page-line-strong: var(--dp-line-strong);
+  --dp-page-text-2: var(--dp-text-2);
+  --dp-page-text-3: var(--dp-text-3);
+  --dp-page-ok: var(--dp-ok);
+  --dp-page-wait: var(--dp-wait);
+  --dp-page-danger: var(--dp-danger);
   /* The panes' blur: the app's chrome (rails, bars, menus, dialogs, the Settings page) wider than the nodes' (which move
      with the canvas and are blurred again on every frame of a pan: set --dp-glass-blur-node to none to trade their
      frost for speed). */
@@ -165,6 +180,8 @@
      goes under 55% (glass.ts), and its terminals' bodies never under 70% opacity, where their cream ink holds 4.5:1
      over a white one. */
   --dp-glass-pane: rgba(247,242,232,0.6);
+  --dp-page-pane: rgba(247,242,232,0.86);
+  --dp-page-solid: #F6F0E4;
   --dp-glass-inner: rgba(23,63,50,0.025);
   --dp-glass-inner-2: rgba(23,63,50,0.04);
   --dp-glass-hover: rgba(23,63,50,0.05);
@@ -174,8 +191,8 @@
   --dp-glass-tab-on: rgba(23,63,50,0.07);
   --dp-glass-field: rgba(23,63,50,0.04);
   --dp-glass-solid: #F3ECDD;
-  /* The sidebar and the header of T3's client (chat/client/colours.ts): our panes' own ground in light. */
-  --dp-client-chrome: var(--dp-glass-solid);
+  /* The sidebar and the header of T3's client (chat/client/colours.ts): our pages' own ground in light. */
+  --dp-client-chrome: var(--dp-page-solid);
   /* What opens over the page (menus, dialogs, the search, the Agents panel) is opaque here (the user, 2026-12-20): the light pane turned
      grey over a terminal, and grey-green over the page a dialog dims. */
   --dp-glass-over: var(--dp-glass-solid);
@@ -247,6 +264,8 @@
      edge and a line of light along the top; one neutral shadow under what floats over the rest (menus, popovers,
      dialogs). Its values are the sliders' defaults, and the inks and tints before any lift. */
   --dp-glass-pane: rgba(20,22,29,0.6);
+  --dp-page-pane: rgba(20,22,29,0.86);
+  --dp-page-solid: #13151C;
   --dp-glass-inner: rgba(244,244,241,0.04);
   --dp-glass-inner-2: rgba(244,244,241,0.06);
   /* The hover inside a pane: the ink's veil, handed back to what a pane holds; a pane's own hover is the same veil

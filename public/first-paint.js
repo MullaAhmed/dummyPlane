@@ -82,6 +82,9 @@
   set("--dp-glass-frost", frost + "px");
   set("--dp-glass-pane", "rgba(" + floors.pane.join(",") + "," + opacity + ")");
   set("--dp-glass-solid", "#" + solid.map(function (v) { return ("0" + v.toString(16)).slice(-2).toUpperCase(); }).join(""));
+  // A page's pane (glass.ts, pageOpacity): what a bar lets through, at 0.35 of it.
+  var page = Math.round((1 - (1 - opacity) * 0.35) * 100) / 100;
+  set("--dp-page-pane", "rgba(" + floors.pane.join(",") + "," + page + ")");
   set("--dp-glass-blur", frost === 0 ? "none" : "blur(" + frost + "px) saturate(1.5)");
   set("--dp-glass-blur-node", frost === 0 ? "none" : "blur(" + Math.round(frost * 0.6) + "px) saturate(1.3)");
   // The inks and tints, worked out for one palette and one ground: written only under that palette.

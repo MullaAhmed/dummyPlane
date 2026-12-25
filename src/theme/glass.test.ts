@@ -25,6 +25,8 @@ import {
   MARK_TOKENS,
   mirroredLook,
   OPACITY_STEPS,
+  PAGE_VARS,
+  pageOpacity,
   paletteLook,
   terminalOpacityFor,
 } from "./glass";
@@ -121,6 +123,24 @@ describe("the pane", () => {
     expect(mirroredLook(look(0.6))).toEqual(Object.fromEntries(GLASS_LOOK_VARS.map((name) => [name, look(0.6).vars[name]])));
     // What first-paint.js works out itself is not mirrored.
     expect(Object.keys(mirroredLook(look(0.6)))).not.toContain("--dp-glass-pane");
+  });
+});
+
+describe("a page: a pane that fills the window", () => {
+  it("lets about a third of what a bar lets through, 86 % at the default, and still follows the slider from end to end", () => {
+    expect(OPACITIES.map(pageOpacity)).toEqual([0.84, 0.86, 0.88, 0.9, 0.91, 0.93, 0.95, 0.97, 0.98, 1]);
+    expect(pageOpacity(DEFAULT_GLASS_OPACITY)).toBe(0.86);
+    // Still glass at its least: over a white picture the two ends of the slider are told apart by more than a hover is.
+    const over = (opacity: number) => blend(blend("#FFFFFF", EXPRESSIVE_GLASS.canvas, EXPRESSIVE_GLASS.dimMin), "#14161D", pageOpacity(opacity));
+    expect(contrast(over(GLASS_OPACITY_MIN), over(GLASS_OPACITY_MAX))).toBeGreaterThan(1.2);
+  });
+
+  it("starts from the same panes in tokens.css, and holds what the panes hold until the look is written", () => {
+    for (const palette of PALETTE_IDS) {
+      const t = tokensOf(palette);
+      const { vars } = paletteLook(palette, DEFAULT_GLASS_FROST, pageOpacity(DEFAULT_GLASS_OPACITY), true);
+      for (const [name, from] of Object.entries(PAGE_VARS)) expect(t[name], `${palette} ${name}`).toBe(["--dp-page-pane", "--dp-page-solid"].includes(name) ? vars[from] : `var(${from})`);
+    }
   });
 });
 

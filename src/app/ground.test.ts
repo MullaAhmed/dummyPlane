@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { errorToasts } from "@/lib/errorToast.testkit";
-import { CALM_GLASS, EXPRESSIVE_GLASS, GLASS_VARS, glassLook, mirroredLook, paletteLook } from "@/theme/glass";
+import { CALM_GLASS, EXPRESSIVE_GLASS, GLASS_VARS, PAGE_VARS, glassLook, mirroredLook, paletteLook } from "@/theme/glass";
 import {
   applyGround,
   startGround,
@@ -192,9 +192,15 @@ describe("the panes' glass on the root", () => {
     groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "aurora" } });
     applyGround();
     expect(value("--dp-text-3")).toBe(glassLook(20, 0.6, EXPRESSIVE_GLASS.dimMin, EXPRESSIVE_GLASS).vars["--dp-text-3"]);
+    // A page's own, worked out at its opacity (glass.ts, pageOpacity): denser, so its quiet inks are lifted less.
+    const page = paletteLook("expressive", 20, 0.86, false).vars;
+    for (const [name, from] of Object.entries(PAGE_VARS)) expect(value(name), name).toBe(page[from]);
+    expect(value("--dp-page-pane")).toBe("rgba(20,22,29,0.86)");
+    expect(value("--dp-page-text-3")).not.toBe(value("--dp-text-3"));
     root.dataset.palette = "calm";
     applyGround();
     expect(value("--dp-glass-pane")).toBe("rgba(247,242,232,0.6)");
+    expect(value("--dp-page-pane")).toBe("rgba(247,242,232,0.86)");
     expect(value("--dp-text-3")).toBe(glassLook(20, 0.6, CALM_GLASS.dimMin, CALM_GLASS).vars["--dp-text-3"]);
     groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS });
     applyGround();
