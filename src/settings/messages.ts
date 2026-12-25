@@ -1,4 +1,4 @@
-import { defineMessages } from "@/i18n";
+import { defineMessages, plural } from "@/i18n";
 
 /**
  * The Settings page's own words: its frame, its sections' names and what each setting does. The settings' labels
@@ -65,6 +65,13 @@ export const settingsMessages = defineMessages({
   version: (version: string | null) => (version ? `dummyPlane ${version}` : "dummyPlane"),
   /** Under the version: whether a newer one was found by the last check. */
   versionState: (available: string | null) => (available ? `Version ${available} is available` : "No newer version found yet"),
+  /** Under "Model router": the terminals and Fleets whose own switch says other than it. */
+  routerApart: {
+    line: (n: number, on: boolean) => plural(n, `agent keeps its own switch ${on ? "on" : "off"}`, `agents keep their own switch ${on ? "on" : "off"}`),
+    follow: "Make all follow",
+    done: (n: number) => plural(n, "agent follows Settings", "agents follow Settings"),
+    undo: "Undo",
+  },
   fleetAgent: "Fleet agent",
   /** The same choice in one line, beside the Fleets section's tabs. */
   fleetAgentInline: "Fleets run on",

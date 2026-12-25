@@ -23,6 +23,7 @@ import { openSettings } from "../settingsStore";
 import { ModelLevels } from "../ModelLevels";
 import { MoreAbout } from "../MoreAbout";
 import { FullAutoGroup } from "./FullAutoGroup";
+import { RouterFollowRow } from "./RouterFollowRow";
 import { GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "../parts";
 
 /**
@@ -122,6 +123,7 @@ export function AgentsSection() {
       <SettingsGroup label={s.groups.modelRouter}>
         {/* On, every agent routes by level unless a terminal's or a Fleet's switch is set off; its levels' models under it. */}
         <ToggleRow data-setting="model-router" label={t.modelRouter} hint={s.hints.modelRouter} checked={modelRouter} onCheckedChange={(on) => void setModelRouterOn(on)} />
+        <RouterFollowRow />
         <GroupBlock>
           <ModelLevels />
         </GroupBlock>
