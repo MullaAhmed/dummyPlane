@@ -176,10 +176,11 @@
   initial-value: 0px;
 }
 
-/* A chat's fields on the canvas. Excalidraw's unlayered `.excalidraw textarea` and `input[type=text]` rules beat
+/* The fields of our nodes on the canvas (a chat's, a quick note's, a board's, a Fleet's, a name). Excalidraw's unlayered `.excalidraw textarea` and `input[type=text]` rules beat
    every utility (a second box inside the composer's, no wrapping), so reverting to the layer below hands the fields
-   back to their own classes; the specificity is over its `:hover` and `:focus` rules too, in either sheet order. */
-:root .excalidraw.excalidraw [data-chat-body] :is(textarea, input[type="text"]) {
+   back to their own classes; the specificity is over its `:hover` and `:focus` rules too, in either sheet order.
+   Excalidraw's own panels and dialogs stand outside every `[data-node-id]`, and keep its look. */
+:root .excalidraw.excalidraw :is([data-node-id], [data-chat-body]) :is(textarea, input[type="text"]) {
   border: revert-layer;
   border-radius: revert-layer;
   padding: revert-layer;
