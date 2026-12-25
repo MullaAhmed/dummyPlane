@@ -300,7 +300,7 @@ export function ChatBrowser({
               place="band"
               tone="warning"
               role="status"
-              title={closedWhy === "lockGone" ? t.native.closedLockGone : t.native.closedPageFailed}
+              title={{ lockGone: t.native.closedLockGone, pageFailed: t.native.closedPageFailed, frameHeld: t.native.closedFrameHeld }[closedWhy]}
               action={{ label: t.native.closedSeen, onClick: () => forgetNativeClosed(threadId) }}
             />
           )}

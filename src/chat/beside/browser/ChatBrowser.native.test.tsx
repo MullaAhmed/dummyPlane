@@ -297,6 +297,8 @@ describe("the pane with the built-in browser", () => {
     expect(host.textContent).not.toContain("its passkey lock no longer answered");
     await act(async () => world.closedStore!.setState({ byThread: { "t-quill": "pageFailed" } }));
     expect(host.textContent).toContain("its page stopped while its passkey lock was on");
+    await act(async () => world.closedStore!.setState({ byThread: { "t-quill": "frameHeld" } }));
+    expect(host.textContent).toContain("a part of its page did not get its passkey lock in time");
   });
 
   it("does not put a tab an agent opened in front of the person", async () => {

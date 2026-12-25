@@ -68,7 +68,7 @@ export interface NativeAuth {
 }
 
 /** Why the app closed a tab by itself: its passkey lock no longer answered, or its page process ended while locked. */
-export type NativeClosedReason = "lockGone" | "pageFailed";
+export type NativeClosedReason = "lockGone" | "pageFailed" | "frameHeld";
 
 /** What the Rust side tells, on the event "browser-native". */
 export type NativeBrowserEvent =

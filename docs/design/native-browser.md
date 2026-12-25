@@ -152,6 +152,9 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   `WebAuthn.enable` (no UI) and a virtual authenticator that verifies no one take every passkey request of the tab's
   target, and each frame and worker of the tab waits (`Target.setAutoAttach`, `waitForDebuggerOnStart`) until it has
   its own; a frame whose steps fail stays waiting, a worker or worklet is let run (it has no `navigator.credentials`).
+  One still waiting after 15 s (`rules::FRAME_LOCK_SECONDS`, counted on the UI thread) closes the tab: it is never let
+  run without its lock. The host knows a tab's frames from its start (`rules::Frames`), so a person's tab locked late has
+  the frames it already had locked too, before the agent's act: the browser does not tell those again.
   If any of it cannot be put in place, the tab does not open. The host keeps the authenticator's id: it checks that it
   answers (`WebAuthn.getCredentials`) after each navigation and before every act, script or move of an agent
   (`browser_native_lock`; asked twice before it counts as gone), and closes the tab when it does not. A locked tab is

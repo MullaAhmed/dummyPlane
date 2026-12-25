@@ -428,6 +428,96 @@ pub fn frame_steps(kind: &str) -> (Vec<(&'static str, &'static str)>, bool) {
     }
 }
 
+/// How long a frame may wait for its lock, in seconds the UI thread was there to hear the answers (`Frames::tick`): a PC
+/// that slept, or a window that hung, is not held against it. A lock takes milliseconds.
+pub const FRAME_LOCK_SECONDS: u32 = 15;
+
+/// The frames and workers attached in a tab, by their CDP session, and those of them that wait for their lock. One is
+/// never let run without it: when an answer does not come, or a step failed and the frame is still there, its tab is
+/// closed (`frameHeld`). They are known from the tab's start: one attached is not told again to a tab locked later.
+#[derive(Default)]
+pub struct Frames(std::collections::HashMap<String, Frame>);
+
+struct Frame {
+    /// The session it hangs from (none: the top page).
+    parent: Option<String>,
+    kind: String,
+    /// The step of its lock it waits for, and for how long. None: it waits for nothing.
+    waits: Option<(&'static str, u32)>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Held {
+    Nobody,
+    Waiting,
+    /// One has waited its time: the step whose answer did not come.
+    TooLong(&'static str),
+}
+
+impl Frames {
+    pub fn attached(&mut self, session: &str, parent: Option<String>, kind: &str) {
+        let frame = Frame {
+            parent,
+            kind: kind.to_string(),
+            waits: None,
+        };
+        self.0.insert(session.to_string(), frame);
+    }
+
+    /// Every frame there is now: its session and its type.
+    pub fn known(&self) -> Vec<(String, String)> {
+        self.0
+            .iter()
+            .map(|(session, frame)| (session.clone(), frame.kind.clone()))
+            .collect()
+    }
+
+    /// Its lock is at `step`: it waits from the first one on.
+    pub fn at(&mut self, session: &str, step: &'static str) {
+        if let Some(frame) = self.0.get_mut(session) {
+            let waited = frame.waits.map_or(0, |(_, waited)| waited);
+            frame.waits = Some((step, waited));
+        }
+    }
+
+    pub fn released(&mut self, session: &str) {
+        if let Some(frame) = self.0.get_mut(session) {
+            frame.waits = None;
+        }
+    }
+
+    /// A frame left the page: it waits no more, nor do the frames in it, which nothing else tells.
+    pub fn gone(&mut self, session: &str) {
+        self.0.remove(session);
+        let inside: Vec<String> = self
+            .0
+            .iter()
+            .filter(|(_, frame)| frame.parent.as_deref() == Some(session))
+            .map(|(inside, _)| inside.clone())
+            .collect();
+        for inside in inside {
+            self.gone(&inside);
+        }
+    }
+
+    pub fn none_waits(&self) -> bool {
+        self.0.values().all(|frame| frame.waits.is_none())
+    }
+
+    /// A second has passed on the UI thread.
+    pub fn tick(&mut self) -> Held {
+        let mut held = Held::Nobody;
+        for (step, waited) in self.0.values_mut().filter_map(|frame| frame.waits.as_mut()) {
+            *waited += 1;
+            if *waited >= FRAME_LOCK_SECONDS {
+                return Held::TooLong(step);
+            }
+            held = Held::Waiting;
+        }
+        held
+    }
+}
+
 /// A window a locked tab's page opens (`window.open`, a link to a new window): never handed the opener's view. Its
 /// address opens in a fresh tab of the same chat, locked before its first page, with no link back to the opener
 /// (`window.open` answers null). Only a public web address opens; a blank one, another scheme or this PC: nothing.
@@ -547,6 +637,41 @@ mod tests {
         assert_eq!(cdp_params("DOM.getDocument", "{}", true), "{}");
         let waiting: serde_json::Value = serde_json::from_str(AUTO_ATTACH_WAITING).unwrap();
         assert_eq!(waiting["waitForDebuggerOnStart"], true);
+    }
+
+    /// A frame whose lock has no answer is waited for, then its tab ends; one released, or gone from the page, is not.
+    #[test]
+    fn a_frame_is_held_for_its_time_and_never_let_go_unlocked() {
+        let mut frames = Frames::default();
+        assert_eq!(frames.tick(), Held::Nobody);
+        for name in ["slow", "quick", "late", "idle"] {
+            frames.attached(name, None, "iframe");
+        }
+        // One that is only known (a person's tab, not locked) waits for nothing.
+        assert!(frames.none_waits());
+        assert_eq!(frames.tick(), Held::Nobody);
+        frames.at("slow", "WebAuthn.enable");
+        frames.at("quick", "WebAuthn.enable");
+        assert!(!frames.none_waits());
+        frames.released("quick");
+        for _ in 1..FRAME_LOCK_SECONDS {
+            // The next step does not start its time again.
+            frames.at("slow", "Target.setAutoAttach");
+            assert_eq!(frames.tick(), Held::Waiting);
+        }
+        // One that began late has its own time.
+        frames.at("late", "WebAuthn.enable");
+        assert_eq!(frames.tick(), Held::TooLong("Target.setAutoAttach"));
+        frames.released("slow");
+        assert_eq!(frames.tick(), Held::Waiting);
+        // A frame that leaves the page takes the frames in it along, at any depth.
+        frames.attached("in", Some("late".to_string()), "iframe");
+        frames.attached("deep", Some("in".to_string()), "iframe");
+        frames.at("deep", "WebAuthn.enable");
+        frames.gone("late");
+        assert!(frames.none_waits());
+        assert_eq!(frames.tick(), Held::Nobody);
+        assert_eq!(frames.known().len(), 3);
     }
 
     /// A pop-up of a locked tab opens as a fresh, locked tab with no opener, and only for a public web address.

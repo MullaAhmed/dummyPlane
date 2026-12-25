@@ -75,6 +75,72 @@ fn log(kind: &str, v: Value) {
         .push(json!({ "t": qpc100(), "k": kind, "v": v }));
 }
 
+/// The control of the frames' checks: whether a locked tab's frames wait for the host, as in the app. Off (the command
+/// `holdframes`), they get the same steps and run at once, so that what the wait costs can be told apart. It is in this
+/// program only: the app has no such switch.
+static HOLD_FRAMES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+pub(super) const AUTO_ATTACH_FREE: &str =
+    r#"{"autoAttach":true,"waitForDebuggerOnStart":false,"flatten":true}"#;
+
+pub(super) fn frames_held() -> bool {
+    HOLD_FRAMES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The steps of an attached target, its own frames held or not as the control says.
+pub(super) fn frame_steps(
+    steps: Vec<(&'static str, &'static str)>,
+) -> Vec<(&'static str, &'static str)> {
+    if frames_held() {
+        return steps;
+    }
+    steps
+        .into_iter()
+        .map(|(method, params)| match method {
+            "Target.setAutoAttach" => (method, AUTO_ATTACH_FREE),
+            _ => (method, params),
+        })
+        .collect()
+}
+
+/// What the next tabs of the check are locked with (the command `locks`), for the controls: `personal`, nothing, as a
+/// person's tab in the app (no page of the check asks for a passkey, so none reaches Windows); `script`, the agents' script
+/// left out ("none") or read from a file, to compare two of them.
+#[derive(Default)]
+struct Locks {
+    personal: bool,
+    script: Option<Option<&'static str>>,
+}
+static LOCKS: Mutex<Locks> = Mutex::new(Locks {
+    personal: false,
+    script: None,
+});
+
+pub(super) fn lock_scripts(scripts: Vec<&'static str>) -> Vec<&'static str> {
+    let locks = LOCKS.lock().unwrap_or_else(|e| e.into_inner());
+    if locks.personal {
+        return Vec::new();
+    }
+    scripts
+        .into_iter()
+        .filter_map(|script| match locks.script {
+            Some(other) if script == super::rules::AGENT_LOCKS => other,
+            _ => Some(script),
+        })
+        .collect()
+}
+
+/// A step of a frame's lock whose answer is lost (the command `loseanswer`), to see what the host does then.
+static LOST: Mutex<Option<String>> = Mutex::new(None);
+
+pub(super) fn loses_answer(method: &str) -> bool {
+    LOST.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(method)
+}
+
+/// A frame was attached, a step of its lock is sent (its method), or all of them went ("done").
+pub(super) fn note_frame_step(session: &str, step: &str) {
+    log("frame-step", json!({ "session": session, "step": step }));
+}
+
 fn root() -> &'static str {
     ROOT.get()
         .map(String::as_str)
@@ -426,6 +492,33 @@ pub fn dispatch(c: Value) -> Value {
             let since = c["since"].as_u64().unwrap_or(0) as usize;
             let l = LOG.lock().unwrap_or_else(|e| e.into_inner());
             json!({ "n": l.len(), "items": l[since.min(l.len())..].to_vec() })
+        }
+        "holdframes" => {
+            HOLD_FRAMES.store(
+                c["on"].as_bool().unwrap_or(true),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            json!({ "ok": true, "held": frames_held() })
+        }
+        "locks" => {
+            let script = match c["script"].as_str() {
+                None => None,
+                Some("none") => Some(None),
+                Some(path) => match std::fs::read_to_string(path) {
+                    Ok(text) => Some(Some(&*text.leak())),
+                    Err(e) => return err(e),
+                },
+            };
+            *LOCKS.lock().unwrap_or_else(|e| e.into_inner()) = Locks {
+                personal: c["personal"].as_bool().unwrap_or(false),
+                script,
+            };
+            json!({ "ok": true })
+        }
+        "loseanswer" => {
+            *LOST.lock().unwrap_or_else(|e| e.into_inner()) =
+                c["method"].as_str().map(String::from);
+            json!({ "ok": true })
         }
         "mark" => {
             log("mark", c["v"].clone());

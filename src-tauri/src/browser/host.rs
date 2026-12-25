@@ -287,6 +287,13 @@ struct Tab {
     auth_cancelled: HashSet<String>,
     /// The CDP events the interface listens to (`cdp::subscribe`).
     pub(super) cdp_events: HashSet<String>,
+    /// Its frames (`watch_frames`), whether each new one gets the lock (`lock_frames`), and whether a thread counts the
+    /// seconds they wait for it.
+    frames: rules::Frames,
+    frames_locked: bool,
+    held_counted: bool,
+    /// Who waits for the frames there now to have their lock (`lock_now`): told whether they have it.
+    lock_waits: Vec<Box<dyn FnOnce(bool)>>,
 }
 
 type EnvWaiter = Box<dyn FnOnce(Result<ICoreWebView2Environment, String>)>;
@@ -949,6 +956,10 @@ fn finish_tab(
                 popups: VecDeque::new(),
                 popups_dropped: 0,
                 cdp_events: HashSet::new(),
+                frames: rules::Frames::default(),
+                frames_locked: false,
+                lock_waits: Vec::new(),
+                held_counted: false,
             },
         );
     });
@@ -985,7 +996,10 @@ fn finish_tab(
         spec.opened_by_agent || spec.lock,
         cfg!(feature = "browser-check"),
     );
+    #[cfg(feature = "browser-check")]
+    let locks = super::check::lock_scripts(locks);
     let locked_id = id.clone();
+    let id_for_locks = id.clone();
     let finish: LockDone = Box::new(move |locked| match locked {
         Ok(authenticator) => {
             with_tab(&locked_id, |t| {
@@ -1006,7 +1020,7 @@ fn finish_tab(
     if locks.is_empty() {
         finish(Ok(String::new()));
     } else {
-        lock_tab(webview_for_locks, locks, finish);
+        lock_tab(id_for_locks, webview_for_locks, locks, finish);
     }
 }
 
@@ -1017,7 +1031,7 @@ type StepsDone = Box<dyn FnOnce(Result<(), String>)>;
 
 /// Adds `scripts` to every future document of the tab, in order, then turns on CDP WebAuthn with a virtual authenticator
 /// (no passkey request of the tab reaches Windows); `then` hears whether all of it is in place.
-fn lock_tab(webview: ICoreWebView2, mut scripts: Vec<&'static str>, then: LockDone) {
+fn lock_tab(tab: String, webview: ICoreWebView2, mut scripts: Vec<&'static str>, then: LockDone) {
     // Whichever step fails to start, `then` hears it once: the step's own handler holds it until then.
     let slot = Rc::new(RefCell::new(Some(then)));
     let fail = |slot: &Rc<RefCell<Option<LockDone>>>, why: String| {
@@ -1056,7 +1070,7 @@ fn lock_tab(webview: ICoreWebView2, mut scripts: Vec<&'static str>, then: LockDo
                                         })
                                         .filter(|id| !id.is_empty());
                                     match (error, id) {
-                                        (Ok(()), Some(id)) => watch_frames(frames, id, then),
+                                        (Ok(()), Some(id)) => lock_frames(tab, frames, id, then),
                                         (Ok(()), None) => then(Err(
                                             "the virtual authenticator gave no id".to_string(),
                                         )),
@@ -1093,7 +1107,7 @@ fn lock_tab(webview: ICoreWebView2, mut scripts: Vec<&'static str>, then: LockDo
                 move |error, _| {
                     if let Some(then) = held.borrow_mut().take() {
                         match error {
-                            Ok(()) => lock_tab(next, scripts, then),
+                            Ok(()) => lock_tab(tab, next, scripts, then),
                             Err(err) => then(Err(format!("a lock script: {err}"))),
                         }
                     }
@@ -1107,67 +1121,87 @@ fn lock_tab(webview: ICoreWebView2, mut scripts: Vec<&'static str>, then: LockDo
     }
 }
 
-/// Every frame and worker of a locked tab waits before its first script (`Target.setAutoAttach`, waiting) until the
-/// host has put the passkey layer on it (`rules::frame_steps`), then runs. A frame whose layer fails stays waiting: it
-/// never runs a script. `then` hears whether the watch is in place.
-fn watch_frames(webview: ICoreWebView2, authenticator: String, then: LockDone) {
-    let receiver = match unsafe {
-        webview.GetDevToolsProtocolEventReceiver(&HSTRING::from("Target.attachedToTarget"))
-    } {
-        Ok(receiver) => receiver,
-        Err(err) => return then(Err(format!("the frames' watch: {err}"))),
-    };
-    let on_frame = webview.clone();
+/// Follows the frames and workers attached in a tab, from its start (`rules::Frames`): in a tab whose frames are locked
+/// (`lock_frames`), each new one gets its lock.
+fn watch_frames(tab: &str, webview: &ICoreWebView2) -> windows::core::Result<()> {
+    let (id, on_frame) = (tab.to_string(), webview.clone());
     let mut token = Default::default();
-    let heard = unsafe {
-        receiver.add_DevToolsProtocolEventReceived(
-            &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
-                let Some(args) = args else { return Ok(()) };
-                let mut parameters = PWSTR::null();
-                args.ParameterObjectAsJson(&mut parameters)?;
-                let parameters: Value = serde_json::from_str(&text(parameters)).unwrap_or(Value::Null);
-                let (Some(session), kind) = (
-                    parameters["sessionId"].as_str(),
-                    parameters["targetInfo"]["type"].as_str().unwrap_or_default(),
-                ) else {
-                    return Ok(());
-                };
-                let (steps, resume) = rules::frame_steps(kind);
-                let (again, target) = (on_frame.clone(), session.to_string());
-                session_chain(
-                    on_frame.clone(),
-                    session.to_string(),
-                    steps,
-                    Box::new(move |done| {
-                        if let Err(why) = done {
-                            if resume {
-                                // No frame: it runs all the same, so that it holds no page back.
-                                session_chain(
-                                    again,
-                                    target,
-                                    vec![("Runtime.runIfWaitingForDebugger", "{}")],
-                                    Box::new(|_| {}),
-                                );
-                            } else {
-                                log::warn!("browser host: a frame's passkey layer failed ({why}): it stays waiting");
-                            }
-                        }
-                    }),
-                );
-                Ok(())
-            })),
-            &mut token,
-        )
-    };
-    if let Err(err) = heard {
-        return then(Err(format!("the frames' watch: {err}")));
+    unsafe {
+        webview
+            .GetDevToolsProtocolEventReceiver(&HSTRING::from("Target.attachedToTarget"))?
+            .add_DevToolsProtocolEventReceived(
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut parameters = PWSTR::null();
+                    args.ParameterObjectAsJson(&mut parameters)?;
+                    let parameters: Value =
+                        serde_json::from_str(&text(parameters)).unwrap_or(Value::Null);
+                    let Some(session) = parameters["sessionId"].as_str() else {
+                        return Ok(());
+                    };
+                    let kind = parameters["targetInfo"]["type"]
+                        .as_str()
+                        .unwrap_or_default();
+                    let parent = args
+                        .cast::<ICoreWebView2DevToolsProtocolEventReceivedEventArgs2>()
+                        .ok()
+                        .and_then(|args| {
+                            let mut parent = PWSTR::null();
+                            args.SessionId(&mut parent).ok()?;
+                            Some(text(parent)).filter(|parent| !parent.is_empty())
+                        });
+                    let locked = with_tab(&id, |t| {
+                        t.frames.attached(session, parent, kind);
+                        t.frames_locked
+                    });
+                    if locked == Some(true) {
+                        lock_frame(&id, &on_frame, session, kind);
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+    }
+    let id = tab.to_string();
+    unsafe {
+        webview
+            .GetDevToolsProtocolEventReceiver(&HSTRING::from("Target.detachedFromTarget"))?
+            .add_DevToolsProtocolEventReceived(
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut parameters = PWSTR::null();
+                    args.ParameterObjectAsJson(&mut parameters)?;
+                    let parameters: Value =
+                        serde_json::from_str(&text(parameters)).unwrap_or(Value::Null);
+                    if let Some(session) = parameters["sessionId"].as_str() {
+                        with_tab(&id, |t| t.frames.gone(session));
+                        tell_lock_waits(&id);
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )
+    }
+}
+
+/// From now on every frame and worker of the tab waits before its first script (`Target.setAutoAttach`, waiting) until
+/// the host has put the passkey layer on it (`rules::frame_steps`), then runs. Those there already (a person's tab the
+/// agent tools read before its lock) get the layer now, on the session they have: the browser does not tell them again.
+/// `then` hears whether the wait is in place.
+fn lock_frames(tab: String, webview: ICoreWebView2, authenticator: String, then: LockDone) {
+    let there = with_tab(&tab, |t| {
+        t.frames_locked = true;
+        t.frames.known()
+    });
+    for (session, kind) in there.unwrap_or_default() {
+        lock_frame(&tab, &webview, &session, &kind);
     }
     let slot = Rc::new(RefCell::new(Some(then)));
     let held = slot.clone();
     let started = unsafe {
         webview.CallDevToolsProtocolMethod(
             &HSTRING::from("Target.setAutoAttach"),
-            &HSTRING::from(rules::AUTO_ATTACH_WAITING),
+            &HSTRING::from(tab_auto_attach()),
             &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |error, _| {
                 if let Some(then) = held.borrow_mut().take() {
                     then(
@@ -1187,8 +1221,129 @@ fn watch_frames(webview: ICoreWebView2, authenticator: String, then: LockDone) {
     }
 }
 
+/// Puts the passkey layer on one frame or worker, then lets it run. A frame whose layer fails, or has no answer, stays
+/// waiting: it never runs a script, and its tab is closed if it is still there after a while (`count_held`).
+fn lock_frame(tab: &str, webview: &ICoreWebView2, session: &str, kind: &str) {
+    let (steps, resume) = rules::frame_steps(kind);
+    #[cfg(feature = "browser-check")]
+    let steps = super::check::frame_steps(steps);
+    frame_step(tab, session, "attached");
+    count_held(tab);
+    let (id, again, target) = (tab.to_string(), webview.clone(), session.to_string());
+    session_chain(
+        id.clone(),
+        webview.clone(),
+        target.clone(),
+        steps,
+        Box::new(move |done| match done {
+            Ok(()) => frame_released(&id, &target),
+            Err(_) if resume => {
+                // No frame: it runs all the same, so that it holds no page back.
+                let released = (id.clone(), target.clone());
+                session_chain(
+                    id,
+                    again,
+                    target,
+                    vec![("Runtime.runIfWaitingForDebugger", "{}")],
+                    Box::new(move |_| frame_released(&released.0, &released.1)),
+                );
+            }
+            Err(why) => {
+                log::warn!("browser host: a frame's passkey layer failed ({why}): it stays waiting")
+            }
+        }),
+    );
+}
+
+fn frame_released(tab: &str, session: &str) {
+    with_tab(tab, |t| t.frames.released(session));
+    tell_lock_waits(tab);
+}
+
+/// Tells who waits for the frames' locks, once none waits any more.
+fn tell_lock_waits(tab: &str) {
+    let told = with_tab(tab, |t| {
+        if t.frames.none_waits() {
+            std::mem::take(&mut t.lock_waits)
+        } else {
+            Vec::new()
+        }
+    });
+    for tell in told.unwrap_or_default() {
+        tell(true);
+    }
+}
+
+/// The tab's own `Target.setAutoAttach`: its frames wait for the host. Only the check's control has them not wait.
+fn tab_auto_attach() -> &'static str {
+    #[cfg(feature = "browser-check")]
+    if !super::check::frames_held() {
+        return super::check::AUTO_ATTACH_FREE;
+    }
+    rules::AUTO_ATTACH_WAITING
+}
+
+/// The step of its lock a frame is at.
+fn frame_step(tab: &str, session: &str, step: &'static str) {
+    with_tab(tab, |t| t.frames.at(session, step));
+    #[cfg(feature = "browser-check")]
+    super::check::note_frame_step(session, step);
+}
+
+/// Counts the seconds the tab's frames wait for their lock, while one does. One that waited its time
+/// (`rules::FRAME_LOCK_SECONDS`) ends its tab: it is never let run without the lock, nor its page left loading for good.
+fn count_held(tab: &str) {
+    let Some(app) = APP.get() else { return };
+    if with_tab(tab, |t| std::mem::replace(&mut t.held_counted, true)) != Some(false) {
+        return;
+    }
+    let (app, id) = (app.clone(), tab.to_string());
+    let counts = std::thread::Builder::new()
+        .name("browser-frames".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let (tell, told) = mpsc::channel();
+                let tab = id.clone();
+                let asked = app.run_on_main_thread(move || {
+                    let _ = tell.send(held_tick(&tab));
+                });
+                if asked.is_err() || !told.recv().unwrap_or(false) {
+                    return;
+                }
+            }
+        });
+    if counts.is_err() {
+        with_tab(tab, |t| t.held_counted = false);
+    }
+}
+
+/// One second more for the tab's waiting frames: whether to go on counting.
+fn held_tick(tab: &str) -> bool {
+    match with_tab(tab, |t| t.frames.tick()) {
+        Some(rules::Held::Waiting) => true,
+        Some(rules::Held::TooLong(step)) => {
+            log::warn!(
+                "browser host: a frame waited {} s for its passkey lock ({step}): its tab is closed",
+                rules::FRAME_LOCK_SECONDS
+            );
+            for tell in with_tab(tab, |t| std::mem::take(&mut t.lock_waits)).unwrap_or_default() {
+                tell(false);
+            }
+            close_later(tab, "frameHeld");
+            false
+        }
+        Some(rules::Held::Nobody) => {
+            with_tab(tab, |t| t.held_counted = false);
+            false
+        }
+        None => false,
+    }
+}
+
 /// CDP calls for one attached target, in order; `then` hears the first failure, or that all went.
 fn session_chain(
+    tab: String,
     webview: ICoreWebView2,
     session: String,
     mut steps: Vec<(&'static str, &'static str)>,
@@ -1205,6 +1360,11 @@ fn session_chain(
     let slot = Rc::new(RefCell::new(Some(then)));
     let held = slot.clone();
     let next = (webview.clone(), session.clone());
+    frame_step(&tab, &session, method);
+    #[cfg(feature = "browser-check")]
+    if super::check::loses_answer(method) {
+        return;
+    }
     let started = unsafe {
         webview11.CallDevToolsProtocolMethodForSession(
             &HSTRING::from(session.as_str()),
@@ -1217,8 +1377,12 @@ fn session_chain(
                         if error.is_ok() && method == "WebAuthn.addVirtualAuthenticator" {
                             note_frame_authenticator(&next.1, &_result);
                         }
+                        #[cfg(feature = "browser-check")]
+                        if error.is_ok() && steps.is_empty() {
+                            super::check::note_frame_step(&next.1, "done");
+                        }
                         match error {
-                            Ok(()) => session_chain(next.0, next.1, steps, then),
+                            Ok(()) => session_chain(tab, next.0, next.1, steps, then),
                             Err(err) => then(Err(format!("{method}: {err}"))),
                         }
                     }
@@ -1292,7 +1456,7 @@ pub(super) fn processes() -> Result<Vec<(i32, i32)>, String> {
     }
 }
 
-/// Closes a tab later on the UI thread (never from inside one of its own handlers), after the event in hand, saying why in the `closed` event (`"lockGone"`, `"pageFailed"`): the pane tells
+/// Closes a tab later on the UI thread (never from inside one of its own handlers), after the event in hand, saying why in the `closed` event (`"lockGone"`, `"pageFailed"`, `"frameHeld"`): the pane tells
 /// the person.
 fn close_later(tab: &str, why: &'static str) {
     let Some(app) = APP.get() else { return };
@@ -1375,6 +1539,7 @@ pub fn lock_now(tab: &str, reply: Reply<()>) {
     }
     let shown = webview.clone();
     lock_tab(
+        id.clone(),
         webview,
         vec![rules::AGENT_LOCKS],
         Box::new(move |locked| match locked {
@@ -1391,7 +1556,17 @@ pub fn lock_now(tab: &str, reply: Reply<()>) {
                     t.authenticator = Some(authenticator);
                 });
                 announce(&id);
-                let _ = reply.send(Ok(()));
+                // The act waits for the frames that were there: each has its lock first.
+                with_tab(&id, |t| {
+                    t.lock_waits.push(Box::new(move |locked| {
+                        let _ = reply.send(if locked {
+                            Ok(())
+                        } else {
+                            Err(LOCK_GONE.to_string())
+                        });
+                    }))
+                });
+                tell_lock_waits(&id);
             }
             Err(why) => {
                 log::warn!("browser host: a person's tab could not be locked ({why})");
@@ -1489,6 +1664,7 @@ fn wire(
     controller: &ICoreWebView2Controller,
 ) -> windows::core::Result<()> {
     let mut token = Default::default();
+    watch_frames(id, webview)?;
     unsafe {
         let settings = webview.Settings()?;
         settings.SetIsWebMessageEnabled(false)?;

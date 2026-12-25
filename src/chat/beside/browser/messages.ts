@@ -95,6 +95,7 @@ export const browserMessages = defineMessages({
         : `This page asked to open ${n} windows without a click, or too many at once: they were not opened`,
     closedLockGone: "dummyPlane closed a tab of this chat: its passkey lock no longer answered, so it was not safe to keep it open",
     closedPageFailed: "dummyPlane closed a tab of this chat: its page stopped while its passkey lock was on, and the lock is not known to come back with a new page",
+    closedFrameHeld: "dummyPlane closed a tab of this chat: a part of its page did not get its passkey lock in time, so it was not let run",
     closedSeen: "OK",
     guardRestarting: "The browser's guard is starting again. No page is shown until it is back.",
     guardPac: "This PC sets its proxy with a script (PAC), which the browser cannot follow: pages go out directly, not through that proxy. Local addresses stay closed to them.",
