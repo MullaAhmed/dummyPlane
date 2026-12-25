@@ -27,6 +27,7 @@ import { InstallPrompt } from "./InstallPrompt";
 import { defaultLaunchOptions, launchAgent, type LaunchOptions } from "./launchAgent";
 import { folderSaveFailed, launchFolderStore, sameFolder, useLaunchFolder } from "./launchFolder";
 import { LaunchFolderBar } from "./LaunchFolderBar";
+import { askFresh } from "@/worktrees/fresh/freshStore";
 import { agentsMessages } from "./messages";
 import { LaunchOptionsForm } from "./LaunchOptionsForm";
 import { managerAgent } from "./manager";
@@ -483,7 +484,14 @@ export function AgentMenu({
       >
         {view === "agents" && (
           <>
-            <LaunchFolderBar />
+            <LaunchFolderBar
+              onNewWorktree={() => {
+                // Its window takes the keyboard: the + button must not take it back.
+                launched.current = true;
+                setOpen(false);
+                askFresh();
+              }}
+            />
             {/* 2 px of room for the rows' focus ring, which the scroll would clip; 12 px under the folder's line to the first heading. */}
             <div ref={agentRows} data-agent-rows className="-mx-0.5 -mb-0.5 flex min-h-0 flex-col overflow-y-auto px-0.5 pt-3 pb-0.5">
               {entries.pinned.some(shows) && (

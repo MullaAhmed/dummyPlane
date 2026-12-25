@@ -8,6 +8,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { requestUi } from "@/commands/uiRequests";
 import { AGENT_IDS, type AgentInfo, type ShellKind } from "@/ipc/pty";
 import { projectsStore, type Project } from "@/store/projects";
+import { freshStore } from "@/worktrees/fresh/freshStore";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore } from "./agentsStore";
@@ -362,6 +363,12 @@ const inProject = async (path = "D:\\code\\api", folder: string | null = null) =
 const folderBar = () => document.body.querySelector<HTMLElement>("[data-launch-folder]")!;
 const folderShown = () => folderBar().querySelector("[data-launch-folder-name]")!.textContent;
 const pickNext = (path: string | null) => vi.mocked(pickDirectory).mockResolvedValueOnce(path);
+/** Change…, then "Choose a folder…" in what it opens. */
+const chooseFolder = async () => {
+  await act(async () => button("Change…")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  await act(async () => menuItem("Choose a folder…").click());
+};
+const menuItem = (label: string) => [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === label)!;
 const recentShown = () => [...document.body.querySelectorAll<HTMLElement>("[data-recent-folder]")].map((b) => b.textContent);
 
 it("shows the folder the next terminals start in at the top of the menu, its full path in the app's hint", async () => {
@@ -383,7 +390,7 @@ it("starts the agents it launches in the folder picked with Change…, and keeps
   await openMenu();
   expect(placing()).toBeNull();
   pickNext("D:\\work\\lib");
-  await act(async () => button("Change…")!.click());
+  await chooseFolder();
   expect(pickDirectory).toHaveBeenCalledWith(expect.objectContaining({ directory: true, defaultPath: "D:\\code\\api" }));
   expect(folderShown()).toBe("lib");
   await act(async () => button("Claude")!.click());
@@ -394,11 +401,21 @@ it("starts the agents it launches in the folder picked with Change…, and keeps
   expect(folderShown()).toBe("lib");
 });
 
+it("offers a new worktree where the folder is chosen, and closes the menu for its window", async () => {
+  await inProject();
+  await openMenu();
+  await act(async () => button("Change…")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  await act(async () => menuItem("New worktree…").click());
+  expect(freshStore.getState()).toMatchObject({ shown: true, state: { step: "asked" } });
+  expect(folderBar()).toBeNull();
+  freshStore.setState({ shown: false, state: null });
+});
+
 it("changes nothing when the picker is cancelled", async () => {
   await inProject();
   await openMenu();
   pickNext(null);
-  await act(async () => button("Change…")!.click());
+  await chooseFolder();
   expect(folderShown()).toBe("api");
   expect(writes).toEqual([]);
 });
@@ -407,7 +424,7 @@ it("goes back to the project folder with « Project folder »", async () => {
   await inProject();
   await openMenu();
   pickNext("D:\\work\\lib");
-  await act(async () => button("Change…")!.click());
+  await chooseFolder();
   await act(async () => tabTo(button("Project folder")!));
   expect(hintShown()).toContain("D:\\code\\api");
   await act(async () => button("Project folder")!.click());
@@ -422,7 +439,7 @@ it("lists the recent folders, and a click on one chooses it", async () => {
   await openMenu();
   for (const path of ["D:\\work\\one", "D:\\work\\two"]) {
     pickNext(path);
-    await act(async () => button("Change…")!.click());
+    await chooseFolder();
   }
   // The folder in force is not listed again.
   expect(recentShown()).toEqual(["one"]);
@@ -437,7 +454,7 @@ it("saves the folder on the workspace, and the recent folders for the project", 
   await inProject();
   await openMenu();
   pickNext("D:\\work\\lib");
-  await act(async () => button("Change…")!.click());
+  await chooseFolder();
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(folderWrites).toEqual([{ id: "w1", folder: "D:\\work\\lib" }]);
   expect(writes).toEqual([{ key: "launch.folder.p1", value: { recent: ["D:\\work\\lib"] } }]);
@@ -480,7 +497,7 @@ it("follows a folder changed at the top of the menu after the Options were touch
   await type(field("Title")!, "API");
   await act(async () => button("Launch options")!.click());
   pickNext("D:\\work\\lib");
-  await act(async () => button("Change…")!.click());
+  await chooseFolder();
   await act(async () => button("Claude")!.click());
   expect(placing()).toMatchObject({ options: { title: "API", cwd: "D:\\work\\lib" } });
 });
