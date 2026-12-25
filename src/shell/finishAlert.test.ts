@@ -6,6 +6,7 @@ import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { nativeNotificationsStore } from "@/app/nativeNotifications";
 import { osNotifyStore, resetShown } from "@/app/osNotify";
 import { signalFinish } from "@/agents/finishes";
+import { forgetChat, reflectChat } from "@/engine/agentState";
 import { activeTerminalStore } from "@/canvas/activeTerminal";
 import { nodeInSight } from "@/canvas/arrive";
 import { goToAgent } from "@/commands/goToRun";
@@ -628,11 +629,14 @@ it("is on the Settings page", () => {
 });
 
 it("a turn that was cut off alerts nothing: the person may have pressed Stop", async () => {
-  at("batman", "working", 1_000);
-  agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 1_000 + LONG, interrupted: true });
+  // The way a chat's state reaches the store: only a chat is ever cut off.
+  reflectChat("batman", { status: null, activity: { activity: "working" } }, 1_000);
+  reflectChat("batman", { status: null, activity: { activity: "idle", interrupted: true } }, 1_000 + LONG);
+  expect(agentActivityStore.getState().activities.batman).toMatchObject({ activity: "idle", interrupted: true });
   await vi.advanceTimersByTimeAsync(SETTLE_MS);
   expect(notified()).toEqual([]);
   expect(recorded).toEqual([]);
+  forgetChat("batman");
 });
 
 describe("a turn that failed", () => {

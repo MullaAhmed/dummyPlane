@@ -146,7 +146,7 @@ it("offers the closed agent back, and gives the canvas the keyboard", async () =
   expect(removeNodes).not.toHaveBeenCalled();
   expect(toast.success).toHaveBeenCalledWith("1 agent closed", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
   expect(document.activeElement).toBe(canvas);
-  vi.mocked(toast.success).mock.calls[0][1]!.action && (vi.mocked(toast.success).mock.calls[0][1]!.action as { onClick: () => void }).onClick();
+  (vi.mocked(toast.success).mock.calls[0][1]!.action as unknown as { onClick: () => void }).onClick();
   expect(restore).toHaveBeenCalledOnce();
 });
 
