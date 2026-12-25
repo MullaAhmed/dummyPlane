@@ -2139,3 +2139,15 @@ describe("the Edit panel of a Shell terminal an agent was started in", () => {
     expect((nodesStore.getState().nodes.t1 as { payload: TerminalPayload }).payload.fromShell).toBeUndefined();
   });
 });
+
+const pressEscape = (target: Element) => act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+
+it("closes the Edit panel with Escape and gives its Edit the keyboard; one pressed in a field stays the field's", async () => {
+  await mountTerminal(terminal());
+  const inField = host.querySelector("input")!;
+  await pressEscape(inField);
+  expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("true");
+  await pressEscape(editButton("t1")!);
+  expect(editButton("t1")!.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(editButton("t1"));
+});
