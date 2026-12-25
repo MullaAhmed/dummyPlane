@@ -101,7 +101,7 @@ mod worktrees_tests;
 
 use forms::{
     cmd_c_script, find_plan, list, powershell_scripts, remove_item_targets, rm_targets,
-    shell_c_script, xargs_plan,
+    shell_c_script, unglued, xargs_plan,
 };
 use git::{Loss, git_call, mutates, push_loss};
 use shell::{
@@ -2069,6 +2069,10 @@ impl Guard {
         {
             named.extend_from_slice(args);
             self.command(shell, &named, fed, cx, depth + 1, reach, run);
+            return;
+        }
+        if let Some(apart) = unglued(shell, &words[at], args) {
+            self.command(shell, &apart, fed, cx, depth, reach, run);
             return;
         }
         if let Some((program, given)) = started_agent(&name, args)

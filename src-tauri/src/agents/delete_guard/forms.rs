@@ -2,6 +2,8 @@
 //! `Remove-Item` and cmd's `rd`, `find`'s starting folders, what `xargs` runs, and the script
 //! a `cmd /c` or a `powershell -EncodedCommand` carries.
 
+use super::Shell;
+
 /// `rm`'s arguments: whether it recurses, and what it removes.
 pub(super) fn rm_targets(args: &[String]) -> (bool, Vec<String>) {
     let mut recursive = false;
@@ -85,6 +87,44 @@ fn cmd_switches(word: &str) -> Option<bool> {
         recursive |= switch == "s";
     }
     Some(recursive)
+}
+
+/// A command of cmd's own with what is written against it taken off, as cmd reads it: `rd/s/q x`, `del/s/q x`,
+/// `rd x/s/q`, `cd/d x`, `cd..`, `cd\\`. PowerShell has the last two, as functions of its own. `None` where nothing is.
+pub(super) fn unglued(shell: Shell, word: &str, args: &[String]) -> Option<Vec<String>> {
+    #[cfg(test)]
+    if frozen::ON.get() {
+        return None;
+    }
+    let lower = word.trim_start_matches('@').to_ascii_lowercase();
+    if shell == Shell::PowerShell {
+        let to = matches!(lower.as_str(), "cd.." | "cd\\").then(|| lower[2..].to_string())?;
+        return Some(vec!["cd".to_string(), to]);
+    }
+    if shell != Shell::Cmd {
+        return None;
+    }
+    let end = lower.find(['/', '.', '\\']).unwrap_or(lower.len());
+    let (name, against) = lower.split_at(end);
+    let deletes = matches!(name, "rd" | "rmdir" | "del" | "erase");
+    let moves = matches!(name, "cd" | "chdir" | "pushd");
+    if !(moves || deletes && !against.starts_with(['.', '\\'])) {
+        return None;
+    }
+    let mut words = vec![name.to_string()];
+    if !against.is_empty() {
+        words.push(word[word.len() - against.len()..].to_string());
+    }
+    for arg in args {
+        // Outside quotes a `/` starts a switch wherever it stands: `x/s/q` is `x /s/q`.
+        match arg.find('/').filter(|at| *at > 0 && deletes) {
+            Some(at) if cmd_switches(&arg[at..].to_ascii_lowercase()).is_some() => {
+                words.extend([arg[..at].to_string(), arg[at..].to_string()]);
+            }
+            _ => words.push(arg.clone()),
+        }
+    }
+    (words.len() > args.len() + 1).then_some(words)
 }
 
 /// PowerShell's `a, b` is a list of paths.

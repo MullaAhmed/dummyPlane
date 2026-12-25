@@ -1335,3 +1335,47 @@ fn a_command_behind_words_the_reader_does_not_know_is_read() {
     );
     passes(Shell::PowerShell, "$d = 'build'; Remove-Item -Recurse ${d}");
 }
+
+/// cmd takes its switches written against the command or the path, and `cd..` as `cd ..`: each of these deleted a real
+/// folder when it was tried on Windows 11 (2026-12-25).
+#[test]
+fn cmd_s_words_are_read_where_no_space_parts_them() {
+    for script in [
+        "rd/s/q D:\\other\\x",
+        "rmdir/s/q \"D:\\other\\x\"",
+        "del/s/q D:\\other\\x",
+        "erase/q/s D:\\other\\x",
+        "@rd/s/q D:\\other\\x",
+        "RD/S/Q D:\\other\\x",
+        "rd D:\\other\\x/s/q",
+        "rd \"D:\\other\\x\"/s/q",
+        "if exist D:\\other\\x rd/s/q D:\\other\\x",
+        "cd..&rd /s /q out",
+        "cd..\\out&rd /s /q x",
+        "cd/d D:\\other&rd /s /q x",
+        "chdir..&rd/s/q out",
+        "pushd..&rd /s /q out",
+    ] {
+        asks(Shell::PowerShell, &format!("cmd /c '{script}'"));
+    }
+    asks(Shell::PowerShell, "cmd /c rd/s/q D:/other/x");
+    asks(Shell::PowerShell, "cd..; Remove-Item -Recurse out");
+    for script in [
+        "rd/s/q build",
+        "rmdir/s/q \"build\"",
+        "rd build/s/q",
+        "del/q build\\*.obj",
+        "del/s/q build\\*.obj",
+        "cd..&npm run build",
+        "cd/d src&dir",
+        "cd src&cd..&rd /s /q build",
+        "rd D:\\other\\empty",
+    ] {
+        passes(Shell::PowerShell, &format!("cmd /c '{script}'"));
+    }
+    passes(
+        Shell::PowerShell,
+        "cd src; cd..; Remove-Item -Recurse build",
+    );
+    passes(Shell::PowerShell, "cd..; npm run build");
+}
