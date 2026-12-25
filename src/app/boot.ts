@@ -72,6 +72,7 @@ import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { loadScene } from "@/canvas/sceneCache";
 import { loadBootSettings } from "./bootSettings";
 import { saveBeforeClose } from "./close";
+import { startEngineEarly } from "@/engine/early";
 import { forgetWorkspaces } from "./forget";
 import { installWidgetSync } from "@/widget/sync";
 import { installResetNotice } from "./resetNotice";
@@ -135,6 +136,7 @@ function readSceneAhead() {
  */
 export function boot(): Promise<void> {
   booting ??= (async () => {
+    startEngineEarly();
     // From the first moment: what the panel keeps is recorded, the saved list is read below.
     connectNotifications();
     // Before any setting is read or written: a list a write resets is said at once, once.

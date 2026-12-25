@@ -28,6 +28,7 @@ export const shownOf = (extra: Partial<ChatShown> = {}): ChatShown => ({
 export const actionsOf = () =>
   ({
     setDraft: vi.fn(),
+    earlier: vi.fn(),
     send: vi.fn(),
     attach: vi.fn(),
     pasted: vi.fn(),

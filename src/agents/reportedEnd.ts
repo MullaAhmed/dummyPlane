@@ -35,8 +35,8 @@ const ASK_AGAIN_MS = 30_000;
 /** Claude's tools that have it act later by itself, in its own process: a cron, a wake-up, a watch. They go with it. */
 const ACTS_LATER = new Set(["CronCreate", "ScheduleWakeup", "Monitor"]);
 
-/** Whether it ever set one: whether that one is still due is not known, so it counts for good. */
-const mayActLater = (chat: ChatState) => Object.values(chat.records.items).some(({ toolName }) => typeof toolName === "string" && ACTS_LATER.has(toolName));
+/** Whether it ever set one: whether that one is still due is not known, so it counts for good. So does a past that was not read. */
+const mayActLater = (chat: ChatState) => chat.more === true || Object.values(chat.records.items).some(({ toolName }) => typeof toolName === "string" && ACTS_LATER.has(toolName));
 
 /** The person is at it: its card has the keyboard, or the Chat view or a page in a browser shows it. */
 function personAt(nodeId: string, threadId: string): boolean {

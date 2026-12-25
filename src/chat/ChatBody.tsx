@@ -28,6 +28,9 @@ const Composer = memo(ChatComposer);
 /** The bottom of the conversation is in sight: new words keep it there, while one reading higher up is left alone. */
 const NEAR_BOTTOM_PX = 48;
 
+/** This near the top of what is here, the older turns are read. */
+const NEAR_TOP_PX = 400;
+
 /** The conversation's column where there is room: a line stays short enough to read. */
 const COLUMN = "mx-auto w-full max-w-[46rem]";
 
@@ -77,6 +80,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
               name={shown.name}
               folder={shown.folder}
               rows={shown.rows}
+              more={shown.more}
               words={shown.words}
               phase={shown.phase}
               errors={shown.errors}
@@ -160,10 +164,10 @@ const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocke
   return null;
 });
 
-type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines" | "mode"> & { asked?: string; waits: boolean } & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef"> & { folded: boolean };
+type ConversationProps = Pick<ChatShown, "name" | "folder" | "rows" | "more" | "words" | "phase" | "errors" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines" | "mode"> & { asked?: string; waits: boolean } & Required<Pick<ChatBodyProps, "actions" | "roomy">> & Pick<ChatBodyProps, "scrollRef"> & { folded: boolean };
 
 /** The conversation in its scroll. It takes what it draws one by one, not the chat whole: a letter typed in the field draws none of it again. */
-const Conversation = memo(function Conversation({ name, folder, rows, words, phase, errors, outcomeOf, stepFailed, canGoBack, turnLines, mode, asked, waits, actions, scrollRef, roomy, folded }: ConversationProps) {
+const Conversation = memo(function Conversation({ name, folder, rows, more = false, words, phase, errors, outcomeOf, stepFailed, canGoBack, turnLines, mode, asked, waits, actions, scrollRef, roomy, folded }: ConversationProps) {
   const t = useMessages(chatMessages);
   const own = useRef<HTMLDivElement>(null);
   const box = scrollRef ?? own;
@@ -178,13 +182,25 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
   const stay = () => {
     if (box.current && atBottom.current && seen()) box.current.scrollTop = box.current.scrollHeight;
   };
+  /** Where the reader is: the first row here, and how far under it they look. Older turns that come above it move neither. */
+  const place = useRef({ first: "", top: 0, height: 0 });
   const look = () => {
     if (!box.current || !seen()) return;
     const { scrollHeight, scrollTop, clientHeight } = box.current;
     atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM_PX;
+    place.current = { ...place.current, top: scrollTop, height: scrollHeight };
     setAway(!atBottom.current);
+    if (more && undrawn === 0 && !atBottom.current && scrollTop < NEAR_TOP_PX) actions.earlier?.();
   };
-  useLayoutEffect(stay, [rows, undrawn, errors, phase, box]);
+  const first = rows[0]?.id ?? "";
+  useLayoutEffect(() => {
+    const { first: was, top, height } = place.current;
+    const older = was !== "" && was !== first && rows.some((row) => row.id === was);
+    // The height was read at the last scroll or change of size (`look`): nothing is measured for a row that only came last.
+    if (box.current && older && !atBottom.current && seen()) box.current.scrollTop = top + box.current.scrollHeight - height;
+    place.current = { ...place.current, first };
+    stay();
+  }, [rows, first, undrawn, errors, phase, box]);
   // Opened empty, the list itself comes with the first row: watched from then on.
   // The engine said why, as the last line of the conversation: "The run failed" under it would say less, again.
   const last = rows.at(-1);
@@ -230,6 +246,14 @@ const Conversation = memo(function Conversation({ name, folder, rows, words, pha
           )
         ) : (
           <div ref={inner} className={COLUMN}>
+            {/* Read by themselves when one scrolls up to them; the button is the keyboard's way, and says there is more. */}
+            {more && (
+              <div data-node-chrome="" data-chat-earlier="" className="flex justify-center pb-3">
+                <Button type="button" size="xs" variant="ghost" onClick={() => actions.earlier?.()}>
+                  {t.earlier}
+                </Button>
+              </div>
+            )}
             <ChatFolder value={folder ?? ""}>
               <ChatFeed
                 blocks={blocks}

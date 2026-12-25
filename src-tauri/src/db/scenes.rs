@@ -40,6 +40,14 @@ pub fn load(conn: &Connection, workspace_id: &str) -> AppResult<WorkspaceData> {
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
+    // A picture taken off the canvas keeps its data for an Undo, which ends with the run: read anew, what no element shows
+    // goes. An id is looked for in the scene's text: a longer look than its elements, never a shorter one.
+    if let Some((elements, _)) = &scene {
+        conn.execute(
+            "DELETE FROM scene_files WHERE workspace_id = ?1 AND instr(?2, file_id) = 0",
+            params![workspace_id, elements],
+        )?;
+    }
     let files = conn
         .prepare("SELECT file_id, mime_type, data_url, created_at FROM scene_files WHERE workspace_id = ?1")?
         .query_map([workspace_id], |row| {
@@ -193,6 +201,39 @@ mod tests {
                     files.iter().find(|f| f.id == "f1").unwrap().data_url,
                     "data:a"
                 );
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_picture_no_element_shows_goes_at_the_next_read_and_not_before() {
+        Db::open_in_memory()
+            .unwrap()
+            .with(|conn| {
+                let w = test_workspace(conn, "A")?;
+                let kept = |conn: &Connection| -> i64 {
+                    conn.query_row("SELECT COUNT(*) FROM scene_files", [], |row| row.get(0))
+                        .unwrap()
+                };
+                save_files(
+                    conn,
+                    &w.id,
+                    &[file("shown", "data:a"), file("taken-off", "data:b")],
+                )?;
+                // No scene saved yet: nothing says which are shown.
+                assert_eq!(load(conn, &w.id)?.files.len(), 2);
+                save(
+                    conn,
+                    &w.id,
+                    r#"[{"type":"image","fileId":"shown"}]"#,
+                    "{}",
+                    &[],
+                )?;
+                assert_eq!(kept(conn), 2);
+                let files: Vec<_> = load(conn, &w.id)?.files.into_iter().map(|f| f.id).collect();
+                assert_eq!(files, vec!["shown"]);
+                assert_eq!(kept(conn), 1);
                 Ok(())
             })
             .unwrap();

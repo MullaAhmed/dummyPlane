@@ -127,10 +127,10 @@ function brandPlugin(): Plugin {
 
 /**
  * What the Chat view does without (about 100 MB of the bundle, memory when loaded): the engines of the Office previews
- * (Word, PowerPoint, Excel), the CJK fonts they lay out with, and the phone and tablet models of the device view, whose
+ * (Word, PowerPoint, Excel), every font they lay out with and their shared archive reader, and the phone and tablet models of the device view, whose
  * calls the proxy refuses anyway. Left out of the output: a preview that asks for one shows its own failure.
  */
-export const LEFT_OUT = [/(?:^|\/)(?:docx|pptx|xlsx)_[\w]*_bg-[\w-]+\.wasm$/, /\.otf-[\w-]+\.zst$/, /\.glb$/];
+export const LEFT_OUT = [/(?:^|\/)(?:docx|pptx|xlsx)_[\w]*_bg-[\w-]+\.wasm$/, /(?:^|\/)(?:fontpack|ooxml_opc_bg)-[\w-]+\.wasm$/, /\.(?:otf|ttf)-[\w-]+\.zst$/, /\.glb$/];
 
 function leaveOutPlugin(): Plugin {
   return {

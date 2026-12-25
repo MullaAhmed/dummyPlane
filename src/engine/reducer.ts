@@ -154,6 +154,8 @@ export interface ChatState {
   seen: number;
   /** A piece of live text was lost: what is shown is right but not whole, and the thread must be read again. */
   missed: boolean;
+  /** The engine left the older turns of a long chat out: `wholeChat` (`./chatSession.ts`) reads them. */
+  more?: boolean;
 }
 
 /** A message that waits its turn behind the work under way: out of the conversation until its run starts. */
@@ -509,12 +511,12 @@ function withEvent(state: ChatState, event: Rec): ChatState {
  * The chat as the engine's snapshot holds it: its earlier messages, runs, steps and requests. A chat reopened after a
  * restart shows its history from it. What was sent from here and not echoed yet is kept; errors are not.
  */
-export function fromSnapshot(previous: ChatState, projection: Rec, snapshotSequence: number): ChatState {
+export function fromSnapshot(previous: ChatState, projection: Rec, snapshotSequence: number, more = false): ChatState {
   // Launched once the engine holds the thread itself; a snapshot without it would have the first message dispatched to nothing.
   const launched = previous.launched || str(rec(projection.thread)?.id) !== undefined;
   const records = (value: unknown) => list(value).map(rec).filter((one): one is Rec => one !== undefined);
   const byId = (all: Rec[]) => Object.fromEntries(all.flatMap((one) => (str(one.id) ? [[one.id as string, one] as [string, Rec]] : [])));
-  let state: ChatState = { ...emptyChat, launched, snapshotSequence };
+  let state: ChatState = { ...emptyChat, launched, snapshotSequence, ...(more ? { more } : {}) };
   for (const run of records(projection.runs)) state = withRun(state, run);
   for (const request of records(projection.runtimeRequests)) state = withRequest(state, request);
   const items = records(projection.turnItems);
@@ -580,7 +582,7 @@ export function applyItem(state: ChatState, raw: unknown): ChatState {
   if (!item) return state;
   if (item.kind === "snapshot") {
     const projection = rec(item.projection);
-    return projection ? fromSnapshot(state, projection, num(item.snapshotSequence) ?? -1) : state;
+    return projection ? fromSnapshot(state, projection, num(item.snapshotSequence) ?? -1, item.hasMoreHistory === true) : state;
   }
   // Already in the snapshot: a stream resumed after it replays from its sequence.
   const sequence = num(item.sequence);

@@ -8,7 +8,7 @@ import { setChatMode } from "@/engine/chatModePicker";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
-import { clearErrors, discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat } from "@/engine/chatSession";
+import { clearErrors, discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat, wholeChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
 import { chatCommands } from "@/engine/commandList";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
@@ -69,10 +69,15 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   );
   const { chat, rows: engineRows } = useStore(chatStore, (s) => read(s.chats[nodeId] ?? emptyChat));
   // What it said in its terminal view, one row a visit (`@/engine/visits`).
-  const visits = payload.engine?.visits;
-  const spawned = payload.spawnedBy !== undefined;
+  const saved = payload.engine?.visits;
+  // Its first message is the task it was opened with; of a long chat not read whole, the first one here is a later one.
+  const spawned = payload.spawnedBy !== undefined && !chat.more;
   // Full auto's quiet lines, where the step they let through happened (`@/agents/fullAutoLines`).
-  const fullAuto = useFullAutoLines(nodeId);
+  const lineList = useFullAutoLines(nodeId);
+  // What happened before the turns that were read has no place among them yet.
+  const start = chat.more ? startOfRead(chat) : "";
+  const visits = useMemo(() => (start ? saved?.filter((visit) => visit.from >= start) : saved), [saved, start]);
+  const fullAuto = useMemo(() => (start ? lineList.filter((line) => line.at >= Date.parse(start)) : lineList), [lineList, start]);
   const rows = useMemo(() => withFullAutoLines(withTask(withVisits(engineRows, chat, visits), spawned), fullAuto), [engineRows, chat, visits, spawned, fullAuto]);
   const link = useChatLink(nodeId);
   const draft = useChatDraft(nodeId);
@@ -107,8 +112,11 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   }, [chat, threadId, writes]);
   const blocked = useBlockedReport(payload, facts.phase);
   const asks = useAskedInText(nodeId, facts.phase);
-  return { name, link, blocked, asks, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
+  return { name, link, more: chat.more === true, blocked, asks, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
 }
+
+/** When the first of the turns here began: what a long chat not read whole starts with. */
+const startOfRead = (chat: ChatState): string => Object.values(chat.runs).reduce((first, run) => (run.startedAt && (!first || run.startedAt < first) ? run.startedAt : first), "");
 
 /** A stricter choice counts at once, whatever the engine still has; a looser one stands beside the one in force. */
 export function modesShown(threadMode: ChatMode, next: ChatMode | undefined): Pick<ChatShown, "mode" | "nextMode" | "threadMode"> {
@@ -121,6 +129,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
   return useMemo(
     () => ({
       setDraft: (text) => chatStore.getState().setDraft(nodeId, text),
+      earlier: () => wholeChat(nodeId),
       send: (how) => void sendDraft(nodeId, how),
       sendAgain: (messageId) => void sendAgain(nodeId, messageId),
       discard: (messageId) => discardUnsent(nodeId, messageId),

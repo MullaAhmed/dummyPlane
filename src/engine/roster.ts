@@ -3,6 +3,7 @@ import { engineStart } from "@/ipc/engine";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { canvasAgentsStore, withUnreadAgents } from "@/agents/canvasAgents";
 import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
+import { noteChats } from "./early";
 import { closeTabsOf, isWholeList, removedThread } from "./browser/leftTabs";
 import { chatStore } from "./chatStore";
 import { sameFolder } from "./engine";
@@ -120,6 +121,8 @@ export function installRoster(): () => void {
       const state = rowAgentState(engineLink.link, shell.sequence >= 0, shell.rows[threadId]);
       if (state.status !== null) reflectChat(id, state);
     }
+    // Before the canvases were read there is nobody to count.
+    if (Object.keys(nodesStore.getState().nodes).length > 0) noteChats(chats.length > 0);
     if ((chats.length > 0 || listShown.getState().shown) && !unfollow) {
       follow();
       engineLink.want();

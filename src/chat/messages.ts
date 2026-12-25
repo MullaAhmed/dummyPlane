@@ -21,6 +21,8 @@ export const chatMessages = defineMessages({
     plan: "It reads this folder and writes a plan: it changes nothing",
   },
   latest: "Latest",
+  /** A long chat opens on its recent turns: the ones before them. */
+  earlier: "Show earlier messages",
   closeError: "Close this message",
   /** A turn that was cut off: the button beside "Interrupted" or "Stopped", and the message it sends. */
   goOn: { button: "Continue", line: "Continue what you were doing" },

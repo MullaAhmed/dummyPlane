@@ -53,6 +53,8 @@ export interface ChatShown {
   /** The folder it works in: a path inside it is shown from there. */
   folder?: string;
   rows: readonly FeedRow[];
+  /** The engine holds older turns that are not in `rows` (`ChatActions.earlier`). */
+  more?: boolean;
   /** Absent: the words are those of the rows. */
   words?: LiveWords;
   phase: ChatPhase;
@@ -100,6 +102,8 @@ export type RefusalAnswer = "done" | "missing" | "later";
 /** Each is false, or null, when it did not reach the engine: its reason is in `ChatShown.errors`. */
 export interface ChatActions {
   setDraft: (text: string) => void;
+  /** Reads the older turns of a long chat too. */
+  earlier?: () => void;
   /** Sends the draft: behind the work under way, or handed to it (`steer`). */
   send: (how?: { steer?: boolean }) => void;
   attach: (files: readonly File[]) => void;

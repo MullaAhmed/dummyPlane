@@ -52,6 +52,8 @@ interface Session {
   met: boolean;
   /** The messages whose call was cut with the connection, until the engine says whether it has them. */
   cut: Map<string, (arrived: boolean) => void>;
+  /** Its older turns were asked for (`wholeChat`): it is read whole from then on. */
+  whole?: true;
   /** When its thread was last read again for a lost piece of text. */
   readAt: number;
   unhear: () => void;
@@ -557,7 +559,9 @@ function follow(session: Session) {
   };
   session.unfollow = followStream(engineLink, {
     tag: "orchestration.subscribeThread",
-    payload: () => ({ threadId: session.threadId, acceptTextDeltas: true }),
+    // The recent turns of a long chat are enough to open it: reading all of them took 3.6 MB at 1,000 tool calls. One that
+    // is here whole already stays so when it is read again.
+    payload: () => ({ threadId: session.threadId, acceptTextDeltas: true, ...(session.whole || (chatOf(nodeId).launched && !chatOf(nodeId).more) ? {} : { acceptBoundedSnapshot: true }) }),
     onValue: (item) => {
       const { kind, event } = (item ?? {}) as { kind?: unknown; event?: { type?: unknown; payload?: { role?: unknown } } };
       if (event?.type === "thread.deleted") return setGone(session);
@@ -588,6 +592,14 @@ function follow(session: Session) {
     },
     onBroken: say,
   });
+}
+
+/** Reads the older turns of chat `nodeId` too, where the engine left them out (`ChatState.more`): scrolled up to, or needed by what counts every turn. */
+export function wholeChat(nodeId: string): void {
+  const session = sessions.get(nodeId);
+  if (!session || session.over || session.whole || !chatOf(nodeId).more || chatStore.getState().links[nodeId]?.state !== "ready") return;
+  session.whole = true;
+  follow(session);
 }
 
 /** The shortest time between two full reads of one thread: an engine that keeps losing pieces is not asked in a loop. */

@@ -199,7 +199,8 @@ describe("openChat", () => {
     expect(order).toEqual(["bind", "subscribe"]);
     expect(mocks.ensureProject).toHaveBeenCalledExactlyOnceWith(connection, "C:/Work/App");
     expect(connection.streams[0].tag).toBe("orchestration.subscribeThread");
-    expect(connection.streams[0].payload).toEqual({ threadId: "t1", acceptTextDeltas: true });
+    // The recent turns are enough to open it.
+    expect(connection.streams[0].payload).toEqual({ threadId: "t1", acceptTextDeltas: true, acceptBoundedSnapshot: true });
   });
 
   it("asks git for its folder while the engine starts, and binds the chat beside the project's lookup", async () => {
@@ -230,6 +231,23 @@ describe("openChat", () => {
     connection.streams[0].emit(SNAPSHOT);
     await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
     expect(chat().launched).toBe(true);
+  });
+
+  it("reads the older turns of a long chat when asked, once, and whole from then on", async () => {
+    const connection = await opened();
+    connection.streams[0].emit({ ...SNAPSHOT, hasMoreHistory: true, historyCursor: "c" });
+    await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+    expect(chat().more).toBe(true);
+
+    session.wholeChat("n1");
+    session.wholeChat("n1");
+    expect(connection.streams).toHaveLength(2);
+    expect(connection.streams[1].payload).toEqual({ threadId: "t1", acceptTextDeltas: true });
+    connection.streams[1].emit(SNAPSHOT);
+    await vi.waitFor(() => expect(chat().more).toBeUndefined());
+    expect(link()).toEqual({ state: "ready" });
+    session.wholeChat("n1");
+    expect(connection.streams).toHaveLength(2);
   });
 
   it("opens a chat once, and nothing for a payload that has no thread", async () => {

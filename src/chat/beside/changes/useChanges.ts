@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AGENTS } from "@/agents/catalog";
-import { sendChat } from "@/engine/chatSession";
+import { sendChat, wholeChat } from "@/engine/chatSession";
 import { useChat, useChatLink } from "@/engine/chatStore";
 import type { Read } from "@/engine/code/calls";
 import type { Changes } from "@/engine/code/changes";
@@ -27,6 +27,11 @@ interface Answer {
 export function useChanges(nodeId: string): { shown: ChangesShown; actions: ChangesActions } {
   const chat = useChat(nodeId);
   const online = useChatLink(nodeId).state === "ready";
+  // All of its turns count here: a long chat that was read in part is read whole first.
+  const partly = chat.more === true;
+  useEffect(() => {
+    if (partly && online) wholeChat(nodeId);
+  }, [nodeId, partly, online]);
   const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
   const asked = useBeside((s) => s.turn);
   const hideSpaces = useChangesStore((s) => s.hideSpaces);
@@ -51,7 +56,7 @@ export function useChanges(nodeId: string): { shown: ChangesShown; actions: Chan
   useEffect(() => {
     // Not connected, nothing is read; once back, the same is asked again, for what ended meanwhile.
     if (!online) wanted.current = "";
-    if (!online || writing || none || noRepo || wanted.current === want) return;
+    if (!online || partly || writing || none || noRepo || wanted.current === want) return;
     wanted.current = want;
     const mine = ++ticket.current;
     const read = turn === null ? allChangesOfChat(nodeId, hideSpaces) : turnChangesOfChat(nodeId, turn, hideSpaces);
@@ -59,7 +64,7 @@ export function useChanges(nodeId: string): { shown: ChangesShown; actions: Chan
       if (ticket.current !== mine) return;
       setAnswer((was) => (!result.ok && was?.scope === scope && was.result.ok ? { scope, result: was.result, failure: result } : { scope, result }));
     });
-  }, [want, online, writing, none, noRepo, nodeId, turn, hideSpaces, scope]);
+  }, [want, online, partly, writing, none, noRepo, nodeId, turn, hideSpaces, scope]);
 
   const held = answer?.scope === scope ? answer : null;
   const current = held?.result ?? null;

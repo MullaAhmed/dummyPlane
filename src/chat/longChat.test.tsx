@@ -33,9 +33,54 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+/** A box that scrolls, as happy-dom lays nothing out: `height` px of rows in 300 px. */
+function sized(height: () => number) {
+  const box = log() as HTMLElement;
+  let top = 0;
+  Object.defineProperties(box, { scrollHeight: { get: height, configurable: true }, clientHeight: { value: 300, configurable: true }, scrollTop: { get: () => top, set: (to: number) => (top = to), configurable: true } });
+  const scroll = (to: number) =>
+    act(async () => {
+      top = to;
+      box.dispatchEvent(new Event("scroll", { bubbles: true }));
+    });
+  return { scroll, top: () => top };
+}
+
 const draw = (rows: readonly FeedRow[]) => act(async () => root.render(<ChatBody shown={shownOf({ rows })} actions={actions} />));
 const log = () => host.querySelector('[role="log"]')!;
 const texts = () => [...host.querySelectorAll("[data-chat-user]")].map((each) => each.textContent);
+
+describe("a long conversation read in part", () => {
+  const part = (rows: readonly FeedRow[], more: boolean) => act(async () => root.render(<ChatBody shown={shownOf({ rows, more })} actions={actions} />));
+
+  it("says there is more above, and reads it as one scrolls up to it, not before", async () => {
+    vi.mocked(actions.earlier).mockClear();
+    await part(LONG.slice(380), true);
+    while (resting.length > 0) await rest();
+    const box = sized(() => 2000);
+    await box.scroll(1700);
+    expect(actions.earlier).not.toHaveBeenCalled();
+    await box.scroll(300);
+    expect(actions.earlier).toHaveBeenCalled();
+    vi.mocked(actions.earlier).mockClear();
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-chat-earlier] button")!.click());
+    expect(actions.earlier).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the reader at the words they were at when the older ones come above them", async () => {
+    await part(LONG.slice(380), true);
+    while (resting.length > 0) await rest();
+    let height = 2000;
+    const box = sized(() => height);
+    await box.scroll(300);
+    height = 9000;
+    await part(LONG, false);
+    while (resting.length > 0) await rest();
+    expect(box.top()).toBe(7300);
+    expect(texts()).toHaveLength(400);
+    expect(host.querySelector("[data-chat-earlier]")).toBeNull();
+  });
+});
 
 describe("a long conversation", () => {
   it("shows its end at once, and all the rest by itself, in order: nothing of it is left out of the page", async () => {
