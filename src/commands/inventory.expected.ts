@@ -144,6 +144,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "project.add",
     "project.close",
     "project.home",
+    "project.worktreeChat",
   ],
   "commands scene.*": [
     "scene.arrange",

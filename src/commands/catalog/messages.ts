@@ -199,6 +199,7 @@ export const catalogMessages = defineMessages({
       "scene.arrangeSelectionTree": e("Arrange the selection as a tree", "arrange", "tree", "hierarchy", "spawn", "sub-agents", "layout", "organize", "selection", "selected"),
 
       "project.add": e("Add a project", "project", "folder", "add"),
+      "project.worktreeChat": e("New chat in a worktree…", "worktree", "worktrees", "new", "branch", "folder", "chat"),
       "window.minimize": e("Minimize", "window", "minimize"),
       "window.maximize": e("Maximize", "window", "maximize", "restore", "fullscreen"),
       "window.close": e("Close dummyPlane", "window", "close", "quit", "exit"),

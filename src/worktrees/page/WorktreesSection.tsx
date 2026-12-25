@@ -15,6 +15,8 @@ import { cleanupMessages as c } from "../cleanup/messages";
 import { cleanupRulesStore } from "../cleanup/rules";
 import { planOf, useCleanup, type CleanupRead } from "../cleanup/useCleanup";
 import { worktreesFolder } from "../folders";
+import { askFresh } from "../fresh/freshStore";
+import { freshMessages as f } from "../fresh/messages";
 import type { Offer, Offers, ProjectFile } from "../ipc";
 import { resolveSettings, worktreeSettingsStore } from "../projectSettings";
 import { diskSize, worktreesMessages as t } from "./messages";
@@ -67,21 +69,26 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
         { value: "fresh", label: t.tabs.fresh },
       ]}
       aside={
-        tab === "list" && (
-          <span className="flex items-center gap-3 text-xs text-dp-text-2">
-            {on && cleanup.available ? c.byItself : t.nothingByItself}
-            <QuietButton
-              size="sm"
-              disabled={worktrees.reading || removing}
-              onClick={() => {
-                worktrees.look();
-                cleanup.look(true);
-              }}
-            >
-              {worktrees.reading ? t.looking : t.again}
-            </QuietButton>
-          </span>
-        )
+        <span className="flex items-center gap-3 text-xs text-dp-text-2">
+          {tab === "list" && (
+            <>
+              {on && cleanup.available ? c.byItself : t.nothingByItself}
+              <QuietButton
+                size="sm"
+                disabled={worktrees.reading || removing}
+                onClick={() => {
+                  worktrees.look();
+                  cleanup.look(true);
+                }}
+              >
+                {worktrees.reading ? t.looking : t.again}
+              </QuietButton>
+            </>
+          )}
+          <Button type="button" variant="outline" size="sm" data-new-worktree="" onClick={askFresh}>
+            {f.menu}
+          </Button>
+        </span>
       }
     >
       <PanelTabsContent value="list" className={SECTION_TAB_PANEL}>
@@ -135,7 +142,8 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
       {last && <Ended state={last} offers={offers} />}
       {space && lowDrive(space) && <LowDriveBand space={space} free={freeable(space, plans)} cleaning={cleaning} available={cleanup.available} cleanNow={clean} />}
       {error !== null && <InlineProblem place="band" title={t.failed} error={errorText(error)} />}
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+      {/* The list keeps a reading width: a name stays near its control on a wide window. */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4 *:max-w-4xl">
         {space && <SpaceBlock space={space} />}
         <RulesGroup space={space} cleaning={cleaning} available={cleanup.available} cleanNow={clean} />
         {view.forAll && (

@@ -5,6 +5,7 @@ import { chooseFleetAgent } from "@/fleet/fleetAgent";
 import { addProject } from "@/home/addProject";
 import { closeWindow, minimizeWindow, toggleMaximizeWindow, windowStore } from "@/shell/windowState";
 import { showTroubleshooting } from "@/shell/troubleshoot";
+import { askFresh } from "@/worktrees/fresh/freshStore";
 import { enterSettings, openSettings, openSettingsAt, settingsOpen } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
 import type { Command } from "../command";
@@ -20,6 +21,7 @@ const help = sectionNamed((s) => s.help);
 /** Projects, Window and Help, the last sections of the palette. */
 export const APP: readonly Command[] = [
   command("project.add", { section: projects, available: () => projectsStore.getState().view === "home", run: () => addProject() }),
+  command("project.worktreeChat", { section: projects, available: inProject, run: () => askFresh() }),
   command("window.minimize", { section: windowSection, available: always, run: () => minimizeWindow() }),
   command("window.maximize", {
     label: () => (windowStore.getState().maximized ? catalog().restore : catalog().maximize),

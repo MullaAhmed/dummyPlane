@@ -13,6 +13,7 @@ import { diskSize } from "./messages";
 import { removalStore } from "./removal";
 import { CHATS_UNREAD, reasonWords } from "./view";
 import WorktreesSection from "./WorktreesSection";
+import { freshStore } from "../fresh/freshStore";
 
 const app = vi.hoisted(() => ({ offers: vi.fn(), remove: vi.fn(), rebuildable: vi.fn(), file: vi.fn(), setup: vi.fn(), branches: vi.fn(), success: vi.fn(), plans: vi.fn(), space: vi.fn(), sweep: vi.fn(), back: vi.fn(), info: vi.fn(), rules: vi.fn(), change: vi.fn() }));
 vi.mock("../ipc", () => ({
@@ -115,6 +116,13 @@ afterEach(async () => {
 });
 
 describe("the worktrees' list", () => {
+  it("opens the window of a new chat in a worktree from its header, on both tabs", async () => {
+    await open(list());
+    await click(query("[data-new-worktree]")!);
+    expect(freshStore.getState().shown).toBe(true);
+    freshStore.setState({ state: null, shown: false });
+  });
+
   it("has those that may go first, and no way to a removal for a kept one, which says every reason", async () => {
     await open(list(KEPT, offer("merged"), offer("unused", [], { committed: false })));
     expect(rows()).toEqual(["merged", "unused", "kept"]);

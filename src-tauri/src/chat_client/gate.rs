@@ -141,7 +141,7 @@ pub fn words(about: &str) -> String {
             "This chat's group is its card's: move the card into a group on the canvas.".into()
         }
         "worktree" => {
-            "dummyPlane makes worktrees itself: open a new chat in a worktree from the canvas."
+            "dummyPlane makes worktrees itself: press New chat in a worktree in Settings > Worktrees."
                 .into()
         }
         "reuse" => "A chat goes on from its own thread: open it from its card.".into(),

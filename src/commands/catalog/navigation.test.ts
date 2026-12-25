@@ -20,6 +20,7 @@ import { answerFleetAgent, fleetAgentStore } from "@/fleet/fleetAgent";
 import { labelOf, sectionOf, type Command, type CommandContext } from "../command";
 import { goToNextWaiting } from "../goToRun";
 import { pendingUiRequest } from "../uiRequests";
+import { freshStore } from "@/worktrees/fresh/freshStore";
 import { APP } from "./app";
 import { NAVIGATION } from "./navigation";
 import { WORKSPACES } from "./workspaces";
@@ -270,6 +271,15 @@ describe("Projets, Fenêtre, Aide", () => {
     expect(add.available(home)).toBe(true);
     await add.run(home);
     expect(addProject).toHaveBeenCalled();
+  });
+
+  it("opens the window of a new chat in a worktree, in a project only", async () => {
+    const make = find(APP, "project.worktreeChat");
+    expect(make.available(home)).toBe(false);
+    expect(labelOf(make, busy)).toBe("New chat in a worktree…");
+    await make.run(busy);
+    expect(freshStore.getState().shown).toBe(true);
+    freshStore.setState({ state: null, shown: false });
   });
 
   it("drives the window and tells the version, everywhere", async () => {

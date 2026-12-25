@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { viewportCenter } from "@/agents/placement";
+import { canvasOnScreen } from "@/canvas/canvasOnScreen";
 import { canvasStore } from "@/canvas/canvasStore";
 import { openChatView } from "@/chat/chatViewStore";
 import { addChat } from "@/engine/placeChat";
@@ -9,7 +10,7 @@ import { errorText } from "@/lib/format";
 import { currentWorkArea } from "@/shell/lane";
 import { projectsStore } from "@/store/projects";
 import { workspaceFolder } from "@/store/workspaceFolder";
-import { workspacesStore } from "@/store/workspaces";
+import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { fileName } from "../folders";
 import { worktreeApproveSetup, worktreeRunSetup, worktreeSetupCommands } from "../ipc";
 import { ensureSetupApproved } from "../setupApproval";
@@ -21,6 +22,9 @@ const shown = () => freshStore.getState().shown;
 
 /** Makes the worktree on `branch` from `base`, runs the project's commands the person said yes to, then opens the chat in it. */
 export async function makeFresh({ words, branch, base }: { words: string; branch: string; base: string }): Promise<void> {
+  // The window opens from Settings too: the chat's card goes on a canvas, the last one shown then.
+  const { workspaces, activeId } = workspacesStore.getState();
+  if (!isCanvas(workspaces.find((w) => w.id === activeId)) && !(await canvasOnScreen())) return;
   const { activeId: workspaceId } = workspacesStore.getState();
   if (workspaceId === null) return;
   const folder = workspaceFolder(workspaceId);
