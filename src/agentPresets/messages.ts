@@ -40,7 +40,7 @@ export const agentPresetsMessages = defineMessages({
     choices: "Blank or a template",
     blank: "Blank preset",
     blankShort: "nothing loads but what you pick",
-    blankBody: "Nothing loads but what you pick. Name it, then choose its model, its kit and its instructions.",
+    blankBody: "Nothing loads but what you pick. Name it, then choose its model, what it loads and its instructions.",
     /** The blank preset's kit, where a template names its own. */
     blankKit: "Empty until you pick",
     createBlank: "Create blank preset",
@@ -66,7 +66,7 @@ export const agentPresetsMessages = defineMessages({
   defaultMark: "Default",
   subagentMark: "Sub-agents",
   defaultMarkHint: "New terminals in this repo start from it",
-  subagentMarkHint: "Sub-agents opened without a preset or lists get it",
+  subagentMarkHint: "Sub-agents opened with no preset start from it",
   duplicate: "Duplicate",
   delete: "Delete",
   deleteTitle: (name: string) => `Delete the preset ${name}?`,
@@ -107,7 +107,7 @@ export const agentPresetsMessages = defineMessages({
    * whole list in place.
    */
   kit: {
-    title: "Kit",
+    title: "What it loads",
     hint: "Only these load; anything installed later stays off",
     edit: "Edit",
     add: "Add",
@@ -139,8 +139,8 @@ export const agentPresetsMessages = defineMessages({
     launch: "Launch",
     model: "Model",
     // No model: the router picks it from a sub-agent's level, else the terminal's own model or the agent's settings.
-    routerDecides: "The router decides",
-    modelHint: "Empty: the router picks, else the agent's own",
+    routerDecides: "Picked for each task",
+    modelHint: "The model router picks it; when that is off, the agent's own",
     effort: "Effort",
     effortOwn: "The agent's own",
     // A CLI the router does not route, or whose model is not named: its own, said with its name.
@@ -161,7 +161,7 @@ export const agentPresetsMessages = defineMessages({
     notYet: (cli: string) => `Not yet on ${cli}`,
     // Subagents and carried servers are files of one CLI's own: its `.claude` folder and its `--mcp-config`.
     ownTo: (cli: string) => `${cli} has none of its own`,
-    parts: { model: "Model", effort: "Effort", permission: "Permissions", skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Subagents", carried: "Servers it carries", instructions: "Instructions" },
+    parts: { model: "Model", effort: "Effort", permission: "Permissions", skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Subagents", carried: "Its own MCP servers", instructions: "Instructions" },
   },
   instructions: {
     label: "Instructions",
@@ -177,11 +177,11 @@ export const agentPresetsMessages = defineMessages({
     notFound: "This preset was deleted meanwhile",
     blankServer: "A server needs a name and a command",
     reservedServerName: (name: string) => `${name} is dummyPlane's own name: pick another`,
-    serverTwice: (name: string) => `This preset already carries a server named ${name}`,
+    serverTwice: (name: string) => `This preset already has a server named ${name}`,
     notRead: "The presets could not be read",
   } satisfies Record<PresetErrorCode, string | ((subject: string) => string)>,
   carried: {
-    title: "Servers it carries",
+    title: "Its own MCP servers",
     hint: "Started for this preset alone; nothing is installed on this PC",
     add: "Add a server",
     edit: (name: string) => `Edit ${name}`,
@@ -281,7 +281,7 @@ export const agentPresetsMessages = defineMessages({
   templates: {
     model: "Model",
     effort: "Effort",
-    kit: "Kit",
+    kit: "What it loads",
     checking: "Checking what this PC has…",
     allHere: "Everything it uses is on this PC",
     missingHere: (n: number) => (n === 1 ? "1 thing it uses is missing on this PC" : `${n} things it uses are missing on this PC`),
@@ -295,7 +295,7 @@ export const agentPresetsMessages = defineMessages({
   pickers: {
     label: "Defaults of this repo",
     default: "New terminals start from",
-    subagents: "Sub-agents given no kit get",
+    subagents: "Sub-agents with no preset start from",
     none: "No preset",
     /** A preset of another CLI than Claude, in a picker: which one it runs. */
     onCli: (name: string, cli: string) => `${name} (${cli})`,
@@ -332,13 +332,13 @@ export const agentPresetsMessages = defineMessages({
       plugins: "Plugins",
       mcpServers: "MCP servers",
       subagents: "Subagents",
-      carried: "Carried MCP servers",
+      carried: "Its own MCP servers",
       instructions: "Instructions",
     },
     now: "Now",
     proposed: "Proposed",
     none: "None",
-    router: "The router decides",
+    router: "Picked for each task",
     cliOwn: "The CLI's own",
     inherits: "None, inherits its parent's",
     added: "Added",
