@@ -222,11 +222,11 @@ pub fn checked(bin: &Path) -> Option<Checked> {
 
 /// Whether the Codex at `bin`, seen to trust the hook, still is the version it was: a package manager's `codex.exe` may
 /// be a small starter that stays the same file while the Codex behind it is updated. A changed one is forgotten.
-pub fn still_the_same(bin: &Path) -> bool {
+pub fn still_the_same(bin: &Path, scratch: &Path) -> bool {
     let Some(Checked::Trusted { version }) = checked(bin) else {
         return false;
     };
-    let same = version_of(bin).is_some_and(|now| now == version);
+    let same = version_of(bin, scratch).is_some_and(|now| now == version);
     if !same {
         state().versions.remove(&binary_key(bin));
     }
@@ -254,7 +254,7 @@ pub fn check_version(bin: &Path, scratch: &Path) -> Checked {
 }
 
 fn check_now(bin: &Path, scratch: &Path) -> Checked {
-    let version = version_of(bin);
+    let version = version_of(bin, scratch);
     let not = |why: &str| Checked::Not {
         version: version.clone(),
         why: why.to_string(),
@@ -302,10 +302,13 @@ fn check_now(bin: &Path, scratch: &Path) -> Checked {
     }
 }
 
-/// `codex --version`: `codex-cli 0.175.0` gives `0.175.0`.
-fn version_of(bin: &Path) -> Option<String> {
+/// `codex --version`: `codex-cli 0.175.0` gives `0.175.0`. Even this one makes a folder of its own in its
+/// `CODEX_HOME` (`tmp/arg0-windows`), so it is given one in `scratch`: none, and it is not asked.
+fn version_of(bin: &Path, scratch: &Path) -> Option<String> {
+    let home = scratch.join("version");
+    std::fs::create_dir_all(&home).ok()?;
     let mut command = Command::new(bin);
-    command.arg("--version").env_remove("CODEX_HOME");
+    command.arg("--version").env("CODEX_HOME", &home);
     crate::process::hide_window(&mut command);
     let output = crate::process::output_within(&mut command, Duration::from_secs(10)).ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
@@ -449,5 +452,42 @@ mod tests {
         assert!(!token_matches("cg-a", &token));
         assert_eq!(folder_of("cg-a"), None);
         ended("cg-b");
+    }
+
+    /// The version check runs a Codex: whatever it asks of it, the `CODEX_HOME` it is given is the scratch one.
+    #[cfg(windows)]
+    #[test]
+    fn the_version_check_never_leaves_codex_its_own_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("codex.cmd");
+        let said = dir.path().join("homes.txt");
+        // A stand-in: it writes down the home each call was given, says a version, and answers nothing else.
+        std::fs::write(
+            &bin,
+            format!(
+                "@echo off\r\n>>\"{}\" echo [%CODEX_HOME%]\r\nif \"%1\"==\"--version\" echo codex-cli 9.9.9\r\n",
+                said.display()
+            ),
+        )
+        .unwrap();
+        let scratch = dir.path().join("scratch");
+        assert!(
+            matches!(check_version(&bin, &scratch), Checked::Not { version: Some(version), .. } if version == "9.9.9")
+        );
+        state().versions.insert(
+            binary_key(&bin),
+            Checked::Trusted {
+                version: "9.9.9".into(),
+            },
+        );
+        assert!(still_the_same(&bin, &scratch));
+        let homes = std::fs::read_to_string(&said).unwrap();
+        assert_eq!(homes.lines().count(), 3, "{homes}");
+        for home in homes.lines() {
+            assert!(
+                home.starts_with(&format!("[{}", scratch.display())),
+                "{home}"
+            );
+        }
     }
 }

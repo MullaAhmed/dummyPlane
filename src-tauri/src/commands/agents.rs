@@ -1413,14 +1413,15 @@ fn codex_guard_hooks(
         let app = app.clone();
         let node_id = node_id.to_string();
         std::thread::spawn(move || {
-            if known && codex_guard::still_the_same(&bin) {
+            let scratch = scratch.join("codex-guard-check");
+            if known && codex_guard::still_the_same(&bin, &scratch) {
                 return;
             }
             // Another Codex than the one seen: not known to be checked, until it is.
             if known && codex_guard::folder_of(&node_id).is_some() {
                 codex_unchecked(&app, &node_id, true);
             }
-            match codex_guard::check_version(&bin, &scratch.join("codex-guard-check")) {
+            match codex_guard::check_version(&bin, &scratch) {
                 codex_guard::Checked::Trusted { version } => {
                     log::info!("Codex {version} takes the delete check");
                     for (node, notice) in codex_guard::notices() {

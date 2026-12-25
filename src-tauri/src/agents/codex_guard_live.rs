@@ -234,8 +234,9 @@ fn a_codex_says_whether_it_trusts_the_hook() {
         .or_else(|| which_locate("codex"))
         .expect("a codex");
     let at = Instant::now();
-    let said = codex_guard::check_version(&bin, &base.join("check"));
+    let scratch = base.join("check");
+    let said = codex_guard::check_version(&bin, &scratch);
     println!("{} said {said:?} in {:?}", bin.display(), at.elapsed());
     assert!(matches!(said, codex_guard::Checked::Trusted { .. }));
-    assert!(codex_guard::still_the_same(&bin));
+    assert!(codex_guard::still_the_same(&bin, &scratch));
 }
