@@ -141,7 +141,7 @@ export const catalogMessages = defineMessages({
       "terminal.addToChat": e("Add to a chat…", "chat", "add", "selection", "attach", "message"),
       "terminal.paste": e("Paste", "paste", "clipboard"),
       "terminal.copyLink": e("Copy link", "copy", "link", "address", "path", "dummyplane", "read_node", "clipboard"),
-      "terminal.copyDummyPlaneLink": e("Copy dummyPlane link", "copy", "link", "address", "dummyplane", "read_node", "clipboard", "chat"),
+      "terminal.copyDummyPlaneLink": e("Copy link for agents", "copy", "link", "address", "dummyplane", "read_node", "clipboard", "chat"),
       "terminal.note": e("Quick note", "note", "quick note", "sticky", "memo", "annotate", "comment"),
       "terminal.leaveGroup": e("Leave the group", "group", "leave", "remove", "ungroup", "frame", "out"),
       "group.rename": e("Rename the group", "group", "name"),

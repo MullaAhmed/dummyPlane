@@ -166,11 +166,11 @@ export const agentsMessages = defineMessages({
       /** What the ＋ menu adds, in its sections: the agents, the terminals, the fleet and the boards, then the files. */
       sections: { pinned: "Pinned", agents: "Agents", terminals: "Terminals", boards: "Fleet and boards", files: "Files" },
       markdown: "Markdown",
-      markdownHint: "a .md file of the project, rendered",
+      markdownHint: "A .md file of the project, rendered",
       /** The app's own plain terminal, by its whole name; "Terminal" where the room is small (the catalog's label). */
       terminal: "dummyPlane terminal",
       /** Under it before the shells are known: what it opens. */
-      plainShell: "a terminal without an agent",
+      plainShell: "A terminal without an agent",
       /** Under it: the shells it offers, "PowerShell, Command Prompt, Git Bash". */
       shellChoices: (names: readonly string[]) => names.join(", "),
       /** The row after the agents: the Default agent (`cli`) with its Manager switch on. */
@@ -178,9 +178,9 @@ export const agentsMessages = defineMessages({
       managerHint: (cli: string) => `${cli}, runs other agents`,
       managerNeeds: "Needs a default agent that runs sub-agents",
       fleet: "Fleet",
-      fleetHint: "plans a big goal and runs several agents",
+      fleetHint: "Plans a big goal and runs several agents",
       kanban: "Kanban",
-      kanbanHint: "cards to drag onto an agent",
+      kanbanHint: "Cards to drag onto an agent",
       placedWhereClicked: "launched where you clicked",
       thenClickCanvas: "Click the canvas to place it",
       options: "Options",

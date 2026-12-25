@@ -647,7 +647,7 @@ it("opens a Markdown file of the project from Files, the menu closing for the sy
   vi.mocked(placeMarkdown).mockClear();
   await openMenu();
   const row = document.body.querySelector<HTMLButtonElement>("[data-markdown-pick]")!;
-  expect(row.textContent).toBe("Markdowna .md file of the project, rendered");
+  expect(row.textContent).toBe("MarkdownA .md file of the project, rendered");
   await act(async () => row.click());
   expect(placeMarkdown).toHaveBeenCalledWith(undefined);
   expect(document.body.querySelector('[data-slot="popover-content"]')).toBeNull();
