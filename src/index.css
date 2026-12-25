@@ -753,6 +753,22 @@
   --dp-surface: var(--dp-glass-solid);
 }
 
+/* The corner notice lies over cards' words, which its pane's tint let run into its own: it stands on the pane's opaque
+   reading, with the shadow and, in the dark, the half-strength edge of what floats. Where it meets the Edit panel
+   (src/canvas/SelectionPanel.tsx, on the same layer and drawn before it), the panel the person opened is over it. */
+:root[data-palette] [data-waiting-notice] {
+  --dp-surface: var(--dp-glass-solid);
+  --dp-float-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
+}
+
+:root[data-theme="dark"] [data-waiting-notice] {
+  border-color: color-mix(in srgb, var(--dp-line-strong) 55%, transparent);
+}
+
+[data-selection-panel] {
+  z-index: 11;
+}
+
 /* Inside a pane: the surfaces as thin tints of the ink, the hover the ink's own, no shadow handed down. */
 :root[data-palette]
   :where(
