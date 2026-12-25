@@ -69,7 +69,7 @@ function pushToHooks(on: boolean) {
 
 /** Tells Rust whether Codex terminals' commands are checked; a failure leaves its default (on). */
 function pushCodexGuard(on: boolean) {
-  return setCodexGuard(on).catch((error: unknown) => console.warn(`Codex check: ${message(error)}`));
+  return setCodexGuard(on).catch((error: unknown) => console.warn(`commands check: ${message(error)}`));
 }
 
 /** Tells Rust the priority agents run at; a failure leaves its default (low). */

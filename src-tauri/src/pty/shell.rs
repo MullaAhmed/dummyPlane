@@ -2663,7 +2663,11 @@ mod tests {
             codex_guard: guard.clone(),
             ..Default::default()
         };
-        for syntax in [ShellSyntax::PowerShell, ShellSyntax::Cmd, ShellSyntax::Posix] {
+        for syntax in [
+            ShellSyntax::PowerShell,
+            ShellSyntax::Cmd,
+            ShellSyntax::Posix,
+        ] {
             let line = agent_command(&spec(Agent::Codex, None), syntax, &hooks)
                 .unwrap()
                 .unwrap();
@@ -2680,11 +2684,18 @@ mod tests {
         let line = agent_command(&spec(Agent::Codex, None), ShellSyntax::PowerShell, &hooks)
             .unwrap()
             .unwrap();
-        assert!(line.contains("-c 'hooks={PreToolUse=[{matcher=''.*''"), "{line}");
+        assert!(
+            line.contains("-c 'hooks={PreToolUse=[{matcher=''.*''"),
+            "{line}"
+        );
         // Off, the line is today's.
-        let off = agent_command(&spec(Agent::Codex, None), ShellSyntax::PowerShell, &AgentHooks::default())
-            .unwrap()
-            .unwrap();
+        let off = agent_command(
+            &spec(Agent::Codex, None),
+            ShellSyntax::PowerShell,
+            &AgentHooks::default(),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(off, "codex");
     }
 

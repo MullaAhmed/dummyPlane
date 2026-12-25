@@ -8,6 +8,8 @@ pub mod claude_shape;
 pub mod claude_theme;
 pub mod cli;
 pub mod codex_guard;
+#[cfg(all(test, windows))]
+mod codex_guard_live;
 pub mod codex_profile;
 pub mod codex_usage;
 pub mod delete_guard;

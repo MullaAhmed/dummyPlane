@@ -37,6 +37,8 @@ pub enum Why {
     CodexUnchecked,
     /// A Codex terminal started with the check turned off in Settings.
     CodexOff,
+    /// A Codex the user started by hand in a shell: dummyPlane gave it no check.
+    CodexByHand,
 }
 
 #[derive(Debug)]

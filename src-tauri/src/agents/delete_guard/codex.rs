@@ -16,11 +16,19 @@ const WHOSE: &str = "dummyPlane refused this command, not Codex.";
 /// Where the user finds this check, said to them, never as advice.
 const WHERE: &str = "(For the user: this check is dummyPlane's setting \"Check Codex terminals' commands\", in Settings › Agents.)";
 
+/// Where a question's reason turns to whoever answers it, and to what follows a no: nobody is asked here.
+const ASKED: &str = " The user approves it only if";
+
 /// How deep `cmd /c`, `powershell -Command` and `bash -c` are read inside one another.
 const DEPTH: u8 = 2;
 
 /// The answer to a Codex terminal's call: a refusal, or `None` to let it go on.
-pub fn pre_tool_use_codex(json: &Value, folder: Option<&str>, cut: bool, windows: bool) -> Option<Value> {
+pub fn pre_tool_use_codex(
+    json: &Value,
+    folder: Option<&str>,
+    cut: bool,
+    windows: bool,
+) -> Option<Value> {
     let tool = json["tool_name"].as_str();
     // A body cut short is refused unless it is plainly another tool's.
     if cut && tool.is_none_or(|tool| tool == "Bash") {
@@ -31,7 +39,12 @@ pub fn pre_tool_use_codex(json: &Value, folder: Option<&str>, cut: bool, windows
     if tool != Some("Bash") {
         return None;
     }
-    let command = command_text(&json["tool_input"]["command"])?;
+    // A shell call whose command is not where Codex 0.175 puts it: nothing was read, so it does not run.
+    let Some(command) = command_text(&json["tool_input"]["command"]) else {
+        return Some(refusal(
+            "Its command could not be read, so it was not checked.",
+        ));
+    };
     let shells: &[Shell] = if windows {
         &[Shell::PowerShell, Shell::Bash]
     } else {
@@ -66,6 +79,9 @@ pub fn pre_tool_use_codex(json: &Value, folder: Option<&str>, cut: bool, windows
             .as_str()
             .unwrap_or_default()
             .trim_start_matches(GUARD_MARKER)
+            .split(ASKED)
+            .next()
+            .unwrap_or_default()
             .trim()
             .to_string();
         if said.as_ref().is_none_or(|(was, _)| deny && !was) {
@@ -118,7 +134,9 @@ pub(super) fn opens_to_type(shell: Shell, command: &str, depth: u8) -> Option<St
             continue;
         };
         // PowerShell's call operators: `& python`, `. ./x.ps1`.
-        while shell == Shell::PowerShell && matches!(words.get(at).map(String::as_str), Some("&" | ".")) {
+        while shell == Shell::PowerShell
+            && matches!(words.get(at).map(String::as_str), Some("&" | "."))
+        {
             at += 1;
         }
         let Some(first) = words.get(at) else { continue };
@@ -131,7 +149,9 @@ pub(super) fn opens_to_type(shell: Shell, command: &str, depth: u8) -> Option<St
         if depth < DEPTH {
             let inner = match name.as_str() {
                 "cmd" => forms::cmd_c_script(args).map(|script| (Shell::Cmd, script)),
-                "powershell" | "pwsh" => forms::powershell_script(args).map(|script| (Shell::PowerShell, script)),
+                "powershell" | "pwsh" => {
+                    forms::powershell_script(args).map(|script| (Shell::PowerShell, script))
+                }
                 "bash" | "sh" | "zsh" | "dash" | "ksh" => {
                     forms::shell_c_script(args).map(|script| (Shell::Bash, script))
                 }
@@ -176,15 +196,41 @@ pub(super) fn stays_open(name: &str, args: &[String]) -> Option<String> {
             let runs = lower.iter().any(|arg| {
                 let flag = arg.trim_start_matches(['-', '/']);
                 arg.starts_with(['-', '/'])
-                    && ["command", "c", "file", "f", "encodedcommand", "e", "ec", "enc"]
-                        .iter()
-                        .any(|full| *full == flag || (flag.len() >= 2 && full.starts_with(flag) && *full != "e"))
+                    && [
+                        "command",
+                        "c",
+                        "file",
+                        "f",
+                        "encodedcommand",
+                        "e",
+                        "ec",
+                        "enc",
+                    ]
+                    .iter()
+                    .any(|full| {
+                        *full == flag || (flag.len() >= 2 && full.starts_with(flag) && *full != "e")
+                    })
             });
-            let given = plain(&["-executionpolicy", "-ep", "-configurationname", "-workingdirectory", "-wd", "-windowstyle", "-inputformat", "-outputformat", "-settingsfile", "-version", "-psconsolefile"]) > 0;
+            let given = plain(&[
+                "-executionpolicy",
+                "-ep",
+                "-configurationname",
+                "-workingdirectory",
+                "-wd",
+                "-windowstyle",
+                "-inputformat",
+                "-outputformat",
+                "-settingsfile",
+                "-version",
+                "-psconsolefile",
+            ]) > 0;
             has(&["-noexit", "/noexit"]) || !(runs || given)
         }
         "cmd" => {
-            has(&["/k", "-k", "//k"]) || !lower.iter().any(|arg| matches!(arg.as_str(), "/c" | "-c" | "//c" | "/r" | "//r"))
+            has(&["/k", "-k", "//k"])
+                || !lower
+                    .iter()
+                    .any(|arg| matches!(arg.as_str(), "/c" | "-c" | "//c" | "/r" | "//r"))
         }
         "bash" | "sh" | "zsh" | "dash" | "ksh" | "fish" => {
             let runs = forms::shell_c_script(args).is_some();
@@ -192,7 +238,15 @@ pub(super) fn stays_open(name: &str, args: &[String]) -> Option<String> {
         }
         "wsl" => {
             let runs = has(&["-e", "--exec", "--"]);
-            !runs && plain(&["-d", "--distribution", "-u", "--user", "--cd", "--shell-type"]) == 0
+            !runs
+                && plain(&[
+                    "-d",
+                    "--distribution",
+                    "-u",
+                    "--user",
+                    "--cd",
+                    "--shell-type",
+                ]) == 0
         }
         "python" | "python3" | "py" | "pythonw" => {
             has(&["-i"]) || (!has(&["-c", "-m"]) && plain(&["-w", "-x"]) == 0)
@@ -200,11 +254,22 @@ pub(super) fn stays_open(name: &str, args: &[String]) -> Option<String> {
         "node" => {
             has(&["-i", "--interactive"])
                 || (!has(&["-e", "--eval", "-p", "--print", "--test", "--run"])
-                    && plain(&["-r", "--require", "--import", "--loader", "--env-file", "--inspect-port", "--max-old-space-size", "--title"]) == 0)
+                    && plain(&[
+                        "-r",
+                        "--require",
+                        "--import",
+                        "--loader",
+                        "--env-file",
+                        "--inspect-port",
+                        "--max-old-space-size",
+                        "--title",
+                    ]) == 0)
         }
         "deno" => args.is_empty() || lower.first().is_some_and(|arg| arg == "repl"),
         "bun" => lower.first().is_some_and(|arg| arg == "repl"),
-        "ruby" | "perl" => !has(&["-e", "-c", "-v", "--version", "-h", "--help"]) && plain(&["-i", "-r"]) == 0,
+        "ruby" | "perl" => {
+            !has(&["-e", "-c", "-v", "--version", "-h", "--help"]) && plain(&["-i", "-r"]) == 0
+        }
         "irb" | "pry" | "ipython" | "jshell" | "ghci" => true,
         "lua" => args.is_empty(),
         "sqlite3" => !has(&["-cmd", "-batch"]) && plain(&[]) <= 1,
@@ -215,7 +280,10 @@ pub(super) fn stays_open(name: &str, args: &[String]) -> Option<String> {
         "sftp" => !has(&["-b"]),
         "ssh" => {
             // Its options that take a value, as small letters (`-L` and `-l` alike).
-            plain(&["-b", "-c", "-d", "-e", "-f", "-i", "-j", "-l", "-m", "-o", "-p", "-q", "-r", "-s", "-w"]) <= 1
+            plain(&[
+                "-b", "-c", "-d", "-e", "-f", "-i", "-j", "-l", "-m", "-o", "-p", "-q", "-r", "-s",
+                "-w",
+            ]) <= 1
         }
         _ => false,
     };
@@ -227,7 +295,8 @@ mod tests {
     use super::*;
 
     fn opens(command: &str) -> Option<String> {
-        opens_to_type(Shell::PowerShell, command, 0).or_else(|| opens_to_type(Shell::Bash, command, 0))
+        opens_to_type(Shell::PowerShell, command, 0)
+            .or_else(|| opens_to_type(Shell::Bash, command, 0))
     }
 
     #[test]
@@ -338,7 +407,10 @@ mod tests {
     }
 
     fn reason(said: &Value) -> &str {
-        assert_eq!(said["hookSpecificOutput"]["permissionDecision"], "deny", "{said}");
+        assert_eq!(
+            said["hookSpecificOutput"]["permissionDecision"], "deny",
+            "{said}"
+        );
         said["hookSpecificOutput"]["permissionDecisionReason"]
             .as_str()
             .unwrap()
@@ -352,10 +424,12 @@ mod tests {
             "rm -rf D:/work/example-project-old",
             "rm -rf \"$X\"",
         ] {
-            let said = pre_tool_use_codex(&call(command), folder, false, true).unwrap_or_else(|| panic!("{command}"));
+            let said = pre_tool_use_codex(&call(command), folder, false, true)
+                .unwrap_or_else(|| panic!("{command}"));
             let text = reason(&said);
             assert!(text.starts_with(WHOSE), "{text}");
             assert!(text.contains("they run it themselves"), "{text}");
+            assert!(!text.contains("approves"), "{text}");
             assert!(text.contains("Settings › Agents"), "{text}");
             assert!(!text.contains(GUARD_MARKER), "{text}");
         }
@@ -365,6 +439,10 @@ mod tests {
         // A program left open, and a command too long to read.
         let said = pre_tool_use_codex(&call("powershell -NoProfile"), folder, false, true).unwrap();
         assert!(reason(&said).contains("not checked"), "{said}");
+        let mut unread = call("");
+        unread["tool_input"] = json!({ "cmd": "rm -rf ~" });
+        let said = pre_tool_use_codex(&unread, folder, false, true).unwrap();
+        assert!(reason(&said).contains("could not be read"), "{said}");
         let said = pre_tool_use_codex(&call("ls"), folder, true, true).unwrap();
         assert!(reason(&said).contains("too long"), "{said}");
     }
@@ -372,8 +450,18 @@ mod tests {
     #[test]
     fn ordinary_calls_and_other_tools_go_on() {
         let folder = Some("D:/work/example-project");
-        for command in ["git status", "npm test", "Remove-Item -Recurse -Force build", "rm -rf node_modules", "python script.py"] {
-            assert_eq!(pre_tool_use_codex(&call(command), folder, false, true), None, "{command}");
+        for command in [
+            "git status",
+            "npm test",
+            "Remove-Item -Recurse -Force build",
+            "rm -rf node_modules",
+            "python script.py",
+        ] {
+            assert_eq!(
+                pre_tool_use_codex(&call(command), folder, false, true),
+                None,
+                "{command}"
+            );
         }
         let mut patch = call("");
         patch["tool_name"] = json!("apply_patch");

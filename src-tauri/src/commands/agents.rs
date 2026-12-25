@@ -14,10 +14,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::agents::activity::{Activity, Change, HookSource, Tracker};
 use crate::agents::claude_account::AccountCache;
 use crate::agents::cli::AgentLaunch;
+use crate::agents::codex_guard;
 use crate::agents::delete_guard;
 use crate::agents::engine::EngineState;
 use crate::agents::extensions::{self, ClaudeExtensions, Places};
-use crate::agents::codex_guard;
 use crate::agents::full_auto;
 use crate::agents::guard_addon;
 use crate::agents::hooks_server::{self, HookHit, HookServer, HookSink};
@@ -285,6 +285,7 @@ pub async fn agent_unheard_snapshot(state: State<'_, AgentState>) -> AppResult<V
         let why = match notice {
             codex_guard::Notice::Unchecked => Why::CodexUnchecked,
             codex_guard::Notice::Off => Why::CodexOff,
+            codex_guard::Notice::ByHand => Why::CodexByHand,
         };
         (node, why)
     }));
@@ -1381,7 +1382,12 @@ fn hooks_with(
 /// A Codex terminal's delete check (`agents::codex_guard`), on Windows while the setting is on: the hook's arguments,
 /// its start folder recorded, and its card told until the Codex at hand is known to trust the hook. Checking a Codex
 /// it has not seen runs in the background, once per binary.
-fn codex_guard_hooks(app: &AppHandle, node_id: &str, port: u16, cwd: &std::path::Path) -> Vec<String> {
+fn codex_guard_hooks(
+    app: &AppHandle,
+    node_id: &str,
+    port: u16,
+    cwd: &std::path::Path,
+) -> Vec<String> {
     if !cfg!(windows) {
         return Vec::new();
     }
@@ -1391,38 +1397,72 @@ fn codex_guard_hooks(app: &AppHandle, node_id: &str, port: u16, cwd: &std::path:
         return Vec::new();
     }
     let token = codex_guard::token_for(node_id);
-    let Some(args) = codex_guard::launch_args(&codex_guard::hook_command(port, node_id, &token)) else {
+    let Some(args) = codex_guard::launch_args(&codex_guard::hook_command(port, node_id, &token))
+    else {
         log::error!("the delete check of {node_id} has no hook line");
         return Vec::new();
     };
     codex_guard::launched(node_id, cwd);
     let bin = which_locate("codex");
-    let known = bin.as_deref().and_then(codex_guard::checked);
-    if matches!(known, Some(codex_guard::Checked::Trusted { .. })) {
-        return args;
-    }
-    codex_guard::set_notice(node_id, Some(codex_guard::Notice::Unchecked));
-    say_unheard(app, node_id, Some(Why::CodexUnchecked));
-    if let (None, Some(bin), Ok(scratch)) = (known, bin, app.path().app_local_data_dir()) {
+    let known = bin
+        .as_deref()
+        .is_some_and(|bin| codex_guard::checked(bin).is_some());
+    // Seen to trust the hook: what the card said of the start before (off, by hand, not seen yet) is over.
+    codex_unchecked(app, node_id, !known);
+    if let (Some(bin), Ok(scratch)) = (bin, app.path().app_local_data_dir()) {
         let app = app.clone();
+        let node_id = node_id.to_string();
         std::thread::spawn(move || {
+            if known && codex_guard::still_the_same(&bin) {
+                return;
+            }
+            // Another Codex than the one seen: not known to be checked, until it is.
+            if known && codex_guard::folder_of(&node_id).is_some() {
+                codex_unchecked(&app, &node_id, true);
+            }
             match codex_guard::check_version(&bin, &scratch.join("codex-guard-check")) {
                 codex_guard::Checked::Trusted { version } => {
                     log::info!("Codex {version} takes the delete check");
                     for (node, notice) in codex_guard::notices() {
                         if notice == codex_guard::Notice::Unchecked {
-                            codex_guard::set_notice(&node, None);
-                            say_unheard(&app, &node, None);
+                            codex_unchecked(&app, &node, false);
                         }
                     }
                 }
                 codex_guard::Checked::Not { version, why } => {
-                    log::warn!("Codex {} does not take the delete check: {why}", version.unwrap_or_default());
+                    log::warn!(
+                        "Codex {} does not take the delete check: {why}",
+                        version.unwrap_or_default()
+                    );
                 }
             }
         });
     }
     args
+}
+
+/// Says on a Codex terminal's card that its Codex is not yet seen to take the delete check, or takes back what it said.
+fn codex_unchecked(app: &AppHandle, node_id: &str, unchecked: bool) {
+    codex_guard::set_notice(node_id, unchecked.then_some(codex_guard::Notice::Unchecked));
+    say_unheard(app, node_id, unchecked.then_some(Why::CodexUnchecked));
+}
+
+/// A Codex the user typed in a shell runs (`by_hand`), or is gone: its card says that nothing checks its commands. On
+/// Windows, where the Codex terminals dummyPlane starts are checked.
+pub(crate) fn codex_by_hand(app: &AppHandle, node_id: &str, by_hand: bool) {
+    if !cfg!(windows) {
+        return;
+    }
+    let was = codex_guard::notices()
+        .into_iter()
+        .any(|(node, notice)| node == node_id && notice == codex_guard::Notice::ByHand);
+    if by_hand {
+        codex_guard::set_notice(node_id, Some(codex_guard::Notice::ByHand));
+        say_unheard(app, node_id, Some(Why::CodexByHand));
+    } else if was {
+        codex_guard::set_notice(node_id, None);
+        say_unheard(app, node_id, None);
+    }
 }
 
 /// The "Check Codex terminals' commands" setting, at boot and on each change: read at each Codex terminal's start.

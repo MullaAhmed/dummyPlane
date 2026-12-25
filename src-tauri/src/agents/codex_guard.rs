@@ -6,8 +6,8 @@
 //!   pwsh and Bash, the shells Codex may run a hook in. Its address names the node and that node's own token for this
 //!   route alone (`token_for`): the hook can only refuse, so whoever reads the command line can at most ask for a
 //!   verdict on a command of their own.
-//! - The host curl is sent to is `HOST`, resolved to this PC on the command line: when the app does not answer, curl's
-//!   own error names it, so the refusal Codex shows says that dummyPlane did not answer.
+//! - When the app does not answer, curl fails and `onFailure` refuses the call. Codex 0.175 then shows only "hook exited
+//!   with code 7" and "PreToolUse hook failed": nothing curl prints reaches the agent or the user.
 //! - Trust: Codex 0.175's form of a hook's hash (`trust_hash`), checked for the Codex at hand by `hooks/list` on a
 //!   scratch `CODEX_HOME` (`check_version`). Until that has passed, the terminal's card says the check is not known to
 //!   work: an untrusted hook does not run, which would look protected.
@@ -27,9 +27,6 @@ use sha2::{Digest, Sha256};
 
 /// The route the hook posts to: `/hook/codex-guard/<node>/<token>`.
 pub const ROUTE: &str = "/hook/codex-guard/";
-
-/// The host curl names, resolved to this PC on its command line (`--resolve`): curl's error then says who did not answer.
-pub const HOST: &str = "dummyplane-did-not-answer";
 
 /// How long Codex waits for the hook, and curl for the app (a guard's reading takes 6 s at most).
 const HOOK_TIMEOUT: u32 = 60;
@@ -56,6 +53,8 @@ pub enum Notice {
     Unchecked,
     /// The user turned the check off.
     Off,
+    /// The user typed `codex` in a shell: dummyPlane added nothing to its command line.
+    ByHand,
 }
 
 #[derive(Default)]
@@ -142,10 +141,11 @@ fn curl() -> String {
     }
 }
 
-/// The hook's command for `node`: curl posts the call (stdin) to the app and prints its answer.
+/// The hook's command for `node`: curl posts the call (stdin) to the app and prints its answer. `-q`: no `.curlrc` is
+/// read, where a line such as `output` would swallow a refusal. `--noproxy`: a proxy of the user's is not asked.
 pub fn hook_command(port: u16, node: &str, token: &str) -> String {
     format!(
-        "{} -sS --fail -m {CURL_TIMEOUT} --resolve {HOST}:{port}:127.0.0.1 -X POST -T - http://{HOST}:{port}{ROUTE}{node}/{token}",
+        "{} -q -sS --fail -m {CURL_TIMEOUT} --noproxy 127.0.0.1 -X POST -T - http://127.0.0.1:{port}{ROUTE}{node}/{token}",
         curl()
     )
 }
@@ -173,7 +173,8 @@ fn canonical(value: &Value) -> String {
 /// Codex 0.175's trust hash of a PreToolUse hook matching everything: sha256 of the sorted JSON of its event, matcher
 /// and handler.
 pub fn trust_hash(command: &str, timeout: u32, on_failure: Option<&str>) -> String {
-    let mut handler = json!({ "async": false, "command": command, "timeout": timeout, "type": "command" });
+    let mut handler =
+        json!({ "async": false, "command": command, "timeout": timeout, "type": "command" });
     if let Some(on_failure) = on_failure {
         handler["onFailure"] = json!(on_failure);
     }
@@ -208,12 +209,28 @@ pub enum Checked {
     /// `hooks/list` named our hook trusted and on, with the hash we give it.
     Trusted { version: String },
     /// It did not, or could not be read.
-    Not { version: Option<String>, why: String },
+    Not {
+        version: Option<String>,
+        why: String,
+    },
 }
 
 /// What the Codex at `bin` says of the hook, from the cache when that binary was checked already.
 pub fn checked(bin: &Path) -> Option<Checked> {
     state().versions.get(&binary_key(bin)).cloned()
+}
+
+/// Whether the Codex at `bin`, seen to trust the hook, still is the version it was: a package manager's `codex.exe` may
+/// be a small starter that stays the same file while the Codex behind it is updated. A changed one is forgotten.
+pub fn still_the_same(bin: &Path) -> bool {
+    let Some(Checked::Trusted { version }) = checked(bin) else {
+        return false;
+    };
+    let same = version_of(bin).is_some_and(|now| now == version);
+    if !same {
+        state().versions.remove(&binary_key(bin));
+    }
+    same
 }
 
 fn binary_key(bin: &Path) -> (PathBuf, Option<SystemTime>) {
@@ -229,7 +246,10 @@ pub fn check_version(bin: &Path, scratch: &Path) -> Checked {
         return known;
     }
     let said = check_now(bin, scratch);
-    state().versions.insert(key, said.clone());
+    // A no is not kept: a slow PC may have cost it its time, and the next Codex terminal asks again.
+    if matches!(said, Checked::Trusted { .. }) {
+        state().versions.insert(key, said.clone());
+    }
     said
 }
 
@@ -239,10 +259,9 @@ fn check_now(bin: &Path, scratch: &Path) -> Checked {
         version: version.clone(),
         why: why.to_string(),
     };
-    let Some(home) = version
-        .as_deref()
-        .map(|version| scratch.join(version.replace(|c: char| !c.is_ascii_alphanumeric() && c != '.', "_")))
-    else {
+    let Some(home) = version.as_deref().map(|version| {
+        scratch.join(version.replace(|c: char| !c.is_ascii_alphanumeric() && c != '.', "_"))
+    }) else {
         return not("its version could not be read");
     };
     let work = home.join("work");
@@ -266,7 +285,11 @@ fn check_now(bin: &Path, scratch: &Path) -> Checked {
         return not("Codex does not list the hook");
     };
     let hash = trust_hash(&command, HOOK_TIMEOUT, Some("block"));
-    match (ours["trustStatus"].as_str(), ours["enabled"].as_bool(), ours["currentHash"].as_str()) {
+    match (
+        ours["trustStatus"].as_str(),
+        ours["enabled"].as_bool(),
+        ours["currentHash"].as_str(),
+    ) {
         (Some("trusted"), Some(true), Some(current)) if current == hash => Checked::Trusted {
             version: version.unwrap_or_default(),
         },
@@ -305,7 +328,9 @@ fn hooks_list(bin: &Path, home: &Path, work: &Path, args: &[String]) -> Result<V
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     crate::process::hide_window(&mut command);
-    let mut child = command.spawn().map_err(|err| format!("Codex did not start: {err}"))?;
+    let mut child = command
+        .spawn()
+        .map_err(|err| format!("Codex did not start: {err}"))?;
     let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
         let _ = child.kill();
         return Err("no pipes".into());
@@ -362,12 +387,20 @@ mod tests {
     #[test]
     fn the_hook_command_reads_the_same_in_every_shell() {
         let command = hook_command(4242, "n1", "abc123");
-        for bad in ['"', '\'', '&', '$', '%', '@', '?', '|', ';', '`', '<', '>', '(', ')', '{', '}', '!', '^'] {
+        for bad in [
+            '"', '\'', '&', '$', '%', '@', '?', '|', ';', '`', '<', '>', '(', ')', '{', '}', '!',
+            '^',
+        ] {
             assert!(!command.contains(bad), "{bad} in {command}");
         }
-        assert!(command.contains(&format!("--resolve {HOST}:4242:127.0.0.1")), "{command}");
-        assert!(command.ends_with(&format!("http://{HOST}:4242{ROUTE}n1/abc123")), "{command}");
+        assert!(
+            command.ends_with(&format!("http://127.0.0.1:4242{ROUTE}n1/abc123")),
+            "{command}"
+        );
         assert!(command.contains("-X POST -T -"), "{command}");
+        // No `.curlrc` (its `-q` counts only as the first option), no proxy.
+        assert!(command.starts_with(&format!("{} -q ", curl())), "{command}");
+        assert!(command.contains("--noproxy 127.0.0.1 "), "{command}");
     }
 
     #[test]
@@ -375,8 +408,16 @@ mod tests {
         let command = hook_command(4242, "n1", "abc123");
         let args = launch_args(&command).unwrap();
         assert_eq!(args[0], "-c");
-        assert!(args[1].starts_with("hooks={PreToolUse=[{matcher='.*'"), "{}", args[1]);
-        assert!(args[1].contains(&format!("command='{command}'")), "{}", args[1]);
+        assert!(
+            args[1].starts_with("hooks={PreToolUse=[{matcher='.*'"),
+            "{}",
+            args[1]
+        );
+        assert!(
+            args[1].contains(&format!("command='{command}'")),
+            "{}",
+            args[1]
+        );
         assert!(args[1].contains("onFailure='block'"), "{}", args[1]);
         assert!(
             args[1].contains(&format!(
@@ -400,7 +441,10 @@ mod tests {
         assert!(!token_matches("cg-a", ""));
         assert!(!token_matches("cg-c", &token));
         launched("cg-a", Path::new("D:\\work\\example-project"));
-        assert_eq!(folder_of("cg-a").as_deref(), Some("D:/work/example-project"));
+        assert_eq!(
+            folder_of("cg-a").as_deref(),
+            Some("D:/work/example-project")
+        );
         ended("cg-a");
         assert!(!token_matches("cg-a", &token));
         assert_eq!(folder_of("cg-a"), None);

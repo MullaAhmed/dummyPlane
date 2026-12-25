@@ -107,6 +107,9 @@ fn scan_shells(app: &AppHandle) {
                 );
                 pty.set_interrupt(&node_id, interrupt_sequence(sighting.agent));
                 agents::agent_back(app, &node_id);
+                if sighting.agent == Agent::Codex {
+                    agents::codex_by_hand(app, &node_id, true);
+                }
                 let _ = app.emit("agent-process", AgentProcessEvent { node_id, sighting });
             }
             Change::Ended(pid) => {
@@ -115,6 +118,7 @@ fn scan_shells(app: &AppHandle) {
                 );
                 pty.set_interrupt(&node_id, None);
                 agents::agent_left(app, &node_id);
+                agents::codex_by_hand(app, &node_id, false);
             }
         }
     }
@@ -134,8 +138,13 @@ pub async fn agent_process_snapshot(
 
 /// The user made the terminal a Shell again while its agent runs: that process is not reported again.
 #[tauri::command]
-pub async fn agent_process_dismiss(pty: State<'_, PtyManager>, node_id: String) -> AppResult<()> {
+pub async fn agent_process_dismiss(
+    app: AppHandle,
+    pty: State<'_, PtyManager>,
+    node_id: String,
+) -> AppResult<()> {
     lock(&pty.watch).dismiss(&node_id);
+    agents::codex_by_hand(&app, &node_id, false);
     pty.set_interrupt(&node_id, None);
     Ok(())
 }
