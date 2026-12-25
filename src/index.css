@@ -346,21 +346,34 @@
   align-self: start;
 }
 
-/* A floating surface stacked on another (a menu or a popover over a panel, a dialog over its veil, a toast) has no
-   shadow in the dark palettes, and its fill is the fill beneath it: only its edge sets it apart. The hairline reads
-   1.0:1 to 1.4:1 there; the edge is the control's boundary token instead, 2.9:1 to 4.4:1 against the fill and the
-   grounds beneath. Dividers, panels and the nodes keep the hairline. Calm keeps it too: its float shadow does this
-   there. legibility.test.ts measures the pairs. The two toasts the app draws itself (a decision, the resume offer) are not
-   Sonner's styled ones, so each carries its own mark. */
-:root[data-theme="dark"] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dialog-content"], [data-decision-toast], [data-resume-toast]),
-:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-type="error"] {
-  border-color: var(--dp-line-strong);
+/* The one edge of what floats over the rest: menus and sub-menus, popovers, lists, dialogs, the Agents and Edit panels, the
+   search, the notices, and what a component builds itself (.dp-float). Its fill is often the fill beneath it, a panel over
+   a card, so the edge must be seen, but it stands round a whole panel: about 1.7:1 (--dp-float-edge), its shadow doing the
+   rest, where a field's is 3:1. In every palette. The bars, the rails, the pages and the nodes keep the hairline. No
+   component writes this edge by hand. legibility.test.ts measures the pairs. The two toasts the app draws itself (a
+   decision, the resume offer) are not Sonner's styled ones, so each carries its own mark. */
+:root[data-palette]
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-agents-panel],
+    [data-selection-panel],
+    [data-palette-backdrop] > .dp-glass-strong,
+    [data-waiting-notice],
+    [data-decision-toast],
+    [data-resume-toast],
+    .dp-float
+  ),
+:root[data-palette] [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  border-color: var(--dp-float-edge);
 }
 
-/* News asks nothing and leaves by itself: its edge is half as strong, enough to lift it off what it stands on (1.5:1), so
-   that a failure and a question are told from it at a glance. */
-:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:not([data-type="error"]) {
-  border-color: color-mix(in srgb, var(--dp-line-strong) 55%, transparent);
+/* A failure stays until it is closed: its edge is the stronger line in the dark palettes, told at a glance from news. */
+:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-type="error"] {
+  border-color: var(--dp-line-strong);
 }
 
 /* A toast that waits for the person (a question, an agent held on them) takes the waiting colour at its edge, as a terminal
@@ -687,20 +700,6 @@
   opacity: 0 !important;
 }
 
-/* What floats over the rest (menus, popovers, lists, dialogs, toasts): one neutral shadow under the light along the top
-   (Calm draws no line of light, its float shadow alone). */
-:root[data-palette]
-  :where(
-    [data-slot="dropdown-menu-content"],
-    [data-slot="dropdown-menu-sub-content"],
-    [data-slot="popover-content"],
-    [data-slot="select-content"],
-    [data-slot="dialog-content"],
-    [data-sonner-toaster] [data-sonner-toast][data-styled="true"]
-  ) {
-  --dp-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
-}
-
 /* What opens over the page (menus, popovers, lists, dialogs, the search, the Agents panel) stands on the palette's own choice
    (--dp-glass-over, tokens.css): the pane in Expressive, its opaque reading in Calm. */
 :root[data-palette]
@@ -821,6 +820,29 @@
   --dp-field: var(--dp-glass-field);
   --dp-float-shadow: 0 0 #0000;
   --dp-shadow: 0 0 #0000;
+}
+
+/* What floats over the rest (the same list as its edge, above): one neutral shadow under the light along the top (Calm draws
+   no line of light, its float shadow alone). After the rule for what a pane holds: a list a pane opens inside itself
+   floats too. */
+:root[data-palette]
+  :where(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-agents-panel],
+    [data-selection-panel],
+    [data-palette-backdrop] > .dp-glass-strong,
+    [data-waiting-notice],
+    [data-decision-toast],
+    [data-resume-toast],
+    .dp-float,
+    [data-sonner-toaster] [data-sonner-toast][data-styled="true"]
+  ) {
+  --dp-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
+  --dp-float-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
 }
 
 /* What must hide what lies under it inside a pane takes the pane's opaque reading: a list's scroll arrows, a slider's

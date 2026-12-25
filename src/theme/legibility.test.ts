@@ -159,44 +159,65 @@ describe("a control's own boundary reaches 3:1, where a divider's hairline does 
   });
 });
 
-describe("a floating surface stacked on another has an edge of its own in the dark palettes (card 20)", () => {
+describe("what floats over the rest has one edge, in every palette (card 20; the user, 2026-12-25: about 1.7:1 with its shadow)", () => {
   const DARK = Object.entries(PALETTES).filter(([palette]) => SCHEMES[palette as ThemeChoice].scheme === "dark");
-  /** The rule index.css gives the edge: its selector list and its one declaration. */
-  const edgeRule = () => {
-    const bare = readSource("index.css").replace(/\/\*[\s\S]*?\*\//g, "");
-    const rule = /([^{}]+)\{\s*border-color:\s*var\(--dp-line-strong\);\s*\}/.exec(bare);
-    expect(rule, "index.css draws the stacked surfaces' edge in --dp-line-strong").not.toBeNull();
-    return rule![1].replace(/\s+/g, " ").trim();
-  };
+  const bare = readSource("index.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  /** What floats: the primitives' slots, the panels and the notices by name, and the class a component's own list wears. */
+  const FLOATS = [
+    ...["dropdown-menu-content", "dropdown-menu-sub-content", "popover-content", "select-content", "dialog-content"].map((slot) => `[data-slot="${slot}"]`),
+    ...["[data-agents-panel]", "[data-selection-panel]", "[data-palette-backdrop] > .dp-glass-strong", "[data-waiting-notice]", "[data-decision-toast]", "[data-resume-toast]", ".dp-float"],
+    '[data-sonner-toaster] [data-sonner-toast][data-styled="true"]',
+  ];
 
-  it("draws the edge of menus, popovers, selects, dialogs and toasts in --dp-line-strong, under the dark scheme only", () => {
-    const selector = edgeRule();
-    for (const slot of ["dropdown-menu-content", "dropdown-menu-sub-content", "popover-content", "select-content", "dialog-content"]) {
-      expect(selector, slot).toContain(`[data-slot="${slot}"]`);
+  it("draws the edge and the shadow of every one of them in one rule each, whatever the palette", () => {
+    const edges = [...bare.matchAll(/([^{}]+)\{\s*border-color:\s*var\(--dp-float-edge\);\s*\}/g)];
+    expect(edges, "one rule draws the edge").toHaveLength(1);
+    const shadows = [...bare.matchAll(/([^{}]+)\{\s*--dp-shadow: var\(--dp-glass-light\), var\(--dp-glass-shadow\);\s*--dp-float-shadow: var\(--dp-glass-light\), var\(--dp-glass-shadow\);\s*\}/g)];
+    expect(shadows, "one rule draws the shadow").toHaveLength(1);
+    for (const [, selector] of [...edges, ...shadows]) {
+      for (const float of FLOATS) expect(selector.replace(/\s+/g, " "), float).toContain(float);
+      expect(selector).toContain(":root[data-palette]");
+      expect(selector).not.toContain("data-theme");
     }
-    // A toast that stays with a failure; the news' edge is measured with the toasts, below.
-    expect(selector).toContain('[data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-type="error"]');
-    // The two toasts the app draws itself (Sonner's data-styled is false for them) carry their own mark, and take the same edge.
-    for (const mark of ["data-decision-toast", "data-resume-toast"]) expect(selector, mark).toContain(`[${mark}]`);
-    expect(readSource("shell/DecisionToast.tsx")).toContain("data-decision-toast");
-    expect(readSource("agents/ResumeAllToast.tsx")).toContain("data-resume-toast");
-    // Each selector of the list is keyed on the scheme, which theme.ts writes: dark exactly for expressive, calm keeps its hairline and its shadow.
-    expect(selector.split(/,(?![^(]*\))/).every((part) => part.trim().startsWith(':root[data-theme="dark"] '))).toBe(true);
-    expect(DARK.map(([palette]) => palette)).toEqual(["expressive"]);
-    expect(SCHEMES.calm.scheme).toBe("light");
-    expect(cssBlock(readSource("index.css"), "@theme inline")["--color-dp-line-strong"]).toBe("var(--dp-line-strong)");
+    // After what a pane holds, whose shadows are none: a list opened inside a pane keeps its own.
+    expect(bare.indexOf(shadows[0][0])).toBeGreaterThan(bare.indexOf("--dp-shadow: 0 0 #0000;"));
+    // A failure alone is edged stronger, in the dark palettes: told from news at a glance.
+    expect(bare).toMatch(/:root\[data-theme="dark"\] \[data-sonner-toaster\] \[data-sonner-toast\]\[data-styled="true"\]\[data-type="error"\] \{\s*border-color: var\(--dp-line-strong\);\s*\}/);
+    // Each names what it says it is.
+    const wears: [string, string][] = [
+      ["agents/AgentsPanel.tsx", "data-agents-panel"],
+      ["canvas/SelectionPanel.tsx", "data-selection-panel"],
+      ["commands/Palette.tsx", "data-palette-backdrop"],
+      ["shell/WaitingNotice.tsx", "data-waiting-notice"],
+      ["shell/DecisionToast.tsx", "data-decision-toast"],
+      ["agents/ResumeAllToast.tsx", "data-resume-toast"],
+      ["agents/CommandInput.tsx", "dp-float"],
+      ["agents/LinkMode.tsx", "dp-float"],
+      ["chat/CommandMenu.tsx", "dp-float"],
+      ["studio/GoToLine.tsx", "dp-float"],
+    ];
+    for (const [file, mark] of wears) expect(readSource(file), file).toContain(mark);
   });
 
-  it("reaches 1.5:1 against its own fill, the surface beneath, the canvas, the dialog's veiled ground, a card and a terminal's head, and 3:1 against its fill", () => {
-    for (const [palette, selector] of DARK) {
+  it("is written by hand nowhere: no component mixes an edge of its own", () => {
+    for (const [file, text] of Object.entries(sourceFiles())) {
+      if (!file.endsWith(".tsx")) continue;
+      expect(text, file).not.toMatch(/border-\[color-mix[^\]]*--dp-line-strong/);
+    }
+  });
+
+  it("reads about 1.7:1 against its own fill, and 1.5:1 or more against what it lies on: the canvas, a card, a terminal's head, the veiled ground", () => {
+    for (const [palette, selector] of Object.entries(PALETTES)) {
       const t = cssBlock(tokens, selector);
       // A border is painted over its own element's fill (background-clip: border-box).
-      const edge = over(t["--dp-surface"], t["--dp-line-strong"]);
-      const grounds: Record<string, string> = { fill: t["--dp-surface"], canvas: t["--dp-canvas"], veil: over(t["--dp-canvas"], t["--dp-scrim"]), card: t["--dp-card"], head: t["--dp-terminal-head"] };
-      for (const [ground, hex] of Object.entries(grounds)) {
-        expect(contrast(edge, hex), `${palette} stacked edge against the ${ground}`).toBeGreaterThanOrEqual(1.5);
-      }
-      expect(contrast(edge, grounds.fill), `${palette} stacked edge against its fill`).toBeGreaterThanOrEqual(3);
+      const edge = over(t["--dp-surface"], t["--dp-float-edge"]);
+      expect(contrast(edge, t["--dp-surface"]), `${palette} against its fill`).toBeGreaterThanOrEqual(1.65);
+      expect(contrast(edge, t["--dp-surface"]), `${palette} against its fill`).toBeLessThanOrEqual(1.85);
+      const grounds: Record<string, string> = { canvas: t["--dp-canvas"], card: t["--dp-card"], head: t["--dp-terminal-head"], ...(SCHEMES[palette as ThemeChoice].scheme === "dark" ? { veil: over(t["--dp-canvas"], t["--dp-scrim"]) } : {}) };
+      for (const [ground, hex] of Object.entries(grounds)) expect(contrast(edge, hex), `${palette} against the ${ground}`).toBeGreaterThanOrEqual(1.5);
+      // Quieter than a field's, stronger than a hairline.
+      expect(contrast(edge, t["--dp-surface"])).toBeLessThan(contrast(over(t["--dp-surface"], t["--dp-field-edge"]), t["--dp-surface"]));
+      expect(contrast(edge, t["--dp-surface"])).toBeGreaterThan(contrast(over(t["--dp-surface"], t["--dp-line"]), t["--dp-surface"]));
     }
   });
 
@@ -458,17 +479,15 @@ describe("toasts: every type, the description, the detail and the buttons read i
     }
   });
 
-  it("edges news half as strong as what stays, 1.5:1 on what it may stand on, and a question in the waiting colour at 3:1", () => {
+  it("edges news as every floating panel, quieter than a failure, 1.5:1 on what it may stand on, and a question in the waiting colour at 3:1", () => {
     const index = readSource("index.css").replace(/\/\*[\s\S]*?\*\//g, "");
-    const share = /:not\(\[data-type="error"\]\)\s*\{\s*border-color:\s*color-mix\(in srgb, var\(--dp-line-strong\) (\d+)%, transparent\)/.exec(index);
-    expect(share, "index.css edges the news").not.toBeNull();
     expect(index).toMatch(/\[data-decision-toast\], \[data-resume-toast\]\),\s*[^{]*\.dp-toast-asks\s*\{\s*border-color:\s*var\(--dp-wait\)/);
     for (const [palette, selector] of Object.entries(PALETTES)) {
       const t = cssBlock(tokens, selector);
       expect(contrast(t["--dp-wait"], t["--dp-surface"]), `${palette} question's edge`).toBeGreaterThanOrEqual(3);
       if (SCHEMES[palette as ThemeChoice].scheme !== "dark") continue;
-      const [, r, g, b, alpha] = /rgba\((\d+),(\d+),(\d+),([\d.]+)\)/.exec(t["--dp-line-strong"])!;
-      const edge = over(t["--dp-surface"], `rgba(${r},${g},${b},${(Number(alpha) * Number(share![1])) / 100})`);
+      const edge = over(t["--dp-surface"], t["--dp-float-edge"]);
+      expect(contrast(over(t["--dp-surface"], t["--dp-line-strong"]), t["--dp-surface"]), `${palette} a failure's edge`).toBeGreaterThan(contrast(edge, t["--dp-surface"]) + 1);
       for (const ground of ["--dp-surface", "--dp-canvas", "--dp-card", "--dp-terminal-head"]) {
         expect(contrast(edge, t[ground]), `${palette} news edge on ${ground}`).toBeGreaterThanOrEqual(1.5);
       }
@@ -939,6 +958,29 @@ describe("the glass chrome's panes read over any background, in each palette (to
     expect(paletteLook("expressive", 0, 0.6, false, 0.45, ends).vars["--dp-field-edge"]).toBe(paletteLook("expressive", 0, 0.6, false, 0.45).vars["--dp-field-edge"]);
     // The words are never fitted to it: they hold over any picture.
     expect(paletteLook("expressive", 20, 0.6, false, 0.45, ends).vars["--dp-text-3"]).toBe(paletteLook("expressive", 20, 0.6, false, 0.45).vars["--dp-text-3"]);
+  });
+
+  it("tells a floating panel from a card of its own colour under it, over any picture and the plain canvas, by its edge or its fill", () => {
+    const seen: number[] = [];
+    for (const palette of IDS) {
+      const { canvas, dimMin } = GLASS_SCHEMES[palette];
+      for (const plain of [true, false]) {
+        for (const opacity of OPACITY_STEPS) {
+          const v = at(palette, opacity, plain);
+          for (const behind of plain ? [canvas] : ["#FFFFFF", "#C1B1A0", "#190A0C", "#000000"].map((end) => blend(end, canvas, dimMin))) {
+            const node = over(behind, v["--dp-glass-pane"]);
+            // What opens over the page: the pane again in Expressive, its opaque reading in Calm (--dp-glass-over); the Edit panel is the pane in both.
+            for (const fill of [over(node, v["--dp-glass-pane"]), v["--dp-glass-solid"]]) {
+              const edge = over(fill, v["--dp-float-edge"]);
+              expect(contrast(edge, fill), `${palette} edge on its fill at ${opacity}`).toBeGreaterThanOrEqual(1.6);
+              seen.push(Math.max(contrast(edge, node), contrast(fill, node)));
+            }
+          }
+        }
+      }
+    }
+    // The least is Calm over a near-black picture at the least Dim, where the edge and the fill each read 1.3:1, and the shadow is over it.
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(1.3);
   });
 
   it("hands a page every token worked out for it, after the panes' own, and only the panes that fill the window are pages", () => {

@@ -150,8 +150,7 @@ export function NewPresetDialog(props: {
           event.preventDefault();
           setQuery("");
         }}
-        // The veil and the shadow set a window apart: a softer edge than a menu's, which has only its line.
-        className="flex h-[min(44rem,calc(100dvh-120px))] flex-col gap-0 overflow-hidden border-[color-mix(in_srgb,var(--dp-line-strong)_35%,transparent)]! p-0 sm:max-w-[min(56rem,calc(100%-2rem))] [&>[data-slot=dialog-close]]:top-4 [&>[data-slot=dialog-close]]:right-3.5"
+        className="flex h-[min(44rem,calc(100dvh-120px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(56rem,calc(100%-2rem))] [&>[data-slot=dialog-close]]:top-4 [&>[data-slot=dialog-close]]:right-3.5"
       >
         <DialogHeader className="gap-1 border-b border-dp-line px-5 py-4">
           <DialogTitle>{n.title}</DialogTitle>

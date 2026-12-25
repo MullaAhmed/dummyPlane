@@ -53,9 +53,9 @@ function GoToLineField() {
   return (
     <div data-goto-line className="fixed inset-0 z-50" onPointerDown={(e) => e.target === e.currentTarget && closeGoToLine(true)}>
       <form
-        className="dp-glass-strong absolute left-1/2 -translate-x-1/2 overflow-hidden rounded-lg"
+        className="dp-glass-strong dp-float absolute left-1/2 -translate-x-1/2 overflow-hidden rounded-lg"
         // Where the palette stands: one overlay margin under the title bar (shell/overlayBounds.ts).
-        style={{ top: OVERLAY_TOP, width: "min(320px, calc(100vw - 32px))", boxShadow: "var(--dp-shadow)" }}
+        style={{ top: OVERLAY_TOP, width: "min(320px, calc(100vw - 32px))" }}
         onSubmit={(e) => {
           e.preventDefault();
           // The editor takes the keyboard when it reaches the line.
