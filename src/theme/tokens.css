@@ -145,10 +145,11 @@
   --dp-shadow: 0 8px 24px rgba(0,0,0,0.06);
   --dp-float-shadow: 0 8px 24px rgba(0,0,0,0.06);
   /* The radial dial (src/radial), after Open Tangerine's wheel, in glass: wedges the lightest step, the hub a step
-     under them, a greyed wedge the quieter step, each a translucent tint over the blur (--dp-dial-glass) and edged with
-     the ink at a low alpha; under it, the float shadow's colour, outside the wedges only. A greyed wedge is nearly
+     under them, a greyed wedge the quieter step, each a translucent tint over the disc of glass (--dp-dial-glass under
+     --dp-dial-disc) and edged with the ink at a low alpha; round the disc, the float shadow's colour. A greyed wedge is nearly
      opaque here: its text-3 must hold 4.5:1 over calm's dark terminals too. legibility.test.ts measures the ink on
      each tint over the canvas, a surface, a card, a terminal and its head, black, white and the ink. */
+  --dp-dial-disc: rgba(229,218,192,0.5);
   --dp-dial-wedge: rgba(251,248,241,0.72);
   --dp-dial-wedge-off: rgba(242,235,219,0.94);
   --dp-dial-hub: rgba(242,235,219,0.78);
@@ -232,6 +233,7 @@
   --dp-float-shadow: 0 0 #0000;
   /* The radial dial, glass: the wedges two steps over the canvas, the hub and a greyed wedge one, each a translucent
      tint over the blur; no shadow. */
+  --dp-dial-disc: rgba(14,14,17,0.5);
   --dp-dial-wedge: rgba(38,38,42,0.72);
   --dp-dial-wedge-off: rgba(26,26,30,0.64);
   --dp-dial-hub: rgba(30,30,33,0.76);

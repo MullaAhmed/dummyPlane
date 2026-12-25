@@ -81,6 +81,9 @@ describe("a ring's preview", () => {
     // Drawn at the live ring's size, never scaled down: scaled, its 12 px labels read under the system's floor (DS-07).
     expect(box.style.width).toBe(`${2 * DIAL_RADIUS}px`);
     expect(box.querySelector<HTMLElement>("[style*='scale']")).toBeNull();
+    // The Settings pane it stands in is glass already: nothing of the preview blurs, its disc is a tint alone.
+    expect(box.querySelector("[data-radial-disc]")).not.toBeNull();
+    expect(box.querySelector(".dp-dial-glass")).toBeNull();
     // Every chip as it stands at rest: none lit, none greyed.
     for (const chip of host.querySelectorAll<HTMLElement>("[data-preview-chip]")) {
       expect(chip.getAttribute("aria-disabled")).toBe("false");
