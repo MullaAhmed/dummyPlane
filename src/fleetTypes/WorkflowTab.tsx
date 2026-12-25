@@ -170,7 +170,7 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
                                       "block h-6 w-full rounded-md border transition-colors group-focus-visible/cell:ring-2 group-focus-visible/cell:ring-dp-accent",
                                       on
                                         ? "border-dp-accent/60 bg-dp-accent/30 group-hover/cell:bg-dp-accent/40"
-                                        : "border-transparent group-hover/cell:border-dashed group-hover/cell:border-dp-line-strong",
+                                        : "border-dashed border-dp-line group-hover/cell:border-dp-line-strong",
                                       on && before && "rounded-l-none border-l-transparent",
                                       on && after && "rounded-r-none border-r-transparent",
                                     )}

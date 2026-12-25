@@ -702,6 +702,13 @@ describe("Workflow: phases", () => {
   const panel = () => host.querySelector<HTMLElement>("[data-workflow-panel]");
   const openPhase = (title: string) => press(byLabel(`Edit the phase ${title}`));
 
+  it("draws a cell that is off, so that a person sees it can be switched on", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")], phases: [{ title: "Plan", goal: "", roles: [], gate: "" }] })]);
+    await show();
+    expect([...cell("Auditor", "Plan").firstElementChild!.classList]).toEqual(expect.arrayContaining(["border-dashed", "border-dp-line"]));
+    expect(cell("Auditor", "Plan").firstElementChild!.classList.contains("border-transparent")).toBe(false);
+  });
+
   it("draws a type with no phases as one Whole mission column, and says what a phase would add", async () => {
     seed([type("a", "Alpha", { roles: [role("Auditor")] })]);
     await show();
