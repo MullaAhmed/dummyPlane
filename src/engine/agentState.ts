@@ -18,7 +18,7 @@ export interface ChatAgentState {
   /** Null while it connects: neither running nor stopped yet. */
   status: "running" | "stopped" | null;
   /** Null while it is not running: no activity of its own. */
-  activity: { activity: Activity; message?: string; failed?: string } | null;
+  activity: { activity: Activity; message?: string; failed?: string; interrupted?: true } | null;
 }
 
 /** What an approval asks, in one line for the waiting chip and the notifications: its words when the engine sent them. */
@@ -66,6 +66,8 @@ export function chatAgentState(link: ChatLink | undefined, chat: ChatState): Cha
   // At rest on a turn that failed: it reads Failed wherever an agent is listed, not Ready, until the next turn.
   // One whose first message never started it failed too.
   if (phase === "failed" || (phase === "idle" && !chat.launched && chat.errors.length > 0)) return { status: "running", activity: { activity: "idle", failed: failureOf(chat) } };
+  // At rest on a turn that was cut off (Stop, or the app closed): not the finished work "Ready" says.
+  if (phase === "interrupted") return { status: "running", activity: { activity: "idle", interrupted: true } };
   return { status: "running", activity: { activity: phase === "running" || phase === "stopping" || phase === "queued" ? "working" : "idle" } };
 }
 
@@ -83,11 +85,11 @@ export function reflectChat(nodeId: string, state: ChatAgentState, now = Date.no
     if (was) agentActivityStore.getState().remove(nodeId);
     return;
   }
-  if (was && was.activity === next.activity && was.message === next.message && was.failed === next.failed) return;
+  if (was && was.activity === next.activity && was.message === next.message && was.failed === next.failed && was.interrupted === next.interrupted) return;
   // A new question while it waits keeps its place (the store's `sameWait`): the same date, a new message.
   const held = agentActivityStore.getState().activities[nodeId];
   const since = was?.activity === next.activity && held ? held.since : now;
-  agentActivityStore.getState().apply({ nodeId, activity: next.activity, since, ...(next.message ? { message: next.message } : {}), ...(next.failed !== undefined ? { failed: next.failed } : {}) });
+  agentActivityStore.getState().apply({ nodeId, activity: next.activity, since, ...(next.message ? { message: next.message } : {}), ...(next.failed !== undefined ? { failed: next.failed } : {}), ...(next.interrupted ? { interrupted: true } : {}) });
 }
 
 /** The chat is gone: nothing more is written for it, and its activity goes (its status goes with its terminal). */

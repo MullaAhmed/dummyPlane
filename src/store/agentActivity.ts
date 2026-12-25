@@ -4,6 +4,7 @@ import type { PendingDialog } from "@/agents/dialogs";
 import type { Activity, ActivityEvent } from "@/ipc/activity";
 import { deciderHas, deciderWaitsStore, type DeciderWaitsState } from "./deciderWaits";
 import { fleetDecisionsStore, type FleetDecision, type FleetDecisionKind } from "./fleetDecisions";
+import { textQuestionsStore, type TextQuestion } from "./textQuestions";
 
 export interface AgentActivity {
   activity: Activity;
@@ -11,12 +12,16 @@ export interface AgentActivity {
   message?: string;
   /** A chat at rest whose last turn failed (`@/engine/agentState`): why, in the engine's words. Its pill reads Failed. */
   failed?: string;
+  /** A chat at rest whose last turn was cut off (`@/engine/agentState`). Its pill reads Interrupted, with no alarm. */
+  interrupted?: true;
   /** Claude exited and the terminal is back at its shell (Rust's `SessionEnd`). */
   left?: boolean;
   /** The dialog dummyPlane read on its screen that holds it (`hold`): what it waits on. */
   dialog?: PendingDialog;
   /** The decision its Fleet's panel asks of the person (`withDecisions`): only on the person's reading, never in the store. */
   decision?: FleetDecisionKind;
+  /** A question its last reply ends on (`@/store/textQuestions`): only on the person's reading, its agent is at rest. */
+  asks?: true;
   /**
    * A wait the Decider answers for the person (`@/store/deciderWaits`): on the person's reading only, where it reads as
    * at work with the Decider; the store keeps it waiting.
@@ -131,6 +136,15 @@ export function withDecision(activity: AgentActivity | undefined, decision: Flee
   return { activity: "waiting", since: decision.since, ...(decision.message ? { message: decision.message } : {}), decision: decision.kind };
 }
 
+/**
+ * `activity` as the person reads it when the agent's last reply asks them something: at rest it waits on them, though
+ * nothing on its screen does. An autonomous agent's question is the Decider's.
+ */
+export function withQuestion(activity: AgentActivity | undefined, ask: TextQuestion | undefined, autonomous: boolean): AgentActivity | undefined {
+  if (!ask || autonomous || activity?.activity !== "idle" || activity.left || activity.failed !== undefined || activity.interrupted) return activity;
+  return { activity: "waiting", since: ask.since, message: ask.question, asks: true };
+}
+
 /** `activity` of `nodeId` as the person reads it while the Decider has its wait (`deciderHas`): at work with the Decider. */
 export function withDecider(nodeId: string, activity: AgentActivity | undefined, waits: DeciderWaitsState): AgentActivity | undefined {
   return activity && deciderHas(nodeId, activity, waits) ? { ...activity, activity: "working", deciding: true } : activity;
@@ -140,11 +154,16 @@ export function withDecider(nodeId: string, activity: AgentActivity | undefined,
  * Every agent's activity as the person reads it (`withDecision`, then `withDecider`). The same object while none of the
  * stores changes.
  */
-export function withDecisions(activities: Record<string, AgentActivity>, decisions: Record<string, FleetDecision>, waits?: DeciderWaitsState): Record<string, AgentActivity> {
+export function withDecisions(activities: Record<string, AgentActivity>, decisions: Record<string, FleetDecision>, waits?: DeciderWaitsState, asks: Readonly<Record<string, TextQuestion>> = {}): Record<string, AgentActivity> {
   const ids = Object.keys(decisions);
   const spared = waits ? Object.keys(waits.autonomous).filter((id) => deciderHas(id, activities[id], waits)) : [];
-  if (ids.length === 0 && spared.length === 0) return activities;
+  const asking = Object.keys(asks);
+  if (ids.length === 0 && spared.length === 0 && asking.length === 0) return activities;
   const shown = { ...activities };
+  for (const id of asking) {
+    const activity = withQuestion(activities[id], asks[id], waits?.autonomous[id] === true);
+    if (activity) shown[id] = activity;
+  }
   for (const id of ids) {
     const activity = withDecision(activities[id], decisions[id]);
     if (activity) shown[id] = activity;
@@ -153,7 +172,7 @@ export function withDecisions(activities: Record<string, AgentActivity>, decisio
   return shown;
 }
 
-let read: { activities: Record<string, AgentActivity>; decisions: Record<string, FleetDecision>; waits: DeciderWaitsState; shown: Record<string, AgentActivity> } | null = null;
+let read: { activities: Record<string, AgentActivity>; decisions: Record<string, FleetDecision>; waits: DeciderWaitsState; asks: Readonly<Record<string, TextQuestion>>; shown: Record<string, AgentActivity> } | null = null;
 
 /**
  * The activities as the person reads them, now: what the counts, the waiting notice and the alerts read. What acts on
@@ -164,7 +183,8 @@ export function personActivities(): Record<string, AgentActivity> {
   const { activities } = agentActivityStore.getState();
   const { decisions } = fleetDecisionsStore.getState();
   const waits = deciderWaitsStore.getState();
-  if (read?.activities !== activities || read.decisions !== decisions || read.waits !== waits) read = { activities, decisions, waits, shown: withDecisions(activities, decisions, waits) };
+  const { asks } = textQuestionsStore.getState();
+  if (read?.activities !== activities || read.decisions !== decisions || read.waits !== waits || read.asks !== asks) read = { activities, decisions, waits, asks, shown: withDecisions(activities, decisions, waits, asks) };
   return read.shown;
 }
 
@@ -176,12 +196,13 @@ export function personActivities(): Record<string, AgentActivity> {
 export function useActivity(nodeId: string): AgentActivity | undefined {
   const activity = useStore(agentActivityStore, (s) => s.activities[nodeId]);
   const decision = useStore(fleetDecisionsStore, (s) => s.decisions[nodeId]);
+  const ask = useStore(textQuestionsStore, (s) => s.asks[nodeId]);
   const autonomous = useStore(deciderWaitsStore, (s) => s.autonomous[nodeId]);
   const released = useStore(deciderWaitsStore, (s) => s.released[nodeId]);
   return useMemo(() => {
-    const shown = withDecision(activity, decision?.kind === "blocked" ? undefined : decision);
+    const shown = withDecision(withQuestion(activity, ask, autonomous === true), decision?.kind === "blocked" ? undefined : decision);
     return withDecider(nodeId, shown, { autonomous: autonomous ? { [nodeId]: true } : {}, released: released === undefined ? {} : { [nodeId]: released }, turnsBack: {} });
-  }, [nodeId, activity, decision, autonomous, released]);
+  }, [nodeId, activity, decision, ask, autonomous, released]);
 }
 
 /** Every agent's activity as the person reads it (`withDecisions`, the Decider's waits too): the counts, the panel, the group labels. */
@@ -189,5 +210,6 @@ export function useActivities(): Record<string, AgentActivity> {
   const activities = useStore(agentActivityStore, (s) => s.activities);
   const decisions = useStore(fleetDecisionsStore, (s) => s.decisions);
   const waits = useStore(deciderWaitsStore);
-  return useMemo(() => withDecisions(activities, decisions, waits), [activities, decisions, waits]);
+  const asks = useStore(textQuestionsStore, (s) => s.asks);
+  return useMemo(() => withDecisions(activities, decisions, waits, asks), [activities, decisions, waits, asks]);
 }

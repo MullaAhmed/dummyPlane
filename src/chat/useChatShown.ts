@@ -8,7 +8,7 @@ import { setChatMode } from "@/engine/chatModePicker";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
-import { discardUnsent, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
+import { discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
 import { chatCommands } from "@/engine/commandList";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
@@ -24,6 +24,8 @@ import { toastError } from "@/lib/errorToast";
 import { readEffort } from "@/mission/router";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { withoutOf } from "@/nodes/without/WithoutLine";
+import { putQuestionAside } from "@/store/textQuestions";
+import { useAskedInText } from "./askedInText";
 import { useBlockedReport } from "./blocked";
 import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
@@ -103,7 +105,8 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
     };
   }, [chat, threadId, writes]);
   const blocked = useBlockedReport(payload, facts.phase);
-  return { name, link, blocked, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
+  const asks = useAskedInText(nodeId, facts.phase);
+  return { name, link, blocked, asks, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
 }
 
 /** A stricter choice counts at once, whatever the engine still has; a looser one stands beside the one in force. */
@@ -129,6 +132,8 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
         removeFile(nodeId, id);
       },
       stop: () => void stopChat(nodeId),
+      say: (words) => sendChat(nodeId, words),
+      putAside: () => putQuestionAside(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
       setEffort: (effort) => void setChatEffort(nodeId, effort),
       goOnWithout: () => answerRefusal(nodeId, startWithout),
