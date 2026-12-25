@@ -360,8 +360,8 @@ function SearchField({ label, value, onChange, panel = false }: { label: string;
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
         spellCheck={false}
-        // The panel's look: its fields' fill and hairline, the boundary under the pointer, its value at the UI step.
-        className={panel ? "h-7 rounded-md border-dp-line bg-dp-field pl-7 hover:border-dp-line-strong hover:bg-dp-field" : "h-7 rounded-md pl-7 text-xs md:text-xs"}
+        // In the panel, its value at the UI step.
+        className={panel ? "h-7 rounded-md pl-7" : "h-7 rounded-md pl-7 text-xs md:text-xs"}
       />
     </div>
   );

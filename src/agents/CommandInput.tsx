@@ -403,7 +403,7 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
         <ul
           id={listId}
           role="listbox"
-          className={cn("dp-glass-strong absolute bottom-full left-0 z-10 mb-2 overflow-hidden rounded-lg p-1", parts ? "w-72" : "w-96 max-w-full")}
+          className={cn("dp-glass-strong dp-float absolute bottom-full left-0 z-10 mb-2 overflow-hidden rounded-lg p-1", parts ? "w-72" : "w-96 max-w-full")}
         >
           {suggestions.map((suggestion, i) => (
             <li

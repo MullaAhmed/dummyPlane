@@ -77,16 +77,10 @@ export function selectedEditId(selectedIds: readonly string[], nodes: Record<str
   return kind === "terminal" || kind === "fleet" ? selectedIds[0] : null;
 }
 
-/**
- * The panel's one field look, for its inputs, its selects and its folder: a fill one step off the panel and a
- * hairline, not the control's 3:1 boundary eight times over; the pointer brings that boundary back (FIELD_HOVER). The
- * value stays at the primitives' UI step (13 px), 28 px tall; the focus ring is the primitives' own.
- */
-const FIELD_LOOK = "border-dp-line bg-dp-field";
-const FIELD_HOVER = "hover:border-dp-line-strong hover:bg-dp-field";
-const FIELD = cn("h-7 rounded-md px-2", FIELD_LOOK, FIELD_HOVER);
-/** A select of the panel: as tall as its fields, the same look. */
-const CHOICE = cn("w-full rounded-md pl-2", FIELD_LOOK, FIELD_HOVER);
+/** The panel's fields: the primitives' own look (the one edge every field has), 28 px tall, the value at their UI step (13 px). */
+const FIELD = "h-7 rounded-md px-2";
+/** A select of the panel: as tall as its fields. */
+const CHOICE = "w-full rounded-md pl-2";
 /** A button beside a field (Edit, New, Change…, Restart now): as tall, its word at the meta step (12 px), quiet until pointed at. */
 const SIDE_BUTTON = "text-xs font-normal text-dp-text-2 hover:text-dp-text";
 
@@ -1273,7 +1267,7 @@ function FolderPath({ cwd, onChange }: { cwd: string; onChange?: () => void }) {
   return (
     <div className="flex h-7 items-center gap-1">
       {/* A field like the others, read only: the folder's glyph, its path and, inside, its copy. Never typed into. */}
-      <div className={cn("flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md border pr-px pl-1.5", FIELD_LOOK)}>
+      <div className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md border border-dp-field-edge bg-dp-field pr-px pl-1.5">
         <Folder aria-hidden className="size-3.5 shrink-0 text-dp-text-3" />
         {/* rtl cuts the start; bdi keeps the path itself left to right, a leading "/" or "~" included. The folder's own
             name in the value's ink, where it leads to in the muted one: the name is what tells folders apart. */}
