@@ -10,8 +10,9 @@ const TABLE: [where: string, agent: { here: boolean; inSight: boolean }, screen:
   ["the Settings tab", { here: true, inSight: false }, { page: "settings", cornerCovered: false }, "bell"],
   ["the Memory tab", { here: true, inSight: false }, { page: "memory", cornerCovered: false }, "bell"],
   ["the floating Settings page", { here: true, inSight: false }, { page: "canvas", cornerCovered: true }, "bell"],
-  ["the Code tab, or an output's", { here: true, inSight: false }, { page: "other", cornerCovered: false }, "notice"],
-  ["the Code tab with a window over the corner", { here: true, inSight: false }, { page: "other", cornerCovered: true }, "bell"],
+  ["the Code tab, whose files stand in the notice's corner", { here: true, inSight: false }, { page: "code", cornerCovered: false }, "bell"],
+  ["an output's tab", { here: true, inSight: false }, { page: "other", cornerCovered: false }, "notice"],
+  ["an output's tab with a window over the corner", { here: true, inSight: false }, { page: "other", cornerCovered: true }, "bell"],
   ["the Chat view", { here: true, inSight: false }, { page: "chat", cornerCovered: false }, "chatBar"],
   ["the Chat view over a card that would be in sight", { here: true, inSight: true }, { page: "chat", cornerCovered: false }, "chatBar"],
   ["another project, or the home screen", { here: false, inSight: false }, { page: "canvas", cornerCovered: false }, "chip"],
@@ -23,7 +24,7 @@ it.each(TABLE)("%s: one voice", (_where, agent, screen, voice) => {
 });
 
 it("gives every case a voice, and a card's own only to a question in sight on the canvas", () => {
-  for (const page of ["canvas", "chat", "settings", "memory", "other"] as const)
+  for (const page of ["canvas", "chat", "settings", "memory", "code", "other"] as const)
     for (const cornerCovered of [true, false])
       for (const here of [true, false])
         for (const inSight of [true, false]) {

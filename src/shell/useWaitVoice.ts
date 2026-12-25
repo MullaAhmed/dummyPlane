@@ -4,7 +4,7 @@ import { awayVoice, type OnScreen, type WaitVoice } from "@/agents/waitVoice";
 import { useChatOnScreen } from "@/chat/chatViewStore";
 import { useFleetsInSight } from "@/mission/missionToasts";
 import { memberOf } from "@/mission/store";
-import { isCanvas, isNotes, isSettings, useWorkspaces } from "@/store/workspaces";
+import { isCanvas, isCode, isNotes, isSettings, useWorkspaces } from "@/store/workspaces";
 import { useAsksInSight, useFeetCovered } from "./askInSight";
 import { useCornerCovered } from "./lane";
 
@@ -15,7 +15,7 @@ function useOnScreen(): OnScreen {
   const underWindow = useCornerCovered();
   const underPanel = useEditPanelOverNotice();
   const cornerCovered = underWindow || underPanel;
-  const page = chat ? "chat" : isSettings(tab) ? "settings" : isNotes(tab) ? "memory" : tab === undefined || isCanvas(tab) ? "canvas" : "other";
+  const page = chat ? "chat" : isSettings(tab) ? "settings" : isNotes(tab) ? "memory" : isCode(tab) ? "code" : tab === undefined || isCanvas(tab) ? "canvas" : "other";
   return { page, cornerCovered };
 }
 

@@ -38,7 +38,7 @@ function Row({ agent, children }: { agent: WaitingAgent; children: ReactNode }) 
 /**
  * Who has a question the canvas does not show: at the bottom left, for as long as an agent waits out of sight. One voice
  * for a wait (`@/agents/waitVoice`): a question that stands whole on the canvas, its answers with it, is not said again
- * here; one folded, covered, seen from afar, cut by the window's edge or on another tab is. On the Settings and Memory
+ * here; one folded, covered, seen from afar, cut by the window's edge or on another tab is. On the Settings, Memory and Code
  * pages, and while a work window (z-20, the layer above) or an open Edit panel lies over this corner, the bell says it
  * instead. It stands in
  * the corner's stack (`layout.ts`): above the git chip and the loops pill. Below 1,340 px the centred command bar reaches
