@@ -130,9 +130,11 @@
    keeps the pointer from an inactive node (`pointer-events: none` on its container); its header's
    buttons, an agent's foot, a Fleet's mission panel and a minimized card's Expand take it back, with the selection tool only (a
    drawing tool's press on a node is the tool's: doubleClickSelect.ts). The rest of the node, a
-   sub-agent's task line included, stays where it is dragged and selected. The list is LIVE_CONTROL's. */
+   sub-agent's task line included, stays where it is dragged and selected. The list is LIVE_CONTROL's. Not under a node's
+   card from afar (nodes/far), which covers them. */
 [data-live-controls]
   .excalidraw__embeddable-container
+  [data-node-id]:not([data-covered])
   [data-node-chrome]
   :is(button, a[href], input, textarea, select, [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="tab"], [role="combobox"]):not(
     [data-task-line],

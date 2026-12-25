@@ -41,6 +41,9 @@ export interface FeedFacts {
 
 export type Fault = "no rows drawn" | "no size" | "scroll past its end" | "no rows in sight";
 
+/** Not hidden: a card's far card hides it by opacity (index.css). */
+const seen = (card: HTMLElement) => card.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false;
+
 /** The log of `card` read: null when it shows no conversation (a link pane, a card being made). */
 export function readFeed(card: HTMLElement): Pick<FeedFacts, "blocks" | "inBox" | "width" | "height" | "visible" | "scrollTop" | "scrollMax"> | null {
   const log = card.querySelector<HTMLElement>('[role="log"]');
@@ -60,7 +63,7 @@ export function readFeed(card: HTMLElement): Pick<FeedFacts, "blocks" | "inBox" 
     width: Math.round(log.clientWidth),
     height: Math.round(log.clientHeight),
     // Hidden by its far card, by `display: none` or `content-visibility` above it: not looked at.
-    visible: card.checkVisibility?.({ visibilityProperty: true }) !== false,
+    visible: seen(card),
     scrollTop: Math.round(log.scrollTop),
     scrollMax: Math.max(0, Math.round(log.scrollHeight - log.clientHeight)),
   };
@@ -132,7 +135,7 @@ function onScreen(): number {
   let count = 0;
   for (const card of document.querySelectorAll<HTMLElement>("[data-chat]")) {
     const at = card.getBoundingClientRect();
-    if (at.width > 0 && at.right > 0 && at.bottom > 0 && at.left < innerWidth && at.top < innerHeight && card.checkVisibility?.({ visibilityProperty: true }) !== false) count++;
+    if (at.width > 0 && at.right > 0 && at.bottom > 0 && at.left < innerWidth && at.top < innerHeight && seen(card)) count++;
   }
   return count;
 }

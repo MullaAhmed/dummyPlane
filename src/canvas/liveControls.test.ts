@@ -264,7 +264,7 @@ describe("the wheel over a control of an inactive node", () => {
 
 describe("the stylesheet's part", () => {
   const css = readSource("theme/excalidraw.css");
-  const rule = /\[data-live-controls\]\s+\.excalidraw__embeddable-container\s+\[data-node-chrome\]\s+:is\(([^)]*)\):not\(\s*\[data-task-line\],\s*:disabled\s*\)\s*\{\s*pointer-events: auto;\s*\}/;
+  const rule = /\[data-live-controls\]\s+\.excalidraw__embeddable-container\s+\[data-node-id\]:not\(\[data-covered\]\)\s+\[data-node-chrome\]\s+:is\(([^)]*)\):not\(\s*\[data-task-line\],\s*:disabled\s*\)\s*\{\s*pointer-events: auto;\s*\}/;
 
   it("lets the pointer through to the same controls the handler takes, with the selection tool only", () => {
     const match = css.match(rule);
