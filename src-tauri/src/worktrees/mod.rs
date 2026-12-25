@@ -3,6 +3,7 @@
 
 pub mod commands;
 pub(crate) mod commits;
+pub(crate) mod home;
 #[cfg(test)]
 mod keeps_tests;
 pub(crate) mod links;
@@ -12,5 +13,6 @@ mod review2_tests;
 pub(crate) mod safe;
 #[cfg(test)]
 pub(crate) mod scratch;
+pub(crate) mod scratch_files;
 pub mod setup;
 pub mod sweep;

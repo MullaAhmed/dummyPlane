@@ -66,6 +66,9 @@ pub struct Keep {
     pub keep: Vec<(String, Kind)>,
     pub inside: Vec<(String, Kind)>,
     pub except: Vec<String>,
+    /// The folders where the projects' agents work: inside a project by default, and no part of it for all that. What of
+    /// them must stay is named in `keep` and `inside`.
+    pub homes: Vec<String>,
 }
 
 /// A path as text, with `/`, without Windows' `\\?\` prefix (`\\?\UNC\` becomes `//`). `\\?\Volume{...}` stays as it is
@@ -185,6 +188,7 @@ struct Kept {
     stay: Vec<(String, Kind)>,
     inside: Vec<(String, Kind)>,
     except: Vec<String>,
+    homes: Vec<String>,
 }
 
 impl Kept {
@@ -198,7 +202,17 @@ impl Kept {
                 .filter(|folder| !folder.trim().is_empty())
                 .map(|folder| resolved_one(folder))
                 .collect(),
+            homes: (keep.homes.iter())
+                .map(|folder| resolved_one(folder))
+                .collect(),
         }
+    }
+
+    /// Whether `place` is in a folder where agents work, that `project` holds.
+    fn at_work_in(&self, place: &str, project: &str) -> bool {
+        self.homes
+            .iter()
+            .any(|home| key(home) != key(place) && within(place, home) && within(home, project))
     }
 
     /// Why `place` (a real place) must not go, if it must not.
@@ -230,8 +244,9 @@ impl Kept {
                         && key(except) != key(folder)
                         && within(except, folder)
                 });
+            let apart = *kind == Kind::Project && self.at_work_in(place, folder);
             let stays = to.is_some_and(|to| to.is_some_and(|to| within(to, folder)));
-            if within(place, folder) && !scratch && !stays {
+            if within(place, folder) && !scratch && !apart && !stays {
                 return Some(holds(folder, kind));
             }
         }
@@ -262,7 +277,12 @@ pub fn check_move(from: Option<&str>, to: Option<&str>, keep: &Keep) -> Result<(
     // Inside its own folder, and staying there: the agent's own business.
     let own = |path: &str| {
         kept.stay.iter().any(|(folder, kind)| {
-            *kind == Kind::Own && key(folder) != key(path) && within(path, folder)
+            *kind == Kind::Own
+                && key(folder) != key(path)
+                && within(path, folder)
+                // An agent of the project has not the others' folder with it.
+                && !(kept.homes.iter())
+                    .any(|home| within(home, folder) && (within(path, home) || within(home, path)))
         })
     };
     if own(&place) && to.as_deref().is_some_and(own) {

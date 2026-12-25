@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
+use super::home;
 use super::offer::{self, Known, Offer, Offers, Rebuildable, Removal, Saved};
 use super::safe::{git, listed_worktrees, locate, same_folder};
+use super::scratch_files::{self, AtWork, Scratch};
 use super::setup::{self, ProjectFile, Ran, SetupCommand};
 use super::sweep;
 use crate::db::{self, Db};
@@ -59,6 +61,107 @@ pub async fn worktrees_offers(
 ) -> AppResult<Offers> {
     let saved = saved(&db)?;
     blocking(move || offer::offers(Path::new(&project), base.as_deref(), &known, &saved)).await
+}
+
+/// The folders the person chose for their agents to work in (`home::Chosen`).
+const FOLDER_KEY: &str = "worktrees.folder";
+
+/// Reads them at the app's start. Unreadable: the default holds, and what is stored stays until the next change.
+pub fn read_folder(app: &AppHandle) {
+    let read = app
+        .try_state::<Db>()
+        .and_then(|db| db.with(|conn| db::settings::get(conn, FOLDER_KEY)).ok())
+        .flatten()
+        .and_then(|value| serde_json::from_value(value).ok());
+    if let Some(chosen) = read {
+        home::set(chosen);
+    }
+}
+
+/// Where a project's agents work, for Settings › Worktrees.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderView {
+    /// The folder in use, whole.
+    folder: PathBuf,
+    /// What was chosen for this project, and for every project.
+    project: Option<String>,
+    everywhere: Option<String>,
+    /// The folder without any choice, and the one with every project's choice alone.
+    default: PathBuf,
+    shared: PathBuf,
+}
+
+fn folder_view(main: &Path) -> FolderView {
+    let chosen = home::chosen();
+    let shared = home::Chosen {
+        projects: std::collections::BTreeMap::new(),
+        ..chosen.clone()
+    };
+    FolderView {
+        folder: chosen.home(main),
+        project: chosen.projects.get(&home::key(main)).cloned(),
+        default: home::default_of(main),
+        shared: shared.home(main),
+        everywhere: chosen.everywhere,
+    }
+}
+
+#[tauri::command]
+pub async fn worktrees_folder(project: String) -> AppResult<FolderView> {
+    blocking(move || Ok(folder_view(&home::project_of(Path::new(&project))))).await
+}
+
+/// The person's choice of folder, for `project` or for every project; none goes back to the default. Refused, with why,
+/// before anything changes (`home::refused`). No worktree moves: those made before stay where they are.
+#[tauri::command]
+pub async fn worktrees_folder_set(
+    app: AppHandle,
+    project: String,
+    everywhere: bool,
+    folder: Option<String>,
+) -> AppResult<FolderView> {
+    blocking(move || {
+        let main = home::project_of(Path::new(&project));
+        let folder = folder
+            .map(|folder| folder.trim().to_string())
+            .filter(|folder| !folder.is_empty());
+        if let Some(folder) = &folder {
+            let person = crate::commands::agents::user_home();
+            if let Some(why) = home::refused(folder, Some(&main), &person) {
+                return Err(why.to_string());
+            }
+            std::fs::create_dir_all(folder)
+                .map_err(|err| format!("This folder could not be made: {err}"))?;
+        }
+        // One change at a time: two would each write what the other had not read.
+        static CHANGING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = crate::sync::lock(&CHANGING);
+        let chosen = home::chosen().with((!everywhere).then_some(main.as_path()), folder);
+        let value = serde_json::to_value(&chosen).map_err(|err| err.to_string())?;
+        app.state::<Db>()
+            .with(|conn| db::settings::set(conn, FOLDER_KEY, &value))
+            .map_err(|err| err.to_string())?;
+        home::set(chosen);
+        Ok(folder_view(&main))
+    })
+    .await
+}
+
+/// The temporary files of the project's agents, a folder each. `at_work`: the agents at work now, of every project.
+#[tauri::command]
+pub async fn worktrees_scratch(project: String, at_work: Vec<AtWork>) -> AppResult<Vec<Scratch>> {
+    blocking(move || Ok(scratch_files::list(Path::new(&project), &at_work))).await
+}
+
+/// The person's click on Remove, once asked: `scratch_files::remove`.
+#[tauri::command]
+pub async fn worktrees_scratch_remove(
+    project: String,
+    path: String,
+    at_work: Vec<AtWork>,
+) -> AppResult<()> {
+    blocking(move || scratch_files::remove(Path::new(&project), Path::new(&path), &at_work)).await
 }
 
 /// How long sizing what a build makes again may take.

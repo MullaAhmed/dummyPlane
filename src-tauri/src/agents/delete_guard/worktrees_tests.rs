@@ -6,7 +6,11 @@ use std::path::PathBuf;
 use super::*;
 use crate::mission::MADE_BY;
 
-/// A project with two linked worktrees in its one folder, `mine` made by the node `n1` and `theirs` by `n2`, one in
+/// Where the worktrees were before the setting, and where the new ones go.
+const BESIDE: &str = "proj.worktrees";
+const INSIDE: &str = "proj/.dummyplane/worktrees";
+
+/// A project with two linked worktrees in one folder (`BESIDE`, or `INSIDE`), `mine` made by the node `n1` and `theirs` by `n2`, one in
 /// `.claude/worktrees`, and another repository beside it.
 struct Layout {
     _parent: tempfile::TempDir,
@@ -20,12 +24,16 @@ fn forward(path: &Path) -> String {
 
 impl Layout {
     fn new() -> Self {
+        Self::with(BESIDE)
+    }
+
+    fn with(home: &str) -> Self {
         let parent = crate::mission::real_temp_dir();
         let project = parent.path().join("proj");
         std::fs::create_dir_all(project.join(".git")).unwrap();
         std::fs::create_dir_all(project.join("src-tauri")).unwrap();
         std::fs::create_dir_all(parent.path().join("other").join(".git")).unwrap();
-        let home = parent.path().join("proj.worktrees");
+        let home = parent.path().join(home);
         for (folder, name, node) in [
             (home.join("mine"), "mine", Some("n1")),
             (home.join("theirs"), "theirs", Some("n2")),
@@ -92,7 +100,7 @@ impl Layout {
         assert!(verdict.deny, "{command}: {}", verdict.reason);
         for told in [
             "make_worktree".to_string(),
-            format!("{}.worktrees", self.guard(&self.project).scope.unwrap()),
+            format!("{}/.dummyplane/worktrees", self.project),
         ] {
             assert!(
                 verdict.reason.contains(&told),
@@ -128,7 +136,9 @@ fn a_worktree_made_elsewhere_than_in_the_projects_folder_is_refused() {
         "git worktree add \"{back}/x\"",
         "git worktree add /elsewhere/x",
         // The folder itself, and one that only looks like it.
-        "git worktree add ../proj.worktrees",
+        "git worktree add .dummyplane/worktrees",
+        // The folder they were in before.
+        "git worktree add ../proj.worktrees/x",
         "git worktree add ../proj.worktrees-old/x",
         "git worktree add ../proj.worktrees/../x",
         "git -C {p}/proj worktree add ../x",
@@ -160,16 +170,16 @@ fn a_worktree_made_elsewhere_than_in_the_projects_folder_is_refused() {
 
 #[test]
 fn a_worktree_in_the_projects_folder_or_that_cannot_be_read_goes_on() {
-    let at = Layout::new();
+    let at = Layout::with(INSIDE);
     for command in [
-        "git worktree add ../proj.worktrees/x",
-        "git worktree add -b feat/x ../proj.worktrees/x main",
-        "git worktree add {p}/proj.worktrees/x",
-        "git worktree add {p}/proj.worktrees/feat/x",
-        "git worktree add {drive}/proj.worktrees/x",
-        "git worktree add \"{back}/proj.worktrees/x\"",
-        "git -C .. -C proj worktree add ../proj.worktrees/x",
-        "for n in a b; do git worktree add ../proj.worktrees/$n; done",
+        "git worktree add .dummyplane/worktrees/x",
+        "git worktree add -b feat/x .dummyplane/worktrees/x main",
+        "git worktree add {p}/proj/.dummyplane/worktrees/x",
+        "git worktree add {p}/proj/.dummyplane/worktrees/feat/x",
+        "git worktree add {drive}/proj/.dummyplane/worktrees/x",
+        "git worktree add \"{back}/proj/.dummyplane/worktrees/x\"",
+        "git -C .. -C proj worktree add .dummyplane/worktrees/x",
+        "for n in a b; do git worktree add .dummyplane/worktrees/$n; done",
         // Nothing tells where it goes, or which repository it is.
         "git worktree add \"$UNSET\"",
         "git worktree add \"$UNSET/x\"",
@@ -191,7 +201,7 @@ fn a_worktree_in_the_projects_folder_or_that_cannot_be_read_goes_on() {
     ] {
         at.passes(&at.project, Shell::Bash, command);
     }
-    let mine = format!("{}/proj.worktrees/mine", at.parent);
+    let mine = format!("{}/proj/.dummyplane/worktrees/mine", at.parent);
     at.passes(&mine, Shell::Bash, "git worktree add ../x");
     // A session started outside git has no project.
     at.passes(&at.parent, Shell::Bash, "git -C proj worktree add ../x");
@@ -216,7 +226,7 @@ fn claudes_own_tool_makes_no_worktree_but_goes_into_one() {
         assert_eq!(output["permissionDecision"], "deny");
         let reason = output["permissionDecisionReason"].as_str().unwrap();
         assert!(reason.contains("make_worktree"), "{reason}");
-        assert!(reason.contains("proj.worktrees"), "{reason}");
+        assert!(reason.contains("proj/.dummyplane/worktrees"), "{reason}");
     }
     let mine = format!("{}/proj.worktrees/mine", at.parent);
     assert_eq!(call(&at.project, json!({ "path": mine })), None);
@@ -310,6 +320,81 @@ fn the_worktree_itself_its_git_link_and_the_others_still_ask() {
         Shell::Bash,
         "rm -rf ../proj.worktrees/mine/vendor/lib/out",
     );
+}
+
+/// The folder of the worktrees is inside the project by default: an agent started in the project does not have what the
+/// others make there for its own.
+#[test]
+fn an_agent_of_the_project_is_asked_before_it_deletes_what_others_make_inside_it() {
+    let at = Layout::with(INSIDE);
+    let home = Path::new(&at.project).join(".dummyplane/worktrees");
+    std::fs::create_dir_all(home.join(".kept/old")).unwrap();
+    for command in [
+        "rm -rf .dummyplane",
+        "rm -rf .dummyplane/worktrees",
+        "rm -rf .dummyplane/worktrees/*",
+        "rm -rf .dummyplane/worktrees/$name",
+        "rm -rf .dummyplane/worktrees/mine",
+        "rm -rf .dummyplane/worktrees/theirs",
+        "rm -rf {p}/proj/.dummyplane/worktrees/theirs/src-tauri/target",
+        "rm -rf .dummyplane/worktrees/unmarked/dist",
+        "rm -rf .dummyplane/worktrees/.kept/old",
+        "rm -rf src/../.dummyplane/worktrees/theirs",
+        "cd .dummyplane && rm -rf worktrees",
+        "git clean -fdx",
+        "git clean -fd -x",
+        "git clean -fdX",
+    ] {
+        at.asks(&at.project, Shell::Bash, command);
+    }
+    for command in [
+        "rm -rf src-tauri/target",
+        "rm -rf node_modules dist",
+        "rm -rf dist/$name",
+        "rm -rf .dummyplane/worktrees/mine/src-tauri/target",
+        "cd .dummyplane/worktrees/mine && rm -rf dist",
+        // git leaves what is ignored, and a repository in another.
+        "git clean -fd",
+    ] {
+        at.passes(&at.project, Shell::Bash, command);
+    }
+    // An agent started in a worktree there has that one, and none of the rest of the folder or the project.
+    let mine = format!("{}/.dummyplane/worktrees/mine", at.project);
+    at.passes(&mine, Shell::Bash, "rm -rf src-tauri/target dist");
+    for command in [
+        "rm -rf ../theirs",
+        "rm -rf ../../../src-tauri",
+        "rm -rf ../.kept",
+    ] {
+        at.asks(&mine, Shell::Bash, command);
+    }
+}
+
+/// A scratch folder another agent was heard to use is that agent's; one nobody else was, in the project, goes on.
+#[test]
+fn anothers_scratch_folder_is_asked_and_ones_own_goes_on() {
+    use crate::worktrees::scratch_files;
+    let at = Layout::with(INSIDE);
+    let root = Path::new(&at.project).join(".dummyplane/worktrees/.scratch");
+    for name in ["rig", "logs", "both"] {
+        std::fs::create_dir_all(root.join(name).join("out")).unwrap();
+    }
+    let heard = |node: &str, name: &str| {
+        let file = format!("{}/{name}/x.log", forward(&root));
+        let json =
+            json!({ "tool_name": "Write", "tool_input": { "file_path": file }, "cwd": at.project });
+        scratch_files::note(node, &json, Some(&at.project));
+    };
+    heard("n1", "logs");
+    heard("n2", "rig");
+    heard("n1", "both");
+    heard("n2", "both");
+    let own = "rm -rf .dummyplane/worktrees/.scratch";
+    at.passes(&at.project, Shell::Bash, &format!("{own}/logs/out"));
+    at.passes(&at.project, Shell::Bash, &format!("{own}/logs"));
+    for others in ["", "/*", "/rig", "/rig/out", "/both"] {
+        at.asks(&at.project, Shell::Bash, &format!("{own}{others}"));
+    }
 }
 
 /// A worktree whose `.git` names another repository than the project beside it is nobody's here.
