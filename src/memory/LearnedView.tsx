@@ -23,6 +23,7 @@ import { MAX_ABOUT_CHARS, MAX_FACT_CHARS, MAX_FACTS, memoryLearned, memoryRemove
 import { memoryChanged, showMemoryView, useMemoryUi } from "./memoryStore";
 import { memoryMessages } from "./messages";
 import { moveFacts } from "./moveFacts";
+import { dropUnsavedFact, keepUnsavedFact, unsavedFact } from "./unsavedFact";
 
 /** A fact this old may no longer be true: its age is said beside its day. Nothing is pruned by itself. */
 const OLD_DAYS = 90;
@@ -53,12 +54,15 @@ interface RowProps {
 function Row({ fact, fresh, showSubject, subjects, projectId, onChanged }: RowProps) {
   const t = useMessages(memoryMessages).learned;
   const about = aboutOf(fact.about);
-  const [editing, setEditing] = useState<null | "text" | "about">(null);
+  // An edit left unsaved when the row went away is taken up where it stood (`./unsavedFact`).
+  const [unsaved] = useState(() => unsavedFact(projectId, fact.name));
+  const [editing, setEditing] = useState<null | "text" | "about">(unsaved?.field ?? null);
   const [expanded, setExpanded] = useState(false);
   const [clamped, setClamped] = useState(false);
-  const [text, setText] = useState(fact.text);
-  const [subject, setSubject] = useState(about);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [text, setText] = useState(unsaved?.text ?? fact.text);
+  const [subject, setSubject] = useState(unsaved?.subject ?? about);
+  // The fact was rewritten under the edit: said, and saving once it is said writes over it.
+  const [problem, setProblem] = useState<string | null>(() => (unsaved && unsaved.version !== fact.version ? t.changedSince : null));
   const [saving, setSaving] = useState(false);
   const pencil = useRef<HTMLButtonElement>(null);
   const paragraph = useRef<HTMLParagraphElement>(null);
@@ -89,14 +93,21 @@ function Row({ fact, fresh, showSubject, subjects, projectId, onChanged }: RowPr
     return () => watch.disconnect();
   }, [expanded, editing, fact.text]);
 
+  /** The fields as they stand now, kept until saved or given up. */
+  const keep = (field: "text" | "about", nextText: string, nextSubject: string) =>
+    keepUnsavedFact(projectId, fact.name, { field, text: nextText, subject: nextSubject, version: fact.version });
+
   const open = (field: "text" | "about") => {
+    const nextSubject = field === "about" ? "" : about;
     setText(fact.text);
-    setSubject(field === "about" ? "" : about);
+    setSubject(nextSubject);
     setProblem(null);
+    keep(field, fact.text, nextSubject);
     setEditing(field);
   };
   /** Gives the edit up: the keyboard goes back to the pencil that opened it. */
   const close = () => {
+    dropUnsavedFact(projectId, fact.name);
     setEditing(null);
     setProblem(null);
     requestAnimationFrame(() => pencil.current?.focus());
@@ -114,6 +125,7 @@ function Row({ fact, fresh, showSubject, subjects, projectId, onChanged }: RowPr
         onChanged();
         return;
       }
+      dropUnsavedFact(projectId, fact.name);
       setEditing(null);
       onChanged();
     } catch (failure) {
@@ -162,7 +174,10 @@ function Row({ fact, fresh, showSubject, subjects, projectId, onChanged }: RowPr
           onChange={(event) => {
             setText(event.target.value);
             setProblem(null);
+            keep(editing, event.target.value, subject);
           }}
+          // The caret after the last word, not before the first.
+          onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
@@ -181,7 +196,10 @@ function Row({ fact, fresh, showSubject, subjects, projectId, onChanged }: RowPr
             maxLength={MAX_ABOUT_CHARS}
             list={listId}
             value={subject}
-            onChange={(event) => setSubject(event.target.value)}
+            onChange={(event) => {
+              setSubject(event.target.value);
+              keep(editing, text, event.target.value);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 event.preventDefault();
