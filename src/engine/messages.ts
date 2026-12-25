@@ -145,7 +145,7 @@ export const engineMessages = defineMessages({
   /** The Add menu's row (src/agents/AgentMenu.tsx). */
   menu: {
     openConversation: "Open a conversation…",
-    openConversationHint: "a chat or a saved session, with its history",
+    openConversationHint: "Go on with an earlier one",
   },
   /** The picker of "Open a conversation…" (`@/agents/ConversationPicker`). */
   picker: {
