@@ -123,7 +123,11 @@ fn call_in(json: &Value, home: Option<&str>, chat: bool, windows: bool) -> Optio
 /// A file written: its folder. None for a note of the project.
 fn written(file: String) -> Option<Sign> {
     let folder = parent(&file)?;
-    (!file.contains(NOTES)).then(|| Sign {
+    // The worktrees are in the same folder as the notes, unless the person chose another (`worktrees::home`).
+    let note = file
+        .rsplit_once(NOTES)
+        .is_some_and(|(_, rest)| !rest.starts_with("worktrees/") || rest.contains("/.scratch/"));
+    (!note).then(|| Sign {
         folder: folder.to_string(),
         works: true,
     })

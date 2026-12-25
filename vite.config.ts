@@ -8,6 +8,8 @@ import { excalidrawNodeLinkIcons } from "./scripts/excalidraw-link-icon.mjs";
 import { excalidrawIdleFrames } from "./scripts/excalidraw-idle-frames.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
+/** Where this checkout's agents work, by its whole path: a server run inside one of their worktrees still sees its own files. */
+const agentsFolder = fileURLToPath(new URL("./.dummyplane/worktrees", import.meta.url)).replace(/\\/g, "/");
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
@@ -37,9 +39,9 @@ export default defineConfig(() => ({
     strictPort: true,
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
-    watch: { ignored: ["**/src-tauri/**", "**/vendor/**"] },
+    watch: { ignored: ["**/src-tauri/**", "**/vendor/**", `${agentsFolder}/**`] },
   },
-  // Agents' worktrees live under .claude/: their copies of the tests are not ours; vendor/ holds T3 Code's, run by its own build.
+  // Agents' worktrees live under .dummyplane/worktrees/, some under .claude/: their copies of the tests are not ours; vendor/ holds T3 Code's, run by its own build.
   // OpenUI's kit ships its components as ES modules with extensionless imports, which Node cannot load: Vite reads them.
-  test: { exclude: [...configDefaults.exclude, ".claude/**", "vendor/**"], server: { deps: { inline: [/@openuidev\//] } } },
+  test: { exclude: [...configDefaults.exclude, ".claude/**", ".dummyplane/worktrees/**", "vendor/**"], server: { deps: { inline: [/@openuidev\//] } } },
 }));

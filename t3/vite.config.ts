@@ -184,6 +184,29 @@ function patchesPlugin(): Plugin {
   };
 }
 
+/**
+ * The styles our patches use: Tailwind reads the vendored files as they stand on disk, never the edits above, so a class
+ * no upstream file has would be left out of the stylesheet without a word. The patches' new lines are written to a file
+ * it is told to read. First in the list too: before Tailwind compiles the sheet.
+ */
+function patchStylesPlugin(): Plugin {
+  const sheet = norm(path.join(vendor, "apps", "web", "src", "index.css"));
+  const lines = path.join(root!, "t3", ".cache", "patched-lines.txt");
+  return {
+    name: "dummyplane:patch-styles",
+    enforce: "pre",
+    transform: {
+      order: "pre",
+      handler(code, id) {
+        if (norm(id.split("?")[0]) !== sheet) return null;
+        fs.mkdirSync(path.dirname(lines), { recursive: true });
+        fs.writeFileSync(lines, Object.values(manifest.patches ?? {}).flatMap(({ edits }) => edits.map(([, ours]) => ours)).join("\n"));
+        return { code: `${code}\n@source ${JSON.stringify(lines.replace(/\\/g, "/"))};\n`, map: null };
+      },
+    },
+  };
+}
+
 const flat = (plugins: unknown[]): unknown[] => plugins.flatMap((p) => (Array.isArray(p) ? flat(p) : [p]));
 
 export default defineConfig(async (env) => {
@@ -220,7 +243,7 @@ export default defineConfig(async (env) => {
   }
   return {
     ...config,
-    plugins: [overridesPlugin(), ...(plain ? [] : [patchesPlugin()]), ...(plugins as Plugin[]), ...(plain ? [] : [brandPlugin(), leaveOutPlugin(), bridgePlugin(), ourFilesPlugin()])],
+    plugins: [overridesPlugin(), ...(plain ? [] : [patchesPlugin(), patchStylesPlugin()]), ...(plugins as Plugin[]), ...(plain ? [] : [brandPlugin(), leaveOutPlugin(), bridgePlugin(), ourFilesPlugin()])],
     // Workers and the second page are bundled apart: renamed the same.
     worker: {
       ...config.worker,

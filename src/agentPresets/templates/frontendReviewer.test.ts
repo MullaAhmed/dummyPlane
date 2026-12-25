@@ -154,7 +154,7 @@ describe("Frontend reviewer template", () => {
       expect(text).toMatch(/WITHOUT a filename/);
       expect(text).toMatch(/never launch a project's real desktop app/);
       expect(text).toMatch(/Install nothing/);
-      expect(text).toMatch(/never in the repo/);
+      expect(text).toMatch(/in your scratch folder, never among the project's files/);
     });
 
     it("write no template or path of this machine, and no unclosed code fence", () => {

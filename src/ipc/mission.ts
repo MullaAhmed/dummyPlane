@@ -43,7 +43,7 @@ export interface Cleanup {
 /** The files a cleanup moved out of a worktree before removing it: ignored files nothing makes again, and `.env*`. */
 export interface Moved {
   worktree: string;
-  /** `<project>.worktrees\.kept\<worktree>`. */
+  /** `.kept\<worktree>`, beside the worktree. */
   folder: string;
   /** The first few, as git names them (a folder moved whole ends in `/`); `count` counts them all. */
   files: string[];
@@ -53,6 +53,8 @@ export interface Moved {
 /** A worktree of a past mission, and what "Clean up leftovers" would do with it. */
 export interface LeftoverWorktree {
   name: string;
+  /** Its folder, whole: a project's worktrees may stand in several places. */
+  path: string;
   branch: string;
   /** Why it stays as it is; none when it goes. */
   kept?: string;

@@ -87,6 +87,7 @@ fn told(app: &AppHandle, spec: &KitSpec, rules: Option<&str>, hold: &Hold) -> St
         None => memory::launch_block(&global, "", &[]),
     };
     let preset = spec.choices.as_ref().and_then(|c| c.preset.as_ref());
+    let scratch = prompts::scratch_among(spec.add_dirs.iter().map(PathBuf::as_path));
     let prompt = format!(
         "{}\n\n{}",
         presets::prompt(
@@ -98,6 +99,7 @@ fn told(app: &AppHandle, spec: &KitSpec, rules: Option<&str>, hold: &Hold) -> St
         ),
         chat_note(crate::browser::native_on())
     );
+    let prompt = prompts::with_scratch(&prompt, scratch);
     let prompt = hold.after(&memory::with_block(&prompt, block.as_deref()));
     extensions::with_answer_style(&prompt, rules)
 }
@@ -369,6 +371,16 @@ pub async fn engine_chat_kit(
                 cwd: folder.clone(),
                 ..choices
             });
+        // Where its temporary files go. The Decider writes none; a Fleet's and a Manager's sub-agents have their own kits.
+        if !matches!(
+            role,
+            Some(KitRole::Decider | KitRole::Fleet | KitRole::Manager)
+        ) {
+            add_dirs.extend(crate::worktrees::scratch_files::for_launch(
+                project.as_deref(),
+                &folder,
+            ));
+        }
         // In any order, the same kit.
         add_dirs.sort();
         add_dirs.dedup();

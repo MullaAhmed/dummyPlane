@@ -1205,6 +1205,7 @@ fn letters_for(sink: &dyn HookSink, node: &str, json: &Value) -> Option<Value> {
 /// panic here must not read as a guard that failed.
 fn tell_work(sink: &dyn HookSink, node_id: &str, json: &Value, home: Option<&str>, chat: bool) {
     let told = catch_unwind(AssertUnwindSafe(|| {
+        crate::worktrees::scratch_files::note(node_id, json, home);
         if let Some(call) = workplace::call_of(json, home, chat) {
             sink.worked(node_id, call);
         }

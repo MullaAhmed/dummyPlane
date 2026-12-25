@@ -6,7 +6,7 @@ import { agentMessages } from "./messages";
 import { worktreeMessages } from "./worktreeMessages";
 
 /*
- * make_worktree: a git worktree for an agent, of any CLI, in the one folder of its project's (`<project>.worktrees`),
+ * make_worktree: a git worktree for an agent, of any CLI, in the one folder of its project's (`src-tauri/src/worktrees/home.rs`),
  * where the missions' are. An agent's only: a Fleet and a Manager do not work in the files.
  */
 

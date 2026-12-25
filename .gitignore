@@ -38,6 +38,7 @@ public/fonts/
 
 # Worktrees of parallel agents
 .claude/worktrees/
+.dummyplane/worktrees/
 .claude/
 .context/
 scripts/media

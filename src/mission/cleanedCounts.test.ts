@@ -25,7 +25,7 @@ describe("what a clean-up says, as counts (audit 3 F-11)", () => {
 });
 
 describe("what the leftovers' question promises, counted", () => {
-  const wt = (name: string, over: object = {}) => ({ name, branch: `dummyplane/${name}`, wip: false, moves: [], moveCount: 0, gone: false, ...over });
+  const wt = (name: string, over: object = {}) => ({ name, path: `C:/w/${name}`, branch: `dummyplane/${name}`, wip: false, moves: [], moveCount: 0, gone: false, ...over });
 
   it("counts what goes (and how much of it holds work to save) and what stays with why", () => {
     const plan = planOf({

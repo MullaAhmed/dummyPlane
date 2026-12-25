@@ -1,14 +1,12 @@
-//! The worktree an agent asks for with the MCP tool `make_worktree`: in the one folder of the project's worktrees,
-//! `<project>.worktrees`, where the missions' are, so that none is made all over the disk.
+//! The worktree an agent asks for with the MCP tool `make_worktree`: in the one folder where the project's agents work
+//! (`worktrees::home`), where the missions' are, so that none is made all over the disk.
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::{
-    Filling, On, add_worktree, branch_exists, git, native, no_commit, plain, same_folder,
-    worktrees_folder,
-};
+use super::{Filling, On, add_worktree, branch_exists, git, native, no_commit, plain, same_folder};
+use crate::worktrees::home;
 
 /// A file of git's own folder of a worktree (`.git/worktrees/<name>`): the id of the node whose agent asked for it. The
 /// delete guard reads it (`delete_guard`): an agent clears build output in a worktree of its own, in no other. It is
@@ -33,7 +31,7 @@ pub struct Made {
 }
 
 /// The main checkout of the repository `folder` is in, also when `folder` is in a linked worktree of it: its worktrees
-/// go beside the project, never in a `<worktree>.worktrees`. Elsewhere than in an ordinary repository (a submodule, a
+/// go with the project's, never in a folder of the worktree's own. Elsewhere than in an ordinary repository (a submodule, a
 /// git folder kept apart), the root of the folder's own checkout.
 fn main_checkout(folder: &Path) -> Result<PathBuf, String> {
     let outside = |_| format!("The folder {} is not a git repository.", folder.display());
@@ -85,9 +83,9 @@ fn verified_checkout(folder: &Path) -> Option<PathBuf> {
     (named == real(&dotgit)?).then(|| common.parent().map(Path::to_path_buf))?
 }
 
-/// What reading the project of `folder` takes in, each as its real path: its main checkout (`verified_checkout`) and the
-/// folder of its worktrees beside it, `<project>.worktrees` (for those made later too), unless that is a junction
-/// to somewhere else. Never what git lists elsewhere: git names whatever folder a `.git/worktrees/<id>/gitdir` file says,
+/// What reading the project of `folder` takes in, each as its real path: its main checkout (`verified_checkout`), first,
+/// and the folders of its worktrees (`home::homes`: the one of the new ones, made or not yet, and the others that are
+/// there), but one that is a junction to somewhere else. Never what git lists elsewhere: git names whatever folder a `.git/worktrees/<id>/gitdir` file says,
 /// and one planted there would hand the user's own folders (`.ssh`, say) to a reader that asks about nothing.
 /// None outside a repository.
 pub fn project_folders(folder: &Path) -> Vec<PathBuf> {
@@ -95,13 +93,14 @@ pub fn project_folders(folder: &Path) -> Vec<PathBuf> {
         return Vec::new();
     };
     let mut folders = vec![root.clone()];
-    if let Ok(home) = worktrees_folder(&root) {
+    for (at, home) in home::homes(&root).into_iter().enumerate() {
         match (home.exists(), real(&home)) {
             (true, Some(real)) if same_folder(&real.to_string_lossy(), &home) => folders.push(real),
             // A junction to somewhere else, or one that cannot be read: nothing of it is read unasked.
             (true, _) => {}
             // None made yet: the rule waits for the first.
-            (false, _) => folders.push(home),
+            (false, _) if at == 0 => folders.push(home),
+            (false, _) => {}
         }
     }
     folders
@@ -135,7 +134,7 @@ pub fn make(
         return Err("The name needs letters or digits: it names the folder.".to_string());
     }
     let root = main_checkout(folder)?;
-    let dir = worktrees_folder(&root)?;
+    let dir = home::home(&root);
     let path = dir.join(&slug);
     crate::git::writable(&root).map_err(|err| {
         format!(
@@ -200,30 +199,25 @@ pub fn make(
 pub const WARM_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
 
 /// The worktree `worktree` (its path, or its name in the project's folder of worktrees; by default the one `folder` is
-/// in) as `warm_worktree` and the page may copy into: a worktree of the project `folder` is in, in its
-/// `<project>.worktrees`, that this copy of the app made. Answers the project's checkout, that folder, and its path.
+/// in) as `warm_worktree` and the page may copy into: a worktree of the project `folder` is in, in a folder of its
+/// worktrees, that this copy of the app made. Answers the project's checkout, that folder, and its path.
 pub fn own_worktree(
     folder: &Path,
     worktree: Option<&str>,
 ) -> Result<(PathBuf, PathBuf, PathBuf), String> {
     let root = main_checkout(folder)?;
-    let dir = worktrees_folder(&root)?;
     let path = match worktree.map(str::trim).filter(|w| !w.is_empty()) {
         Some(given) if Path::new(given).is_absolute() => native(given),
-        Some(name) => dir.join(name),
+        Some(name) => home::home_with(&root, name).join(name),
         None => native(&git(folder, &["rev-parse", "--show-toplevel"])?),
     };
     let shown = path.display().to_string();
-    let parent = path
-        .parent()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    if !same_folder(&parent, &dir) {
+    let Some(dir) = home::home_of(&root, &path) else {
         return Err(format!(
             "{shown} is not in this project's folder of worktrees ({}): only those are copied into.",
-            dir.display()
+            home::home(&root).display()
         ));
-    }
+    };
     let listed = crate::worktrees::safe::listed_worktrees(&root)?;
     if !listed
         .iter()
@@ -290,7 +284,11 @@ mod tests {
             return;
         };
         let made = make(&proj, "n1", "Warm cache", None, None, false).unwrap();
-        let home = parent.path().join("proj.worktrees");
+        let home = parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         assert!(same(&made.path, home.join("warm-cache")));
         assert_eq!(made.branch, "warm-cache");
         let at = Path::new(&made.path);
@@ -330,7 +328,11 @@ mod tests {
         std::fs::write(planted.join("commondir"), "../..\n").unwrap();
         let listed = git(&proj, &["worktree", "list", "--porcelain"]).unwrap();
         assert!(listed.contains("elsewhere"), "{listed}");
-        let home = parent.path().join("proj.worktrees");
+        let home = parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         // The same from the checkout and from a worktree of it.
         for folder in [proj.as_path(), Path::new(&inside.path)] {
             let folders = project_folders(folder);
@@ -364,7 +366,8 @@ mod tests {
         };
         let elsewhere = parent.path().join("elsewhere");
         std::fs::create_dir(&elsewhere).unwrap();
-        let link = parent.path().join("proj.worktrees");
+        std::fs::create_dir(proj.join(".dummyplane")).unwrap();
+        let link = proj.join(".dummyplane").join("worktrees");
         let made = std::process::Command::new("cmd")
             .args(["/c", "mklink", "/J"])
             .arg(&link)
@@ -386,7 +389,11 @@ mod tests {
         let inside = Path::new(&first.path).join("sub");
         std::fs::create_dir(&inside).unwrap();
         commit(Path::new(&first.path), "b.txt", "b\n", "on first");
-        let home = parent.path().join("proj.worktrees");
+        let home = parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         for (folder, name) in [(Path::new(&first.path), "second"), (&inside, "third")] {
             let made = make(folder, "n1", name, None, None, false).unwrap();
             assert!(same(&made.path, home.join(name)), "{}", made.path);
@@ -446,7 +453,11 @@ mod tests {
             let refused = make(&proj, "n1", name, branch, base, false).unwrap_err();
             assert!(refused.contains(why), "{name}: {refused}");
         }
-        let home = parent.path().join("proj.worktrees");
+        let home = parent
+            .path()
+            .join("proj")
+            .join(".dummyplane")
+            .join("worktrees");
         assert!(!home.join("x").exists());
         let plain = parent.path().join("plain");
         std::fs::create_dir(&plain).unwrap();

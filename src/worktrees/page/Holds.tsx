@@ -5,7 +5,7 @@ import { diskSize, worktreesMessages as t } from "./messages";
 import { asideFolder, ignoredOf } from "./view";
 
 /** What git does not have in a worktree, and what becomes of each when it is removed: said before, in the list and in the question. */
-export function Holds({ offer, keptFolder, size }: { offer: Offer; keptFolder: string; size: Rebuildable | "failed" | undefined }) {
+export function Holds({ offer, size }: { offer: Offer; size: Rebuildable | "failed" | undefined }) {
   const { aside, copies, unlisted } = ignoredOf(offer);
   const measured = size === "failed" ? undefined : size;
   // The app measured them: the largest first, each with its size. Until then their names alone.
@@ -15,7 +15,7 @@ export function Holds({ offer, keptFolder, size }: { offer: Offer; keptFolder: s
   return (
     <div className="flex flex-col gap-3">
       {aside.length + unlisted > 0 && (
-        <Files data="aside" title={t.keptAside} hint={t.keptAsideIn(asideFolder(keptFolder, offer.name))} files={aside}>
+        <Files data="aside" title={t.keptAside} hint={t.keptAsideIn(asideFolder(offer.path))} files={aside}>
           {unlisted > 0 && <p className="text-xs leading-4 text-dp-text">{t.cut(unlisted)}</p>}
         </Files>
       )}

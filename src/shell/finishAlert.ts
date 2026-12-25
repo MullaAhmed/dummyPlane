@@ -5,6 +5,8 @@ import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { notifyPerson } from "@/app/osNotify";
 import { askedWords } from "@/agents/asksPerson";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
+import { plainError } from "@/chat/plainError";
+import { chatMessages } from "@/chat/messages";
 import { hasSpawnedAtWork } from "@/agents/spawnFamily";
 import { MAX_SUMMARY, summaryLine } from "@/agents/summaryLine";
 import { anyAgent, type OpenAgent } from "@/agents/waitingAgents";
@@ -57,6 +59,8 @@ interface Turn {
    * so a short wrap-up after long work still alerts.
    */
   held: boolean;
+  /** Seen out of idle: a chat only read back as failed (at app start) has no turn to tell of. */
+  ran?: boolean;
   /** The idle that may end it, confirmed after SETTLE_MS. */
   settling?: ReturnType<typeof setTimeout>;
 }
@@ -182,7 +186,21 @@ function settle(nodeId: string) {
   const turn = turns.get(nodeId);
   if (!turn) return;
   turn.settling = undefined;
-  if (agentActivityStore.getState().activities[nodeId]?.activity !== "idle") return;
+  const activity = agentActivityStore.getState().activities[nodeId];
+  if (activity?.activity !== "idle") return;
+  // A turn that failed is that before all else: not "Ready", nor a question it asked before it broke, whatever it
+  // worked and whoever answers for the person.
+  if (activity.failed !== undefined) {
+    turns.delete(nodeId);
+    const reason = plainError(activity.failed)?.title ?? activity.failed;
+    if (turn.told === undefined && turn.ran) void alert(nodeId, "failed", reason.trim() || messages(chatMessages).runFailed).catch(warn);
+    return;
+  }
+  // Cut off: nothing finished and nothing asked, and the person may have pressed Stop themselves.
+  if (activity.interrupted) {
+    turns.delete(nodeId);
+    return;
+  }
   // A turn that ends on a question to the person calls them back, however short and even while its sub-agents work.
   // An autonomous agent's is the Decider's first (`deciderTakesTurn` below), told only if it goes back to them.
   if (turn.told === undefined && !deciderWaitsStore.getState().autonomous[nodeId] && askIfAsked(nodeId)) {
@@ -208,6 +226,7 @@ function changed(nodeId: string, before: AgentActivity | undefined, now: AgentAc
   const starts = !pausing && (before === undefined || before.activity === "idle") && now.activity !== "idle";
   if (!turn || (starts && !turn.held)) turn = { worked: 0, held: false };
   turns.set(nodeId, turn);
+  turn.ran ||= now.activity !== "idle" || (before !== undefined && before.activity !== "idle");
   if (before?.activity === "working") turn.worked += Math.max(0, now.since - before.since);
   if (now.activity === "idle") turn.settling = setTimeout(() => settle(nodeId), SETTLE_MS);
   // Out of idle: the person answered its question, or it went on by itself.
@@ -230,7 +249,7 @@ function finished({ nodeId, state, summary }: FinishSignal) {
 
 /**
  * Alerts when a main agent finishes: it reports (done, blocked, failed), its
- * Fleet ends the mission, or its turn ends after at least MIN_WORK_MS of work.
+ * Fleet ends the mission, its turn fails, or its turn ends after at least MIN_WORK_MS of work.
  * One alert per finish. Installed after the activity snapshot, so a reload
  * does not replay the turns already over. Off with "Alert when an agent finishes".
  * An autonomous agent's turn that ends on a question the Decider takes says

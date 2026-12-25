@@ -286,7 +286,11 @@ fn walk(
             format!("{prefix}/{name}")
         };
         if kind.is_dir() {
-            if GENERATED.contains(&name.as_str()) || PRIVATE_FOLDERS.contains(&name.as_str()) {
+            // The agents' folder by default (`worktrees::home`): whole copies of the project, and temporary files.
+            if GENERATED.contains(&name.as_str())
+                || PRIVATE_FOLDERS.contains(&name.as_str())
+                || path == ".dummyplane/worktrees"
+            {
                 continue;
             }
             if out.len() >= max {
@@ -1066,10 +1070,12 @@ mod tests {
             ("node_modules/dep/index.js", b"x"),
             ("target/debug/app.exe", b"x"),
             (".git/config", b"x"),
+            (".dummyplane/worktrees/fix/a.txt", b"x"),
         ]);
         assert_eq!(
             entries(dir.path()),
             [
+                (".dummyplane".to_string(), "dir"),
                 ("a.txt".to_string(), "file"),
                 ("sub".to_string(), "dir"),
                 ("sub/b.txt".to_string(), "file")

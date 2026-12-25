@@ -12,6 +12,7 @@ import { agentActivityStore, personActivities } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { nodesStore } from "@/store/nodes";
+import { textQuestionsStore } from "@/store/textQuestions";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { shellMessages } from "./messages";
 
@@ -135,8 +136,10 @@ export function installWaitingAlerts(): () => void {
     if (now === previous) return;
     const before = previous;
     previous = now;
-    for (const [nodeId, { activity, decision, since }] of Object.entries(now)) {
+    for (const [nodeId, { activity, decision, since, asks }] of Object.entries(now)) {
       if (activity !== "waiting" || before[nodeId]?.activity === "waiting") continue;
+      // A question in its last reply is told as its turn ends (`./askedAlert`).
+      if (asks) continue;
       // A wait kept after a parent's pick of one part (`@/agents/dialogs` keepWaiting) was told as it began; one the
       // Decider hands back (read as with the Decider until then) is news.
       if (now[nodeId].kept && !before[nodeId]?.deciding) continue;
@@ -159,10 +162,12 @@ export function installWaitingAlerts(): () => void {
   const unsubscribe = agentActivityStore.subscribe(changed);
   const unsubscribeDecisions = fleetDecisionsStore.subscribe(changed);
   const unsubscribeDecider = deciderWaitsStore.subscribe(changed);
+  const unsubscribeQuestions = textQuestionsStore.subscribe(changed);
   return () => {
     unsubscribe();
     unsubscribeDecisions();
     unsubscribeDecider();
+    unsubscribeQuestions();
     for (const nodeId of [...later.keys()]) cancel(nodeId);
     stopClicks();
   };

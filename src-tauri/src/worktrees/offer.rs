@@ -367,7 +367,7 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
     offer
 }
 
-/// Every worktree of the project's folder of worktrees, read only. `base`: the branch the project merges into, none
+/// Every worktree in the project's folders of worktrees (`home::homes`), read only. `base`: the branch the project merges into, none
 /// for its default one.
 pub fn offers(
     project: &Path,
@@ -376,6 +376,7 @@ pub fn offers(
     saved: &Saved,
 ) -> Result<Offers, String> {
     let (root, dir) = locate(project)?;
+    let homes = super::home::homes(&root);
     let listed = listed_worktrees(&root)?;
     let question = Question {
         root: &root,
@@ -392,7 +393,8 @@ pub fn offers(
             let parent = PathBuf::from(&l.path)
                 .parent()
                 .map(|p| p.to_string_lossy().into_owned());
-            parent.is_some_and(|p| same_folder(&p, &dir)) && !same_folder(&l.path, &root)
+            parent.is_some_and(|p| homes.iter().any(|home| same_folder(&p, home)))
+                && !same_folder(&l.path, &root)
         })
         .collect();
     let worktrees = in_parallel(&ours, |listed| judge(&question, listed));

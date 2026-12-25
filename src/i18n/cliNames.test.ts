@@ -30,7 +30,7 @@ const ALLOWED: Record<string, { max: number; reason: Reason; why: string }> = {
   "agents/messages.ts": { max: 10, reason: "claude-feature", why: "Remote Control is Claude's (claude.ai); Ollama's own server and model names" },
   "canvas/messages.ts": { max: 10, reason: "claude-feature", why: "Claude's folder, settings, built-in skills and plugins, the claude.ai connectors" },
   "commands/catalog/messages.ts": { max: 2, reason: "product-name", why: "Launch Ollama, and the Claude accounts command (listed only where Claude is installed)" },
-  "engine/messages.ts": { max: 3, reason: "claude-feature", why: "Continue as chat carries Claude's own conversations: another CLI's, or Claude on Ollama, stays a terminal" },
+  "engine/messages.ts": { max: 2, reason: "claude-feature", why: "Continue as chat carries Claude's own conversations: another CLI's, or Claude on Ollama, stays a terminal" },
   "home/messages.ts": { max: 2, reason: "product-name", why: "the CLIs dummyPlane can install, as examples; and Home's week figure, which is Claude's plan limit alone" },
   "mcp/messages.ts": { max: 30, reason: "agent-facing", why: "tool descriptions and refusals agents read: AN-11 takes the session's CLI word" },
   "mcp/conversationMessages.ts": { max: 2, reason: "agent-facing", why: "open_conversation opens Claude's saved sessions, and refuses one a running claude holds" },
@@ -46,7 +46,7 @@ const ALLOWED: Record<string, { max: number; reason: Reason; why: string }> = {
 const DATA = new Set(["agents/catalog.ts", "agents/installCommands.ts", "agents/marks/paths.ts"]);
 
 /** The most strings the list lets through: it only goes down. */
-const TOTAL = 100;
+const TOTAL = 99;
 
 /** Strings and JSX text of a file that name a CLI, comments and tests left out. */
 function namingStrings(text: string): string[] {

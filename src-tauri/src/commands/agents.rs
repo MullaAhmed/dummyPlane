@@ -326,6 +326,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     // The sessions that took the past run's copies of the project's skills ended with it.
     let skills_dir = app.path().app_data_dir()?.join("skills-plugin");
     skills::clear_sessions(&skills_dir);
+    // Where the projects' agents work: the guard reads it, and so does each launch.
+    crate::worktrees::commands::read_folder(app);
     // Before anything writes settings or judges a command.
     delete_guard::own::protect(own_folders(
         &app.path().app_data_dir()?,
@@ -803,6 +805,41 @@ fn skills_project(app: &AppHandle, node_id: &str, cwd: &std::path::Path) -> Opti
         .or_else(|| skills::project_for_cwd(cwd))
 }
 
+/// Lets the agent that starts on node `node_id` write its temporary files where its project's go
+/// (`worktrees::scratch_files`): a folder more in what it may write beside its own. A session that reads only, and the
+/// Decider, write none.
+pub fn give_scratch(app: &AppHandle, node_id: &str, spec: &mut crate::pty::shell::SpawnSpec) {
+    let decider = spec.claude.as_ref().is_some_and(|claude| claude.decider);
+    if spec.role().reads_only() || decider {
+        return;
+    }
+    let cwd = PathBuf::from(&spec.cwd);
+    let lists = [
+        spec.claude.as_mut().map(|launch| &mut launch.add_dirs),
+        spec.codex.as_mut().map(|launch| &mut launch.add_dirs),
+        spec.launch.as_mut().map(|launch| &mut launch.add_dirs),
+    ];
+    if lists.iter().all(Option::is_none) {
+        return;
+    }
+    let project = skills_project(app, node_id, &cwd);
+    let Some(scratch) = crate::worktrees::scratch_files::for_launch(project.as_deref(), &cwd)
+    else {
+        return;
+    };
+    let scratch = scratch.to_string_lossy().into_owned();
+    for list in lists.into_iter().flatten() {
+        if !list.contains(&scratch) {
+            list.push(scratch.clone());
+        }
+    }
+}
+
+/// The scratch root `give_scratch` added to `dirs`.
+fn scratch_in(dirs: &[String]) -> Option<&std::path::Path> {
+    prompts::scratch_among(dirs.iter().map(std::path::Path::new))
+}
+
 /// The person's home folder, empty when the environment names none.
 pub(crate) fn user_home() -> PathBuf {
     std::env::var_os("USERPROFILE")
@@ -1262,20 +1299,23 @@ fn hooks_with(
                 // The memory after the role and the preset's instructions; the answer's style last, over all of it.
                 &extensions::with_answer_style(
                     &hold.after(&memory::with_block(
-                        &presets::prompt(
-                            &prompts::with_decider(
-                                prompts::with_fleet_type(
-                                    &prompts::with_presets_hint(
-                                        prompts::for_role(role),
+                        &prompts::with_scratch(
+                            &presets::prompt(
+                                &prompts::with_decider(
+                                    prompts::with_fleet_type(
+                                        &prompts::with_presets_hint(
+                                            prompts::for_role(role),
+                                            role,
+                                            claude.is_some_and(|c| c.presets_hint),
+                                        ),
                                         role,
-                                        claude.is_some_and(|c| c.presets_hint),
+                                        claude.and_then(|c| c.fleet_type.as_deref()),
                                     ),
-                                    role,
-                                    claude.and_then(|c| c.fleet_type.as_deref()),
+                                    claude.is_some_and(|c| c.decider),
                                 ),
-                                claude.is_some_and(|c| c.decider),
+                                preset,
                             ),
-                            preset,
+                            scratch_in(claude.map(|c| c.add_dirs.as_slice()).unwrap_or_default()),
                         ),
                         memory.as_deref(),
                     )),
@@ -1313,7 +1353,10 @@ fn hooks_with(
             };
             let role = launch.role;
             let prompt = hold.after(&skills::with_block(
-                &memory::with_block(&codex_prompt(launch), memory.as_deref()),
+                &memory::with_block(
+                    &prompts::with_scratch(&codex_prompt(launch), scratch_in(&launch.add_dirs)),
+                    memory.as_deref(),
+                ),
                 skills_block(project.as_deref(), launch.role, &hold.own_skills).as_deref(),
             ));
             let held: Option<&CodexHold> = match &hold.way {
@@ -1547,8 +1590,13 @@ fn gemini_hooks(
     if !gemini_extension::linked() || !hooks_server::valid_node_id(node_id) {
         return AgentHooks::default();
     }
+    let added = launch.map(|launch| launch.add_dirs.as_slice());
+    let told = prompts::with_scratch(
+        &gemini_prompt(launch),
+        scratch_in(added.unwrap_or_default()),
+    );
     let prompt = hold.after(&skills::with_block(
-        &memory::with_block(&gemini_prompt(launch), memory),
+        &memory::with_block(&told, memory),
         skills_said,
     ));
     let role_file = state.mcp_dir.join(format!("{node_id}.md"));

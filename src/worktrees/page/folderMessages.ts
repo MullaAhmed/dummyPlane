@@ -1,0 +1,45 @@
+import { defineMessages } from "@/i18n";
+import { plural } from "@/lib/format";
+
+/** Settings › Worktrees: the agents' folder, and their temporary files. */
+export const folderMessages = defineMessages({
+  title: "Agents' folder",
+  hint: "Agents put their worktrees and temporary files here, not elsewhere on your disk",
+  choose: "Choose a folder…",
+  open: "Show",
+  reset: "Use the default",
+  resetShared: "Use every project's",
+  source: {
+    project: "Set for this project",
+    everywhere: "Set for every project, with a folder for each",
+    default: "The default, inside the project. Git ignores it",
+  },
+  everyDefault: ".dummyplane/worktrees in each project",
+  overridden: "This project has its own folder, which stays",
+  stays: "Worktrees made before stay where they are",
+  refused: "This folder cannot be used",
+  failed: "Could not read the agents' folder",
+  pickFailed: "Could not open the folder picker",
+  openFailed: "Could not show the folder",
+  scratch: {
+    title: "Temporary files",
+    hint: "Logs, scripts and test files agents made, a folder for each agent or task",
+    none: "None",
+    failed: "Could not read the temporary files",
+    changed: (when: string) => `changed ${when}`,
+    heldBy: (names: readonly string[]) => `${names.join(", ")} ${names.length === 1 ? "is" : "are"} at work with it`,
+    fresh: "Changed just now, an agent may be using it",
+    size: (size: string, atLeast: boolean) => (atLeast ? `at least ${size}` : size),
+    more: (count: number) => `Show ${count} more`,
+    open: (name: string) => `Show ${name}`,
+    remove: "Remove…",
+    removeOf: (name: string) => `Remove ${name}`,
+    removing: "Removing…",
+    ask: (name: string) => `Remove ${name}?`,
+    askBody: (size: string) => `The folder and all that is in it (${size}) are deleted, for good. No worktree is touched.`,
+    yes: "Remove",
+    cancel: "Cancel",
+    stayed: (name: string) => `${name} was not removed`,
+    total: (count: number, size: string) => `${plural(count, "folder", "folders")} · ${size}`,
+  },
+});
