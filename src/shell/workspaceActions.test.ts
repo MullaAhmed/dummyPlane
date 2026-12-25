@@ -164,9 +164,12 @@ it("offers an Undo that puts the tab back in its place", async () => {
   await closeCanvas(tab("w1"));
   const [title, options] = told.mock.calls[0] as unknown as [string, { action: { onClick: () => void } }];
   expect(title).toBe("“Sign-in” is closed");
+  const gone = vi.spyOn(toast, "dismiss");
   options.action.onClick();
   await vi.waitFor(() => expect(open()).toEqual(["w1", "w2"]));
   expect(workspacesStore.getState().activeId).toBe("w1");
+  // Open again, nothing is left to undo.
+  await vi.waitFor(() => expect(gone).toHaveBeenCalledWith("canvas-closed:w1"));
 });
 
 it("closes once for two presses, and never the last open canvas", async () => {

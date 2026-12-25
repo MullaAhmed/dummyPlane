@@ -5,6 +5,7 @@ import { FakeConnection } from "@/engine/ported/fakeConnection";
 import { superviseEngine, type EngineSupervisor } from "@/engine/supervisor";
 import { chatStore } from "@/engine/chatStore";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { canvasAgentsStore, knownNodes } from "@/agents/canvasAgents";
 import { forgetWorkspaces } from "./forget";
 
 const mocks = vi.hoisted(() => ({ link: null as unknown }));
@@ -60,7 +61,15 @@ it("keeps what was written in the chats of a closed canvas, and closes their bro
   nodesStore.setState({ nodes: { c: chat("w1", "t-c") } });
   chatStore.getState().setDraft("c", "not sent yet");
 
+  // Their rows, read for the roster before the canvas was: no agent is left to follow at any moment of the closing.
+  canvasAgentsStore.setState({ byProject: { p: { c: chat("w1", "t-c"), d: chat("w2", "t-d") } } });
+  const seen: string[][] = [];
+  const stop = nodesStore.subscribe((state) => void (Object.keys(state.nodes).length === 0 && seen.push(Object.keys(knownNodes()))));
   forgetWorkspaces(["w1"], { kept: true });
+  stop();
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((ids) => !ids.includes("c"))).toBe(true);
+  canvasAgentsStore.setState({ byProject: {} });
 
   expect(chatStore.getState().drafts.c).toBe("not sent yet");
   expect(nodesStore.getState().nodes).toEqual({});

@@ -12,6 +12,8 @@ import { nodesStore, terminalOf } from "@/store/nodes";
  */
 export function forgetWorkspaces(ids: string[], { kept = false }: { kept?: boolean } = {}) {
   for (const id of ids) {
+    // Before its nodes: without them the roster would take these rows for a canvas not read yet, and its chats for live ones.
+    forgetCanvasAgents(id);
     // First for a kept one: no watcher of the nodes that go can write to its scene, which is saved as it stood.
     if (kept) forgetScene(id);
     // Disposed of while their records are there: by its record a chat is told from a terminal, and its agent stopped.
@@ -24,7 +26,6 @@ export function forgetWorkspaces(ids: string[], { kept = false }: { kept?: boole
     }
     nodesStore.getState().forgetWorkspace(id);
     forgetScene(id);
-    forgetCanvasAgents(id);
   }
 }
 

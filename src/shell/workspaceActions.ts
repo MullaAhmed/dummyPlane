@@ -74,12 +74,15 @@ export async function closeCanvas(workspace: Workspace): Promise<boolean> {
     forgetWorkspaces([id], { kept: true });
     forgetEvents(nodeIds);
     // The Undo keeps an id and a place, never the scene: one kept would hold the whole canvas in memory.
-    toast.success(t.closed(name), { action: { label: t.undo, onClick: () => void reopenCanvas(id, { at }).catch(reopenFailed) } });
+    toast.success(t.closed(name), { id: closedToast(id), action: { label: t.undo, onClick: () => void reopenCanvas(id, { at }).catch(reopenFailed) } });
     return true;
   } finally {
     closing.delete(id);
   }
 }
+
+/** The message that a canvas is closed: gone once it is open again, however that was, since its Undo has nothing left to do. */
+const closedToast = (id: string) => `canvas-closed:${id}`;
 
 export const reopenFailed = (error: unknown) => void toastError(messages(shellMessages).tabs.reopenFailed, { error });
 
@@ -108,7 +111,9 @@ async function reopen(id: string, { at, nodeId }: { at?: number; nodeId?: string
   if (cachedElements(id)) forgetScene(id);
   nodesStore.getState().forgetWorkspace(id);
   if (nodeId) requestArrival(nodeTarget(id, nodeId, "", true));
-  return (await store().reopen(id, at)) !== null;
+  const opened = (await store().reopen(id, at)) !== null;
+  if (opened) toast.dismiss(closedToast(id));
+  return opened;
 }
 
 /** The last closed canvas (Ctrl+Shift+T). */
@@ -151,6 +156,7 @@ export async function deleteClosed(canvas: ClosedCanvas): Promise<boolean> {
   const lost = { boards: canvas.boards, notes: canvas.notes, chats: canvas.agents.length };
   if (!(await askDelete(canvas.name, lost, [], true))) return false;
   await store().removeClosed(canvas.id);
+  toast.dismiss(closedToast(canvas.id));
   const { forgetWritten } = await import("@/engine/chatSession");
   // No card comes back to these words any more.
   for (const agent of canvas.agents) forgetWritten(agent.id);
