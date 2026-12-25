@@ -95,18 +95,18 @@ it("counts working, waiting and active over the same agents of the workspace on 
   expect(probe.host.textContent).toBe("working 2 waiting 1 active 4");
   await probe.unmount();
 
-  // The panel's filters show the same numbers, and the title bar's Working count is the Working filter's: Ada and the Fleet.
+  // The panel's filters show the same numbers, and the title bar's two figures are the Working filter's (Ada and the Fleet) and the Waiting one's (Bob).
   const panel = await render(<AgentsPanel />);
   const bar = await render(<WorkingCount />);
   const filter = (id: string) => panel.host.querySelector<HTMLElement>(`[data-filter="${id}"]`)!.textContent!.replace(/\D+/g, "");
   expect([filter("working"), filter("waiting")]).toEqual(["2", "1"]);
-  expect(bar.host.querySelector("[data-working-count]")!.textContent).toBe(filter("working"));
+  expect(bar.host.querySelector("[data-working-count]")!.textContent).toBe(filter("working") + filter("waiting"));
   // It follows the agents: Cy goes to work, and the bar and the Working filter both say 3.
   await act(async () => agentActivityStore.getState().apply({ nodeId: "cy", activity: "working", since: 2 }));
   expect(filter("working")).toBe("3");
-  expect(bar.host.querySelector("[data-working-count]")!.textContent).toBe("3");
+  expect(bar.host.querySelector("[data-working-count]")!.textContent).toBe("31");
   await act(async () => agentActivityStore.getState().apply({ nodeId: "cy", activity: "idle", since: 3 }));
-  expect(bar.host.querySelector("[data-working-count]")!.textContent).toBe(filter("working"));
+  expect(bar.host.querySelector("[data-working-count]")!.textContent).toBe(filter("working") + filter("waiting"));
   await bar.unmount();
   // Under All, the busy console's row reads Working with the filled dot: it runs no agent, so no count takes it in.
   expect(agentsPanelStore.getState().filter).toBe("all");
