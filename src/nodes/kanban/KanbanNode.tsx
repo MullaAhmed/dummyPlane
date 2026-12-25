@@ -504,7 +504,7 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
-      <div ref={scroller} data-stacked={stacked || undefined} className={cn("flex min-h-0 flex-1", stacked ? "flex-col gap-2 overflow-x-hidden overflow-y-auto px-2 pt-1 pb-2" : "gap-3 overflow-x-auto overflow-y-hidden p-3")}>
+      <div ref={scroller} data-stacked={stacked || undefined} className={cn("flex min-h-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", !paned && "rounded-b-[11px]", stacked ? "flex-col gap-2 overflow-x-hidden overflow-y-auto px-2 pt-1 pb-2" : "gap-3 overflow-x-auto overflow-y-hidden p-3")}>
         {board.columns.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-xs text-dp-text-2">
             <p>{t.empty}</p>
