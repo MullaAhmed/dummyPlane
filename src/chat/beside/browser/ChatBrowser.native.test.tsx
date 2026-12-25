@@ -9,6 +9,8 @@ const world = vi.hoisted(() => ({
   agentsTabs: new Set<string>(),
   lockedTabs: new Set<string>(),
   dropped: new Map<string, number>(),
+  left: new Set<string>(),
+  openedShown: [] as unknown[][],
   closedStore: null as null | { setState: (state: { byThread: Record<string, string> }) => void; getState: () => { byThread: Record<string, string> } },
   nativeFollowed: [] as { threadId: string; folder: string }[],
   engineFollowed: [] as string[],
@@ -20,6 +22,10 @@ const world = vi.hoisted(() => ({
 }));
 vi.mock("@/ipc/nativeBrowser", async (original) => ({
   ...(await original<object>()),
+  nativeOpenShown: async (...args: unknown[]) => {
+    world.openedShown.push(args);
+    return { tabId: "new" };
+  },
   nativeOpen: async (...args: unknown[]) => {
     world.nativeOpened.push(args);
     return { tabId: "fresh" };
@@ -38,6 +44,7 @@ vi.mock("@/engine/browser/native", async () => {
   return {
     inAgentsProfile: (tabId: string) => world.agentsTabs?.has(tabId) ?? false,
     inLockedTab: (tabId: string) => world.lockedTabs?.has(tabId) ?? false,
+    lockLeftIn: (tabId: string) => world.left?.has(tabId) ?? false,
     popupsDroppedOf: (tabId: string) => world.dropped?.get(tabId) ?? 0,
     nativeClosedStore: (world.closedStore = createStore<{ byThread: Record<string, string> }>(() => ({ byThread: {} }))),
     forgetNativeClosed: (threadId: string) => {
@@ -122,6 +129,8 @@ beforeEach(() => {
   world.agentsTabs.clear();
   world.lockedTabs.clear();
   world.dropped.clear();
+  world.left.clear();
+  world.openedShown = [];
   world.closedStore?.setState({ byThread: {} });
   world.nativeOpened = [];
   world.nativeFollowed = [];
@@ -257,8 +266,9 @@ describe("the pane with the built-in browser", () => {
     expect(line?.getAttribute("role")).toBe("status");
     const open = [...host.querySelectorAll("button")].find((b) => b.textContent === "Open in a new tab")!;
     await act(async () => open.click());
-    // A tab of the person's own, at the same page: not the agent's.
-    await vi.waitFor(() => expect(world.nativeOpened).toEqual([["t-quill", "D:/proj", "https://example.com/docs", false]]));
+    // A tab of the person's own, at the same page: not the agent's, nor an address the person typed.
+    await vi.waitFor(() => expect(world.openedShown).toEqual([["t-quill", "D:/proj", "https://example.com/docs"]]));
+    expect(world.nativeOpened).toEqual([]);
   });
 
   it("offers no new tab of the person's on a tab an agent works in on its own: its address is the agent's", async () => {
@@ -278,6 +288,15 @@ describe("the pane with the built-in browser", () => {
     await act(async () => world.tell!([tab("a", { title: "Title a" }), tab("robot", { runtime: "server", automationOwner: "t-quill", reveal: true })]));
     expect(host.textContent).toContain("because an agent works in it");
     expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Open in a new tab")).toBe(false);
+  });
+
+  it("says when an agent's lock may have left something in the page, with a reload", async () => {
+    await withTab();
+    expect(host.textContent).not.toContain("yours alone again");
+    world.left.add("a");
+    await act(async () => world.tell!([tab("a", { title: "again" })]));
+    expect(host.textContent).toContain("An agent could not work in this tab, so it is yours alone again");
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Reload")).toBe(true);
   });
 
   it("says when the page asked for windows that were not opened", async () => {

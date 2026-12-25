@@ -102,6 +102,23 @@ pub(super) fn frame_steps(
         .collect()
 }
 
+/// A load of a tab's own page begins: whether its request goes with the host's token (never which one), and what the
+/// browser says it is.
+pub(super) fn note_navigation(uri: &str, redirected: bool, kind: i32, token: bool) {
+    log(
+        "navigation",
+        json!({ "uri": uri, "redirected": redirected, "kind": kind, "token": token }),
+    );
+}
+
+/// A document's request leaves: whether it still had a token of another's, and whether it got its own.
+pub(super) fn note_request(uri: &str, stale: bool, token: bool) {
+    log(
+        "request",
+        json!({ "uri": uri, "stale": stale, "token": token }),
+    );
+}
+
 /// What the next tabs of the check are locked with (the command `locks`), for the controls: `personal`, nothing, as a
 /// person's tab in the app (no page of the check asks for a passkey, so none reaches Windows); `script`, the agents' script
 /// left out ("none") or read from a file, to compare two of them.
@@ -493,6 +510,19 @@ pub fn dispatch(c: Value) -> Value {
             let l = LOG.lock().unwrap_or_else(|e| e.into_inner());
             json!({ "n": l.len(), "items": l[since.min(l.len())..].to_vec() })
         }
+        // A script in a page for the check's own eyes, as the host runs one: no agent's call, so it is not refused in a tab
+        // agents get nothing of.
+        "peek" => {
+            let tab = match tab_of(&id) {
+                Ok(tab) => tab,
+                Err(e) => return e,
+            };
+            let js = c["js"].as_str().unwrap_or("").to_string();
+            match block(host::on_ui(&app, move |reply| host::peek(&tab, &js, reply))) {
+                Ok(v) => json!({ "ok": true, "result": v }),
+                Err(e) => err(e),
+            }
+        }
         "holdframes" => {
             HOLD_FRAMES.store(
                 c["on"].as_bool().unwrap_or(true),
@@ -540,11 +570,20 @@ pub fn dispatch(c: Value) -> Value {
             // The host's own `open`, with the project's profile or its agents' (`"agents": true`): the check stands in for
             // the guard, which decides that under Full auto.
             let agents = c["agents"].as_bool().unwrap_or(false);
+            let shown = c["shown"].as_bool().unwrap_or(false);
             if let Err(e) = ensure_context(&app) {
                 return err(e);
             }
             match block(host::on_ui(&app, move |reply| {
-                host::open("check".into(), folder, Some(url), by_agent, agents, reply)
+                host::open(
+                    "check".into(),
+                    folder,
+                    Some(url),
+                    by_agent,
+                    agents,
+                    shown,
+                    reply,
+                )
             })) {
                 Ok(tab) => {
                     let tab_id = tab["tabId"].as_str().unwrap_or("").to_string();
@@ -905,6 +944,7 @@ pub fn dispatch(c: Value) -> Value {
                 Some(url),
                 Some(true),
                 Some(call),
+                None,
             )) {
                 Ok(tab) => {
                     let tab_id = tab["tabId"].as_str().unwrap_or("").to_string();
@@ -1018,6 +1058,7 @@ fn raw(cmd: &str, a: Value) -> Value {
             a["url"].as_str().map(String::from),
             a["openedByAgent"].as_bool(),
             a["call"].as_str().map(String::from),
+            a["shown"].as_bool(),
         ))),
         "browser_native_tabs" => answer(block(commands::browser_native_tabs(
             app,

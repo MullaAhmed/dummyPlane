@@ -271,6 +271,37 @@ pub fn browser_off(on: bool) -> Result<(), &'static str> {
     }
 }
 
+/// What a key of the person's in a page does to its history: F5 and Ctrl+R (with Shift too) load it again, Alt+Left and
+/// Alt+Right step.
+pub fn history_key(key: u32, ctrl: bool, alt: bool) -> Option<&'static str> {
+    match (key, ctrl, alt) {
+        (0x74, _, false) | (0x52, true, false) => Some("reload"),
+        (0x25, false, true) => Some("back"),
+        (0x27, false, true) => Some("forward"),
+        _ => None,
+    }
+}
+
+/// Whether a load of the person's needs the host's own word for the proxy (`proxy::LOAD_HEADER`): plain http to anything but
+/// this PC as written (`localhost`, a loopback IP), where the browser says itself that no page asked.
+pub fn needs_token(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url.trim()) else {
+        return false;
+    };
+    let Some(host) = url
+        .host_str()
+        .map(|h| h.trim_matches(['[', ']']).to_string())
+    else {
+        return false;
+    };
+    let loopback = host == "localhost"
+        || host.ends_with(".localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    url.scheme() == "http" && !loopback
+}
+
 /// Whether a navigation that is redirected may go on: one that began at a public address is never taken to a local or
 /// private one; only the very address named (by the person or a guarded call, a non-redirected start) may be local.
 pub fn redirect_allowed(chain_started_local: bool, target_local: bool) -> bool {
@@ -394,6 +425,17 @@ pub fn locks_for(agents_tab: bool, check: bool) -> Vec<&'static str> {
 /// agent tools to the same method cannot turn the wait off there (it is the same DevTools client).
 pub const AUTO_ATTACH_WAITING: &str =
     r#"{"autoAttach":true,"waitForDebuggerOnStart":true,"flatten":true}"#;
+
+/// What takes the lock out of a tab and of each of its frames again, in this order: new frames wait no more, the virtual
+/// authenticator goes with its domain, and one that waited runs.
+pub const UNLOCK: [(&str, &str); 3] = [
+    (
+        "Target.setAutoAttach",
+        r#"{"autoAttach":true,"waitForDebuggerOnStart":false,"flatten":true}"#,
+    ),
+    ("WebAuthn.disable", "{}"),
+    ("Runtime.runIfWaitingForDebugger", "{}"),
+];
 
 /// The parameters of a CDP call as the host sends them: in a locked tab, `Target.setAutoAttach` always waits.
 pub fn cdp_params(method: &str, params: &str, locked: bool) -> String {
@@ -601,6 +643,46 @@ mod tests {
             sign_in(false, Some("https://other.example"), &cancelled, 0),
             SignIn::Ask
         );
+    }
+
+    #[test]
+    fn the_persons_reload_and_step_keys_are_the_toolbars_own() {
+        for (key, ctrl, alt, what) in [
+            (0x74, false, false, Some("reload")),
+            (0x74, true, false, Some("reload")),
+            (0x52, true, false, Some("reload")),
+            (0x52, false, false, None),
+            (0x25, false, true, Some("back")),
+            (0x27, false, true, Some("forward")),
+            (0x25, false, false, None),
+            (0x25, true, false, None),
+        ] {
+            assert_eq!(history_key(key, ctrl, alt), what, "{key:#x} {ctrl} {alt}");
+        }
+    }
+
+    #[test]
+    fn a_token_is_for_plain_http_away_from_this_pc() {
+        for url in [
+            "http://192.168.1.10/",
+            "http://nas.lan/x",
+            "http://public.test:8080",
+            "http://[fd00::1]/",
+        ] {
+            assert!(needs_token(url), "{url}");
+        }
+        for url in [
+            "http://localhost:3000/",
+            "http://app.localhost/",
+            "http://127.0.0.1/",
+            "http://127.9.9.9/",
+            "http://[::1]:5173/",
+            "https://192.168.1.10/",
+            "about:blank",
+            "",
+        ] {
+            assert!(!needs_token(url), "{url}");
+        }
     }
 
     /// Every frame of a locked tab waits until the passkey layer is on it; the agent tools cannot turn the wait off.

@@ -376,6 +376,8 @@ async function keepPasskeysOut(on: On | undefined, tab: NativeTab, state: TabSta
     const why = errorText(error);
     return why.startsWith("dummyPlane ") ? why : t().passkeysNotKept;
   }
+  // Unlocked when the call began: whatever its documents had before is another lock's.
+  if (state && !tab.locked) state.passkeysOut = false;
   if (tab.openedByAgent || !on || !state || state.passkeysOut) return undefined;
   try {
     for (const session of [undefined, ...[...state.frames.values()].map((frame) => frame.session)]) {

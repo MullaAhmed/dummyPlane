@@ -13,9 +13,9 @@ import { Button } from "@/components/ui/button";
 import type { Size, ViewportSetting } from "@/engine/browser/devices";
 import { useNativeBackend } from "@/engine/browser/backend";
 import { followBrowser, type Browser } from "@/engine/browser/live";
-import { followNativeBrowser, forgetNativeClosed, inAgentsProfile, inLockedTab, nativeClosedStore, nativeProxyStore, popupsDroppedOf, type NativeBrowser } from "@/engine/browser/native";
+import { followNativeBrowser, forgetNativeClosed, inAgentsProfile, inLockedTab, lockLeftIn, nativeClosedStore, nativeProxyStore, popupsDroppedOf, type NativeBrowser } from "@/engine/browser/native";
 import { moveEngineTabs, previewOffers, takeOffer } from "@/engine/browser/nativeRoutes";
-import { nativeOpen } from "@/ipc/nativeBrowser";
+import { nativeOpen, nativeOpenShown } from "@/ipc/nativeBrowser";
 import { tabSleep } from "@/engine/browser/sleep";
 import type { PreviewStreamInput } from "@/engine/browser/stream";
 import { noTabs, shownTabs, tabsToShow, tabToOpen, type BrowserTab, type ThreadTabs } from "@/engine/browser/tabs";
@@ -147,7 +147,7 @@ export function ChatBrowser({
   const openUnlocked = (url: string | undefined) => {
     if (!threadId || !projectFolder) return;
     const page = url && url !== "about:blank" ? url : undefined;
-    nativeOpen(threadId, projectFolder, page, false)
+    nativeOpenShown(threadId, projectFolder, page)
       .then((made) => pick(made.tabId))
       .catch((error: unknown) => logError("the page was not opened in a new tab", error));
   };
@@ -293,6 +293,9 @@ export function ChatBrowser({
               title={t.native.locked}
               action={current.automationOwner === undefined && !inAgentsProfile(current.tabId) ? { label: t.native.openUnlocked, onClick: () => openUnlocked(current.navStatus.url) } : undefined}
             />
+          )}
+          {native && current && lockLeftIn(current.tabId) && (
+            <InlineProblem place="band" tone="info" role="status" title={t.native.lockLeft} action={{ label: t.native.lockLeftReload, onClick: () => history("reload") }} />
           )}
           {native && current && popupsDroppedOf(current.tabId) > 0 && <InlineProblem place="band" tone="info" role="status" title={t.native.popupsDropped(popupsDroppedOf(current.tabId))} />}
           {native && closedWhy && threadId && (

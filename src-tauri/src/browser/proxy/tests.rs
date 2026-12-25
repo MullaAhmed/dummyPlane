@@ -1563,6 +1563,187 @@ fn a_mark_is_never_lent_to_another_tabs_load_of_the_same_address() {
     STARTS.lock().unwrap().end("m82-person", person);
 }
 
+/// What the browser sends for a document of the home network: no `Sec-Fetch`, no page named.
+const HOME: (&str, &str) = ("Upgrade-Insecure-Requests", "1");
+
+fn issue(url: &str, tab: &str, chain: &[&str]) -> (String, u64) {
+    let navigation = NAVIGATION.fetch_add(1, Ordering::SeqCst);
+    let chain = chain.iter().map(|c| c.to_string()).collect();
+    let token = STARTS
+        .lock()
+        .unwrap()
+        .issue(url, tab, navigation, chain)
+        .unwrap();
+    (token, navigation)
+}
+
+/// The person's own load of a home-network address carries the host's word: good once, for that address, and the site
+/// never sees it.
+#[test]
+fn the_persons_load_of_the_home_network_goes_through_once_by_its_token() {
+    let f = fx();
+    let url = format!("http://rebind.test:{}/home", f.srv.port);
+    let bare = get(f.proxy.port, &url, &[HOME]);
+    assert!(bare.starts_with("HTTP/1.1 403"), "nobody's load: {bare}");
+    let (token, _) = issue(&url, "home", &[]);
+    let r = get(f.proxy.port, &url, &[HOME, (LOAD_HEADER, &token)]);
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    let seen = f.srv.seen();
+    assert_eq!(seen.len(), 1);
+    assert!(
+        !seen[0].to_ascii_lowercase().contains("x-load-ref") && !seen[0].contains(&token),
+        "{seen:?}"
+    );
+    // A second time, a made-up one, two at once, another address, another method, a page's Origin: none.
+    let again = get(f.proxy.port, &url, &[HOME, (LOAD_HEADER, &token)]);
+    assert!(
+        again.starts_with("HTTP/1.1 403") && again.contains("took too long, or was sent twice"),
+        "{again}"
+    );
+    assert!(get(f.proxy.port, &url, &[HOME, (LOAD_HEADER, "0123")]).starts_with("HTTP/1.1 403"));
+    let (token, _) = issue(&url, "home", &[]);
+    assert!(
+        get(
+            f.proxy.port,
+            &url,
+            &[(LOAD_HEADER, &token), ("x-load-ref", "0")]
+        )
+        .starts_with("HTTP/1.1 403")
+    );
+    let (token, _) = issue(&url, "home", &[]);
+    assert!(
+        get(
+            f.proxy.port,
+            &format!("{url}?other"),
+            &[(LOAD_HEADER, &token)]
+        )
+        .starts_with("HTTP/1.1 403")
+    );
+    assert!(
+        get(f.proxy.port, &url, &[(LOAD_HEADER, &token)]).starts_with("HTTP/1.1 403"),
+        "spent by the wrong address"
+    );
+    let (token, _) = issue(&url, "home", &[]);
+    assert!(
+        get(
+            f.proxy.port,
+            &url,
+            &[("Origin", "http://127.0.0.1:1"), (LOAD_HEADER, &token)]
+        )
+        .starts_with("HTTP/1.1 403")
+    );
+    // A bad one is not made good by a page of this PC that names itself.
+    let named = [("Referer", "http://127.0.0.1:1/"), (LOAD_HEADER, "0123")];
+    assert!(get(f.proxy.port, &url, &named).starts_with("HTTP/1.1 403"));
+    // Its navigation over, or its tab closed: it is gone.
+    let (token, navigation) = issue(&url, "home", &[]);
+    STARTS.lock().unwrap().end("home", navigation);
+    assert!(get(f.proxy.port, &url, &[(LOAD_HEADER, &token)]).starts_with("HTTP/1.1 403"));
+    let (token, _) = issue(&url, "home", &[]);
+    STARTS.lock().unwrap().end_tab("home");
+    assert!(get(f.proxy.port, &url, &[(LOAD_HEADER, &token)]).starts_with("HTTP/1.1 403"));
+    assert_eq!(f.srv.seen().len(), 1);
+}
+
+/// A token that is late is no longer good, and one for a hop only when every address before it was local.
+#[test]
+fn a_token_is_good_for_seconds_and_for_a_chain_that_stayed_local() {
+    let mut starts = Starts::default();
+    let url = "http://nas.test/";
+    let token = starts.issue(url, "t", 1, vec![]).unwrap();
+    assert!(starts.take(&token, url, "POST").is_none());
+    assert!(
+        starts.take(&token, url, "GET").is_none(),
+        "spent all the same"
+    );
+    let token = starts.issue(url, "t", 1, vec![]).unwrap();
+    starts.tokens[0].at = Instant::now() - TOKEN_TTL;
+    assert!(starts.take(&token, url, "GET").is_none(), "late");
+    // Each hop's token ends the one before it.
+    let first = starts.issue(url, "t", 1, vec![]).unwrap();
+    let second = starts
+        .issue("http://nas.test/login", "t", 1, vec![url.into()])
+        .unwrap();
+    assert!(starts.take(&first, url, "GET").is_none());
+    assert_eq!(
+        starts.take(&second, "http://nas.test/login", "GET"),
+        Some(vec![url.to_string()])
+    );
+    assert!(
+        starts.issue("https://nas.test/", "t", 1, vec![]).is_none(),
+        "never for TLS"
+    );
+
+    let f = fx();
+    let hop = format!("http://rebind.test:{}/hop", f.srv.port);
+    let here = format!("http://127.0.0.1:{}/", f.srv.port);
+    for (chain, served) in [
+        (vec![here.as_str()], true),
+        (vec!["http://public.test/"], false),
+        (vec![here.as_str(), "http://public.test/"], false),
+        (vec!["https://public.test/", here.as_str()], false),
+    ] {
+        let (token, _) = issue(&hop, "hop", &chain);
+        let r = get(f.proxy.port, &hop, &[HOME, (LOAD_HEADER, &token)]);
+        assert_eq!(r.starts_with("HTTP/1.1 200"), served, "{chain:?}: {r}");
+        assert!(
+            served || r.contains("A redirect from an address on the internet"),
+            "{r}"
+        );
+    }
+}
+
+/// To a public address the token is taken off and the load goes on, whatever the token says; in a tunnel it is refused.
+#[test]
+fn a_public_site_never_sees_a_token_and_is_never_refused_for_one() {
+    let f = fx();
+    let url = format!("http://public.test:{}/site", f.srv.port);
+    let (token, _) = issue(&url, "pub", &[]);
+    for _ in 0..2 {
+        let r = get(f.proxy.port, &url, &[HOME, (LOAD_HEADER, &token)]);
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+    }
+    let seen = f.srv.seen();
+    assert_eq!(seen.len(), 2);
+    assert!(seen.iter().all(|s| !s.contains(&token)), "{seen:?}");
+    let host = format!("127.0.0.1:{}", f.srv.port);
+    let inside = format!(
+        "GET / HTTP/1.1\r\nHost: {host}\r\nReferer: http://{host}/\r\nX-Load-Ref: {token}\r\n\r\n"
+    );
+    let r = tunnel_through(f.proxy.port, &host, inside.as_bytes());
+    assert!(!r.contains("HTTP/1.1 200 OK"), "{r}");
+    assert_eq!(f.srv.seen().len(), 2);
+}
+
+/// The guard remembers the addresses it let a document through at, and no refused one: a page cannot be refused somewhere
+/// and have the person's Reload take it there.
+#[test]
+fn only_an_address_let_through_counts_as_shown() {
+    let f = fx();
+    let refused = format!("http://127.0.0.1:{}/command", f.srv.port);
+    let r = get(
+        f.proxy.port,
+        &refused,
+        &[HOME, ("Referer", "http://public.test/")],
+    );
+    assert!(r.starts_with("HTTP/1.1 403"), "{r}");
+    assert!(!STARTS.lock().unwrap().passed(&refused));
+    let opened = format!("http://127.0.0.1:{}/opened", f.srv.port);
+    let local = ("Referer", "http://127.0.0.1:1/");
+    get(f.proxy.port, &opened, &[local]);
+    assert!(
+        !STARTS.lock().unwrap().passed(&opened),
+        "an image is no page"
+    );
+    get(f.proxy.port, &opened, &[local, HOME]);
+    assert!(STARTS.lock().unwrap().passed(&opened));
+    let mut starts = Starts::default();
+    for n in 0..=MOST_PASSED {
+        starts.pass(&format!("http://nas.test/{n}"));
+    }
+    assert!(!starts.passed("http://nas.test/0") && starts.passed("http://nas.test/1"));
+}
+
 /// M8-1: a hop of the person's load reaches this PC or a private network only when the chain began there itself (an
 /// address written so, or a name whose kept verdict is local); a chain begun on the internet does not, even by a name
 /// of the same site that answers from this PC.

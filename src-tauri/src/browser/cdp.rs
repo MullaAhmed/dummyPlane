@@ -38,8 +38,13 @@ pub fn call(
             return;
         }
     };
-    // In a locked tab, frames always wait for the host's passkey layer (`rules::cdp_params`).
-    let params = super::rules::cdp_params(&method, &params, host::is_locked(tab));
+    // A person's tab whose lock is not whole gives an agent nothing; what only sets a tab up reads nothing.
+    if host::is_barred(tab) && !super::commands::SETUP.contains(&method.as_str()) {
+        let _ = reply.send(Err(host::BARRED.to_string()));
+        return;
+    }
+    // From the start of a tab's lock, frames always wait for the host's passkey layer (`rules::cdp_params`).
+    let params = super::rules::cdp_params(&method, &params, host::frames_wait(tab));
     let answer = reply.clone();
     let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
         move |error, result: String| {

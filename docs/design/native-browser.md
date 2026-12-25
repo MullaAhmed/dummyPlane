@@ -152,14 +152,27 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   `WebAuthn.enable` (no UI) and a virtual authenticator that verifies no one take every passkey request of the tab's
   target, and each frame and worker of the tab waits (`Target.setAutoAttach`, `waitForDebuggerOnStart`) until it has
   its own; a frame whose steps fail stays waiting, a worker or worklet is let run (it has no `navigator.credentials`).
-  One still waiting after 15 s (`rules::FRAME_LOCK_SECONDS`, counted on the UI thread) closes the tab: it is never let
-  run without its lock. The host knows a tab's frames from its start (`rules::Frames`), so a person's tab locked late has
-  the frames it already had locked too, before the agent's act: the browser does not tell those again.
+  One still waiting after 15 s (`rules::FRAME_LOCK_SECONDS`, counted on the UI thread) closes an agent's tab: it is never
+  let run without its lock. The host knows a tab's frames from its start (`rules::Frames`), so a person's tab locked late
+  has the frames it already had locked too, before the agent's act: the browser does not tell those again. One lock at a
+  time goes in, and every call waits until it is whole. If it cannot be (a frame does not answer), the act is refused and
+  the lock is taken out again (`undo_lock`): the tab is the person's as before, with what they typed. Meanwhile, and until
+  another page is loaded there, agents get nothing of it. What may be left in the page shown, the pane says, with a reload.
   If any of it cannot be put in place, the tab does not open. The host keeps the authenticator's id: it checks that it
   answers (`WebAuthn.getCredentials`) after each navigation and before every act, script or move of an agent
   (`browser_native_lock`; asked twice before it counts as gone), and closes the tab when it does not. A locked tab is
   closed when its own page, frame or browser process ends; a GPU, utility or helper process that restarts, or a page
   that is only slow to answer, closes nothing. Whenever the app closes a tab by itself, the pane says why.
+- The home network (`http://192.168.1.10`, `http://nas.lan`): the browser says that no page asked (`Sec-Fetch-Site: none`)
+  only for this PC's own addresses and https, so the guard cannot see that the person typed one. The host says it: the
+  person's own load of the top page (typed, chosen, the toolbar's and the keyboard's reload, back and forward, the reload
+  after their sign-in, and each hop of a redirect that stayed local) carries a random token in a header, set on the one
+  request that follows its `NavigationStarting` (`carry_token`). The proxy takes it off every request; it is good once, for
+  that address, a GET, ten seconds. When a frame asks for the same address at the same moment, neither gets one. Agents
+  get none: the home network is not theirs. A reload, a step and "Open in a new tab" count as the person's only at an
+  address the guard let a page through at (`Starts::passed`), so a page cannot be refused somewhere and wait for a Reload.
+  Limits: a `no-referrer` link inside such a site is refused, and so is a redirect from a name to an IP; the mouse's back
+  button is not vouched for.
 - A locked tab's pop-up (`window.open`, a link to a new window) is never handed the opener's view: `window.open` answers
   null, and a public web address opens as a fresh tab of the chat, locked before its first page, with no opener. Only
   right after a click or a key in the page, and at most three a minute per tab: the rest are dropped, and the pane says

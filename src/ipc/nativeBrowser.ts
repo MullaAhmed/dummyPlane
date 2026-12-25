@@ -36,6 +36,8 @@ export interface NativeTab {
   agentsProfile?: boolean;
   /** Passkeys, Windows Hello, print and payment are kept out of it: an agent's tab, or a person's an agent worked in. */
   locked?: boolean;
+  /** A lock for an agent was taken out of the person's tab again, and the page shown may still have a part of it. */
+  lockLeft?: boolean;
   /** The windows its page asked for that were not opened (no click or key first, or too many at once). */
   popupsDropped?: number;
   mode: ViewMode;
@@ -99,6 +101,10 @@ export const nativeBrowserAvailable = () => call<{ available: boolean; reason?: 
 /** `callId`: the agent's call, by which the guard marks a Full auto open for the project's agents' profile. */
 export const nativeOpen = (threadId: string, projectFolder: string, url?: string, openedByAgent = false, callId?: string) =>
   call<NativeTab>("browser_native_open", { threadId, projectFolder, url, openedByAgent, call: callId ?? null });
+
+/** A new tab of the person's at the address another tab stands at: a page may have sent that tab there. */
+export const nativeOpenShown = (threadId: string, projectFolder: string, url?: string) =>
+  call<NativeTab>("browser_native_open", { threadId, projectFolder, url, openedByAgent: false, call: null, shown: true });
 
 export const nativeTabs = (threadId: string) => call<NativeTab[]>("browser_native_tabs", { threadId });
 export const nativeClose = (tabId: string) => call<void>("browser_native_close", { tabId });

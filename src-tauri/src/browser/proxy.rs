@@ -17,7 +17,7 @@
 //!
 //! Plain `std::net` and threads: one thread per connection (two for a tunnel), no async runtime.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{
     IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs,
@@ -55,10 +55,38 @@ pub enum Starter {
 /// started, whatever the request's headers look like: a load the host did not mark (a pop-up's, a page's) is judged as
 /// its page's, by its Origin or Referer. When marks of several tabs name the same address at once, the strictest one
 /// counts (an agent's over a hop over the person's own address): a mark is never lent to another tab's load.
+///
+/// A mark is read only where the browser itself says that no page asked (`Sec-Fetch-Site: none`), which it does for this
+/// PC's own addresses and https alone. For an address of the home network (an IP, a name of the network) the person's
+/// load carries a token instead (`LoadToken`).
 #[derive(Default)]
 pub struct Starts {
     marks: Vec<StartMark>,
+    tokens: Vec<LoadToken>,
+    /// The local addresses whose document the guard let through, the newest last.
+    passed: VecDeque<String>,
 }
+
+/// The header a token goes in. The proxy takes it off every request; its name says nothing of the app.
+pub const LOAD_HEADER: &str = "X-Load-Ref";
+
+/// The person's own load, vouched for by the host: random, set as a header on that one request of the top document (at its
+/// `NavigationStarting`, which no page reaches), good once, for its exact address, for a few seconds. No page can read,
+/// guess or ask for one. An agent's load gets none.
+struct LoadToken {
+    token: String,
+    key: String,
+    tab: String,
+    navigation: u64,
+    /// For a hop of a redirect: every address before it.
+    chain: Vec<String>,
+    at: Instant,
+}
+
+/// How long a token is good for its request.
+const TOKEN_TTL: Duration = Duration::from_secs(10);
+/// The most addresses `Starts::passed` keeps.
+const MOST_PASSED: usize = 1024;
 
 struct StartMark {
     key: String,
@@ -113,14 +141,70 @@ impl Starts {
         });
     }
 
+    /// A token for the person's load of `url`, the hop after `chain` when it is one. The navigation's earlier one ends.
+    pub fn issue(
+        &mut self,
+        url: &str,
+        tab: &str,
+        navigation: u64,
+        chain: Vec<String>,
+    ) -> Option<String> {
+        let key = start_key(url)?;
+        self.tokens.retain(|t| {
+            t.at.elapsed() < TOKEN_TTL && !(t.tab == tab && t.navigation == navigation)
+        });
+        if self.tokens.len() >= MOST_STARTS {
+            self.tokens.remove(0);
+        }
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        self.tokens.push(LoadToken {
+            token: token.clone(),
+            key,
+            tab: tab.to_string(),
+            navigation,
+            chain,
+            at: Instant::now(),
+        });
+        Some(token)
+    }
+
+    /// Spends a token: the addresses before its load, when it is good for this very request.
+    fn take(&mut self, token: &str, url: &str, method: &str) -> Option<Vec<String>> {
+        let at = self.tokens.iter().position(|t| t.token == token)?;
+        let held = self.tokens.remove(at);
+        (held.at.elapsed() < TOKEN_TTL
+            && method == "GET"
+            && start_key(url).as_deref() == Some(held.key.as_str()))
+        .then_some(held.chain)
+    }
+
+    /// The guard let a document of this local address through.
+    fn pass(&mut self, url: &str) {
+        let Some(key) = start_key(url) else { return };
+        self.passed.retain(|k| *k != key);
+        if self.passed.len() >= MOST_PASSED {
+            self.passed.pop_front();
+        }
+        self.passed.push_back(key);
+    }
+
+    /// Whether the guard ever let a document of this address through. A reload, a step back and a page opened again are the
+    /// person's only then: a page can send its tab to an address, be refused there, and wait for the person's Reload.
+    pub fn passed(&self, url: &str) -> bool {
+        start_key(url).is_some_and(|key| self.passed.contains(&key))
+    }
+
     /// A tab's navigation is over (committed, failed or replaced): its marks go. (Navigation ids are a tab's own.)
     pub fn end(&mut self, tab: &str, navigation: u64) {
+        self.tokens
+            .retain(|t| !(t.tab == tab && t.navigation == navigation));
         self.marks
             .retain(|m| !(m.tab == tab && m.navigation == navigation));
     }
 
     /// The tab closed: all its marks go.
     pub fn end_tab(&mut self, tab: &str) {
+        self.tokens.retain(|t| t.tab != tab);
         self.marks.retain(|m| m.tab != tab);
     }
 
@@ -151,14 +235,16 @@ impl Starts {
     }
 }
 
-/// An address as a mark knows it: http only, without its fragment, written as the URL standard writes it (so the
-/// address the host sent and the request line the browser sends compare equal).
+/// An address as a mark knows it: http only, without its fragment and its user name, written as the URL standard writes it
+/// (so the address the host sent and the request line the browser sends compare equal).
 pub fn start_key(url: &str) -> Option<String> {
     let mut parsed = reqwest::Url::parse(url.trim()).ok()?;
     if parsed.scheme() != "http" {
         return None;
     }
     parsed.set_fragment(None);
+    let _ = parsed.set_username("");
+    let _ = parsed.set_password(None);
     Some(parsed.to_string())
 }
 
@@ -464,6 +550,18 @@ pub struct ProxyHealth(Arc<Shared>);
 impl ProxyHealth {
     pub fn is_up(&self) -> bool {
         self.0.up.load(Ordering::Relaxed) && self.0.alive.load(Ordering::Relaxed)
+    }
+
+    /// Whether a page's host is known to be local, and to be public: as written, or by its first lookup. None is made here.
+    pub fn known_local(&self, url: &str) -> bool {
+        url_host(url).is_some_and(|host| self.0.known_local(&host))
+    }
+
+    pub fn known_public(&self, url: &str) -> bool {
+        url_host(url).is_some_and(|host| match literal(&host, 80) {
+            Some(dest) => dest.is_ok_and(|d| !d.local),
+            None => self.0.names.lock().unwrap().verdict(&host) == Some(false),
+        })
     }
 
     /// Stopped for good (its handle dropped): nothing to watch any more.
@@ -1011,7 +1109,9 @@ fn why_rebound(error: &io::Error) -> &'static str {
 /// Why a request to this PC or a private network was refused, said on the guard's page (the agent reads it there).
 const WHY_NO_ORIGIN: &str = "A page with no origin of its own (data:, blob:, a sandboxed frame) does not reach this PC or a private network.";
 const WHY_NOT_LOCAL: &str = "A page on the internet does not reach this PC or a private network.";
-const WHY_NO_REFERER: &str = "This request names no page of this PC that asked for it (no Referer, as with a no-referrer link), so it does not reach this PC or a private network. Open the address yourself from the address bar.";
+const WHY_NO_REFERER: &str = "This request names no page of this PC that asked for it (no Referer, as with a no-referrer link or a page that reloads itself), so it does not reach this PC or a private network. If you want this page, type its address in the address bar. If it was open here before, Reload works too.";
+const WHY_TOKEN: &str = "This load took too long, or was sent twice, so it does not reach this PC or a private network. Type the address in the address bar again.";
+const WHY_AGENT_HOME: &str = "An agent does not reach the home network in this browser. The person can open this address themself, in a tab of their own.";
 const WHY_PUBLIC_CHAIN: &str = "A redirect from an address on the internet does not lead to this PC or a private network, even in a load you started.";
 const WHY_AGENT_NAME: &str = "An agent reaches this PC or a private network only at an address written as an IP or localhost (what the person was asked about); this name answers from this PC.";
 
@@ -1087,8 +1187,66 @@ fn requester_local(shared: &Shared, head: &Head, url: Option<&str>) -> Result<()
                 Err(WHY_NOT_LOCAL)
             }
         }
-        None => Err(WHY_NO_REFERER),
+        None => {
+            // An agent's own load of a home-network address: the same refusal, in words that say so.
+            let agents = url.is_some_and(|url| {
+                let starts = &shared.config.starts;
+                matches!(
+                    starts.lock().unwrap_or_else(|e| e.into_inner()).start(url),
+                    Some(Start::Agent(_))
+                )
+            });
+            Err(match url {
+                Some(url) if agents && written_local(url) => WHY_AGENT_HOME,
+                Some(_) if agents => WHY_AGENT_NAME,
+                _ => WHY_NO_REFERER,
+            })
+        }
     }
+}
+
+/// The tokens a request carries (`LOAD_HEADER`): none, or one that is spent here whatever becomes of the request.
+enum Carried {
+    None,
+    /// One, not good for this request; or more than one.
+    Bad,
+    /// The person's own load, and the addresses before it.
+    Good(Vec<String>),
+}
+
+fn carried(shared: &Shared, head: &Head, method: &str, url: &str) -> Carried {
+    let mut tokens = head
+        .headers
+        .iter()
+        .filter(|(n, _)| n.eq_ignore_ascii_case(LOAD_HEADER))
+        .map(|(_, v)| v);
+    let Some(token) = tokens.next() else {
+        return Carried::None;
+    };
+    let taken = shared
+        .config
+        .starts
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take(token, url, method);
+    match taken {
+        Some(chain)
+            if tokens.next().is_none()
+                && head.get("origin").is_none()
+                && matches!(request_body(head), Body::None) =>
+        {
+            Carried::Good(chain)
+        }
+        _ => Carried::Bad,
+    }
+}
+
+/// Whether a request is a page's own document (a frame's too), not something a page loads into itself.
+fn is_document(head: &Head, method: &str) -> bool {
+    method == "GET"
+        && head
+            .get("upgrade-insecure-requests")
+            .is_some_and(|v| v.trim() == "1")
 }
 
 /// A name whose answer has no address of its kept verdict: refused as the guard's, not told as a lookup failure.
@@ -1397,6 +1555,11 @@ fn connect_local(
             allow("tls local page");
         }
         Some(head) => {
+            // A token is for a request the proxy reads and strips: in a tunnel it would go on to the site.
+            if head.get(LOAD_HEADER).is_some() {
+                refused_why(&mut client, "tunnel with a load's token", WHY_TOKEN);
+                return;
+            }
             if let Err(why) = requester_local(shared, &head, None) {
                 refused_why(&mut client, "tunnel from a page that is not local", why);
                 return;
@@ -1485,6 +1648,8 @@ fn handle_http(
         respond(&mut client, 400, "Bad Request", "Bad request");
         return;
     };
+    // Spent first, whatever the request turns out to be.
+    let load = carried(shared, head, method, target);
     let upstream = shared.upstream();
     let chained = upstream.proxy_for(&normalize_host(&host), false).cloned();
     let dest = match shared.destination(&host, port, chained.is_some()) {
@@ -1508,9 +1673,28 @@ fn handle_http(
             refused(&mut client, "app port");
             return;
         }
-        if let Err(why) = requester_local(shared, head, Some(target)) {
+        let asker = match &load {
+            Carried::None => requester_local(shared, head, Some(target)),
+            Carried::Bad => Err(WHY_TOKEN),
+            Carried::Good(chain) => {
+                let local = |url: &String| url_host(url).is_some_and(|h| shared.known_local(&h));
+                if chain.iter().all(local) {
+                    Ok(())
+                } else {
+                    Err(WHY_PUBLIC_CHAIN)
+                }
+            }
+        };
+        if let Err(why) = asker {
             refused_why(&mut client, "request from a page that is not local", why);
             return;
+        }
+        if is_document(head, method) {
+            let starts = &shared.config.starts;
+            starts
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .pass(target);
         }
         allow("http local page");
     } else {
@@ -1536,7 +1720,8 @@ fn handle_http(
     };
     let mut out = line.into_bytes();
     for (n, v) in &head.headers {
-        if is_hop_header(n) || n.eq_ignore_ascii_case("host") {
+        if is_hop_header(n) || n.eq_ignore_ascii_case("host") || n.eq_ignore_ascii_case(LOAD_HEADER)
+        {
             continue;
         }
         out.extend_from_slice(format!("{n}: {v}\r\n").as_bytes());

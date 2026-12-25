@@ -304,9 +304,14 @@ describe("browser_act", () => {
     // The page's own CDP never sets up WebAuthn: the host does, and keeps its authenticator's id.
     expect(calls("WebAuthn.enable")).toHaveLength(0);
     cdpCalls.length = 0;
+    tabsOf = [tab({ openedByAgent: false, locked: true })];
     await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
     expect(nb.nativeLock).toHaveBeenCalledTimes(2);
     expect(calls("Runtime.evaluate").filter((c) => String(c.params.expression).includes("credentials"))).toHaveLength(0);
+    // The host took the lock out again (a frame did not answer): the next lock is a new one, for the documents of then.
+    tabsOf = [tab({ openedByAgent: false })];
+    await call("ada", "browser_act", { tabId: "tab1", ref: "e2", action: "click" });
+    expect(calls("Runtime.evaluate").filter((c) => String(c.params.expression).includes("credentials")).length).toBeGreaterThan(0);
   });
 
   it("does not act in a person's tab when the host could not lock it", async () => {

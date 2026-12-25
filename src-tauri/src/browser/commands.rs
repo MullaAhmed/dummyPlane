@@ -165,9 +165,10 @@ fn on(db: &Db) -> AppResult<()> {
     }
 }
 
-/// A new tab for a chat, in its project's profile; blank without a url.
+/// A new tab for a chat, in its project's profile; blank without a url. `shown`: the url is the one another tab stands at,
+/// which a page or an agent may have chosen, not one the person typed or was offered.
 #[tauri::command]
-#[allow(unused_variables)]
+#[allow(unused_variables, clippy::too_many_arguments)]
 pub async fn browser_native_open(
     app: AppHandle,
     db: State<'_, Db>,
@@ -176,6 +177,7 @@ pub async fn browser_native_open(
     url: Option<String>,
     opened_by_agent: Option<bool>,
     call: Option<String>,
+    shown: Option<bool>,
 ) -> AppResult<Value> {
     #[cfg(not(windows))]
     {
@@ -199,7 +201,15 @@ pub async fn browser_native_open(
             false
         };
         super::host::on_ui(&app, move |reply| {
-            super::host::open(thread_id, project_folder, url, by_agent, agents, reply)
+            super::host::open(
+                thread_id,
+                project_folder,
+                url,
+                by_agent,
+                agents,
+                shown.unwrap_or(false),
+                reply,
+            )
         })
         .await
         .map_err(failed)
@@ -558,7 +568,7 @@ pub async fn browser_native_cdp(
 }
 
 /// The CDP methods that only set a tab up: they read and do nothing on its page.
-const SETUP: [&str; 7] = [
+pub(super) const SETUP: [&str; 7] = [
     "Target.setAutoAttach",
     "Page.enable",
     "Page.setInterceptFileChooserDialog",

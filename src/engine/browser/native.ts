@@ -59,6 +59,8 @@ export function toBrowserTab(tab: NativeTab, stamp: number): BrowserTab {
   else agentsTabs.delete(tab.tabId);
   if (tab.locked) lockedTabs.add(tab.tabId);
   else lockedTabs.delete(tab.tabId);
+  if (tab.lockLeft) leftTabs.add(tab.tabId);
+  else leftTabs.delete(tab.tabId);
   if (tab.popupsDropped) popupsDropped.set(tab.tabId, tab.popupsDropped);
   else popupsDropped.delete(tab.tabId);
   const url = tab.url;
@@ -92,6 +94,10 @@ export const inAgentsProfile = (tabId: string): boolean => agentsTabs.has(tabId)
 /** The tabs whose passkeys, Windows Hello, print and payment are kept out (an agent works in them), as the app last said. */
 const lockedTabs = new Set<string>();
 export const inLockedTab = (tabId: string): boolean => lockedTabs.has(tabId);
+
+/** The person's tabs whose page may still have a part of an agent's lock that was taken out again, as the app last said. */
+const leftTabs = new Set<string>();
+export const lockLeftIn = (tabId: string): boolean => leftTabs.has(tabId);
 
 /** How many windows a tab's page asked for that were not opened, as the app last said. */
 const popupsDropped = new Map<string, number>();

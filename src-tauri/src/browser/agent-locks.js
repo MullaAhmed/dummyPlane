@@ -27,8 +27,9 @@
   // this runs after every insertion: while it is still another site's (its tag reads as undefined, without a throw; a
   // window of the page's own site says "Window"), it is left alone. One that is the page's site again is locked.
   const foreign = new WeakSet();
-  const { has, add } = WeakSet.prototype;
-  const { apply } = Reflect;
+  // Bound before the page's scripts: it cannot answer in their place.
+  const isForeign = foreign.has.bind(foreign);
+  const addForeign = foreign.add.bind(foreign);
   const tag = Symbol.toStringTag;
   const children = (w) => {
     try {
@@ -36,9 +37,9 @@
         let child;
         try {
           child = w[i];
-          if (apply(has, foreign, [child]) && child[tag] === undefined) continue;
+          if (child[tag] === undefined && isForeign(child)) continue;
         } catch (e) {}
-        if (lock(child) === false) apply(add, foreign, [child]);
+        if (lock(child) === false) addForeign(child);
       }
     } catch (e) {}
   };
