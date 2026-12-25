@@ -103,7 +103,7 @@ export function createNodesStore() {
       hydrate: (workspaceId, stored) => {
         const loaded: Record<string, NodeRecord> = {};
         for (const node of stored) {
-          const record = readRecord(workspaceId, node);
+          const record = readStoredNode(workspaceId, node);
           if (record) loaded[node.id] = record;
           else console.warn(`node ${node.id}: unreadable payload, skipped`);
         }
@@ -164,7 +164,8 @@ export function createNodesStore() {
   return { store, flushPending };
 }
 
-function readRecord(workspaceId: string, node: StoredNode): NodeRecord | null {
+/** A node as its row saved it; null where the row cannot be read. */
+export function readStoredNode(workspaceId: string, node: StoredNode): NodeRecord | null {
   let raw: unknown;
   try {
     raw = JSON.parse(node.payloadJson);

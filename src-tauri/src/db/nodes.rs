@@ -65,6 +65,36 @@ pub fn ids_of_workspace(conn: &Connection, workspace_id: &str) -> AppResult<Vec<
     Ok(ids.collect::<rusqlite::Result<_>>()?)
 }
 
+/// An agent's row and the canvas it stands on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentNode {
+    pub id: String,
+    pub workspace_id: String,
+    pub kind: String,
+    pub payload_json: String,
+}
+
+/// The terminals and Fleets of a project's workspaces, without their scenes: what a count of who needs the person reads.
+pub fn agents_of(conn: &Connection, project_id: &str) -> AppResult<Vec<AgentNode>> {
+    let mut stmt = conn.prepare(
+        "SELECT n.id, n.workspace_id, n.kind, n.payload_json FROM nodes n JOIN workspaces w ON w.id = n.workspace_id
+         WHERE w.project_id = ?1 AND n.kind IN (?2, ?3)",
+    )?;
+    let rows = stmt.query_map(
+        [project_id, NodeKind::Terminal.as_str(), STORED_FLEET_KIND],
+        |row| {
+            Ok(AgentNode {
+                id: row.get(0)?,
+                workspace_id: row.get(1)?,
+                kind: row.get(2)?,
+                payload_json: row.get(3)?,
+            })
+        },
+    )?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// The project of each node that is still saved, by node id: a node gone (or never saved) is left out.
 pub fn projects_of(
     conn: &Connection,
@@ -87,6 +117,44 @@ pub fn projects_of(
 mod tests {
     use super::*;
     use crate::db::{Db, test_workspace};
+
+    #[test]
+    fn reads_the_agents_of_a_project_as_its_canvases_hold_them_and_nothing_else() {
+        Db::open_in_memory()
+            .unwrap()
+            .with(|conn| {
+                let a = test_workspace(conn, "A")?;
+                let second = crate::db::workspaces::create(conn, &a.project_id, "second", "canvas")?;
+                // `test_workspace` keeps to one project: another one is made by hand.
+                conn.execute(
+                    "INSERT INTO projects (id, name, path, position, created_at, last_opened_at) VALUES ('p2', 'other', 'C:/other', 1, 0, 0)",
+                    [],
+                )?;
+                let other = crate::db::workspaces::create(conn, "p2", "B", "canvas")?;
+                save(conn, "t", &a.id, NodeKind::Terminal, r#"{"name":"t"}"#)?;
+                save(conn, "f", &second.id, NodeKind::Fleet, "{}")?;
+                save(conn, "n", &a.id, NodeKind::Note, "{}")?;
+                save(conn, "elsewhere", &other.id, NodeKind::Terminal, "{}")?;
+                let mut held = Vec::new();
+                for workspace in [&a.id, &second.id] {
+                    for node in crate::db::scenes::load(conn, workspace)?.nodes {
+                        if node.kind == NodeKind::Terminal.as_str() || node.kind == STORED_FLEET_KIND {
+                            held.push((node.id, workspace.clone(), node.kind, node.payload_json));
+                        }
+                    }
+                }
+                let mut found: Vec<_> = agents_of(conn, &a.project_id)?
+                    .into_iter()
+                    .map(|n| (n.id, n.workspace_id, n.kind, n.payload_json))
+                    .collect();
+                held.sort();
+                found.sort();
+                assert_eq!(found, held);
+                assert_eq!(found.len(), 2);
+                Ok(())
+            })
+            .unwrap();
+    }
 
     #[test]
     fn upserts_the_payload() {

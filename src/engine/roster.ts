@@ -1,6 +1,7 @@
 import { createStore } from "zustand";
 import { engineStart } from "@/ipc/engine";
 import { nodesStore, sessionOf } from "@/store/nodes";
+import { canvasAgentsStore, withUnreadAgents } from "@/agents/canvasAgents";
 import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
 import { closeTabsOf, isWholeList, removedThread } from "./browser/leftTabs";
 import { chatStore } from "./chatStore";
@@ -60,9 +61,9 @@ function speaksForItself(nodeId: string): boolean {
   return link !== undefined && link.state !== "connecting" && link.state !== "getting";
 }
 
-/** The chats of the canvas: each node's thread. */
+/** The chats of the canvases, those not read included (`@/agents/canvasAgents`): each node's thread. */
 function chatsHere(): [nodeId: string, threadId: string][] {
-  return Object.entries(nodesStore.getState().nodes).flatMap(([id, record]) => {
+  return Object.entries(withUnreadAgents(nodesStore.getState().nodes, canvasAgentsStore.getState().byProject)).flatMap(([id, record]) => {
     const threadId = sessionOf(record)?.engine?.threadId;
     return threadId ? [[id, threadId] as [string, string]] : [];
   });
@@ -127,6 +128,7 @@ export function installRoster(): () => void {
   const unhear = [
     engineLink.onChange(tell),
     listShown.subscribe(tell),
+    canvasAgentsStore.subscribe(tell),
     nodesStore.subscribe((state, before) => {
       if (state.nodes !== before.nodes) tell();
     }),
