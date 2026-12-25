@@ -4179,11 +4179,11 @@
     },
     "apps/web/src/components/chat/ProviderModelPicker.tsx": {
       "upstreamBlob": "e20199114d27d957a024cee5d98a1cc9bb389fda",
-      "why": "the picker offers dummyPlane's kits (dp-*) only, never a plain instance (the gate refuses them; the thread's own stays shown)",
+      "why": "a chat's picker offers the models of its own kit alone: each chat has a kit of its own (dp-*), so every other one listed was another agent's setup, drawn as the same icon; elsewhere (the settings) the kits, never a plain instance (the gate refuses them; the one in force stays shown)",
       "edits": [
         [
           "  const composerFloatingLayerProps = useComposerMenuProps();",
-          "  props = { ...props, instanceEntries: props.instanceEntries.filter((entry) => entry.instanceId.startsWith(\"dp-\") || entry.instanceId === props.activeInstanceId) };\n  const composerFloatingLayerProps = useComposerMenuProps();"
+          "  props = { ...props, instanceEntries: props.instanceEntries.filter((entry) => (!props.isComposerOwned && entry.instanceId.startsWith(\"dp-\")) || entry.instanceId === props.activeInstanceId) };\n  const composerFloatingLayerProps = useComposerMenuProps();"
         ]
       ]
     },
@@ -4290,6 +4290,76 @@
         [
           "keepLines: props.layout.keepLines.length > 0 || variant === \"outline\" ? [\"bottom\"] : [],",
           "keepLines: props.layout.keepLines.length > 0 ? [\"bottom\"] : [],"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ModelPickerContent.tsx": {
+      "upstreamBlob": "aa6c7458222f2667a6e399ad2c735b99e414fb27",
+      "why": "with one instance to pick from (a chat's own kit) there is no rail of providers and no Favorites tab, and the list takes their room",
+      "edits": [
+        [
+          "        props.lockedProvider !== null ||\n        activeInstanceHasSelectableUnavailableModel ||",
+          "        props.lockedProvider !== null ||\n        // dummyPlane: one instance has no rail, so no Favorites tab to leave.\n        instanceEntries.length < 2 ||\n        activeInstanceHasSelectableUnavailableModel ||"
+        ],
+        [
+          "const showSidebar = !isSearching && sidebarInstanceEntries.length > 0;",
+          "const showSidebar = !isSearching && sidebarInstanceEntries.length > 1;"
+        ],
+        [
+          "\"relative flex w-screen max-w-90 flex-row overflow-hidden\",",
+          "\"relative flex w-screen flex-row overflow-hidden\",\n          instanceEntries.length > 1 ? \"max-w-90\" : \"max-w-72\","
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ModelListRow.tsx": {
+      "upstreamBlob": "acb4b88652c36e6fe51a24c1b45ee95e57ba7d3d",
+      "why": "no star on a model of a chat's kit: T3 keeps a favorite by instance, so it would hold in that one chat alone",
+      "edits": [
+        [
+          "              variant=\"ghost-muted\"\n",
+          "              variant=\"ghost-muted\"\n              // dummyPlane: out of sight and reach, its height kept: the rows stand level with the reasoning levels beside them.\n              className={props.instanceId.startsWith(\"dp-\") ? \"invisible\" : undefined}\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ComposerControlsBar.tsx": {
+      "upstreamBlob": "a155da887a84a539f6b941033a884c82ad24a8e7",
+      "why": "the permissions stand in the composer, or in the picker's footer where the composer leaves them out, never in both at once",
+      "edits": [
+        [
+          "        <ComposerPickerFooter\n",
+          "        <ComposerPickerFooter\n          showPermissions={!showModeBlock}\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ComposerModelEffort.tsx": {
+      "upstreamBlob": "fc83fbd9d9c7d56ab6d3a1a7b77056d4ff1cdfa7",
+      "why": "see ComposerControlsBar.tsx: the footer's permissions only where the composer shows none; a footer with nothing in it is not drawn",
+      "edits": [
+        [
+          "export function ComposerPickerFooter(props: {\n",
+          "export function ComposerPickerFooter(props: {\n  showPermissions: boolean;\n"
+        ],
+        [
+          "<div className=\"flex flex-wrap items-center gap-2 border-t border-border/70 bg-muted/40 px-3 py-2\">\n      {props.traits ? <SpeedControl",
+          "<div className=\"flex flex-wrap items-center gap-2 border-t border-border/70 bg-muted/40 px-3 py-2 empty:hidden\">\n      {props.traits ? <SpeedControl"
+        ],
+        [
+          "      <PermissionsMenu\n        runtimeMode={props.runtimeMode}\n        options={props.runtimeModeOptions}\n        onChange={props.onRuntimeModeChange}\n      />",
+          "      {props.showPermissions ? <PermissionsMenu\n        runtimeMode={props.runtimeMode}\n        options={props.runtimeModeOptions}\n        onChange={props.onRuntimeModeChange}\n      /> : null}"
+        ]
+      ]
+    },
+    "packages/client-runtime/src/state/providerInstanceDisplay.ts": {
+      "upstreamBlob": "dcab4409fd8f102cbccf8d57f9bb69cd27e86a3d",
+      "why": "a chat's kit (dp-*) is one agent's setup, not an account the person has two of: no initials (\"D1\") on Claude's mark in the list, the picker or a sub-agent's line, and its name reads as its provider's",
+      "edits": [
+        [
+          "  const kindLabel = PROVIDER_DISPLAY_NAMES[snapshot.driver] ?? humanizeSlug(snapshot.driver);\n",
+          "  const kindLabel = PROVIDER_DISPLAY_NAMES[snapshot.driver] ?? humanizeSlug(snapshot.driver);\n  // dummyPlane: a chat's kit reads as its provider.\n  if (snapshot.instanceId.startsWith(\"dp-\")) return kindLabel;\n"
+        ],
+        [
+          "  if (normalizeProviderAccentColor(entry.accentColor)) return true;\n",
+          "  // dummyPlane: kits are no accounts to tell apart.\n  if ((entry as { instanceId?: string }).instanceId?.startsWith(\"dp-\")) return false;\n  if (normalizeProviderAccentColor(entry.accentColor)) return true;\n"
         ]
       ]
     }
