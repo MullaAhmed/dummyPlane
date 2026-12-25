@@ -333,6 +333,10 @@ describe("the picture's own light, which a field's edge is worked out for", () =
     applyGround();
     expect(edge()).toBe(paletteLook("expressive", 20, 0.6, false, undefined, ends).vars["--dp-field-edge"]);
     expect(edge()).not.toBe(worst);
+    // With next to no blur over it a bright spot shows as it is, which the small reading does not know of.
+    groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-1.png", frost: 4 } });
+    applyGround();
+    expect(edge()).toBe(worst);
     groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-2.png" } });
     applyGround();
     expect(edge()).toBe(worst);

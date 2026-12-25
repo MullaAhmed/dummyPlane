@@ -952,10 +952,9 @@ describe("the glass chrome's panes read over any background, in each palette (to
         }
       }
     }
-    // Knowing the picture never makes the edge stronger, and with no frost a bright spot shows as it is: the worst picture again.
+    // Knowing the picture never makes the edge stronger.
     const alpha = (v: Record<string, string>) => Number(/,([\d.]+)\)$/.exec(v["--dp-field-edge"])![1]);
     expect(alpha(paletteLook("expressive", 20, 0.6, false, 0.45, ends).vars)).toBeLessThan(alpha(paletteLook("expressive", 20, 0.6, false, 0.45).vars));
-    expect(paletteLook("expressive", 0, 0.6, false, 0.45, ends).vars["--dp-field-edge"]).toBe(paletteLook("expressive", 0, 0.6, false, 0.45).vars["--dp-field-edge"]);
     // The words are never fitted to it: they hold over any picture.
     expect(paletteLook("expressive", 20, 0.6, false, 0.45, ends).vars["--dp-text-3"]).toBe(paletteLook("expressive", 20, 0.6, false, 0.45).vars["--dp-text-3"]);
   });

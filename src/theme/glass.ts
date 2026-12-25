@@ -575,7 +575,7 @@ function solverFor(scheme: GlassScheme) {
 
   /**
    * The edge of a field for a look: over its own fill, against the ground it stands on, a pane, a surface or a card. Over
-   * the picture's own worst place when it is known and the panes blur it; the canvas alone always counts (a picture not
+   * the picture's own worst place when it is known; the canvas alone always counts (a picture not
    * read yet, and the plain background).
    */
   const fieldEdge = (opacity: number, strength: number, selection: Selection, dim: number, seen: string) => {
@@ -596,8 +596,8 @@ function solverFor(scheme: GlassScheme) {
     const picture = blend(scheme.picture, scheme.canvas, dim);
     const { strength, hover, selection, grounds, look } = solve(opacity, picture);
     const { rgb, alpha } = tintsAt(strength);
-    // On a plain background the edge is the palette's own, as every ink is; with no frost a bright spot shows as it is.
-    const edge = dim === 1 ? scheme.fieldEdge : fieldEdge(opacity, strength, selection, dim, frost === 0 ? scheme.picture : seen);
+    // On a plain background the edge is the palette's own, as every ink is.
+    const edge = dim === 1 ? scheme.fieldEdge : fieldEdge(opacity, strength, selection, dim, seen);
     const hoverAlpha = tintsAt(hover).alpha["--dp-glass-hover"];
     const vars = {
       "--dp-glass-opacity": alphaText(opacity),

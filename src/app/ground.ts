@@ -4,7 +4,7 @@ import { messages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
 import { importBackground, readBackground, removeBackground } from "@/ipc/background";
 import { toastError } from "@/lib/errorToast";
-import { pictureEnds } from "./pictureEnds";
+import { pictureEnds, READ_BLUR } from "./pictureEnds";
 import {
   clampFrost,
   clampOpacity,
@@ -178,11 +178,12 @@ function shownGround(): GroundId {
   return shownIn(groundStore.getState());
 }
 
-/** The ends of the picture drawn: a built-in's own, the user's once read; null for none known, and the edge is held over the worst there is. */
+/** The ends of the picture drawn: a built-in's own, the user's once read and as long as it is seen blurred (its own Blur and the panes' Frost); null for none known, and the edge is held over the worst there is. */
 function endsIn(state: GroundState): PictureEnds | null {
   const id = shownIn(state);
   if (isBuiltIn(id)) return BUILT_IN_ENDS[id];
-  return id === "image" && state.ends?.file === state.settings.file ? state.ends : null;
+  const { file, blur, frost } = state.settings;
+  return id === "image" && state.ends?.file === file && Math.hypot(blur, frost) >= READ_BLUR ? state.ends : null;
 }
 
 /**

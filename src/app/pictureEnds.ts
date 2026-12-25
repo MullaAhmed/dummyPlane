@@ -1,8 +1,13 @@
 import { luminance } from "@/theme/colorMath";
 import { hex, type PictureEnds } from "@/theme/glass";
 
-/** How wide a picture is read, in pixels: stretched over the window, each stands for about what a pane's blur mixes. */
-const READ_WIDTH = 48;
+/**
+ * How wide a picture is read, in pixels. Stretched over the window, each stands for about 70 px of it, what the panes' blur
+ * at its default (20 px) mixes: read finer, a spot no pane ever shows would make the edge stronger everywhere. Under
+ * READ_BLUR of blur in all, such a spot does show, and what is read here says too little.
+ */
+const READ_WIDTH = 24;
+export const READ_BLUR = 18;
 
 /** The lightest and the darkest colour among RGBA pixels; null for none. */
 export function endsOf(pixels: ArrayLike<number>): PictureEnds | null {
@@ -25,7 +30,7 @@ export function endsOf(pixels: ArrayLike<number>): PictureEnds | null {
 export async function pictureEnds(image: Blob): Promise<PictureEnds | null> {
   if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") return null;
   try {
-    const bitmap = await createImageBitmap(image, { resizeWidth: READ_WIDTH, resizeQuality: "high" });
+    const bitmap = await createImageBitmap(image, { resizeWidth: READ_WIDTH, resizeQuality: "medium" });
     const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
     if (!context) return null;
     context.drawImage(bitmap, 0, 0);
