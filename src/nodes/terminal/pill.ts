@@ -3,6 +3,7 @@ import type { AgentActivity } from "@/store/agentActivity";
 import type { TerminalStatus } from "@/store/terminalStatus";
 import { messages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
+import { engineMessages } from "@/engine/messages";
 import type { TerminalReportStatus } from "@/nodes/types";
 
 export type PillTone = "live" | "ready" | "working" | "workingIndigo" | "waiting" | "starting" | "stopped" | "asleep" | "done" | "failed";
@@ -26,9 +27,10 @@ export interface Pill {
 /**
  * An agent's activity as its pill reads it; "left": Claude exited, its terminal is back at the shell;
  * "console": a plain console that runs and is not quiet; "deciding": an autonomous agent's wait the Decider answers
- * for the user (`@/store/deciderWaits`); "failed": a chat at rest whose last turn failed.
+ * for the user (`@/store/deciderWaits`); "failed": a chat at rest whose last turn failed;
+ * "interrupted": one whose last turn was cut off.
  */
-export type PillActivity = Activity | "left" | "console" | "deciding" | "failed";
+export type PillActivity = Activity | "left" | "console" | "deciding" | "failed" | "interrupted";
 
 /**
  * What the pill reads of a terminal's activity: nothing unless its process runs. A plain shell (`shell`)
@@ -41,6 +43,7 @@ export function pillActivity(status: TerminalStatus, activity?: AgentActivity, s
   if (activity?.left) return "left";
   if (shell) return activity?.activity === "idle" ? "idle" : "console";
   if (activity?.activity === "idle" && activity.failed !== undefined) return "failed";
+  if (activity?.activity === "idle" && activity.interrupted) return "interrupted";
   return activity?.deciding ? "deciding" : activity?.activity;
 }
 
@@ -71,6 +74,7 @@ export function pillOf(status: TerminalStatus, activity?: PillActivity, indigo =
       if (activity === "waiting") return { label: t.waiting, tone: "waiting" };
       // Before its report: the turn that failed came after it.
       if (activity === "failed") return { label: t.failed, tone: "failed" };
+      if (activity === "interrupted") return { label: messages(engineMessages).states.interrupted, tone: "ready" };
       if (report) return { label: t[report], tone: REPORT_TONES[report], report };
       if (activity === "idle") return { label: t.ready, tone: "ready" };
       // Its process runs and its agent has not reported yet: "Active" read like "Working", so it says Starting.
