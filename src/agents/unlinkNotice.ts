@@ -4,7 +4,7 @@ import { groupInfoOf } from "@/canvas/groups";
 import { canvasMessages } from "@/canvas/messages";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { linkableAgent, missionGroups } from "./agentLinks";
 import { ungroup } from "./groups";
 import { isAgentLink } from "./wires";
@@ -58,6 +58,9 @@ export function createUnlinkWatch(initial: readonly ExcalidrawElement[]): (eleme
       // Deleted, its two agents still here: an end dragged elsewhere, or an agent closed, is no unlinking of this kind.
       if (byId.get(wireId)?.isDeleted !== true) continue;
       if ([from, to].some((end) => byId.get(end)?.isDeleted !== false || !linkableAgent(end))) continue;
+      // An agent and its own sub-agent: that wire is drawn again at once (`withSpawnWires`), so nothing was unlinked.
+      const { nodes } = nodesStore.getState();
+      if (terminalOf(nodes[from])?.spawnedBy === to || terminalOf(nodes[to])?.spawnedBy === from) continue;
       // Another wire still joins them: still linked.
       if ([...now.values()].some((ends) => ends.includes(from) && ends.includes(to))) continue;
       tell(elements, from, to);

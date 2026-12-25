@@ -54,6 +54,18 @@ describe("deleting the wire between two agents", () => {
     expect(options?.action).toBeUndefined();
   });
 
+  it("says nothing of a sub-agent's wire, which is drawn again", () => {
+    const said = vi.spyOn(toast, "success");
+    const [parent, child] = ["Cyborg", "Robin"].map(agent);
+    nodesStore.setState((s) => {
+      const node = s.nodes[child.id] as { payload: object };
+      return { nodes: { ...s.nodes, [child.id]: { ...node, payload: { ...node.payload, spawnedBy: parent.id } } as never } };
+    });
+    const before = withAgentLink([parent, child], parent.id, child.id);
+    createUnlinkWatch(before)(before.map((e) => (e.type === "arrow" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e)));
+    expect(said).not.toHaveBeenCalled();
+  });
+
   it("says only Unlinked for two that share no group", () => {
     const [[title, options]] = unlink(false);
     expect(title).toBe("Unlinked");
