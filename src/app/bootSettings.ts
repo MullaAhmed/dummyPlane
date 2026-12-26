@@ -10,6 +10,7 @@ import { loadAutoArrange } from "./autoArrangeSetting";
 import { loadCornerWidget } from "./cornerWidgetSetting";
 import { loadFinishAlerts } from "./finishAlertsSetting";
 import { loadFollowWaiting } from "./followWaitingSetting";
+import { loadKeepRunning } from "./keepRunning";
 import { loadModelRouter } from "./modelRouterSetting";
 import { loadNativeNotifications } from "./nativeNotifications";
 import { loadSelectCopy } from "./selectCopySetting";
@@ -30,6 +31,7 @@ export async function loadBootSettings(): Promise<void> {
     loadFollowWaiting(),
     loadFinishAlerts(),
     loadCornerWidget(),
+    loadKeepRunning(),
     loadAutoArrange(),
     loadSelectCopy(),
     loadArrangeLayout(),

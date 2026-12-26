@@ -4,7 +4,7 @@ import { defineMessages } from "@/i18n";
 export const webAccessMessages = defineMessages({
   group: "This PC",
   toggle: "Use dummyPlane in a browser",
-  toggleHint: "Your chats at an address of this PC, while dummyPlane is open",
+  toggleHint: "Your chats at an address of this PC, while dummyPlane runs",
   turningOn: "Turning on…",
   address: "Address",
   open: "Open in browser",

@@ -26,7 +26,7 @@ export const settingsMessages = defineMessages({
   },
   /** Under a section's name, in the page's header: what the section holds. */
   descriptions: {
-    general: "Alerts, the canvas's layout, updates and help",
+    general: "Closing the window, alerts, the canvas's layout, updates and help",
     themes: "The colours, the text, the background and the glass",
     agents: "How agents start, how sub-agents run and which model a task gets",
     agentPresets: "Model, skills, plugins, MCP servers and instructions for one kind of agent",
@@ -49,6 +49,8 @@ export const settingsMessages = defineMessages({
     /** Not "Model router" again over the switch of that name. */
     modelRouter: "Models",
     /** General's groups: each was a section of its own. */
+    /** What closing the window does. */
+    window: "Closing the window",
     alerts: "Alerts",
     canvas: "Canvas",
     updates: "Updates",
@@ -93,6 +95,18 @@ export const settingsMessages = defineMessages({
     more: "What it refuses and what it misses",
     rules:
       "Codex cannot ask you, so dummyPlane refuses to delete folders outside the agent's own, and to open a program to type into; the agent gives you the command to run yourself.\n\nWhat a script, inline code or a program does once it runs is not seen, nor is what is typed into one left open. A single file named in full is not checked. A Codex you started by hand, or one dummyPlane has not yet seen take the check, may run unchecked: its card says so.\n\nEach command waits for the check: a fraction of a second, some seconds on a busy PC. Counts from a Codex terminal's next start.",
+  },
+  keepRunning: {
+    label: "Keep running when closed",
+    hint: "Agents and browsers go on; its icon by the clock opens it",
+    signIn: "Start when you sign in to Windows",
+    signInHint: {
+      off: "With no window, and only its icon by the clock",
+      on: "With no window, and only its icon by the clock",
+      offInWindows: "Turned off in Windows: see Startup apps in Task Manager",
+      otherCopy: "Another copy of dummyPlane already does",
+      unavailable: "",
+    },
   },
   hints: {
     copyOnSelect: "Text you select with the mouse is copied when you let go",

@@ -1,7 +1,7 @@
 import { useState } from "react";
+import { quitApp } from "@/app/keepRunning";
 import { useMessages } from "@/i18n";
 import { saveFileAsUser } from "@/library/mine";
-import { closeWindow } from "@/shell/windowState";
 import { studioMessages } from "./messages";
 import { dropAllTabs, saveUnsavedTabs, studioStore, unsavedTabs, useStudio } from "./studioStore";
 import { baseName } from "./tree";
@@ -27,7 +27,8 @@ export function QuitPrompt() {
       if (choice === "cancel") return;
       dropAllTabs();
     }
-    closeWindow();
+    // Not a close, which may only hide the window: ending the app is what was asked.
+    void quitApp();
   };
 
   const file = unsaved.length === 1 ? baseName(unsaved[0].path) : t.unsavedFiles(unsaved.length);

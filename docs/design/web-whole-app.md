@@ -48,7 +48,7 @@ The window is not a view of a server. It is where the app's work is done:
 | What it is | Pictures, or all 135 files that make a store kept equal | The window owns two documents (canvas, nodes); followers get changes and send theirs | Rust owns the documents, every window is a client |
 | Two at once | One camera, one selection for all | Each has its own camera, tab and selection | The same |
 | Existing code | Pictures: none. Stores: every one, most of them only one screen's | Most of the interface unchanged; saves, launches and watchers rerouted | The tools (`src/mcp`), missions (11,500 lines) and layout rules move or are rewritten |
-| Window closed | No | No, until stage 8 hides it instead | Yes, once the brain has moved too |
+| Window closed | No | No, unless *Keep running when closed* hides it instead | Yes, once the brain has moved too |
 | Risk | Poor to use, heavy to send | Conflicts between two editors, contained in one place | A rewrite of what works, before anything shows |
 
 T3 Code is the third column: its server owns everything, and has from the start. We take what it does, not how it is
@@ -161,9 +161,9 @@ it (`app_bridge/acts.rs`), the window does it (`src/leader/acts/`), the page ask
 
 Counted on 518a068e, tests and stories left out.
 
-### Commands: 274 registered (`src-tauri/src/lib.rs`)
+### Commands: 281 registered (`src-tauri/src/lib.rs`)
 
-As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted: `web_access_reach` and `app_bridge_say`.
+As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted: `web_access_reach` and `app_bridge_say`; and 7 of stage 8, the window kept running.
 
 | Group | Count | What happens |
 |---|---|---|
@@ -172,7 +172,7 @@ As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted:
 | Needs adapting | 8 | `pty_attach`, `pty_write`, `pty_send_text`, `pty_interrupt`, `pty_resize`, `save_pasted_image`, and the two that open the chat page |
 | The window's own | 93 | Never called by a browser: saves, projects and tabs, missions, engine kits, tool replies and the reads that answer agents' tools or need what the window knows (what is at work), those of the Library, `pty_spawn`, `pty_kill`. What a person may want of them is an act |
 | Never remotely | 38 | Below |
-| Makes no sense in a browser | 42 | Built-in browser (23), corner widget (6), Windows toasts (5), links from Windows (4), opening a folder (2), background picture (2) |
+| Makes no sense in a browser | 49 | Built-in browser (23), the window kept running and the start at sign-in (7), corner widget (6), Windows toasts (5), links from Windows (4), opening a folder (2), background picture (2) |
 
 **Never remotely**, whatever the rights: turning Full auto on (it asks in a native dialog, `full_auto.rs:167`); web
 access itself (6); approving, taking back or running what the Library holds (7), and its export and import (4); installing
@@ -248,7 +248,7 @@ Read in the public source of v0.1.16, the version of our engine.
 | Project on screen | Each client its own: the thread is in the address (`apps/web/src/routes/_chat.$environmentId.$threadId.tsx`), read by its id (`apps/server/src/ws.ts:1399`); the list has every project (`ws.ts:1662`) | The same (stage 3c) |
 | Window minimized | Goes on: the server is a program of its own, and the window is not slowed either (`apps/desktop/src/window/DesktopWindow.ts:526`) | The same: a small window of ours, minimized for 10 minutes, answered as fast as before (reads 0 to 2 ms, a word to the window and back 2 to 8 ms, its timers on time): `bridge-check` (`app_bridge/check.rs`) |
 | Window closed | Windows and Linux: the app quits (`apps/desktop/src/app/DesktopLifecycle.ts:296`) and stops its server (`DesktopApp.ts:471`), so browsers lose it. macOS: goes on | The same: agents and connection end |
-| Without a window | A background service the person sets up, started at sign-in (`docs/user/background-service.md`). The desktop app refuses to start on the same data (`DesktopHomeOwner.ts:228`) | Stage 8, off until turned on. Opening dummyPlane then shows its window: it is one program |
+| Without a window | A background service the person sets up, started at sign-in (`docs/user/background-service.md`). The desktop app refuses to start on the same data (`DesktopHomeOwner.ts:228`) | *Keep running when closed*, off until turned on ("In the background" below). Opening dummyPlane then shows its window: it is one program |
 | What a paired client may do | Everything, terminals included (`packages/contracts/src/auth.ts:156`), checked on every call (`apps/server/src/auth/RpcAuthorization.ts:45`) | The same, but for "Never remotely" |
 | Agents' approvals | Any client that may direct agents answers any that wait (`RpcAuthorization.ts:47`); one already answered is refused (`Orchestrator.ts:12823`) | The same |
 | Delete guard | None that asks. Under full access, a removal Claude Code finds dangerous is refused with no question (`ClaudeAdapterV2.ts:14583`) | Nothing to copy: our questions stay at the PC |
@@ -325,7 +325,7 @@ Small, medium and large compare the stages with each other. Each ends with somet
 | 5 | Edit canvas and boards | Move, draw, write notes, move cards | `src/follower/`, new `src/leader/docs.ts`, `src/canvas/`, `src/store/nodes.ts`, `src/kanban/` | Large | 3b |
 | 6 | Acts (**built**) | Launch, stop, restart, close, message; go ahead and land for fleets | new `src/leader/acts/`, `app_bridge/acts.rs`, the buttons that call them | Large | 3b |
 | 7 | Settings, memory, files (**built**) | Change ordinary settings; edit memory, notes, skills and code; commit, push, switch branch, discard | `app_bridge/changes.rs`, `src/leader/{changed,acts/setting}.ts`, `src/follower/` | Medium | 3b |
-| 8 | In the background | A switch in Settings, off at first: closing hides the window and agents go on, and dummyPlane starts at sign-in without one | `src-tauri/src/lib.rs`, `widget.rs`, `src/app/`, `src/settings/` | Medium | 3c, 6 |
+| 8 | In the background (**built**) | Two switches in Settings, off at first: closing hides the window and agents go on; and dummyPlane starts at sign-in without one | `src-tauri/src/background/`, `src/app/{keepRunning,bringBack,hiddenFrames}.ts` | Medium | 3c, 6 |
 
 **Order**: 1, 2 and 4a; then 3a beside 3c; then 3b; then 4b beside 6; then 5 beside 7; then 8. Stage 8 was large when the
 window was to become a follower. T3's way needs less: the same page goes on, hidden and with no canvas drawn. It no longer
@@ -346,6 +346,38 @@ with the window closed, and a guard's question that brings it back.
 
 **A good first stop is 3b**: everything seen from the sofa, chats that work, and no way to damage a canvas.
 
+## In the background
+
+Settings › General › Closing the window (`src-tauri/src/background/`). Both switches are the person's, at this PC: no browser
+sets them (`Group::Desktop`), and no agent has a tool for them.
+
+- **Keep running when closed.** Closing hides the window, and everything goes on. A mark by the Windows clock opens it or
+  quits. The first close says so in words before the window goes. Off, a close ends the app exactly as before.
+- **Quit** is a close with the switch off: it asks about unsaved code, and brings the window back for that. dummyPlane has
+  never asked about running agents as it closes, and does not here either. A page that does not answer in 10 s is not waited for.
+- **Start when you sign in to Windows**, offered with the first switch on: one value under the person's own `Run` key, named
+  after the build, so that the test app has its own. Written and removed by their press alone; the first switch turned off
+  removes it, and so does the uninstaller. Another copy's entry is left alone. What the person turned off in Windows' own
+  list is said, never changed.
+- **A question for the PC** is a Windows notification; where none can be shown, the window comes back instead, never both. One
+  that a browser may answer leaves the window closed while browsers are let in. What others wrote in a project's setup is
+  asked in the window alone, which comes back for it.
+- A second start of the app opens the hidden window; one at sign-in leaves it as it is. After an update the window shows.
+  Signing out and shutting down end the app as they did: the terminals' screens are saved.
+
+**The hidden page** (measured on a scratch window, `background/check.rs`; the real app's page over a recorded engine):
+
+| | Frames drawn | Timers | Memory | Graphics memory |
+|---|---|---|---|---|
+| Seen | 57 a second | on time | 785 MB | 68 MB |
+| Minimized, or only hidden | 57 a second | on time | as seen | as seen |
+| Told that it is hidden | none | **once a minute** | | |
+| The same, WebView2's slowing down of hidden pages off, and asked to use less memory: what is built | none | on time | 544 MB | 19 MB |
+
+T3 Code turns that slowing down off too (`backgroundThrottling: false`). No frame is drawn, so what waits for one goes by a
+timer of 200 ms (`src/app/hiddenFrames.ts`): without it the canvas never says that it is ready after a start with no window.
+The pages of the built-in browser are left as they are: an agent may be working in one.
+
 ## Decisions (2026-12-26)
 
 The user's rule, for all of it: "check T3 Code and do what it does". They also approved the first two by name.
@@ -355,7 +387,7 @@ The user's rule, for all of it: "check T3 Code and do what it does". They also a
 | Does a newly paired browser get the whole app? | **Yes, at once**, as T3. Browsers paired before keep chats only until they pair again |
 | Can a browser type in terminals? | **Yes, with the whole app**: no switch of its own, as T3 |
 | Can a browser open another project than the PC? | **Yes, each its own**, as T3. It costs stage 3c |
-| Must the window stay open? | **It may be minimized; closing it ends everything**, as T3 on Windows. Running in the background is a switch, off at first, in stage 8 |
+| Must the window stay open? | **It may be minimized; closing it ends everything**, as T3 on Windows, unless the person turned on *Keep running when closed* |
 | Can agents' ordinary approvals be answered from a browser? | **Yes**, as T3 |
 | Can the delete guard's questions be? | **No, only at the PC**. T3 has no such guard to copy, so this is the Manager's choice, open to change. An agent that asks waits until someone is back |
 

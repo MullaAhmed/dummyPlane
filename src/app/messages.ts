@@ -16,6 +16,15 @@ export const appMessages = defineMessages(
     aboutDescription: "A local, open source canvas for agents",
     logsFailed: "Could not open the logs folder",
     dataFailed: "Could not open the data folder",
+    /** The first close with "Keep running when closed" on, and what could not be done of it. */
+    keepRunning: {
+      title: "dummyPlane keeps running",
+      description: "Your agents and paired browsers go on. To open it again or to quit, use its icon by the Windows clock.",
+      close: "Close the window",
+      quit: "Quit",
+      notHidden: "The window was not closed",
+      notQuit: "dummyPlane did not quit",
+    },
     settingNotSaved: "Could not save the setting",
     /** The background: a picture the user chose that was refused (not an image, too large, unreadable). */
     groundImportFailed: "Could not set the background",

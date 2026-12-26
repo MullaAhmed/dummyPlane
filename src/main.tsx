@@ -9,6 +9,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppCrash } from "./shell/CrashNotice";
 import { installLogging } from "./app/log";
 import { startTheme } from "./app/theme";
+import { keepFramesWhileHidden } from "./app/hiddenFrames";
 import { installPageZoomGuard } from "./app/pageZoom";
 import { trackTerminalFocus } from "./canvas/keyboardFocus";
 import { installShortcuts } from "./commands/dispatch";
@@ -23,6 +24,7 @@ installLogging();
 document.documentElement.lang = "en";
 startTheme();
 // For the app's whole life.
+keepFramesWhileHidden();
 installPageZoomGuard(window);
 installShortcuts(window);
 trackTerminalFocus(document);

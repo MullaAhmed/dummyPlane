@@ -6,8 +6,10 @@ import { GroupAgentMenu } from "@/agents/GroupAgentMenu";
 import { OtherAgentMenu } from "@/agents/OtherAgentMenu";
 import { ConversationPicker } from "@/agents/ConversationPicker";
 import { HomeThreadDialog } from "@/links/homeThreadDialog";
+import { useKeepRunning } from "@/app/keepRunning";
 import { ClosedCanvases } from "@/shell/ClosedCanvases";
 import { GoToLine } from "@/studio/GoToLine";
+import { KeepRunningNotice } from "@/shell/KeepRunningNotice";
 import { QuitPrompt } from "@/studio/QuitPrompt";
 import { Palette } from "@/commands/Palette";
 import { LoopsDialog } from "@/loops/LoopsDialog";
@@ -62,6 +64,7 @@ const readSkillWaits: ReadSkillWaits = async (projectId) =>
 const usePaletteOpenings = () => usePalette((s) => s.openings);
 const useAccountsOpen = () => useAccounts((s) => s.open);
 const useQuitting = () => useStudio((s) => s.quitting);
+const useTellingClose = () => useKeepRunning((s) => s.telling);
 const useUpdateDialogOpen = () => useUpdates((s) => s.dialogOpen);
 const useTroubleshootingOpen = () => useTroubleshoot((s) => s.open);
 const useShortcutsOpen = () => useShortcutsWindow((s) => s.open);
@@ -156,6 +159,9 @@ export default function App() {
       </QuietBoundary>
       <QuietBoundary scope="unsaved files" useResetKey={useQuitting}>
         <QuitPrompt />
+      </QuietBoundary>
+      <QuietBoundary scope="closing notice" useResetKey={useTellingClose}>
+        <KeepRunningNotice />
       </QuietBoundary>
       <QuietBoundary scope="update dialog" useResetKey={useUpdateDialogOpen} onError={closeUpdate}>
         <UpdateDialog />

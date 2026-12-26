@@ -73,6 +73,7 @@ import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { loadScene } from "@/canvas/sceneCache";
 import { loadBootSettings } from "./bootSettings";
 import { saveBeforeClose } from "./close";
+import { installBringBack } from "./bringBack";
 import { startEngineEarly } from "@/engine/early";
 import { forgetWorkspaces } from "./forget";
 import { installWidgetSync } from "@/widget/sync";
@@ -183,6 +184,8 @@ export function boot(): Promise<void> {
     // Before the alerts: the autonomous agents' waits the Decider answers are spared the user from the first.
     installAutonomy();
     installWaitingAlerts();
+    // A question of the window's own brings a hidden one back.
+    installBringBack();
     // A suggestion filed (the repeat detector's, an agent's) is told in one quiet toast; each memory change is looked at for one.
     installSuggestionNews();
     installSuggestionWatch();

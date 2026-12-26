@@ -3,6 +3,8 @@ import { askedWords } from "@/agents/asksPerson";
 import { knownNode, knownNodes } from "@/agents/canvasAgents";
 import { anyAgent, everyWaitingAgent, type WaitingAgent } from "@/agents/waitingAgents";
 import { otherProjectName } from "@/agents/waitingElsewhere";
+import { chatOf } from "@/engine/chatStore";
+import { waitingOn } from "@/engine/chatView";
 import { engineMessages } from "@/engine/messages";
 import { messages } from "@/i18n";
 import { memberOf } from "@/mission/store";
@@ -12,7 +14,7 @@ import { notificationsStore } from "@/notifications/store";
 import { agentActivityStore, personActivities } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { textQuestionsStore } from "@/store/textQuestions";
 import { getCurrentWindow } from "@/host";
 import { shellMessages } from "./messages";
@@ -98,11 +100,18 @@ function answeredAbove(nodeId: string): boolean {
   return (record?.kind === "terminal" && !!record.payload.spawnedBy && !!knownNode(record.payload.spawnedBy)) || inMission(nodeId);
 }
 
+/** Whether no paired browser may answer it: the guard's question. A terminal's may be one and is not told apart; a Fleet's decision is a browser's too. */
+function onlyHere(nodeId: string): boolean {
+  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
+  if (!payload?.engine) return payload !== undefined;
+  return waitingOn(payload.engine.threadId, chatOf(nodeId)).approvals.some((one) => one.guarded);
+}
+
 async function alertFor(nodeId: string, since: number) {
   const agent = everyWaitingAgent().find((a) => a.id === nodeId);
   if (!agent || agent.since !== since) return;
   const t = messages(shellMessages).notification;
-  await notifyPerson({ tag: waitTag(nodeId, since), nodeId, title: t.title(agent.name, stateOf(agent)), body: bodyIn(agent.workspaceId, bodyOf(agent)), calls: true });
+  await notifyPerson({ tag: waitTag(nodeId, since), nodeId, title: t.title(agent.name, stateOf(agent)), body: bodyIn(agent.workspaceId, bodyOf(agent)), calls: true, onlyHere: onlyHere(nodeId) });
 }
 
 /**

@@ -52,6 +52,15 @@ export interface PersonNotice {
   /** It calls the person back: the taskbar flashes too. A finish only tells. */
   calls?: boolean;
   finished?: boolean;
+  /** Only the person at this PC can answer it, no paired browser: a hidden window comes back if this cannot be shown. */
+  onlyHere?: boolean;
+}
+
+let unshown: ((notice: PersonNotice) => void) | null = null;
+/** Hears of each notice that calls the person and that Windows did not show (`./bringBack`). */
+export function onUnshown(hear: (notice: PersonNotice) => void): () => void {
+  unshown = hear;
+  return () => void (unshown = null);
 }
 
 /** The window is in front: nothing is sent, the notices in it say it. An unreadable window counts as in front. */
@@ -63,10 +72,16 @@ export async function windowInFront(): Promise<boolean> {
 
 /**
  * Sends one if the "Windows notifications" switch is on and the window is not in front (minimised, behind another,
- * on another desktop). Answers whether it went.
+ * on another desktop, closed while it keeps running). Answers whether it went. One that calls the person and did not go
+ * is handed to `onUnshown`: a closed window comes back instead.
  */
 export async function notifyPerson(notice: PersonNotice): Promise<boolean> {
-  if (!nativeNotificationsStore.getState().enabled || (await windowInFront())) return false;
+  if (await windowInFront()) return false;
+  const instead = () => void (notice.calls && unshown?.(notice));
+  if (!nativeNotificationsStore.getState().enabled) {
+    instead();
+    return false;
+  }
   shown.set(notice.tag, { nodeId: notice.nodeId, ...(notice.finished ? { finished: true } : {}) });
   if (notice.calls) void getCurrentWindow().requestUserAttention(UserAttentionType.Critical).catch(warn);
   try {
@@ -77,6 +92,7 @@ export async function notifyPerson(notice: PersonNotice): Promise<boolean> {
     shown.delete(notice.tag);
     osNotifyStore.setState({ refused: reason(error) });
     warn(error);
+    instead();
     return false;
   }
 }
