@@ -7,6 +7,7 @@ import { useMessages } from "@/i18n";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { openLink, useOutputActions } from "../../actions";
 import { openuiMessages } from "../../messages";
+import { markSent, onSent, sentKey, wasSent } from "../../sent";
 
 /**
  * `Button(label, action?, variant?, type?, size?)`, the kit's own signature and
@@ -39,27 +40,6 @@ export function planOf(action: unknown): { message: string; url: string } {
   return { message: typeof message === "string" ? message.trim() : "", url: typeof url === "string" ? url : "" };
 }
 
-/**
- * The buttons already sent, by output and button: a re-render, even a remount, does not offer them again, nor does the same output
- * drawn twice (the node and its enlarged dialog): every button of it reads Sent at once. A few hundred outputs at most are kept.
- */
-const SENT = new Map<string, Set<string>>();
-const wasSent = (scope: string | undefined, key: string) => (scope ? SENT.get(scope)?.has(key) === true : false);
-function markSent(scope: string | undefined, key: string) {
-  if (!scope) return;
-  const keys = SENT.get(scope) ?? new Set<string>();
-  keys.add(key);
-  SENT.delete(scope);
-  SENT.set(scope, keys);
-  if (SENT.size > 300) SENT.delete(SENT.keys().next().value as string);
-  listeners.forEach((listener) => listener());
-}
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
-
 export interface ButtonViewProps {
   label: string;
   action?: unknown;
@@ -70,13 +50,13 @@ export interface ButtonViewProps {
 
 export function ButtonView({ label, action, variant, type, size }: ButtonViewProps) {
   const t = useMessages(openuiMessages);
-  const { send, scope } = useOutputActions();
+  const { send, scope, noSend } = useOutputActions();
   const streaming = useIsStreaming();
   const { message, url } = planOf(action);
-  const key = `${label}\u0000${message || url}`;
+  const key = sentKey(label, message || url);
   // With no scope (an output drawn outside a node) only this button knows; with one, every copy of the output does.
   const [sent, setSent] = useState(false);
-  const done = useSyncExternalStore(subscribe, () => wasSent(scope, key)) || sent;
+  const done = useSyncExternalStore(onSent, () => wasSent(scope, key)) || sent;
   const noAgent = Boolean(message) && !send;
   const click = () => {
     if (url) openLink(url);
@@ -86,7 +66,7 @@ export function ButtonView({ label, action, variant, type, size }: ButtonViewPro
     }
   };
   // The same wrapper before and after the click: the button is not replaced under the pointer.
-  const hint = done ? t.sent(label) : noAgent ? t.noAgent : message ? message : undefined;
+  const hint = done ? t.sent(label) : noAgent ? (noSend ?? t.noAgent) : message ? message : undefined;
   return (
     <GreyedHint label={hint} className="flex w-fit max-w-full">
       <KitButton

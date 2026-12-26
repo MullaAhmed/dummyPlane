@@ -1,18 +1,13 @@
-import { useCallback, useMemo, useState } from "react";
-import type { ParseResult } from "@openuidev/react-lang";
+import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { nodeLink } from "@/canvas/nodeElement";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
-import { formatClock } from "@/i18n/format";
 import { toastError } from "@/lib/errorToast";
-import { notify } from "@/mission/events";
-import { oneLine } from "@/mission/mission";
 import type { OutputActions } from "@/openui/actions";
-import { sameVerdict, verdictOf, type Verdict } from "@/openui/verdict";
 import { nodeNameOf, nodesStore, terminalOf, useNodes } from "@/store/nodes";
-import { isRunning } from "@/store/terminalStatus";
 import { outputMessages } from "./messages";
+import { sendFromOutput, updatedWords } from "./send";
 import { OUTPUT_ZOOM, OUTPUT_ZOOM_DEFAULT, readZoom, stepZoom } from "./zoom";
 
 /*
@@ -64,52 +59,18 @@ export function useOutput(nodeId: string) {
   const sourceId = payload?.source ?? "";
   const sourceName = useNodes((s) => (terminalOf(s.nodes[sourceId]) ? nodeNameOf(s.nodes[sourceId]) || "the agent" : ""));
   const title = payload?.title || t.untitled;
-  const actions = useMemo<OutputActions>(
-    () =>
-      sourceName
-        ? {
-            send: (message, label) => {
-              if (!isRunning(sourceId)) {
-                toast.warning(t.notSent, { description: t.notSentNext(sourceName) });
-                return false;
-              }
-              notify(sourceId, `The user clicked “${oneLine(label)}” in your output “${oneLine(title)}”: ${oneLine(message)}`);
-              toast.success(t.sent(sourceName), { description: oneLine(label) });
-              return true;
-            },
-            scope: nodeId,
-          }
-        : {},
-    [sourceId, sourceName, title, t, nodeId],
-  );
+  // While its agent is there: the message goes to it, on the person's click (`./send.ts`).
+  const actions = useMemo<OutputActions>(() => (sourceName ? { send: (message, label) => sendFromOutput(nodeId, message, label), scope: nodeId } : {}), [sourceName, nodeId]);
   return {
     payload,
     ...useZoom(nodeId),
     workspaceId: record?.workspaceId,
     title,
     from: sourceName ? t.from(sourceName) : t.fromGone,
-    updated: payload?.updatedAt ? t.updated(formatClock(payload.updatedAt, Date.now())) : "",
+    updated: updatedWords(payload?.updatedAt),
     actions,
     copyText: () => payload && copy(asText(payload.ui), t.copied, t.copyFailed),
   };
-}
-
-/**
- * What the first Callout of program `ui` says, read when the kit has parsed it (it loads on demand, so the header is as it was until
- * then, and for Markdown, which has no verdict). Kept with the text it was read from: an output updated in place shows no
- * verdict of the last one while the new is read. `parsed`: the kit has read this very text.
- */
-export function useVerdict(ui: string) {
-  const [read, setRead] = useState<{ ui: string; verdict: Verdict | null } | null>(null);
-  const onParseResult = useCallback(
-    (result: ParseResult | null) => {
-      const verdict = verdictOf(result);
-      setRead((was) => (was && was.ui === ui && sameVerdict(was.verdict, verdict) ? was : { ui, verdict }));
-    },
-    [ui],
-  );
-  const parsed = read?.ui === ui;
-  return { verdict: parsed ? read.verdict : null, parsed, onParseResult };
 }
 
 /**

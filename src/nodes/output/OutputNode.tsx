@@ -16,7 +16,8 @@ import { fadeStyle, useEdges } from "@/lib/scrollEdges";
 import { useFitHeight } from "./fitHeight";
 import { outputMessages } from "./messages";
 import { openOutputTab } from "./outputTabs";
-import { OutputMenuRows, useOutput, useVerdict } from "./useOutput";
+import { OutputMenuRows, useOutput } from "./useOutput";
+import { useVerdict } from "./useVerdict";
 import { VerdictMark } from "./VerdictMark";
 import { useZoomWheel, ZoomBox, ZoomControl } from "./ZoomControl";
 

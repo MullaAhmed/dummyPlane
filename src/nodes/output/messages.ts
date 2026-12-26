@@ -10,6 +10,13 @@ export const outputMessages = defineMessages({
   fromGone: "From an agent no longer on the canvas",
   updated: (when: string) => `Updated ${when}`,
   enlarge: "Open in a tab",
+  /** In a conversation: its node was deleted, or its canvas closed. */
+  offCanvas: "No longer on the canvas",
+  /** In a conversation in a browser (web access): drawn from the chat, its buttons off. */
+  asShown: "As shown in this chat",
+  onThePc: "Press it on the PC",
+  showAll: "Show all",
+  showLess: "Show less",
   /** In its tab: back to the output on its canvas. */
   showOnCanvas: "Show on canvas",
   copy: "Copy as text",

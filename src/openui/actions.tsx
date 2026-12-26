@@ -14,6 +14,8 @@ export interface OutputActions {
    * the app refused it (the agent is not running): the Button then stays as it was; anything else is a send.
    */
   send?: (message: string, label: string) => boolean | void;
+  /** Why nothing can be sent from here, when that is not for want of an agent. */
+  noSend?: string;
   /** The output this is for (its node): a Button that was sent stays sent across a re-render of it. */
   scope?: string;
 }
