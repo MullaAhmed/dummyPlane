@@ -40,7 +40,7 @@ use acts::{Act, ActId};
 use changes::{Change, Done, LATER};
 use edits::Edit;
 use groups::{Group, group_of, right_for};
-use pty::{TYPED_MOST, Terminal, Watched};
+use pty::{TYPED_A_SECOND, TYPED_MOST, Terminal, Watched};
 pub use reads::{Answer, Call};
 
 /// As `WIRE_VERSION` of `src/host/wire.ts`.
@@ -83,7 +83,7 @@ const DOCS: Rate = Rate {
 /// all goes on working.
 const TYPED: Rate = Rate {
     words: 200.0,
-    bytes: 64.0 * 1024.0,
+    bytes: TYPED_A_SECOND as f64,
     at_once: 2.0,
 };
 /// Terminals it opens: each is a thread and a whole screen. Their bytes are not counted.

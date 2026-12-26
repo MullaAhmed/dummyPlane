@@ -5,6 +5,7 @@
 use std::io::{Read as _, Write as _};
 
 use super::*;
+use crate::chat_client::app_bridge::pty::TYPED_A_SECOND;
 
 fn types(live: &Live, keys: &[u8]) -> bool {
     let turn = live.pty.gate(NODE).unwrap().standing().turn;
@@ -385,7 +386,7 @@ fn keys_without_a_pause_hold_up_no_question() {
     let from = live.raw().len();
     live.prompt("PROBE-SLOWLY");
     let sent = Instant::now();
-    let tenth = b"\x1b[C\x1b[D\r".repeat(64 * 1024 / 10 / 7);
+    let tenth = b"\x1b[C\x1b[D\r".repeat(TYPED_A_SECOND / 10 / 7);
     // The burst, then the rate.
     for _ in 0..20 {
         types(&live, &tenth);

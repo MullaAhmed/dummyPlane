@@ -28,6 +28,9 @@ pub const WATCHED_MOST: usize = 24;
 pub const VIEWERS_MOST: usize = 2 * WATCHED_MOST;
 /// A message a page sends to a terminal at most: longer ones go by a file.
 pub const TYPED_MOST: usize = 64 * 1024;
+/// Bytes a browser types in a second, over all its terminals. A hand with a mouse that moves types 2 KB. On a busy PC,
+/// Claude falls behind on 16 KB of arrows and Enters, and its own question comes many seconds late (`browsers_attacks`).
+pub const TYPED_A_SECOND: usize = 8 * 1024;
 /// What waits for a page at most before a terminal says more to it.
 const AHEAD_MOST: usize = 512 * 1024;
 /// How often a terminal that prints nothing looks whether browsers may type, and whether its page is there.

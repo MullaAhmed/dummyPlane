@@ -213,8 +213,8 @@ it in pieces of 1,000 points, 50 at most, numbers alone. What they are and what 
   as fast as the page takes it: one that falls behind gets the whole screen again, and holds up nobody. The size is the
   PC's; a page sets none. Remove cuts it at once.
 - **Typed into** by a browser with the right `terminals`, asked anew at each frame: keys, a message sent with Enter, the
-  agent's own interrupt key. All of it passes the terminal's one gate in Rust (`pty/browsers.rs`). A browser is read at 64 KB
-  and 200 frames a second at most, with two seconds' worth at once: Claude goes on working, and no question waits for keys.
+  agent's own interrupt key. All of it passes the terminal's one gate in Rust (`pty/browsers.rs`). A browser is read at 8 KB
+  and 200 frames a second at most, with two seconds' worth at once: Claude goes on working, and no question waits for keys. A text of 64 KB takes six seconds.
 
 On the page (`src/follower/terminal/`):
 
