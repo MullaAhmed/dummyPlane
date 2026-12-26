@@ -754,3 +754,26 @@ fn a_script_is_allowed_whatever_the_page_s_line_ends() {
     assert!(policy.contains("'sha256-"));
     assert_eq!(page_policy(windows.as_bytes(), "'none'"), policy);
 }
+
+#[test]
+fn a_client_that_sends_a_byte_at_a_time_is_let_go() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    for body in [false, true] {
+        let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        std::thread::spawn(move || {
+            while client.write_all(b"a").is_ok() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let from = Instant::now();
+        let within = Duration::from_millis(300);
+        let failed = if body {
+            read_whole(&mut server, &mut [0; 4096], within).is_err()
+        } else {
+            read_head(&mut Until(&mut server, from + within)).is_err()
+        };
+        assert!(failed && from.elapsed() < Duration::from_secs(5));
+    }
+}

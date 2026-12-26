@@ -89,7 +89,7 @@ export default function WebAccessSection() {
 
 export interface WebAccessViewProps {
   access: WebAccess;
-  turning: Way | null;
+  turning: readonly Way[];
   shown: Shown | null;
   onToggle: (on: boolean) => void;
   onReach: (way: FarWay, on: boolean) => void;
@@ -121,7 +121,7 @@ export function WebAccessView(props: WebAccessViewProps) {
   return (
     <>
       <SettingsGroup label={t.group}>
-        <ToggleRow data-setting="web-access" label={t.toggle} hint={turning === "pc" && !url ? t.turningOn : t.toggleHint} checked={url !== null} onCheckedChange={onToggle} />
+        <ToggleRow data-setting="web-access" label={t.toggle} hint={turning.includes("pc") && !url ? t.turningOn : t.toggleHint} checked={url !== null} onCheckedChange={onToggle} />
         {url && (
           <GroupBlock>
             <Address url={url} />
@@ -178,7 +178,7 @@ export function WebAccessView(props: WebAccessViewProps) {
 function ReachRows({ way, hint, risk, access, turning, shown, onReach, onCopy, onPair, onHide }: WebAccessViewProps & { way: FarWay; hint: string; risk?: string }) {
   const t = useMessages(webAccessMessages);
   const { on, url, problem } = access[way];
-  const opening = turning === way && !on;
+  const opening = turning.includes(way) && !on;
   const link = shown?.way === way ? shown : null;
   return (
     <>
@@ -197,7 +197,7 @@ function ReachRows({ way, hint, risk, access, turning, shown, onReach, onCopy, o
       )}
       {on && problem && problem !== "noNetwork" && (
         <ButtonRow>
-          <Button variant="outline" size="sm" disabled={turning !== null} onClick={() => onReach(way, true)}>
+          <Button variant="outline" size="sm" disabled={turning.includes(way)} onClick={() => onReach(way, true)}>
             {problem === "otherNetwork" ? t.allowHere : t.retry}
           </Button>
         </ButtonRow>

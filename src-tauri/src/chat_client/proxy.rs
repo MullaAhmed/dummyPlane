@@ -14,21 +14,26 @@ use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::gate::{self, Decision};
-use super::remote::{Admitted, Entrance, Right, Way};
+use super::remote::{Admitted, Entrance, Right, Waiting, Way};
 use super::ws;
 use crate::sync::lock;
 
 /// The paths the engine answers (`DEV_PROXIED_PATH_PREFIXES` of the pinned client); the rest is the bundle.
 const API_PREFIXES: [&str; 5] = ["/api", "/oauth", "/.well-known", "/ws", "/mcp"];
 const HEAD_LIMIT: usize = 64 * 1024;
-const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
+/// For a whole head, or a small body: one sent a byte at a time holds its place no longer.
+pub(super) const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
+/// A client that takes nothing of an answer for so long is gone.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+/// An answer is written in pieces of this size, each within `WRITE_TIMEOUT`.
+const PIECE: usize = 64 * 1024;
 /// Requests of one socket waiting for the app at once; one more is refused (a page looping launches would fill the
 /// canvas with cards, each holding a thread).
 pub const HELD_LIMIT: usize = 8;
@@ -169,6 +174,13 @@ pub fn start_on(
                         continue;
                     }
                 };
+                let waiting = match (&shared.settings.door, conn.peer_addr()) {
+                    (Door::Remote(entrance), Ok(from)) => match entrance.arrives(from.ip()) {
+                        Ok(waiting) => waiting,
+                        Err(()) => continue,
+                    },
+                    _ => None,
+                };
                 if open.load(Ordering::SeqCst) >= CONNECTION_LIMIT {
                     drop(conn);
                     continue;
@@ -178,7 +190,7 @@ pub fn start_on(
                 let spawned = std::thread::Builder::new()
                     .name("chat-client-conn".into())
                     .spawn(move || {
-                        if let Err(err) = serve(&shared, conn) {
+                        if let Err(err) = serve(&shared, conn, waiting) {
                             log::debug!("chat client: {err}");
                         }
                         count.fetch_sub(1, Ordering::SeqCst);
@@ -227,6 +239,34 @@ impl Head {
         self.header("upgrade")
             .is_some_and(|u| u.eq_ignore_ascii_case("websocket"))
     }
+}
+
+/// Reads what a client sends, until `until` at the latest however it comes.
+fn read_by(from: &mut TcpStream, into: &mut [u8], until: Instant) -> io::Result<usize> {
+    let left = until.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    from.set_read_timeout(Some(left))?;
+    from.read(into)
+}
+
+/// A client's connection read against one deadline.
+struct Until<'a>(&'a mut TcpStream, Instant);
+
+impl Read for Until<'_> {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        read_by(self.0, into, self.1)
+    }
+}
+
+/// Fills `into`, the whole of it `within` so long.
+pub(super) fn read_whole(
+    from: &mut TcpStream,
+    into: &mut [u8],
+    within: Duration,
+) -> io::Result<()> {
+    Until(from, Instant::now() + within).read_exact(into)
 }
 
 /// Reads a head up to its blank line; what came after it is returned too (the start of a body).
@@ -399,7 +439,9 @@ pub(super) fn respond(
     }
     out.push_str("\r\n");
     to.write_all(out.as_bytes())?;
-    to.write_all(body)?;
+    for piece in body.chunks(PIECE) {
+        to.write_all(piece)?;
+    }
     to.flush()
 }
 
@@ -416,9 +458,9 @@ pub(super) fn refuse(to: &mut impl Write, status: &str, words: &str) -> io::Resu
     )
 }
 
-fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
-    conn.set_read_timeout(Some(HEAD_TIMEOUT))?;
-    let (text, rest) = read_head(&mut conn)?;
+fn serve(shared: &Shared, mut conn: TcpStream, mut waiting: Option<Waiting>) -> io::Result<()> {
+    conn.set_write_timeout(Some(WRITE_TIMEOUT))?;
+    let (text, rest) = read_head(&mut Until(&mut conn, Instant::now() + HEAD_TIMEOUT))?;
     let Some(head) = parse_head(&text) else {
         return refuse(&mut conn, "400 Bad Request", "bad request");
     };
@@ -426,7 +468,7 @@ fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
         Door::App(door) => door,
         Door::Remote(entrance) => {
             // `live` is held for as long as the call is served: a browser taken off the list has it cut.
-            return match entrance.admit(&mut conn, &head, &rest)? {
+            return match entrance.admit(&mut conn, &head, &rest, &mut waiting)? {
                 Admitted::Done => Ok(()),
                 Admitted::File => serve_file(&shared.settings, &mut conn, &head),
                 Admitted::Api(live) if !live.may(Right::Chats) => {
@@ -481,6 +523,7 @@ fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
 /// A call of a page that was let in, passed on to the engine.
 fn api(shared: &Shared, mut conn: TcpStream, head: &Head, rest: &[u8]) -> io::Result<()> {
     conn.set_read_timeout(None)?;
+    conn.set_write_timeout(None)?;
     match route(&head.method, head.path()) {
         Route::Refuse => refuse(&mut conn, "403 Forbidden", &gate::words("route")),
         Route::Swallow => respond(&mut conn, "204 No Content", &[], b""),

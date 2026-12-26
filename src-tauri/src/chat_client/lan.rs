@@ -7,10 +7,33 @@ use std::net::Ipv4Addr;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lan {
     pub ip: Ipv4Addr,
-    /// The network, by its router's hardware address: two homes have the same 192.168.1.x, not the same router. None
-    /// when it could not be learned, always so but on Windows.
-    pub network: Option<String>,
+    pub network: Network,
 }
+
+/// Which network it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum Network {
+    /// By its router's hardware address: two homes have the same 192.168.1.x, not the same router.
+    Known(String),
+    /// The router did not answer.
+    Silent,
+    /// Not read on this system.
+    #[cfg_attr(windows, allow(dead_code))]
+    Unread,
+}
+
+impl Network {
+    pub fn known(&self) -> Option<&str> {
+        match self {
+            Network::Known(network) => Some(network),
+            _ => None,
+        }
+    }
+}
+
+/// How many looks in a row the router may leave unanswered before the network counts as gone.
+const SILENT_LOOKS: u8 = 3;
 
 /// What becomes of the server on the local network, as the network stands now.
 #[derive(Debug, PartialEq, Eq)]
@@ -23,23 +46,33 @@ pub enum Stand {
     OtherNetwork,
 }
 
-/// `open`: the address answered on. `allowed`: the network the person turned it on for.
-pub fn stand(open: Option<Ipv4Addr>, now: Option<&Lan>, allowed: Option<&str>) -> Stand {
+/// `open`: the address answered on. `allowed`: the network the person turned it on for. `silent`: the looks before this
+/// one, in a row, the router left unanswered.
+pub fn stand(
+    open: Option<Ipv4Addr>,
+    now: Option<&Lan>,
+    allowed: Option<&str>,
+    silent: u8,
+) -> Stand {
     let Some(now) = now else {
         return Stand::NoNetwork;
     };
     let same = open == Some(now.ip);
-    match now.network.as_deref() {
-        Some(network) if allowed == Some(network) => {
+    match &now.network {
+        Network::Known(network) if allowed == Some(network) => {
             if same {
                 Stand::Keep
             } else {
                 Stand::Open
             }
         }
-        // The router did not say who it is: what is open on this address stays, nothing new is opened.
-        None if same => Stand::Keep,
-        _ => Stand::OtherNetwork,
+        Network::Known(_) => Stand::OtherNetwork,
+        // An answer lost on the way closes nothing; a router that says nothing for longer may be another's.
+        Network::Silent if same && silent + 1 < SILENT_LOOKS => Stand::Keep,
+        Network::Silent => Stand::NoNetwork,
+        // What the person opened stays on its address, and nothing opens by itself.
+        Network::Unread if same => Stand::Keep,
+        Network::Unread => Stand::OtherNetwork,
     }
 }
 
@@ -49,8 +82,10 @@ pub fn stand(open: Option<Ipv4Addr>, now: Option<&Lan>, allowed: Option<&str>) -
 struct Found {
     ip: Ipv4Addr,
     gateway: Option<Ipv4Addr>,
-    /// A cable's or a Wi-Fi's: no VPN nor tunnel.
+    /// A cable's or a Wi-Fi's, by its kind. Some VPNs' adapters say they are a cable's too.
     wired_or_wifi: bool,
+    /// A device of the PC's, not a program's: tells those VPNs apart.
+    hardware: bool,
     name: String,
     metric: u32,
 }
@@ -73,13 +108,16 @@ fn pick(found: Vec<Found>) -> Option<Found> {
         .into_iter()
         .filter(|f| f.wired_or_wifi && f.gateway.is_some() && f.ip.is_private())
         .filter(|f| !VIRTUAL.iter().any(|v| f.name.starts_with(v)))
+        // Hyper-V's switch over the PC's own network is a program's, and the only way to that network.
+        .filter(|f| f.hardware || f.name.starts_with("vEthernet ("))
         .min_by_key(|f| f.metric)
 }
 
 #[cfg(windows)]
 pub fn current() -> Option<Lan> {
     let found = pick(windows_adapters::all())?;
-    let network = windows_adapters::hardware_address(found.gateway?, found.ip);
+    let network = windows_adapters::hardware_address(found.gateway?, found.ip)
+        .map_or(Network::Silent, Network::Known);
     Some(Lan {
         ip: found.ip,
         network,
@@ -92,7 +130,10 @@ pub fn current() -> Option<Lan> {
     let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
     match socket.local_addr().ok()?.ip() {
-        std::net::IpAddr::V4(ip) if ip.is_private() => Some(Lan { ip, network: None }),
+        std::net::IpAddr::V4(ip) if ip.is_private() => Some(Lan {
+            ip,
+            network: Network::Unread,
+        }),
         _ => None,
     }
 }
@@ -103,7 +144,8 @@ mod windows_adapters {
     use std::net::Ipv4Addr;
     use windows_sys::Win32::NetworkManagement::IpHelper::{
         GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER,
-        GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH, SendARP,
+        GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, GetIfEntry2, IP_ADAPTER_ADDRESSES_LH,
+        MIB_IF_ROW2, SendARP,
     };
     use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
     use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN, SOCKET_ADDRESS};
@@ -165,6 +207,7 @@ mod windows_adapters {
                 at = one.Next;
             }
             let name = unsafe { wide(adapter.FriendlyName) };
+            let hardware = is_hardware(adapter);
             let mut at = adapter.FirstUnicastAddress;
             while let Some(one) = unsafe { at.as_ref() } {
                 if let Some(ip) = unsafe { ipv4(&one.Address) } {
@@ -172,6 +215,7 @@ mod windows_adapters {
                         ip,
                         gateway,
                         wired_or_wifi: matches!(adapter.IfType, ETHERNET | WIFI),
+                        hardware,
                         name: name.clone(),
                         metric: adapter.Ipv4Metric,
                     });
@@ -180,6 +224,17 @@ mod windows_adapters {
             }
         }
         found
+    }
+
+    /// Whether Windows has a device for the adapter (`HardwareInterface`, what `Get-NetAdapter -Physical` goes by).
+    fn is_hardware(adapter: &IP_ADAPTER_ADDRESSES_LH) -> bool {
+        let mut row = MIB_IF_ROW2 {
+            InterfaceLuid: adapter.Luid,
+            ..Default::default()
+        };
+        // SAFETY: a row that says which adapter it is for, which Windows fills in.
+        let answer = unsafe { GetIfEntry2(&mut row) };
+        answer == 0 && row.InterfaceAndOperStatusFlags._bitfield & 1 != 0
     }
 
     /// SAFETY: `text` is null or a wide string that ends.
@@ -222,6 +277,7 @@ mod tests {
             ip: ip.into(),
             gateway: Some(Ipv4Addr::new(192, 168, 1, 1)),
             wired_or_wifi: true,
+            hardware: !name.starts_with("vEthernet") && !name.contains("VPN"),
             name: name.into(),
             metric,
         }
@@ -244,6 +300,8 @@ mod tests {
                 wired_or_wifi: false,
                 ..found([10, 8, 0, 2], "Work VPN", 1)
             },
+            // One that says it is a cable's, with a router and all.
+            found([10, 9, 0, 2], "Other VPN", 1),
             found([192, 168, 1, 21], "Ethernet 4", 60),
             wifi.clone(),
         ];
@@ -256,33 +314,46 @@ mod tests {
     #[test]
     fn another_network_closes_it_and_the_allowed_one_opens_it_again() {
         let ip = Ipv4Addr::new(192, 168, 1, 20);
-        let at = |network: Option<&str>| {
-            Some(Lan {
-                ip,
-                network: network.map(str::to_string),
-            })
-        };
-        let home = at(Some("home"));
-        assert_eq!(stand(None, None, Some("home")), Stand::NoNetwork);
-        assert_eq!(stand(None, home.as_ref(), Some("home")), Stand::Open);
-        assert_eq!(stand(Some(ip), home.as_ref(), Some("home")), Stand::Keep);
+        let at = |network: Network| Some(Lan { ip, network });
+        let known = |name: &str| at(Network::Known(name.into()));
+        let home = known("home");
+        let home = home.as_ref();
+        let allowed = Some("home");
+        assert_eq!(stand(None, None, allowed, 0), Stand::NoNetwork);
+        assert_eq!(stand(None, home, allowed, 0), Stand::Open);
+        assert_eq!(stand(Some(ip), home, allowed, 0), Stand::Keep);
         // A new lease.
         let before = Some(Ipv4Addr::new(192, 168, 1, 7));
-        assert_eq!(stand(before, home.as_ref(), Some("home")), Stand::Open);
+        assert_eq!(stand(before, home, allowed, 0), Stand::Open);
         // The same address on another network.
-        let cafe = at(Some("cafe"));
+        let cafe = known("cafe");
         assert_eq!(
-            stand(Some(ip), cafe.as_ref(), Some("home")),
+            stand(Some(ip), cafe.as_ref(), allowed, 0),
             Stand::OtherNetwork
         );
-        assert_eq!(stand(None, cafe.as_ref(), None), Stand::OtherNetwork);
-        // Not known: what is open stays, nothing opens by itself.
-        let unknown = at(None);
-        assert_eq!(stand(Some(ip), unknown.as_ref(), None), Stand::Keep);
+        assert_eq!(stand(None, cafe.as_ref(), None, 0), Stand::OtherNetwork);
+        // Not read on this system: what the person opened stays, nothing opens by itself.
+        let unread = at(Network::Unread);
+        assert_eq!(stand(Some(ip), unread.as_ref(), None, 200), Stand::Keep);
         assert_eq!(
-            stand(None, unknown.as_ref(), Some("home")),
+            stand(None, unread.as_ref(), allowed, 0),
             Stand::OtherNetwork
         );
+    }
+
+    #[test]
+    fn a_router_that_goes_on_saying_nothing_closes_it() {
+        let ip = Ipv4Addr::new(192, 168, 1, 20);
+        let silent = Lan {
+            ip,
+            network: Network::Silent,
+        };
+        let looks = |open, n| stand(open, Some(&silent), Some("home"), n);
+        assert_eq!(looks(Some(ip), 0), Stand::Keep);
+        assert_eq!(looks(Some(ip), 1), Stand::Keep);
+        assert_eq!(looks(Some(ip), 2), Stand::NoNetwork);
+        assert_eq!(looks(Some(ip), u8::MAX - 1), Stand::NoNetwork);
+        assert_eq!(looks(None, 0), Stand::NoNetwork, "nor does it open by it");
     }
 
     /// Not a test: what this PC would answer on. Opens no port.
@@ -293,7 +364,7 @@ mod tests {
         eprintln!(
             "found: {}, its network known: {}",
             lan.is_some(),
-            lan.is_some_and(|l| l.network.is_some())
+            lan.is_some_and(|l| l.network.known().is_some())
         );
     }
 }

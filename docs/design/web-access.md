@@ -32,11 +32,16 @@ the gate.
 ## Who gets in
 Any program and any web page that reaches a port can call it, so being there is not enough:
 - A browser is paired by a link that carries a code after its `#`: one use, 5 minutes. Each way has a code of its own.
-- 5 wrong codes and that device is refused, the right code too, until a new link is made; 25 from all devices together
-  and the code is dead. One device on the network can so neither guess a code nor use up the person's. Over Tailscale
+- 5 wrong codes and that device is refused, the right code too, until a new link is made; 1,000 from all addresses
+  together and the code is dead. One device can so neither guess a code nor, under a few addresses, use up the person's. Over Tailscale
   the device is the last address in `X-Forwarded-For`, the one Tailscale adds.
 - It then holds a secret in an `HttpOnly` cookie; the PC keeps its SHA-256 only (`web-access.json` in the app's data).
-- A secret is good for the way it was paired by, and no other.
+- A secret is good for the way it was paired by, and no other. On the Wi-Fi it is good for the address and the network it was
+  paired at alone: another network can have the same address, and a browser would send its cookie there.
+- At most 20 browsers. One dropped to make room, or for not being used, loses what it has open, as with Remove.
+- On the Wi-Fi an address may hold 16 connections that no paired browser is behind, of the door's 64, and a request's
+  head or a pairing's body has 10 seconds in all. Several machines together can still fill the door for a while: they get
+  nothing by it, and the other ways are not touched.
 - Each way answers to its one Host (no DNS rebinding). The API takes this origin's calls alone, and a socket or a call
   that changes something must state its origin. The page is never framed.
 - Remove cuts what that browser has open at once; turning a way off cuts those who came by it and kills its code. They
@@ -55,12 +60,15 @@ are served today. A browser paired before rights were kept has the chats alone u
 
 ## Wi-Fi
 - **Not encrypted.** Someone who can listen on the network can read the chats, and can take the cookie and use it there.
-  Settings says so by the switch. T3 Code does the same, plain HTTP and a cookie that is not `Secure`; a certificate of our
+  A phone also sends its cookie to whatever has
+  this PC's address on another network it joins. Settings says both by the switch. T3 Code does the same, plain HTTP and a cookie that is not `Secure`; a certificate of our
   own would only teach people to press through a browser's warning. What is taken there opens neither Tailscale nor this PC.
 - **One private address, never `0.0.0.0`.** The adapter must have a router and a private IPv4 (10, 172.16 to 31, 192.168),
-  and be a cable's or a Wi-Fi's: no VPN, no virtual machine's switch, no address the internet reaches.
+  and be a cable's or a Wi-Fi's of the PC's own hardware: no VPN (some say they are a cable), no virtual machine's switch,
+  no address the internet reaches.
 - **One network.** The switch allows the network it was pressed on, known by its router's hardware address. Every 5 seconds
-  the PC looks where it is: on another network it closes, and Settings offers *Allow on this network*. On macOS and Linux
+  the PC looks where it is: on another network it closes, and Settings offers *Allow on this network*. A router that
+  does not answer for three looks counts as gone. On macOS and Linux
   the router is not read, so it is pressed again at each start and after each change of address.
 - The first time, Windows Firewall asks whether dummyPlane may be reached. That is the person's to answer.
 - Over plain HTTP a page has no clipboard: its Copy buttons and copy on select do nothing there.

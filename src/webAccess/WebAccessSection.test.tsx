@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@/ipc/webAccess", () => ipc);
 vi.mock("./store", async () => {
   const { createStore, useStore } = await import("zustand");
-  const store = createStore(() => ({ access: null as unknown, turning: null, busy: false }));
+  const store = createStore(() => ({ access: null as unknown, turning: [], busy: false }));
   return { ...kept, webAccessStore: store, useWebAccess: (pick: (state: object) => unknown) => useStore(store, pick) };
 });
 

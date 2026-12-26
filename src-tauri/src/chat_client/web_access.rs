@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use super::lan::{self, Lan, Stand};
+use super::lan::{self, Lan, Network, Stand};
 use super::proxy::{self, Door, Proxy};
 use super::remote::{CODE_LIFE, DeviceInfo, Entrance, Remote, Way};
 use super::tailscale::{self, Serving, Trouble};
@@ -43,8 +43,10 @@ struct On {
     pc: Mutex<Option<Open>>,
     wifi: Mutex<Wifi>,
     tailscale: Mutex<Tailnet>,
-    /// Held while a way is opened or closed, which takes seconds; the locks above are held for a moment only.
-    changing: Mutex<()>,
+    /// Held while a way is opened or looked at, one for each: Tailscale's program can take half a minute, which must
+    /// not keep the Wi-Fi from closing. The locks above are held for a moment only, and closing takes nothing else.
+    at_wifi: Mutex<()>,
+    at_tailscale: Mutex<()>,
     ended: AtomicBool,
 }
 
@@ -68,6 +70,8 @@ struct Wifi {
     wanted: bool,
     open: Option<(Open, Ipv4Addr)>,
     problem: Option<Problem>,
+    /// The looks in a row the router left unanswered.
+    silent: u8,
 }
 
 #[derive(Default)]
@@ -220,12 +224,13 @@ fn start(app: &AppHandle) -> Result<(), String> {
         pc: Mutex::default(),
         wifi: Mutex::default(),
         tailscale: Mutex::default(),
-        changing: Mutex::default(),
+        at_wifi: Mutex::default(),
+        at_tailscale: Mutex::default(),
         ended: AtomicBool::new(false),
     });
-    let open = on.serve(Way::Pc, listener, &format!("http://{NAME}:{port}"))?;
+    let open = on.serve(Way::Pc, listener, &format!("http://{NAME}:{port}"), None)?;
     *lock(&on.pc) = Some(open);
-    watch(Arc::downgrade(&on));
+    watch(&Arc::downgrade(&on));
     log::info!("web access on, port {port}");
     *held = Some(on);
     Ok(())
@@ -247,9 +252,15 @@ fn port_of(listener: &TcpListener) -> Result<u16, String> {
 
 impl On {
     /// Serves the client to those who come by `way`, at the address `origin` alone.
-    fn serve(&self, way: Way, listener: TcpListener, origin: &str) -> Result<Open, String> {
+    fn serve(
+        &self,
+        way: Way,
+        listener: TcpListener,
+        origin: &str,
+        network: Option<String>,
+    ) -> Result<Open, String> {
         let port = port_of(&listener)?;
-        let entrance = Arc::new(Entrance::new(self.remote.clone(), way, origin));
+        let entrance = Arc::new(Entrance::new(self.remote.clone(), way, origin, network));
         let settings = proxy::Settings {
             bundle: super::bundle_dir(&self.app)
                 .ok_or("web-access-no-client: this build has no Chat view client")?,
@@ -281,20 +292,21 @@ impl On {
     /// The person's own press, or their choice put back at the app's start (`pressed` false), which opens the local
     /// network only when it is the one they pressed it on.
     fn set(&self, way: Way, wanted: bool, pressed: bool) -> Result<(), String> {
-        let _changing = lock(&self.changing);
         match way {
             Way::Pc => return Err("web-access-failed: this PC has no switch of its own".into()),
             Way::Wifi => {
+                // At once, whatever is going on: an opening under way finds it is not wanted any more.
                 if !wanted {
                     let closed = std::mem::take(&mut *lock(&self.wifi));
                     drop(closed);
                     return Ok(());
                 }
                 lock(&self.wifi).wanted = true;
+                let _one = lock(&self.at_wifi);
                 if pressed {
                     let now = lan::current();
                     let file = network_file(&self.app)?;
-                    let network = now.as_ref().and_then(|l| l.network.clone());
+                    let network = now.as_ref().and_then(|l| l.network.known());
                     std::fs::write(file, network.unwrap_or_default())
                         .map_err(|err| format!("web-access-failed: {err}"))?;
                     self.open_wifi(now.as_ref());
@@ -309,6 +321,7 @@ impl On {
                     return Ok(());
                 }
                 lock(&self.tailscale).wanted = true;
+                let _one = lock(&self.at_tailscale);
                 self.look_at_tailscale();
             }
         }
@@ -323,7 +336,18 @@ impl On {
             .ok()
             .and_then(|file| std::fs::read_to_string(file).ok())
             .filter(|network| !network.is_empty());
-        match lan::stand(open, now.as_ref(), allowed.as_deref()) {
+        let silent = {
+            let mut wifi = lock(&self.wifi);
+            let before = wifi.silent;
+            let is_silent = now.as_ref().is_some_and(|l| l.network == Network::Silent);
+            wifi.silent = if is_silent {
+                before.saturating_add(1)
+            } else {
+                0
+            };
+            before
+        };
+        match lan::stand(open, now.as_ref(), allowed.as_deref(), silent) {
             Stand::Keep => {}
             Stand::Open => self.open_wifi(now.as_ref()),
             Stand::NoNetwork => self.put_wifi(None, Some(Problem::NoNetwork)),
@@ -343,7 +367,12 @@ impl On {
             .ok_or_else(|| "no port".to_string())
             .and_then(|listener| {
                 let origin = format!("http://{}:{}", lan.ip, port_of(&listener)?);
-                self.serve(Way::Wifi, listener, &origin)
+                self.serve(
+                    Way::Wifi,
+                    listener,
+                    &origin,
+                    lan.network.known().map(str::to_string),
+                )
             });
         match opened {
             Ok(open) => {
@@ -407,7 +436,12 @@ impl On {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| failed)?;
         let to = port_of(&listener).map_err(|_| failed)?;
         let open = self
-            .serve(Way::Tailscale, listener, &format!("https://{name}:{port}"))
+            .serve(
+                Way::Tailscale,
+                listener,
+                &format!("https://{name}:{port}"),
+                None,
+            )
             .map_err(|_| failed)?;
         let serving = tailscale::serve(name, port, to).map_err(Problem::Tailscale)?;
         Ok((serving, open))
@@ -438,49 +472,65 @@ impl On {
         }
     }
 
-    /// Looks again at what is on. True when something changed for Settings to show.
-    fn look(&self) -> bool {
-        let shown = |on: &Self| {
-            let (wifi, tailnet) = (lock(&on.wifi).problem, lock(&on.tailscale).problem);
-            let url = |way| on.entrance(way).map(|e| e.origin().to_string());
-            (wifi, tailnet, url(Way::Wifi), url(Way::Tailscale))
+    /// What Settings shows of `way`.
+    fn shown(&self, way: Way) -> (Option<Problem>, Option<String>) {
+        let problem = match way {
+            Way::Pc => None,
+            Way::Wifi => lock(&self.wifi).problem,
+            Way::Tailscale => lock(&self.tailscale).problem,
         };
-        let before = shown(self);
-        let _changing = lock(&self.changing);
-        if lock(&self.wifi).wanted {
-            self.look_at_wifi();
+        (problem, self.entrance(way).map(|e| e.origin().to_string()))
+    }
+
+    /// Looks again at `way` when it is on. True when something changed for Settings to show.
+    fn look(&self, way: Way) -> bool {
+        let before = self.shown(way);
+        match way {
+            Way::Pc => {}
+            Way::Wifi => {
+                let _one = lock(&self.at_wifi);
+                if lock(&self.wifi).wanted {
+                    self.look_at_wifi();
+                }
+            }
+            Way::Tailscale => {
+                let _one = lock(&self.at_tailscale);
+                let due = {
+                    let mut held = lock(&self.tailscale);
+                    let ended = held.open.as_mut().is_some_and(|(s, _)| s.ended());
+                    held.wanted && (ended || held.asked.is_none_or(|at| at.elapsed() >= ASK_EVERY))
+                };
+                if due {
+                    self.look_at_tailscale();
+                }
+            }
         }
-        let due = {
-            let mut held = lock(&self.tailscale);
-            let ended = held.open.as_mut().is_some_and(|(s, _)| s.ended());
-            held.wanted && (ended || held.asked.is_none_or(|at| at.elapsed() >= ASK_EVERY))
-        };
-        if due {
-            self.look_at_tailscale();
-        }
-        before != shown(self)
+        before != self.shown(way)
     }
 }
 
-/// For as long as web access is on: the networks change with no word from anyone.
-fn watch(on: Weak<On>) {
-    let watching = std::thread::Builder::new()
-        .name("web-access-watch".into())
-        .spawn(move || {
-            loop {
-                std::thread::sleep(LOOK_EVERY);
-                let Some(on) = on.upgrade() else { return };
-                if on.ended.load(Ordering::SeqCst) {
-                    return;
+/// For as long as web access is on: the networks change with no word from anyone. Each way on a thread of its own.
+fn watch(on: &Weak<On>) {
+    for way in [Way::Wifi, Way::Tailscale] {
+        let on = on.clone();
+        let watching = std::thread::Builder::new()
+            .name("web-access-watch".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(LOOK_EVERY);
+                    let Some(on) = on.upgrade() else { return };
+                    if on.ended.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    if on.look(way) {
+                        let message = json!({ "reach": true });
+                        let _ = on.app.emit("web-access-told", Told { page: 0, message });
+                    }
                 }
-                if on.look() {
-                    let message = json!({ "reach": true });
-                    let _ = on.app.emit("web-access-told", Told { page: 0, message });
-                }
-            }
-        });
-    if let Err(err) = watching {
-        log::warn!("web access: the networks are not watched: {err}");
+            });
+        if let Err(err) = watching {
+            log::warn!("web access: the networks are not watched: {err}");
+        }
     }
 }
 
