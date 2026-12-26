@@ -170,6 +170,29 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`, and ter
   network is back. The door's own codes: 1003 neither text nor binary, 1007 not one of these frames, 1009 too long, 1013
   too slow.
 
+## What a browser changes
+Fifteen commands (`app_bridge/changes.rs`), sent as a `call`, with the right `app`. Each is judged as a read is, and more strictly:
+
+- It names a **known project**, never a folder. A repository larger than its project is changed at the PC alone.
+- **A save says which version it was made from.** An older one is refused, the disk stays as it is, and the page keeps what
+  was typed beside what the disk has, for the person to choose. Looking and writing are one step, the window's saves too.
+- **A file** is edited, never made. Not from a browser: the files kept from its reads, and those that set up agents or run by
+  themselves (`SETUP_FOLDERS`, `SETUP_FILES`, the repository's own hooks folder). A script that a hook calls from elsewhere,
+  and a CI file, are files like any other.
+- **A commit** carries the branch and the changes as they were seen, **a push** the branch, its last commit and the target its
+  button named, **a discard** the change its question showed: one that moved since is refused. Hooks run as they do for the
+  window's own buttons.
+- **A skill** written here waits for the person's yes at the PC, as one an agent wrote.
+- **Full auto** is turned off, never on.
+
+The window is told of each (`changed`, with the browser's name): it says who did what, with its usual Undo where there is one
+(not for a commit, a push, a branch or a discard), and its open editors read again (`src/leader/changed.ts`). A connection cut
+meanwhile leaves the page not knowing: it says so, and sends nothing twice.
+
+**Settings** are an act, `setting`, which the window does with the setter of its own page. Its keys are a closed list: the theme,
+copying selected text, the canvas's two arrange settings and the four alerts. Whatever widens what an agent or a browser may do
+is not on it, nor is a key in doubt.
+
 ## Terminals
 `watch` names a terminal and gives it a number; its frames follow in binary (`app_bridge/pty.rs`, `src/host/wire.ts`).
 

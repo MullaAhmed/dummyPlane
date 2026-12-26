@@ -219,8 +219,11 @@ describe("no way in", () => {
     expect(dialog).not.toContain("Choose OK");
   });
 
-  it("names Full auto's commands in one file only", () => {
-    expect(where(/full_auto_turn_on|full_auto_turn_off|full_auto_scopes/)).toEqual(["src/ipc/fullAuto.ts"]);
+  it("names Full auto's commands in one file only, but for turning it off, which a paired browser may", () => {
+    expect(where(/full_auto_turn_on|full_auto_scopes/)).toEqual(["src/ipc/fullAuto.ts"]);
+    expect(where(/full_auto_turn_off/)).toEqual(["src/follower/changes.ts", "src/ipc/fullAuto.ts"]);
+    // Nor does the browser's page name the window's own way on.
+    expect(where(/fullAutoTurnOn|askToTurnOn/).filter((path) => path.startsWith("src/follower/"))).toEqual([]);
   });
 
   it("makes its quiet lines from Rust's event alone, never from words", () => {
@@ -231,7 +234,7 @@ describe("no way in", () => {
     const reaching = where(/ipc\/fullAuto|fullAutoStore|askToTurnOn/);
     const reached = reaching.filter((path) => path.startsWith("src/mcp/") || path.startsWith("src/chat/client/") || path.startsWith("t3/") || path.startsWith("src/links/"));
     expect(reached).toEqual([]);
-    // Only the setting's row, the mark, the store, its lines (a type) and the boot reach it.
-    expect(reaching.sort()).toEqual(["src/agents/fullAutoLines.ts", "src/agents/fullAutoStore.ts", "src/app/bootSettings.ts", "src/engine/fullAutoModes.ts", "src/settings/sections/FullAutoGroup.tsx", "src/shell/FullAutoMark.tsx"]);
+    // Only the setting's row, the mark, the store, its lines (a type) and the boot reach it, and a browser's page: it reads whether it is on (and a type).
+    expect(reaching.sort()).toEqual(["src/agents/fullAutoLines.ts", "src/agents/fullAutoStore.ts", "src/app/bootSettings.ts", "src/engine/fullAutoModes.ts", "src/follower/SettingsView.tsx", "src/follower/changes.ts","src/settings/sections/FullAutoGroup.tsx", "src/shell/FullAutoMark.tsx"]);
   });
 });

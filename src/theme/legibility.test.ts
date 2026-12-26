@@ -999,6 +999,7 @@ describe("the glass chrome's panes read over any background, in each palette (to
       "chat/list/ChatList.tsx",
       "chat/side/ChatSide.tsx",
       "follower/Page.tsx",
+      "follower/SettingsView.tsx",
       "memory/MemoryWorkspace.tsx",
       "nodes/output/OutputWorkspace.tsx",
       "settings/SettingsPage.tsx",

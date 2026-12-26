@@ -57,7 +57,8 @@ export interface Refusal {
   message: string;
 }
 
-const refusal = (message: string): Refusal => ({ kind: "io", message });
+/** `unanswered`: it was sent, and whether it was done is not known. */
+const refusal = (message: string, kind: "io" | "unanswered" = "io"): Refusal => ({ kind, message });
 
 export interface LinkDeps {
   /** Makes the socket; the page's own by default. */
@@ -86,7 +87,7 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
   function dropCalls(why: string) {
     for (const call of waiting.values()) {
       clearTimeout(call.timer);
-      call.reject(refusal(why));
+      call.reject(refusal(why, "unanswered"));
     }
     waiting.clear();
   }
@@ -216,13 +217,13 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
     },
     now,
     /** Asks the PC to run a command it allows. Rejects as Rust does, with a kind and its words. */
-    call(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    call(command: string, args: Record<string, unknown> = {}, within = ANSWER_MS): Promise<unknown> {
       const id = ++calls;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           waiting.delete(id);
-          reject(refusal("the PC did not answer in time"));
-        }, ANSWER_MS);
+          reject(refusal("the PC did not answer in time", "unanswered"));
+        }, within);
         waiting.set(id, { resolve, reject, timer });
         if (send({ t: "call", id, command, args })) return;
         waiting.delete(id);

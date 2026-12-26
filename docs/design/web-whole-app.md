@@ -168,7 +168,7 @@ As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted:
 | Group | Count | What happens |
 |---|---|---|
 | Read only | 71 | Over the socket as they are; `get_setting` by key, files only inside known projects |
-| Changes the window does not hold in memory | 22 | Over the socket, with *Whole app*: commit, push, switch branch, save a file, a note, a fact or a skill, turn Full auto **off** |
+| Changes the window does not hold in memory | 22 | Over the socket, with *Whole app*: commit, push, switch branch, save a file, a note, a fact or a skill, turn Full auto **off**. 15 are built (`app_bridge/changes.rs`); boards kept with GitHub (3) and the Library's (4) wait |
 | Needs adapting | 8 | `pty_attach`, `pty_write`, `pty_send_text`, `pty_interrupt`, `pty_resize`, `save_pasted_image`, and the two that open the chat page |
 | The window's own | 93 | Never called by a browser: saves, projects and tabs, missions, engine kits, tool replies and the reads that answer agents' tools or need what the window knows (what is at work), those of the Library, `pty_spawn`, `pty_kill`. What a person may want of them is an act |
 | Never remotely | 38 | Below |
@@ -324,7 +324,7 @@ Small, medium and large compare the stages with each other. Each ends with somet
 | 4b | Terminals in the browser (**Rust built**, its screens not) | Watch them and type in them, but never answer the delete guard | `pty/browsers.rs`, `app_bridge/pty.rs`, `src/nodes/terminal/{registry,session}.ts`, `src/ipc/pty.ts` | Medium | 3b, 4a |
 | 5 | Edit canvas and boards | Move, draw, write notes, move cards | `src/follower/`, new `src/leader/docs.ts`, `src/canvas/`, `src/store/nodes.ts`, `src/kanban/` | Large | 3b |
 | 6 | Acts (**built**) | Launch, stop, restart, close, message; go ahead and land for fleets | new `src/leader/acts/`, `app_bridge/acts.rs`, the buttons that call them | Large | 3b |
-| 7 | Settings, memory, files | Change ordinary settings; edit memory, notes and code | `src/settings/`, `src/memory/`, `src/studio/`, `app_bridge/` | Medium | 3b |
+| 7 | Settings, memory, files (**built**) | Change ordinary settings; edit memory, notes, skills and code; commit, push, switch branch, discard | `app_bridge/changes.rs`, `src/leader/{changed,acts/setting}.ts`, `src/follower/` | Medium | 3b |
 | 8 | In the background | A switch in Settings, off at first: closing hides the window and agents go on, and dummyPlane starts at sign-in without one | `src-tauri/src/lib.rs`, `widget.rs`, `src/app/`, `src/settings/` | Medium | 3c, 6 |
 
 **Order**: 1, 2 and 4a; then 3a beside 3c; then 3b; then 4b beside 6; then 5 beside 7; then 8. Stage 8 was large when the

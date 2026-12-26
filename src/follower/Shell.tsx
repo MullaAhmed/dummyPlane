@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { BrainCircuit, Check, ChevronDown, Code, FileDiff, MessageSquare, Shapes, Users, type LucideIcon } from "lucide-react";
+import { BrainCircuit, Check, ChevronDown, Code, FileDiff, MessageSquare, Settings, Shapes, Users, type LucideIcon } from "lucide-react";
 import { useStore } from "zustand";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,9 @@ const FollowerCanvas = lazy(() => import("./FollowerCanvas").then((m) => ({ defa
 const CodeView = lazy(() => import("./CodeView").then((m) => ({ default: m.CodeView })));
 const ChangesView = lazy(() => import("./ChangesView").then((m) => ({ default: m.ChangesView })));
 const MemoryView = lazy(() => import("./MemoryView").then((m) => ({ default: m.MemoryView })));
+const SettingsView = lazy(() => import("./SettingsView").then((m) => ({ default: m.SettingsView })));
 
-const ICONS: Record<PageName, LucideIcon> = { code: Code, changes: FileDiff, memory: BrainCircuit, chats: MessageSquare };
+const ICONS: Record<PageName, LucideIcon> = { code: Code, changes: FileDiff, memory: BrainCircuit, chats: MessageSquare, settings: Settings };
 
 const Note = ({ title, next }: { title: string; next?: string }) => (
   <div className="absolute inset-0 grid place-items-center p-6 text-center">
@@ -64,8 +65,9 @@ export function Shell() {
           <ErrorBoundary key={`${place.id}:${route.page}`} scope={route.page} fallback={(error, retry) => <div className="absolute inset-0 px-6 pt-20"><Crash error={error} retry={retry} /></div>}>
             <Suspense fallback={<Note title={t.loading} />}>
               {route.page === "code" && <CodeView key={place.id} projectId={place.id} />}
-              {route.page === "changes" && <ChangesView key={place.id} folder={place.path} />}
+              {route.page === "changes" && <ChangesView key={place.id} projectId={place.id} folder={place.path} />}
               {route.page === "memory" && <MemoryView key={place.id} projectId={place.id} />}
+              {route.page === "settings" && <SettingsView />}
             </Suspense>
           </ErrorBoundary>
         )}
