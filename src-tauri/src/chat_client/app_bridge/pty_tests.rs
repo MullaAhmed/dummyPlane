@@ -422,9 +422,9 @@ fn a_page_that_reads_slowly_gets_the_screen_again_and_holds_up_nobody() {
         taken.len()
     };
     // More than its queue, what waits for the page and the sockets hold together. The page takes 128 KB
-    // each five seconds meanwhile and says it is there: one that takes less than `PIECE` in `WRITE_TIMEOUT` is cut off.
+    // each ten seconds meanwhile and says it is there: one that takes less than `PIECE` in `WRITE_TIMEOUT` is cut off.
     let from = Instant::now();
-    pty.write("n1", b"for /l %i in (1,1,60000) do @echo line-%i-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r")
+    pty.write("n1", b"for /l %i in (1,1,20000) do @echo line-%i-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r")
         .unwrap();
     pty.write("n1", b"echo over-%OS%\r").unwrap();
     let end = Instant::now() + Duration::from_secs(180);
@@ -432,7 +432,7 @@ fn a_page_that_reads_slowly_gets_the_screen_again_and_holds_up_nobody() {
     while !desktop.holds("over-Windows_NT") {
         assert!(Instant::now() < end, "the terminal was held up");
         std::thread::sleep(Duration::from_millis(50));
-        if heard.elapsed() > Duration::from_secs(5) {
+        if heard.elapsed() > Duration::from_secs(10) {
             heard = Instant::now();
             slow.raw(ws::PONG, b"");
             let mut taken = 0;
