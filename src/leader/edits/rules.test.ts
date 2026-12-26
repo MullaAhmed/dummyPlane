@@ -15,7 +15,9 @@ import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { projectsStore, type Project } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { createLeader, EVERY_MS } from "../docs";
+import { MAX_NOTE_TEXT } from "@/nodes/types";
 import { runEdit } from "./all";
+import { BOARD_MOST } from "./board";
 import { editMessages as t } from "./messages";
 import { createEdits, type Done } from "./run";
 import { actMessages } from "../acts/messages";
@@ -403,5 +405,26 @@ describe("sizes", () => {
     scene.write(scene.elements().map((e) => (e.id === ids.other ? ({ ...e, width: 10, height: 10, version: e.version + 1 } as ExcalidrawElement) : e)), { undoable: false });
     await vi.advanceTimersByTimeAsync(EVERY_MS * 2);
     expect(await world.make("place", { ...at(), spots: [spot(ids.other, { x: 3000 })] })).toEqual(done);
+  });
+});
+
+describe("the text of one board and one note has an end", () => {
+  it("a full board takes no more, but what makes it lighter", async () => {
+    const full = "x".repeat(BOARD_MOST);
+    nodesStore.getState().update(ids.board, { cards: { ...board().cards, k1: { ...board().cards.k1, notes: full } } });
+    const words = { title: "New", notes: "", priority: "none" as const, due: null };
+    expect(await world.make("cardAdd", { nodeId: ids.board, cardId: "k3", columnId: "todo", words })).toEqual(refused(t.boardFull));
+    expect(await world.make("cardEdit", { nodeId: ids.board, cardId: "k2", set: { title: "Longer" }, was: { title: "Two" } })).toEqual(refused(t.boardFull));
+    expect(await world.make("columnAdd", { nodeId: ids.board, columnId: "c9", title: "Later" })).toEqual(refused(t.boardFull));
+    expect(await world.make("columnName", { nodeId: ids.board, columnId: "todo", title: "Much later", was: "To do" })).toEqual(refused(t.boardFull));
+    expect(await world.make("cardMove", { nodeId: ids.board, cardId: "k2", columnId: "done", before: null })).toEqual(done);
+    expect(await world.make("cardEdit", { nodeId: ids.board, cardId: "k1", set: { notes: "" }, was: { notes: full } })).toEqual(done);
+    expect(await world.make("cardAdd", { nodeId: ids.board, cardId: "k3", columnId: "todo", words })).toEqual(done);
+  });
+
+  it("a note too long is refused whole, not cut", async () => {
+    expect(await world.make("noteText", { nodeId: ids.note, text: "x".repeat(MAX_NOTE_TEXT + 1), was: "mine" })).toEqual(refused(t.noteLong));
+    expect(nodesStore.getState().nodes[ids.note]).toMatchObject({ payload: { text: "mine" } });
+    expect(await world.make("noteText", { nodeId: ids.note, text: "x".repeat(MAX_NOTE_TEXT), was: "mine" })).toEqual(done);
   });
 });

@@ -14,6 +14,8 @@ use super::acts::{ActId, Name};
 const PIECE_POINTS: usize = 1_000;
 const PIECES_MOST: u32 = 50;
 const ELEMENTS_MOST: usize = 200;
+/// As the window has it (`MAX_NOTE_TEXT`), counted as it counts. A board's own limit is the window's, which has the board.
+const NOTE_MOST: usize = 20_000;
 /// The widest and highest a drawing is made, and its thinnest line: a hatching of 10,000,000 takes 5 s and 3 GB to draw.
 const DRAWING_MOST: f64 = 100_000.0;
 const STROKE_LEAST: f64 = 0.5;
@@ -490,6 +492,14 @@ pub fn judge(edit: &str, args: Value, may: &dyn Fn(Right) -> bool) -> Result<Edi
         return Err(CallError::door(
             "arguments",
             "This drawing is too large, or its lines too thin: 100,000 wide and high at most.",
+        ));
+    }
+    if let Edit::Note { text, .. } | Edit::NoteText { text, .. } = &read
+        && text.encode_utf16().count() > NOTE_MOST
+    {
+        return Err(CallError::door(
+            "arguments",
+            "A quick note holds 20,000 characters at most.",
         ));
     }
     let fits = match &read {

@@ -21,6 +21,8 @@ export const editMessages = defineMessages({
   lastColumn: "A board keeps one column",
   mission: "A mission works with this column: it is changed on the PC, once the mission is over",
   missionUndo: "The mission on this board would then work with another column: it stays deleted while the mission runs",
+  boardFull: "This board holds as much text as it can: delete some of it first",
+  noteLong: "A quick note holds 20,000 characters at most",
   noRepo: "This board has no repository on GitHub, or the card has its issue already",
   notOnGithub: "GitHub did not take it. The PC says why.",
   notUndone: "It cannot be taken back any more",

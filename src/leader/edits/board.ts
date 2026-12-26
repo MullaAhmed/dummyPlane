@@ -48,6 +48,21 @@ function columnIn(board: KanbanPayload, columnId: string) {
   return column;
 }
 
+/** The most a browser fills a board to, its columns and cards as they are saved: hundreds of long cards, and still saved at once. */
+export const BOARD_MOST = 2_000_000;
+const weighs = ({ columns, cards }: KanbanPayload) => JSON.stringify([columns, cards]).length;
+
+/** Refuses words that make a full board fuller; those that make it lighter are taken, or it could never be mended. */
+function keepRoom(before: KanbanPayload, after: KanbanPayload) {
+  const now = weighs(after);
+  if (now > BOARD_MOST && now > weighs(before)) throw new Refused(t.boardFull);
+}
+
+function noteOf(text: string): string {
+  if (text.length > MAX_NOTE_TEXT) throw new Refused(t.noteLong);
+  return text;
+}
+
 function save(nodeId: string, next: KanbanPayload): Done {
   nodesStore.getState().update(nodeId, { columns: next.columns, cards: next.cards });
   return { topic: topicOf(nodeId) };
@@ -68,7 +83,9 @@ export function cardAdd({ nodeId, cardId, columnId, words }: EditArgs["cardAdd"]
   const board = boardOf(nodeId);
   columnIn(board, columnId);
   if (board.cards[cardId]) throw new Refused(t.differs);
-  return save(nodeId, addCard(board, columnId, { title: words.title, notes: words.notes, priority: words.priority, ...(words.due ? { due: words.due } : {}) }, () => cardId));
+  const next = addCard(board, columnId, { title: words.title, notes: words.notes, priority: words.priority, ...(words.due ? { due: words.due } : {}) }, () => cardId);
+  keepRoom(board, next);
+  return save(nodeId, next);
 }
 
 /** A card's own words: what a browser replaces of them can be put back. */
@@ -92,7 +109,9 @@ export function cardEdit({ nodeId, cardId, set, was }: EditArgs["cardEdit"], { b
   const now = wordsOf(cardOf(board, cardId));
   for (const field of Object.keys(set) as (keyof CardWords)[]) if (now[field] !== was[field] && now[field] !== set[field]) throw new Refused(t.differs);
   const { due, ...rest } = set;
-  const saved = save(nodeId, updateCard(board, cardId, { ...rest, ...("due" in set ? { due: due ?? undefined } : {}) }));
+  const next = updateCard(board, cardId, { ...rest, ...("due" in set ? { due: due ?? undefined } : {}) });
+  keepRoom(board, next);
+  const saved = save(nodeId, next);
   // As the board holds them now: words it had none of were nobody's.
   const after = boardOf(nodeId).cards[cardId];
   const { workspaceId } = nodesStore.getState().nodes[nodeId];
@@ -137,6 +156,7 @@ export function columnAdd({ nodeId, columnId, title }: EditArgs["columnAdd"]): D
   const board = boardOf(nodeId);
   if (board.columns.some((one) => one.id === columnId)) throw new Refused(t.differs);
   const next = addColumn(board, title.trim(), () => columnId);
+  keepRoom(board, next);
   keepMission(nodeId, board, next);
   return save(nodeId, next);
 }
@@ -146,6 +166,7 @@ export function columnName({ nodeId, columnId, title, was }: EditArgs["columnNam
   const { title: now } = columnIn(board, columnId);
   if (now !== was && now !== title.trim()) throw new Refused(t.differs);
   const next = renameColumn(board, columnId, title.trim());
+  keepRoom(board, next);
   keepMission(nodeId, board, next);
   return save(nodeId, next);
 }
@@ -185,7 +206,7 @@ export function columnGone({ nodeId, columnId, cardIds }: EditArgs["columnGone"]
 
 export async function note({ hostId, text }: EditArgs["note"]): Promise<Done> {
   const host = standing(hostId);
-  const made = host ? await addNote(hostId, { text: text.slice(0, MAX_NOTE_TEXT), focus: false, undoable: false }) : null;
+  const made = host ? await addNote(hostId, { text: noteOf(text), focus: false, undoable: false }) : null;
   if (!host || !made) throw new Refused(t.hostGone);
   return { topic: topicOf(hostId), made };
 }
@@ -194,7 +215,7 @@ export function noteText({ nodeId, text, was }: EditArgs["noteText"], { browser 
   const record = standing(nodeId);
   if (record?.kind !== "note") throw new Refused(t.gone);
   const now = textOf(nodeId);
-  const next = text.slice(0, MAX_NOTE_TEXT);
+  const next = noteOf(text);
   if (now !== was && now !== next) throw new Refused(t.differs);
   if (now !== next) {
     nodesStore.getState().update(nodeId, { text: next });

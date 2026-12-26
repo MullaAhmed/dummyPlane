@@ -189,6 +189,26 @@ fn a_drawing_is_of_a_size_that_any_screen_draws() {
 }
 
 #[test]
+fn a_quick_note_has_an_end() {
+    let of = |text: String| {
+        [
+            ("note", json!({ "hostId": "n", "text": text })),
+            (
+                "noteText",
+                json!({ "nodeId": "n", "text": text, "was": "" }),
+            ),
+        ]
+    };
+    for (edit, args) in of("é".repeat(20_000)) {
+        assert!(judge(edit, args, &|_| true).is_ok(), "{edit}");
+    }
+    for (edit, args) in of("é".repeat(20_001)) {
+        let error = judge(edit, args, &|_| true).unwrap_err();
+        assert!(error.message.contains("20,000"), "{edit}: {error:?}");
+    }
+}
+
+#[test]
 fn no_edit_closes_an_agent_names_a_repository_or_holds_too_much() {
     for edit in [
         "",
