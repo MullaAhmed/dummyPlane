@@ -46,6 +46,7 @@ const MAY_ASK: Record<string, string> = {
   "chat/list/useChatList.ts": "the open project's own list: a new chat on the canvas in front",
   "chat/terminal/AddToChatMenu.tsx": "the chats of the canvas in front",
   "engine/cardsAnywhere.ts": "a new card goes on the canvas in front when it is of the chat's own project",
+  "engine/openProject.ts": "the project on screen is in the Chat view's list before its first chat",
   "engine/openThread.ts": "reads the open project's canvases whole, and the others' by their rows",
   "engine/placeChat.ts": "the person places a chat on the canvas in front",
   "fleet/fleets.ts": "the person's new Fleet on the canvas in front",

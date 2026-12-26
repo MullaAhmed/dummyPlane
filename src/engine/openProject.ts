@@ -4,6 +4,7 @@
  * is looked at, the project open on screen is made known as its first chat would make it.
  */
 import { projectsStore } from "@/store/projects";
+import { openedProjectId } from "@/store/screen";
 import { ensureProject } from "./engine";
 import { engineLink } from "./link";
 import { workplaceOf } from "./workplace";
@@ -18,8 +19,8 @@ export function keepOpenProject(): () => void {
   let last: { connection: unknown; folder: string } | undefined;
   const look = () => {
     const connection = engineLink.connection;
-    const { projects, activeId } = projectsStore.getState();
-    const open = projects.find((project) => project.id === activeId);
+    const opened = openedProjectId();
+    const open = projectsStore.getState().projects.find((project) => project.id === opened);
     if (!connection || !open || open.missing) return;
     if (last?.connection === connection && last.folder === open.path) return;
     const asked = (last = { connection, folder: open.path });
