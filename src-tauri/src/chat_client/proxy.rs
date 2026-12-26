@@ -587,6 +587,13 @@ pub fn route(method: &str, path: &str) -> Route {
     }
 }
 
+/// The engine's sockets beside the RPC one: the browser's picture, a preview's tunnel.
+fn takes_socket(path: &str) -> bool {
+    ["/api/preview/tunnel", "/api/preview-stream"]
+        .iter()
+        .any(|p| path == *p || path.strip_prefix(p).is_some_and(|r| r.starts_with('/')))
+}
+
 /// A same-origin call of the page: another site's page sends its own Origin, or `Sec-Fetch-Site` other than ours.
 fn same_origin(head: &Head, host: &str, port: u16) -> bool {
     let own = format!("http://{host}:{port}");
@@ -764,6 +771,11 @@ fn api(shared: &Shared, conn: &mut Conn, head: &Head, rest: &[u8]) -> io::Result
     match route(&head.method, head.path()) {
         Route::Refuse => refuse(conn, "403 Forbidden", &gate::words("route")),
         Route::Swallow => respond(conn, "204 No Content", &[], b""),
+        Route::Forward
+            if head.upgrade() && (!takes_socket(head.path()) || body_length(head) != Some(0)) =>
+        {
+            refuse(conn, "400 Bad Request", "bad request")
+        }
         Route::Forward => {
             let Some((engine_port, token)) = shared.engine.target() else {
                 return refuse(conn, "503 Service Unavailable", "the engine is not running");
@@ -1093,6 +1105,22 @@ fn filtered_answer(text: &str) -> String {
     out
 }
 
+/// Passes on what the client sends, `left` bytes of it at most, then waits until it leaves.
+fn pump(
+    client: &TcpStream,
+    engine: &TcpStream,
+    left: u64,
+) -> io::Result<std::thread::JoinHandle<()>> {
+    let (mut from, mut to) = (client.try_clone()?, engine.try_clone()?);
+    Ok(std::thread::spawn(move || {
+        let _ = io::copy(&mut (&mut from).take(left), &mut to);
+        let _ = io::copy(&mut from, &mut io::sink());
+        let _ = to.shutdown(Shutdown::Write);
+    }))
+}
+
+/// One request passed on, and no byte that is no part of it: what follows was looked at by nobody. A socket's own bytes
+/// (`takes_socket`) go once the engine has said it is one.
 fn forward(
     mut client: TcpStream,
     head: &Head,
@@ -1101,33 +1129,28 @@ fn forward(
     token: &str,
 ) -> io::Result<()> {
     let upgrade = head.upgrade();
+    let whole = body_length(head).unwrap_or(0);
     let mut engine = connect_engine(engine_port)?;
     engine.write_all(engine_head(head, &head.target, engine_port, token, upgrade).as_bytes())?;
-    // The body it said, and no byte after: what follows is no part of a request that was let in. An upgraded one has no
-    // end.
-    let whole = if upgrade {
-        u64::MAX
-    } else {
-        body_length(head).unwrap_or(0)
-    };
-    let now = rest.len().min(usize::try_from(whole).unwrap_or(usize::MAX));
-    engine.write_all(&rest[..now])?;
-    let left = whole - now as u64;
-    let mut from_client = client.try_clone()?;
-    let mut to_engine = engine.try_clone()?;
-    let pump = std::thread::spawn(move || {
-        let _ = io::copy(&mut (&mut from_client).take(left), &mut to_engine);
-        // Until the client leaves.
-        let _ = io::copy(&mut from_client, &mut io::sink());
-        let _ = to_engine.shutdown(Shutdown::Write);
-    });
+    let mut pumping = None;
+    if !upgrade {
+        let now = rest.len().min(usize::try_from(whole).unwrap_or(usize::MAX));
+        engine.write_all(&rest[..now])?;
+        pumping = Some(pump(&client, &engine, whole - now as u64)?);
+    }
     let (answer, body_start) = read_head(&mut engine)?;
     client.write_all(filtered_answer(&answer).as_bytes())?;
     client.write_all(&body_start)?;
+    if upgrade && answer.starts_with("HTTP/1.1 101 ") {
+        engine.write_all(rest)?;
+        pumping = Some(pump(&client, &engine, u64::MAX)?);
+    }
     let _ = io::copy(&mut engine, &mut client);
     let _ = client.shutdown(Shutdown::Both);
     let _ = engine.shutdown(Shutdown::Both);
-    let _ = pump.join();
+    if let Some(pumping) = pumping {
+        let _ = pumping.join();
+    }
     Ok(())
 }
 
