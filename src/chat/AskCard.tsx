@@ -42,6 +42,22 @@ export function AskCard({ kind, icon: Icon, title, from, more, children }: { kin
   );
 }
 
+/**
+ * The long part of what asks: it takes the room it needs before the conversation does, and scrolls once the field and its
+ * answers leave it no more. A card on the canvas grows for it to show whole (`data-ask-part`, @/nodes/terminal/askRoom).
+ */
+export const ASK_PART = "max-h-[max(2.5rem,100cqh-11.5rem)] min-w-0 overflow-y-auto";
+
+/** The answers, at the right as a dialog's, the one that goes on last; `aside` stands at the left. */
+export function AskAnswers({ aside, children }: { aside?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      {aside && <div className="mr-auto min-w-0">{aside}</div>}
+      {children}
+    </div>
+  );
+}
+
 /** What was answered is on its way: the card's buttons are shut meanwhile. */
 export function Sending() {
   return (

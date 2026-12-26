@@ -145,6 +145,12 @@ export const chatMessages = defineMessages({
     write: "Your answer",
     answer: "Answer",
     skip: "Skip",
+    /** Of several asked at once, one is shown at a time; Skip lets them all go. */
+    skipAll: "Skip all",
+    skipHint: "The agent is told you did not answer, and goes on",
+    next: "Next",
+    back: "Back",
+    place: (at: number, all: number) => `Question ${at} of ${all}`,
   },
   secret: {
     title: engineMessages.approval.secret,

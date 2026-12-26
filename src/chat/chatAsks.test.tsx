@@ -64,7 +64,7 @@ describe("leave the agent asks for", () => {
     const actions = await body({ approvals: [{ ...approval, reason: "Deletes a folder outside this chat's", guarded: true }] });
     expect(host.querySelector("[data-approval-reason]")?.textContent).toBe("Deletes a folder outside this chat's");
     // The easy answer is No: Deny is the filled one, where Allow stands otherwise.
-    expect(all("[data-ask] button").map((each) => [each.textContent, each.getAttribute("data-variant")])).toEqual([["Deny", "default"], ["Allow", "outline"]]);
+    expect(all("[data-ask] button").map((each) => [each.textContent, each.getAttribute("data-variant")])).toEqual([["Allow", "outline"], ["Deny", "default"]]);
     // Enter never allows it: the browser's own press on the button is stopped.
     const enter = (on: HTMLElement) => !on.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     expect([enter(button("Allow")), enter(button("Deny"))]).toEqual([true, false]);
@@ -74,7 +74,7 @@ describe("leave the agent asks for", () => {
 
   it("makes No the easy answer too when the request's end is nowhere to read, and says so", async () => {
     await body({ approvals: [{ ...approval, endMissing: true }] });
-    expect(all("[data-ask] button").map((each) => [each.textContent, each.getAttribute("data-variant")])).toEqual([["Deny", "default"], ["Allow", "outline"]]);
+    expect(all("[data-ask] button").map((each) => [each.textContent, each.getAttribute("data-variant")])).toEqual([["Allow", "outline"], ["Deny", "default"]]);
     expect(host.querySelector("[data-ask]")?.textContent).toContain("Its end is missing");
     expect(host.querySelector("[data-ask]")?.textContent).not.toContain("middle");
   });
@@ -137,6 +137,31 @@ describe("a question the agent asks", () => {
     for (const each of all<HTMLInputElement>('input[type="checkbox"]')) await click(each);
     await click(button("Answer"));
     expect(actions.answerQuestion).toHaveBeenCalledWith("q1", { where: ["page", "home"] });
+  });
+
+  it("asks several one at a time, each whole, with the way back, and answers them together", async () => {
+    const two = { ...question(), questions: [...question().questions, { ...question().questions[0], id: "when", header: "When", question: "And when?" }] };
+    const actions = await body({ questions: [two] });
+    expect(host.textContent).toContain("Question 1 of 2");
+    expect(host.textContent).not.toContain("And when?");
+    expect(button("Next").disabled).toBe(true);
+    await click(all<HTMLInputElement>('input[type="radio"]')[0]);
+    await click(button("Next"));
+    expect(host.textContent).toContain("And when?");
+    expect(actions.answerQuestion).not.toHaveBeenCalled();
+    await click(button("Back"));
+    expect(all<HTMLInputElement>('input[type="radio"]')[0].checked).toBe(true);
+    await click(button("Next"));
+    await click(all<HTMLInputElement>('input[type="radio"]')[1]);
+    await click(button("Answer"));
+    expect(actions.answerQuestion).toHaveBeenCalledExactlyOnceWith("q1", { where: "page", when: "home" });
+  });
+
+  it("lets several go with one press", async () => {
+    const two = { ...question(), questions: [...question().questions, { ...question().questions[0], id: "when" }] };
+    const actions = await body({ questions: [two] });
+    await click(button("Skip all"));
+    expect(actions.dismissQuestion).toHaveBeenCalledExactlyOnceWith(two);
   });
 
   it("can be skipped, and opens again when the answer did not reach the engine", async () => {

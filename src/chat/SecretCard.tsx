@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { agentCanRead, answerSecret, secretCard, secretFailed, secretInputs, type SecretRequest } from "@/engine/secretRequest";
 import { useMessages } from "@/i18n";
-import { AskCard, Sending } from "./AskCard";
+import { AskAnswers, AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
 import type { ChatActions } from "./shown";
 
@@ -53,15 +53,14 @@ export function SecretCard({ request, more, send }: { request: SecretRequest; mo
             {card.failure === "agent_stopped" || card.failure === "already_answered" || card.failure === "not_found" ? t.over : t.failed}
           </p>
         )}
-        <div className="flex items-center gap-2">
-          <Button type="submit" size="sm" disabled={sending || !ready}>
-            {t.save}
-          </Button>
+        <AskAnswers aside={sending && <Sending />}>
           <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => reply({ type: "decline" })}>
             {t.decline}
           </Button>
-          {sending && <Sending />}
-        </div>
+          <Button type="submit" size="sm" disabled={sending || !ready}>
+            {t.save}
+          </Button>
+        </AskAnswers>
       </form>
     </AskCard>
   );

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { MessageCircleQuestion } from "lucide-react";
+import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -12,7 +13,8 @@ import {
 import type { AskedQuestion, Question } from "@/engine/requests";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { AskCard, Sending } from "./AskCard";
+import { HintedButton } from "@/shell/buttons";
+import { ASK_PART, AskAnswers, AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
 import type { ChatActions } from "./shown";
 import { useCut } from "./useCut";
@@ -20,12 +22,13 @@ import { useCut } from "./useCut";
 /** A ring in the quiet ink, and once chosen the accent's ring round a dot of it. */
 const RADIO = "appearance-none rounded-full border border-dp-text-3 checked:border-dp-accent checked:bg-[radial-gradient(circle,var(--dp-accent)_0_3px,transparent_3.5px)] disabled:opacity-50";
 
-/** The agent's own words come first on the card: its header, or that it asks. */
-const titleOf = (questions: readonly AskedQuestion[], plain: string) => (questions.length === 1 && questions[0].header.trim()) || plain;
+/** The agent's own words come first on the card: the question's header, or that it asks. */
+const titleOf = (question: AskedQuestion | undefined, plain: string) => question?.header.trim() || plain;
 
 /**
  * A question the agent asks: its choices, and words of the person's own where it takes them. Answer opens once every
- * question that needs one has an answer; Skip lets it go on without. Enter answers from a field, as a form does.
+ * question that needs one has an answer; Skip lets it go on without. Several asked at once come one at a time, each whole,
+ * with the way back. Enter goes on from a field, as a form does.
  */
 export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; more: number; answer: ChatActions["answerQuestion"]; dismiss: ChatActions["dismissQuestion"] }) {
   const t = useMessages(chatMessages).question;
@@ -33,7 +36,12 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
     Object.fromEntries(ask.questions.flatMap((question) => (question.initialAnswer ? [[question.id, { customAnswer: question.initialAnswer }]] : []))),
   );
   const [sending, setSending] = useState(false);
-  const list = useCut<HTMLDivElement>(ask);
+  const [at, setAt] = useState(0);
+  const question = ask.questions[at];
+  const last = at >= ask.questions.length - 1;
+  const several = ask.questions.length > 1;
+  const list = useCut<HTMLDivElement>(question);
+  const answered = question !== undefined && buildPendingUserInputAnswers([question], drafts) !== null;
   const answers = buildPendingUserInputAnswers(ask.questions, drafts);
   // Taken, the card stays shut until the engine settles the request and it goes; not taken, it opens again.
   const send = (reached: Promise<boolean>) => {
@@ -47,25 +55,41 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (answers && !sending) send(answer(ask.requestId, answers));
+    if (sending) return;
+    if (!last) return answered ? setAt(at + 1) : undefined;
+    if (answers) send(answer(ask.requestId, answers));
   };
   return (
-    <AskCard kind="question" icon={MessageCircleQuestion} title={titleOf(ask.questions, t.title)} from={ask.from} more={more}>
+    <AskCard kind="question" icon={MessageCircleQuestion} title={titleOf(question, t.title)} from={ask.from} more={more}>
       <form onSubmit={submit} className="flex min-h-0 min-w-0 flex-col gap-3">
-        <div ref={list.ref} style={list.style} data-cut={list.below ? "below" : undefined} className="-m-0.5 flex max-h-[max(2.5rem,min(18rem,50cqh,100cqh-11.5rem))] min-h-10 min-w-0 flex-col gap-3 overflow-y-auto p-0.5 [@container_(max-height:18rem)]:max-h-[max(2.5rem,calc(100cqh-10.75rem))]">
-          {ask.questions.map((question) => (
-            <Asked key={question.id} question={question} draft={drafts[question.id]} shut={sending} change={(draft) => setDrafts((all) => ({ ...all, [question.id]: draft }))} />
-          ))}
+        <div ref={list.ref} style={list.style} data-ask-part="" data-cut={list.below ? "below" : undefined} className={cn(ASK_PART, "-m-0.5 min-h-10 p-0.5")}>
+          {question && <Asked key={question.id} question={question} draft={drafts[question.id]} shut={sending} change={(draft) => setDrafts((all) => ({ ...all, [question.id]: draft }))} />}
         </div>
-        <div className="flex items-center gap-2">
-          <Button type="submit" size="sm" disabled={sending || !answers}>
-            {t.answer}
+        <AskAnswers
+          aside={
+            sending ? (
+              <Sending />
+            ) : (
+              several && (
+                <p role="status" className="text-xs text-dp-text-2">
+                  <Figures text={t.place(at + 1, ask.questions.length)} />
+                </p>
+              )
+            )
+          }
+        >
+          <HintedButton size="sm" variant="ghost" hint={t.skipHint} hintSide="top" disabled={sending} onClick={() => send(dismiss(ask))}>
+            {several ? t.skipAll : t.skip}
+          </HintedButton>
+          {at > 0 && (
+            <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => setAt(at - 1)}>
+              {t.back}
+            </Button>
+          )}
+          <Button type="submit" size="sm" disabled={sending || !(last ? answers : answered)}>
+            {last ? t.answer : t.next}
           </Button>
-          <Button type="button" size="sm" variant="ghost" disabled={sending} onClick={() => send(dismiss(ask))}>
-            {t.skip}
-          </Button>
-          {sending && <Sending />}
-        </div>
+        </AskAnswers>
       </form>
     </AskCard>
   );
@@ -75,14 +99,14 @@ function Asked({ question, draft, shut, change }: { question: AskedQuestion; dra
   const t = useMessages(chatMessages).question;
   const own = question.allowCustomAnswer !== false;
   return (
-    <fieldset disabled={shut} className="flex min-w-0 flex-col gap-0.5">
-      <legend className="mb-1.5 text-(length:--text-ui) leading-5 break-words text-dp-text">{question.question}</legend>
+    <fieldset disabled={shut} className="flex min-w-0 flex-col gap-1.5">
+      <legend className="mb-2 text-(length:--text-ui) leading-5 break-words text-dp-text">{question.question}</legend>
       {question.options.map((option) => {
         const value = option.value ?? option.label;
         return (
           <label
             key={value}
-            className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover has-checked:bg-dp-accent-soft has-focus-visible:ring-2 has-focus-visible:ring-dp-accent/70"
+            className="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-md border border-dp-line px-2.5 py-2 transition-[background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover has-checked:border-dp-accent has-checked:bg-dp-accent-soft has-focus-visible:ring-2 has-focus-visible:ring-dp-accent/70"
           >
             <input
               type={question.multiSelect ? "checkbox" : "radio"}
@@ -101,7 +125,7 @@ function Asked({ question, draft, shut, change }: { question: AskedQuestion; dra
       })}
       {own && (
         <Input
-          className="mt-1.5 shrink-0"
+          className="shrink-0"
           aria-label={question.options.length > 0 ? t.own : question.question}
           placeholder={question.options.length > 0 ? t.own : t.write}
           value={draft?.customAnswer ?? ""}
