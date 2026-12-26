@@ -4,6 +4,8 @@ import { framesFromScene, groupInfoOf, groupPantheons } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { cachedElements } from "@/canvas/sceneCache";
 import { nodesStore } from "@/store/nodes";
+import { workspaceOf, workspacesBeside } from "@/store/places";
+import { isOnScreen } from "@/store/screen";
 import { workspacesStore } from "@/store/workspaces";
 import { nextName, nextPantheon, pantheonById, pantheonOfNames } from "./names";
 
@@ -15,15 +17,13 @@ import { nextName, nextPantheon, pantheonById, pantheonOfNames } from "./names";
  * taken. A mission member keeps its name while the mission runs, closed or not: its branch is named after it.
  */
 export function namesInWorkspace(workspaceId: string): string[] {
-  const { workspaces, activeId } = workspacesStore.getState();
-  const project = workspaces.find((w) => w.id === workspaceId)?.projectId;
-  const inProject = new Set(project ? workspaces.filter((w) => w.projectId === project).map((w) => w.id) : []);
+  const inProject = new Set(workspacesBeside(workspaceId).map((w) => w.id));
   inProject.add(workspaceId);
   // What is on screen is the canvas's own; the other workspaces' scenes are the cache's (nothing of one never read).
   const { api } = canvasStore.getState();
   const closed = new Set((api?.getSceneElementsIncludingDeleted() ?? []).filter((e) => e.isDeleted).map((e) => e.id));
   for (const id of inProject) {
-    if (api && id === activeId) continue;
+    if (api && isOnScreen(id)) continue;
     for (const element of cachedElements(id) ?? []) if (element.isDeleted) closed.add(element.id);
   }
   return Object.entries(nodesStore.getState().nodes).flatMap(([id, node]) => {
@@ -34,9 +34,12 @@ export function namesInWorkspace(workspaceId: string): string[] {
   });
 }
 
-/** The pantheon of the agents outside groups; it avoids those of the groups on screen. */
+/** The groups of canvas `workspaceId`, on screen or stored. */
+const framesOf = (workspaceId: string) => (isOnScreen(workspaceId) ? canvasStore.getState().frames : framesFromScene(cachedElements(workspaceId) ?? []));
+
+/** The pantheon of the agents outside groups; it avoids those of the canvas's groups. */
 function outsidePantheon(workspaceId: string): Promise<string> {
-  return workspacesStore.getState().ensurePantheon(workspaceId, groupPantheons(canvasStore.getState().frames));
+  return workspacesStore.getState().ensurePantheon(workspaceId, groupPantheons(framesOf(workspaceId)));
 }
 
 /**
@@ -53,7 +56,7 @@ export async function nameForNewAgent(workspaceId: string, groupPantheon?: strin
  * create_group, a spawner's family), the set most of their names come from, the first one's on a tie: the group is
  * titled after it and the agents who join it later are named from it, so a group of Thor and Hulk is "Marvel", never
  * another set's name. Otherwise (new agents, or none of them named from a set), the first set neither the groups nor
- * the agents outside them use. The groups are those on screen, or those of `elements` when given: the scene of a
+ * the agents outside them use. The groups are the canvas's, or those of `elements` when given: the scene of a
  * workspace that may not be the one on screen (an agent's create_group, `@/mcp/nodeEdits`).
  */
 export function pantheonForNewGroup(workspaceId: string, elements?: readonly ExcalidrawElement[], memberIds: readonly string[] = []): string {
@@ -64,8 +67,7 @@ export function pantheonForNewGroup(workspaceId: string, elements?: readonly Exc
   });
   const theirs = pantheonOfNames(names);
   if (theirs) return theirs;
-  const workspace = workspacesStore.getState().workspaces.find((w) => w.id === workspaceId);
-  return nextPantheon([workspace?.pantheon, ...groupPantheons(elements ? framesFromScene(elements) : canvasStore.getState().frames)]);
+  return nextPantheon([workspaceOf(workspaceId)?.pantheon, ...groupPantheons(elements ? framesFromScene(elements) : framesOf(workspaceId))]);
 }
 
 /** Names the terminals saved before names existed, in scene order. */
