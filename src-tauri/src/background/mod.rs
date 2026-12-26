@@ -12,16 +12,18 @@
 pub mod check;
 pub mod sign_in;
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::json;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow, Window, WindowEvent};
 
 use crate::db::{Db, settings};
+use crate::sync::lock;
 
 const MAIN: &str = "main";
 const MARK: &str = "keep-running";
@@ -54,8 +56,41 @@ pub enum Close {
     Hidden,
 }
 
+/// Who can open dummyPlane in a browser now, as the mark by the clock says it: hidden, nothing else does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reached {
+    /// By other devices too, not this PC's browsers alone.
+    pub from_away: bool,
+    /// The paired browsers with a page open.
+    pub connected: usize,
+}
+
+impl Reached {
+    fn words(self) -> String {
+        let who = if self.from_away {
+            "Paired browsers can reach this PC"
+        } else {
+            "Browsers on this PC can open it"
+        };
+        match self.connected {
+            0 => format!("{who}, none connected"),
+            count => format!("{who}, {count} connected"),
+        }
+    }
+}
+
+/// What the mark says when the pointer is on it: Windows shows 127 characters at most.
+fn tooltip(name: &str, reached: Option<Reached>) -> String {
+    match reached {
+        Some(reached) => format!("{name}\n{}", reached.words()),
+        None => name.into(),
+    }
+}
+
 #[derive(Default)]
 pub struct KeepRunning {
+    /// None: web access is off.
+    reached: Mutex<Option<Reached>>,
     on: AtomicBool,
     told: AtomicBool,
     /// The page is there, and shows what it is asked to.
@@ -267,18 +302,48 @@ fn name<R: Runtime>(app: &AppHandle<R>) -> String {
         .unwrap_or_else(|| "dummyPlane".into())
 }
 
+fn menu<R: Runtime>(app: &AppHandle<R>, reached: Option<Reached>) -> tauri::Result<Menu<R>> {
+    let open = MenuItem::with_id(
+        app,
+        "open",
+        format!("Open {}", name(app)),
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let Some(reached) = reached else {
+        return Menu::with_items(app, &[&open, &quit]);
+    };
+    // Words, not a press: where it is turned off is in the window.
+    let says = MenuItem::with_id(app, "reached", reached.words(), false, None::<&str>)?;
+    let line = PredefinedMenuItem::separator(app)?;
+    Menu::with_items(app, &[&says, &line, &open, &quit])
+}
+
+/// Who can open dummyPlane in a browser now; none once web access is off. Said by the mark when it is another than before.
+pub fn reached<R: Runtime>(app: &AppHandle<R>, now: Option<Reached>) {
+    let keep = app.state::<KeepRunning>();
+    let before = std::mem::replace(&mut *lock(&keep.reached), now);
+    let Some(mark) = app.tray_by_id(MARK).filter(|_| before != now) else {
+        return;
+    };
+    let said = mark
+        .set_tooltip(Some(tooltip(&name(app), now)))
+        .and_then(|()| mark.set_menu(Some(menu(app, now)?)));
+    if let Err(error) = said {
+        log::warn!("the mark by the clock does not say who can reach this PC: {error}");
+    }
+}
+
 /// The mark by the clock: a click opens the window, its menu opens it or quits. Put back by itself when Explorer restarts.
 fn put_mark<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if app.tray_by_id(MARK).is_some() {
         return Ok(());
     }
-    let name = name(app);
-    let open = MenuItem::with_id(app, "open", format!("Open {name}"), true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit_item])?;
+    let reached = *lock(&app.state::<KeepRunning>().reached);
     let mut mark = TrayIconBuilder::with_id(MARK)
-        .tooltip(&name)
-        .menu(&menu)
+        .tooltip(tooltip(&name(app), reached))
+        .menu(&menu(app, reached)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show(app),
@@ -410,6 +475,26 @@ mod tests {
         assert_eq!(KeepRunning::default().close(), Close::Quit);
         assert_eq!(keep(false, true, true).close(), Close::Quit);
         assert_eq!(keep(true, true, true).close(), Close::Hidden);
+    }
+
+    #[test]
+    fn the_mark_says_who_can_reach_this_pc_and_how_many_are_connected() {
+        let reached = |from_away, connected| {
+            Some(Reached {
+                from_away,
+                connected,
+            })
+        };
+        assert_eq!(tooltip("dummyPlane", None), "dummyPlane");
+        assert_eq!(
+            tooltip("dummyPlane", reached(true, 2)),
+            "dummyPlane\nPaired browsers can reach this PC, 2 connected"
+        );
+        assert_eq!(
+            tooltip("dummyPlane", reached(false, 0)),
+            "dummyPlane\nBrowsers on this PC can open it, none connected"
+        );
+        assert!(tooltip("dummyPlane", reached(true, 9999)).len() < 128);
     }
 
     #[test]

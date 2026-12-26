@@ -189,6 +189,20 @@ fn state_of(app: &AppHandle) -> Result<WebAccess, String> {
     })
 }
 
+/// Has the mark by the clock say who can reach this PC now. Asked after each change, and every few seconds while web access
+/// is on, as browsers come and go with no word from anyone.
+fn tell_mark(app: &AppHandle) {
+    let now = on_of(app).map(|on| {
+        let from_away = lock(&on.wifi).open.is_some() || lock(&on.tailscale).open.is_some();
+        let devices = on.remote.devices();
+        crate::background::Reached {
+            from_away,
+            connected: devices.iter().filter(|device| device.connected).count(),
+        }
+    });
+    crate::background::reached(app, now);
+}
+
 #[tauri::command]
 pub async fn web_access_state(app: AppHandle) -> Result<WebAccess, String> {
     blocking(move || state_of(&app)).await
@@ -199,6 +213,7 @@ pub async fn web_access_state(app: AppHandle) -> Result<WebAccess, String> {
 pub async fn web_access_start(app: AppHandle) -> Result<WebAccess, String> {
     blocking(move || {
         start(&app)?;
+        tell_mark(&app);
         state_of(&app)
     })
     .await
@@ -529,7 +544,9 @@ fn watch(on: &Weak<On>) {
                     if on.ended.load(Ordering::SeqCst) {
                         return;
                     }
-                    if on.look(way) {
+                    let changed = on.look(way);
+                    tell_mark(&on.app);
+                    if changed {
                         let message = json!({ "reach": true });
                         let _ = on.app.emit("web-access-told", Told { page: 0, message });
                     }
@@ -553,6 +570,7 @@ pub async fn web_access_reach(
         on_of(&app)
             .ok_or("web-access-failed: web access is off")?
             .set(way, on, pressed)?;
+        tell_mark(&app);
         state_of(&app)
     })
     .await
@@ -565,6 +583,7 @@ pub async fn web_access_stop(app: AppHandle) -> Result<WebAccess, String> {
         if let Some(on) = on {
             on.end();
         }
+        tell_mark(&app);
         log::info!("web access off");
         state_of(&app)
     })
@@ -626,6 +645,7 @@ pub async fn web_access_forget(app: AppHandle, id: String) -> Result<WebAccess, 
             None => Remote::forget_in(&devices_file(&app)?, &id),
         };
         forgotten.map_err(|err| format!("web-access-failed: {err}"))?;
+        tell_mark(&app);
         state_of(&app)
     })
     .await

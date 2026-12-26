@@ -94,6 +94,11 @@ compared by a test (`src/follower/editWire.ts`, `app_bridge/edits.rs`, `src/lead
   PC is away nothing new is made.
 - **Undo** takes back this browser's own: Excalidraw's history there holds nothing else, and a deleted card, column or note has
   an Undo of its own.
+- **Said at the PC**: a delete, and what a browser writes over (a drawing, a note, a card's title or notes), each with an Undo
+  that leaves alone what was changed again since (`src/leader/edits/tell.ts`). Quick edits of one thing by one browser are one
+  notice, told when it rests for 3 s, after 15 s at most. Words added where there were none are not told.
+- **Sizes**: a drawing is at most 100,000 wide and high, its line 0.5 thick at least; a node is not resized under 40; a quick
+  note holds 20,000 characters and a board 2,000,000 as saved. More is refused in words, never cut.
 - **GitHub**: the edit names the card. The window takes the repository, the issue and the project from its own board.
 - **A running mission** keeps the columns it works with; its cards move.
 - **Not from a browser**: pictures, wires, links, deleting a board, an output or a file, linking a board to GitHub.
@@ -375,7 +380,8 @@ Settings › General › Closing the window (`src-tauri/src/background/`). Both 
 sets them (`Group::Desktop`), and no agent has a tool for them.
 
 - **Keep running when closed.** Closing hides the window, and everything goes on. A mark by the Windows clock opens it or
-  quits. The first close says so in words before the window goes. Off, a close ends the app exactly as before.
+  quits, and says while web access is on that browsers can reach this PC and how many are connected. The first close says so in
+  words before the window goes. Off, a close ends the app exactly as before.
 - **Quit** is a close with the switch off: it asks about unsaved code, and brings the window back for that. dummyPlane has
   never asked about running agents as it closes, and does not here either. A page that does not answer in 10 s is not waited for.
 - **Start when you sign in to Windows**, offered with the first switch on: one value under the person's own `Run` key, named
