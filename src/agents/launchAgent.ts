@@ -83,8 +83,8 @@ export async function launchAgentOn(
   // In a group, the free cell nearest `center`: where the user right-clicked or placed it, else the middle of the view.
   const groupId = group?.id ?? null;
   const nodeId = await addTerminal(workspaceId, payload, center, groupId, arrival, (elements, element) => placeTerminal(elements, element, groupId, [], center));
-  // A launch of the person's: it becomes the Default agent while no CLI is fixed (an install's one-shot terminal is Custom).
-  if (nodeId && !options.oneShot) noteLaunched(agent);
+  // A launch of the person's here: it becomes the Default agent while no CLI is fixed (an install's one-shot terminal is Custom).
+  if (nodeId && !options.oneShot && !from) noteLaunched(agent);
   if (nodeId && options.manager) setManager(nodeId, true);
   // Its first question (trust this folder?) is the user's, and waits as any question does. A chat runs no CLI screen.
   if (nodeId && !chat) watchFirstQuestion(nodeId, agent);

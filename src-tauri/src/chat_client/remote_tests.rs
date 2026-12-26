@@ -321,6 +321,39 @@ fn a_kept_connection_lets_nobody_in_for_the_request_before() {
 }
 
 #[test]
+fn two_browsers_never_carry_one_name() {
+    let rig = rig();
+    let long = "x".repeat(80);
+    for name in [
+        "Chrome",
+        "chrome",
+        "Chr\u{200b}ome",
+        " Chrome ",
+        "",
+        "\u{202e}",
+        &long,
+        &long,
+    ] {
+        rig.remote.pair(Way::Pc, None, name).unwrap();
+    }
+    let names = || -> Vec<String> { rig.remote.devices().into_iter().map(|d| d.name).collect() };
+    let cut = format!("{} 2", "x".repeat(58));
+    assert_eq!(
+        names(),
+        [
+            "Chrome",
+            "chrome 2",
+            "Chrome 3",
+            "Chrome 4",
+            "Browser",
+            "Browser 2",
+            &"x".repeat(60),
+            &cut
+        ]
+    );
+}
+
+#[test]
 fn a_right_taken_back_counts_from_the_next_request_on() {
     let rig = rig();
     let cookie = rig.pair();

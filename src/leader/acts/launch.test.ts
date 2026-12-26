@@ -4,6 +4,7 @@
 import { refused, startWorld, TABLET, type World } from "./world.test.helper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { agentsStore } from "@/agents/agentsStore";
+import { defaultAgentStore } from "@/agents/defaultAgent";
 import { answerStartsWith, startShownStore, type StartAnswer } from "@/agents/startQuestion";
 import { cachedElements, loadScene } from "@/canvas/sceneCache";
 import type { Cli } from "@/follower/actWire";
@@ -77,6 +78,13 @@ it("goes on when its tab was closed while it waited, and not when its browser wa
   await leave(() => (world.paired = [TABLET.id]));
   expect(standing()).toHaveLength(4);
   expect(world.told).toEqual([expect.stringContaining("started it"), `Chrome on Windows: ${t.asked.launch}, ${t.told.dropped}`]);
+});
+
+it("leaves the agent this PC last used as it is", async () => {
+  const last = { last: "claude" as const };
+  defaultAgentStore.setState(last);
+  expect(await world.ask("launch", { canvasId: "b1", agent: "codex" })).toMatchObject({ state: "done" });
+  expect(defaultAgentStore.getState()).toMatchObject(last);
 });
 
 it("is refused for what is no agent, is not installed, or stands nowhere", async () => {
