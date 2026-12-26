@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat_client::app_bridge::Told;
+use crate::chat_client::app_bridge::files::Built;
 use crate::chat_client::app_bridge::tests::{Client, stub};
 use crate::chat_client::gate;
 use crate::chat_client::proxy::{Door, Engine, Judge, Proxy, Settings, Verdict, start_on};
@@ -42,6 +43,33 @@ fn engine() -> u16 {
         }
     });
     port
+}
+
+/// The app's own build, as far as a browser is concerned.
+fn built() -> Built {
+    let all = [
+        ("index.html", "the window's own page"),
+        ("widget.html", "the widget's"),
+        (
+            "app.html",
+            "<html><head><script>gate()</script></head>app</html>",
+        ),
+        ("assets/app-1.js", code().leak()),
+        ("fonts/a.woff2", "font"),
+        ("favicon.svg", "<svg/>"),
+        ("secret.json", "{}"),
+    ];
+    Built::new(
+        all.iter().map(|(name, _)| name.to_string()),
+        Box::new(move |name| {
+            let found = all.iter().find(|(one, _)| *one == name);
+            found.map(|(_, text)| text.as_bytes().to_vec())
+        }),
+    )
+}
+/// Long enough to be compressed.
+fn code() -> String {
+    "let a = 1;\n".repeat(400)
 }
 
 struct Rig {
@@ -103,6 +131,7 @@ fn rig_with(way: Way, dir: tempfile::TempDir, engine: u16) -> Rig {
     ));
     let settings = Settings {
         bundle: dir.path().to_path_buf(),
+        app: Some(built()),
         door: Door::Remote(entrance.clone()),
     };
     let proxy = start_on(listener, settings, Arc::new(Fixed(engine)), Arc::new(Never)).unwrap();
@@ -411,7 +440,7 @@ fn a_paired_browser_reaches_the_page_and_the_engine() {
         page.contains("<head><meta name=\"dp-remote\" content=\"1\">"),
         "{page}"
     );
-    assert!(page.contains("frame-ancestors 'none'"), "{page}");
+    assert!(page.contains("frame-ancestors 'self'"), "{page}");
     let api = rig.ask("GET", "/api/auth/session", &cookie, "");
     assert!(api.starts_with("HTTP/1.1 200"), "{api}");
     assert!(api.contains("Authorization: Bearer engine-token"), "{api}");
@@ -953,6 +982,58 @@ fn a_right_taken_back_and_a_browser_taken_off_count_at_once_on_an_open_socket() 
     assert!(is_cut(&mut second.0));
 }
 
+#[test]
+fn the_whole_app_s_page_and_its_files_come_from_the_app_s_own_build() {
+    let rig = rig();
+    let cookie = rig.pair();
+    for path in ["/app", "/app/", "/app/p1/tab.2", "/app?x=1"] {
+        let page = rig.ask("GET", path, &cookie, "");
+        assert!(page.starts_with("HTTP/1.1 200"), "{path}: {page}");
+        assert!(page.ends_with("app</html>"), "{path}: {page}");
+        assert!(page.contains("frame-ancestors 'none'"), "{page}");
+        assert!(
+            page.contains("script-src 'self' 'wasm-unsafe-eval' 'sha256-"),
+            "{page}"
+        );
+        assert!(page.contains("frame-src 'self'") && page.contains("Cache-Control: no-store"));
+        // Not paired: to the pairing page.
+        let sent = rig.ask("GET", path, "", "");
+        assert!(sent.contains("Location: /pair"), "{path}: {sent}");
+    }
+    let code = rig.ask("GET", "/assets/app-1.js", "", "");
+    assert!(
+        code.ends_with(&self::code()) && code.contains("immutable"),
+        "{code}"
+    );
+    let mut small = Vec::new();
+    rig.open("GET", "/assets/app-1.js", "Accept-Encoding: gzip\r\n", "")
+        .read_to_end(&mut small)
+        .unwrap();
+    let small = String::from_utf8_lossy(&small);
+    assert!(small.contains("Content-Encoding: gzip") && small.len() < 600);
+    for path in ["/fonts/a.woff2", "/favicon.svg"] {
+        let answer = rig.ask("GET", path, "", "");
+        assert!(answer.starts_with("HTTP/1.1 200"), "{path}: {answer}");
+    }
+    // The client's own come first, and what is no file of the page's is not there.
+    assert!(rig.ask("GET", "/app.js", "", "").ends_with("x"));
+    for path in [
+        "/app.html",
+        "/widget.html",
+        "/secret.json",
+        "/assets/App-1.js",
+        "/assets/../secret.json",
+        "/assets/gone.js",
+    ] {
+        let answer = rig.ask("GET", path, &cookie, "");
+        assert!(answer.starts_with("HTTP/1.1 404"), "{path}: {answer}");
+    }
+    assert!(
+        rig.ask("GET", "/index.html", "", "")
+            .contains("chat</html>")
+    );
+}
+
 /// Not a test: serves a built client to a browser against a running engine, for a live check by hand. DP_LIVE_ENGINE_PORT,
 /// DP_LIVE_TOKEN, DP_LIVE_BUNDLE, DP_LIVE_KIT (the instance a launch is put on), DP_LIVE_SECONDS, DP_LIVE_DIR: there, the
 /// pairing link is written to `link.txt`, and each line put in `say.jsonl` before the start is said to the pages.
@@ -1009,6 +1090,7 @@ fn live() {
     let entrance = Arc::new(entrance_of(&remote));
     let settings = Settings {
         bundle: PathBuf::from(var("DP_LIVE_BUNDLE")),
+        app: None,
         door: Door::Remote(entrance.clone()),
     };
     let engine = Env(

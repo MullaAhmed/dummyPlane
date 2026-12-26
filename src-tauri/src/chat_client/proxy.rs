@@ -25,6 +25,7 @@ use base64::Engine as _;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use super::app_bridge::files::Built;
 use super::bundle;
 use super::gate::{self, Decision};
 use super::remote::{Admitted, Entrance, Live, Right, Waiting, Way};
@@ -78,6 +79,8 @@ pub enum Verdict {
 pub struct Settings {
     /// The built client (its `index.html` and `assets/`).
     pub bundle: PathBuf,
+    /// The whole app's page, for the person's browsers.
+    pub app: Option<Built>,
     pub door: Door,
 }
 
@@ -875,18 +878,24 @@ fn percent_decode(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// A path's parts, decoded; none for one with a step in it.
+fn parts_of(path: &str) -> Option<Vec<String>> {
+    let decoded = percent_decode(path)?;
+    let parts: Vec<String> = decoded
+        .split('/')
+        .filter(|p| !p.is_empty())
+        .map(String::from)
+        .collect();
+    let steps = |p: &String| p == ".." || p == "." || p.contains('\\');
+    (!parts.iter().any(steps)).then_some(parts)
+}
+
 /// The file a path names in the bundle: none outside it. A path with no file and no extension is the app's own
 /// route, answered with `index.html`. A part with a colon (a brought-back chat's thread, `import:...`; on Windows a
 /// drive, or a file's hidden stream) is never looked for on disk: it can only be a route.
 fn file_for(files: &bundle::Files, path: &str) -> Option<PathBuf> {
-    let decoded = percent_decode(path)?;
-    let parts: Vec<&str> = decoded.split('/').filter(|p| !p.is_empty()).collect();
-    if parts
-        .iter()
-        .any(|p| *p == ".." || *p == "." || p.contains('\\'))
-    {
-        return None;
-    }
+    let parts = parts_of(path)?;
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
     if !parts.iter().any(|p| p.contains(':'))
         && let Some(file) = files.file(&parts)
     {
@@ -896,51 +905,84 @@ fn file_for(files: &bundle::Files, path: &str) -> Option<PathBuf> {
     (!last.contains('.')).then(|| files.page())
 }
 
+/// The whole app's page: whatever follows is its own, a project and a tab.
+pub(super) fn is_app(path: &str) -> bool {
+    path == "/app" || path.starts_with("/app/")
+}
+
 fn serve_file(shared: &Shared, to: &mut Conn, head: &Head) -> io::Result<()> {
-    let settings = &shared.settings;
     if head.method != "GET" && head.method != "HEAD" {
         return refuse(to, "405 Method Not Allowed", "not allowed");
+    }
+    let settings = &shared.settings;
+    let zips = bundle::takes_gzip(head.header("accept-encoding"));
+    if let Some(app) = &settings.app {
+        if is_app(head.path()) {
+            let Some(page) = app.page() else {
+                return refuse(to, "404 Not Found", "not found");
+            };
+            let policy = page_policy(&page, "'none'");
+            return send_file(to, head, Path::new("app.html"), Ok(&page), Some(policy));
+        }
+        // The client's own files come first; one of the two builds has a name with its hash in it.
+        let name = parts_of(head.path()).map(|parts| parts.join("/"));
+        if let Some(name) = name.filter(|name| app.has(name))
+            && shared.files.file(&[&name]).is_none()
+        {
+            let file = Path::new(&name);
+            if let Some(small) = zips.then(|| app.small(&name)).flatten() {
+                return send_file(to, head, file, Err(&small), None);
+            }
+            return match app.plain(&name) {
+                Some(plain) => send_file(to, head, file, Ok(&plain), None),
+                None => refuse(to, "404 Not Found", "not found"),
+            };
+        }
     }
     let Some(file) = file_for(&shared.files, head.path()) else {
         return refuse(to, "404 Not Found", "not found");
     };
-    let small = bundle::takes_gzip(head.header("accept-encoding"))
-        .then(|| bundle::gzipped(&file))
-        .flatten();
-    let plain = match &small {
-        Some(_) => Vec::new(),
-        None => match std::fs::read(&file) {
-            Ok(plain) => plain,
-            Err(_) => return refuse(to, "404 Not Found", "not found"),
-        },
+    if let Some(small) = zips.then(|| bundle::gzipped(&file)).flatten() {
+        return send_file(to, head, &file, Err(&small), None);
+    }
+    let Ok(plain) = std::fs::read(&file) else {
+        return refuse(to, "404 Not Found", "not found");
     };
-    let document = file.extension().is_some_and(|e| e == "html");
+    if file.extension().is_none_or(|e| e != "html") {
+        return send_file(to, head, &file, Ok(&plain), None);
+    }
     // The page learns who may talk to it from what its own server wrote, never from its framer (`t3/bridge.ts`).
-    let plain = if document {
-        match &settings.door {
-            Door::App(door) => with_app_origins(&plain, &door.frame_ancestors),
-            Door::Remote(_) => in_head(&plain, "<meta name=\"dp-remote\" content=\"1\">"),
-        }
-    } else {
-        plain
+    let (page, framed_by) = match &settings.door {
+        Door::App(door) => (
+            with_app_origins(&plain, &door.frame_ancestors),
+            door.frame_ancestors.as_str(),
+        ),
+        // The whole app's page shows the chats in a frame of its own.
+        Door::Remote(_) => (
+            in_head(&plain, "<meta name=\"dp-remote\" content=\"1\">"),
+            "'self'",
+        ),
     };
+    let policy = page_policy(&page, framed_by);
+    send_file(to, head, &file, Ok(&page), Some(policy))
+}
+
+/// Answers a file of a build: `Ok` as it is, `Err` gzipped. `policy`: a page's.
+fn send_file(
+    to: &mut Conn,
+    head: &Head,
+    file: &Path,
+    body: Result<&[u8], &[u8]>,
+    policy: Option<String>,
+) -> io::Result<()> {
     let mut headers = vec![
-        ("Content-Type", content_type(&file).to_string()),
+        ("Content-Type", content_type(file).to_string()),
         ("X-Content-Type-Options", "nosniff".to_string()),
         ("Referrer-Policy", "no-referrer".to_string()),
         ("Cross-Origin-Resource-Policy", "same-origin".to_string()),
     ];
-    if document {
-        headers.push((
-            "Content-Security-Policy",
-            page_policy(
-                &plain,
-                match &settings.door {
-                    Door::App(door) => &door.frame_ancestors,
-                    Door::Remote(_) => "'none'",
-                },
-            ),
-        ));
+    if let Some(policy) = policy {
+        headers.push(("Content-Security-Policy", policy));
         headers.push(("Cache-Control", "no-store".into()));
     } else if head.path().starts_with("/assets/") {
         headers.push((
@@ -948,18 +990,15 @@ fn serve_file(shared: &Shared, to: &mut Conn, head: &Head) -> io::Result<()> {
             "public, max-age=31536000, immutable".into(),
         ));
     }
-    if bundle::packs(&file) {
+    if bundle::packs(file) {
         headers.push(("Vary", "Accept-Encoding".into()));
     }
-    if small.is_some() {
+    if body.is_err() {
         headers.push(("Content-Encoding", "gzip".into()));
     }
-    let body: &[u8] = match &small {
-        _ if head.method == "HEAD" => &[],
-        Some(small) => small,
-        None => &plain,
-    };
-    respond(to, "200 OK", &headers, body)
+    let (Ok(bytes) | Err(bytes)) = body;
+    let bytes = if head.method == "HEAD" { &[] } else { bytes };
+    respond(to, "200 OK", &headers, bytes)
 }
 
 /// The app's origins written into the page's head (`<meta name="dp-app-origins">`), which its bridge takes a word

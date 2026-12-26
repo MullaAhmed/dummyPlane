@@ -8,6 +8,7 @@
 
 #[cfg(all(windows, feature = "bridge-check"))]
 pub mod check;
+pub mod files;
 pub mod groups;
 pub mod places;
 pub mod reads;

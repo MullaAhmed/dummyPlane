@@ -104,6 +104,7 @@ fn serve_proxy(engine_port: u16, verdict: Verdict) -> (Proxy, Arc<Answers>, temp
     let judge = Arc::new(Answers(verdict, Mutex::default()));
     let settings = Settings {
         bundle: bundle.path().to_path_buf(),
+        app: None,
         door: Door::App(AppDoor {
             frame_ancestors: "http://tauri.localhost".into(),
             secret: SECRET.into(),
@@ -544,6 +545,7 @@ fn live() {
     let port: u16 = var("DP_LIVE_ENGINE_PORT").parse().unwrap();
     let settings = Settings {
         bundle: PathBuf::from(var("DP_LIVE_BUNDLE")),
+        app: None,
         door: Door::App(AppDoor {
             frame_ancestors: "http://127.0.0.1:* http://localhost:*".into(),
             secret: SECRET.into(),
@@ -666,6 +668,7 @@ fn requests_waiting_for_the_app_are_capped() {
     let judge = Arc::new(Slow(Mutex::default()));
     let settings = Settings {
         bundle: bundle.path().to_path_buf(),
+        app: None,
         door: Door::App(AppDoor {
             frame_ancestors: "http://tauri.localhost".into(),
             secret: SECRET.into(),
@@ -1133,6 +1136,7 @@ fn a_file_has_one_name_so_that_no_other_is_kept() {
     .unwrap();
     let settings = Settings {
         bundle: bundle.path().to_path_buf(),
+        app: None,
         door: Door::App(AppDoor {
             frame_ancestors: "http://tauri.localhost".into(),
             secret: SECRET.into(),

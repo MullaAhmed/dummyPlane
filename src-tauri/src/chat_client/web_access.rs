@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use super::app_bridge::files::Built;
 use super::app_bridge::{Hearing, Pages, Running};
 use super::lan::{self, Lan, Network, Stand};
 use super::proxy::{self, Door, Proxy};
@@ -269,6 +270,7 @@ impl On {
         let settings = proxy::Settings {
             bundle: super::bundle_dir(&self.app)
                 .ok_or("web-access-no-client: this build has no Chat view client")?,
+            app: Some(Built::of(&self.app)),
             door: Door::Remote(entrance.clone()),
         };
         let (engine, judge) = super::engine_and_judge(&self.app);

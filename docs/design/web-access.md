@@ -46,7 +46,7 @@ Any program and any web page that reaches a port can call it, so being there is 
   head or a pairing's body has 10 seconds in all. Several machines together can still fill the door for a while: they get
   nothing by it, and the other ways are not touched.
 - Each way answers to its one Host (no DNS rebinding). The API takes this origin's calls alone, and a socket or a call
-  that changes something must state its origin. The page is never framed.
+  that changes something must state its origin. No other site may frame a page.
 - Remove cuts what that browser has open at once; turning a way off cuts those who came by it and kills its code. They
   stay on the list, and get in again when it is on again.
 - The name on this PC is `dummyplane.localhost`, not `localhost`: cookies are kept by name, not by port, so every dev
@@ -122,6 +122,13 @@ Pairing knows nothing of what is served. A new surface (docs/design/web-whole-ap
 - A path of the page's own server that is neither under `/dp/` nor in `proxy::API_PREFIXES` is taken for a file, which needs
   no pairing unless it is a page: a new API path must be added to one of the two.
 - `Right` holds what a browser may use. A right this version does not know is read as one that gives nothing.
+
+## The whole app's page
+Any path under `/app` answers `app.html` of the app's own build (`app_bridge/files.rs`): what follows is the page's own, a
+project and a tab. The window's page and the widget's are never served, nor any file but those under `/assets`, `/fonts`
+and `/favicon.svg`, by their exact names. A file both builds have is the client's. The chats' page may be framed by this
+origin alone (`frame-ancestors 'self'`), as the whole app shows it in a frame of its own. In a dev run the files are those
+last built in `dist`.
 
 ## The app's socket
 `/dp/app`, one WebSocket for each page of the whole app (stage 3a of docs/design/web-whole-app.md). The frames and their
