@@ -26,7 +26,7 @@ beforeEach(() => {
   mockIPC(() => undefined);
   vi.clearAllMocks();
   // No choice made: the Fleet runs on the first installed CLI that can carry one.
-  fleetAgentStore.setState({ agent: null, asking: null, instant: false });
+  fleetAgentStore.setState({ agent: null });
   agentsStore.setState({ agents: [{ id: "claude", available: true }], shells: [], loaded: true });
   scene = [];
   const api = {
@@ -102,7 +102,7 @@ describe("a Fleet whose CLI is not installed", () => {
     expect(scene).toEqual([]);
     expect(lastToast()).toEqual({
       title: "Codex is not installed",
-      next: "Install it, or pick another in Settings, Fleet agent",
+      next: "Install it, or pick another in Settings › Agents › Advanced",
     });
   });
 
@@ -113,7 +113,7 @@ describe("a Fleet whose CLI is not installed", () => {
     expect(scene).toEqual([]);
     expect(lastToast()).toEqual({
       title: "Claude is not installed",
-      next: "Install it, or pick another in Settings, Fleet agent",
+      next: "Install it, or pick another in Settings › Agents › Advanced",
     });
   });
 

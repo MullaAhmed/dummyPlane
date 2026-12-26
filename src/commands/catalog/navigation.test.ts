@@ -16,7 +16,6 @@ import { closeTab, deleteCanvas, reopenLast } from "@/shell/workspaceActions";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { answerFleetAgent, fleetAgentStore } from "@/fleet/fleetAgent";
 import { labelOf, sectionOf, type Command, type CommandContext } from "../command";
 import { goToNextWaiting } from "../goToRun";
 import { pendingUiRequest } from "../uiRequests";
@@ -412,10 +411,7 @@ describe("Settings", () => {
     expect(settingsPageStore.getState()).toEqual({ open: false, section: "agents" });
   });
 
-  describe("app.settings.fleetAgent opens the choice of the Fleet's CLI itself, not Settings", () => {
-    beforeEach(() => fleetAgentStore.setState({ agent: null, asking: null, instant: false }));
-    afterEach(() => answerFleetAgent(null));
-
+  describe("app.settings.fleetAgent opens Settings at the Fleets' tool", () => {
     it("is « Fleet agent… » in the Help section with the other settings, in a project only", () => {
       const link = find(APP, "app.settings.fleetAgent");
       expect(link.shortcut).toBeUndefined();
@@ -426,13 +422,10 @@ describe("Settings", () => {
       expect(link.available(busy)).toBe(true);
     });
 
-    it("asks the choice at once, as a command did, and leaves Settings where it was", async () => {
+    it("opens Settings on Agents, at its row", async () => {
       settingsPageStore.setState({ open: false, section: "general" });
       await find(APP, "app.settings.fleetAgent").run(busy);
-      expect(fleetAgentStore.getState().asking).not.toBeNull();
-      expect(fleetAgentStore.getState().instant).toBe(true);
-      expect(created).toEqual([]);
-      expect(settingsPageStore.getState()).toEqual({ open: false, section: "general" });
+      expect(settingsPageStore.getState().section).toBe("agents");
     });
   });
 

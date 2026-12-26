@@ -16,7 +16,6 @@ import { SavePresetDialog } from "@/presets/SavePresetDialog";
 import { appMessages } from "@/app/messages";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { usePendingConfirm } from "@/components/confirm";
-import { FleetAgentDialog } from "@/fleet/FleetAgentDialog";
 import { QuietBoundary } from "@/components/ErrorBoundary";
 import { HINT_DELAY_MS, TooltipProvider } from "@/components/ui/tooltip";
 import { HomeScreen } from "@/home/HomeScreen";
@@ -41,7 +40,6 @@ import { projectsStore, useProjects } from "@/store/projects";
 import { usePalette } from "@/commands/paletteState";
 import { accountsStore, useAccounts } from "@/accounts/store";
 import { updatesStore, useUpdates } from "@/app/updates";
-import { useFleetAgent } from "@/fleet/fleetAgent";
 import { useStudio } from "@/studio/studioStore";
 import { troubleshootStore, useTroubleshoot } from "@/shell/troubleshoot";
 import { errorDetail } from "@/lib/errorToast";
@@ -66,7 +64,6 @@ const useUpdateDialogOpen = () => useUpdates((s) => s.dialogOpen);
 const useTroubleshootingOpen = () => useTroubleshoot((s) => s.open);
 const useShortcutsOpen = () => useShortcutsWindow((s) => s.open);
 const useFreshAsked = () => useStore(freshStore, (s) => s.shown);
-const useFleetAgentAsked = () => useFleetAgent((s) => s.asking);
 
 /** A dialog that failed while open cannot close itself: its flag is cleared, so the next request is a change again. */
 const closeAccounts = () => accountsStore.setState({ open: false });
@@ -172,9 +169,6 @@ export default function App() {
       <QuietBoundary scope="worktree dialog" useResetKey={useFreshAsked}>
         <NewWorktreeChat />
         <SetupApproval />
-      </QuietBoundary>
-      <QuietBoundary scope="fleet agent dialog" useResetKey={useFleetAgentAsked}>
-        <FleetAgentDialog />
       </QuietBoundary>
       <AppToaster />
     </TooltipProvider>
