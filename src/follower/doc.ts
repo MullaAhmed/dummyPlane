@@ -1,4 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ShownApproval } from "@/chat/shown";
+import type { Question } from "@/engine/requests";
 import type { StoredFile } from "@/ipc/db";
 import type { SubagentEntry } from "@/nodes/subagent/store";
 import type { AgentActivity } from "@/store/agentActivity";
@@ -54,8 +56,12 @@ export interface ChatEnd {
   said: { who: "person" | "agent" | "other"; name?: string; text: string }[];
   /** What it asks the person to allow. */
   wants?: string;
+  /** What it and its sub-agents wait on the person for, as its card on the PC shows it: answered from here, but for the guard's. */
+  asks?: { approvals: AskedApproval[]; questions: Question[]; secrets: number };
   error?: string;
 }
+/** `threadId`: whose answer it is, the chat's or a sub-agent's. */
+export type AskedApproval = ShownApproval & { threadId: string };
 export interface AgentsChange {
   put?: Record<string, AgentNow>;
   gone?: string[];

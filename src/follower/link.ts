@@ -75,6 +75,8 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
   const events = new Map<string, Set<(payload: unknown) => void>>();
   const docs = new Set<(body: unknown) => void>();
   const arrivals = new Set<() => void>();
+  const cuts = new Set<() => void>();
+  const refusals = new Set<(id: string, why: string) => void>();
 
   const set = (state: LinkState) => linkStore.setState(state, true);
   const isOpen = () => linkStore.getState().state === "open";
@@ -114,6 +116,9 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
       case "doc":
         for (const listener of docs) listener(message.body);
         return;
+      case "acted":
+        for (const listener of refusals) listener(message.id, message.error.message);
+        return;
     }
   }
 
@@ -150,6 +155,7 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
       if (over || socket !== mine) return;
       over = true;
       // Said at once: what is on screen is from now on what it was, whatever the reason.
+      if (isOpen()) for (const listener of cuts) listener();
       if (isOpen()) set({ state: "away", since: (since = Date.now()), tries, next: null });
       ask().then(
         (why) => socket === mine && lost(why),
@@ -222,6 +228,18 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
         clearTimeout(timer);
         reject(refusal("the PC cannot be reached"));
       });
+    },
+    /** Asks the window to do something (`./acts`). False when nothing was sent. */
+    act: (id: string, act: string, args: object) => send({ t: "act", id, act, args }),
+    /** Hears of an act that Rust refused. */
+    onRefusal(listener: (id: string, why: string) => void) {
+      refusals.add(listener);
+      return () => void refusals.delete(listener);
+    },
+    /** Hears each time the connection goes: what was asked and not answered is not known. */
+    onCut(listener: () => void) {
+      cuts.add(listener);
+      return () => void cuts.delete(listener);
     },
     /** Asks the window for documents. False when nothing could be sent: `onArrival` is the time to ask again. */
     ask: (body: unknown) => send({ t: "doc", body }),

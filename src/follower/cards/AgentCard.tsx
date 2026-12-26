@@ -13,6 +13,7 @@ import { mirrorStore } from "../mirror";
 import { openChat, StandMark, StateRow, useStand } from "../state";
 import { Card, Missing } from "./NodeCard";
 import { Scroller } from "./Scroller";
+import { ActLine, Asks, Compose } from "./Talk";
 
 /**
  * An agent or a Fleet: where it stands, what it was asked, what it last reported, and the way to its chat, where the
@@ -32,6 +33,8 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
   // A turn's failure is told as the chat's error or in its last words: once is enough.
   const failed = chat?.error ?? activity?.failed;
   const why = failed && !chat?.said.some(({ text }) => text.includes(failed)) ? failed : undefined;
+  // A message takes the place of an answer, which the guard takes from the PC alone.
+  const guarded = chat?.asks?.approvals.some((one) => one.guarded) ?? false;
   const nothing = !words && !said && !chat && !why && !fleet?.mission && !task && !report;
   return (
     <Card
@@ -42,31 +45,38 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
       className="bg-dp-terminal-head"
       end={<StatusPill status={status} activity={activity} report={report?.status} asleep={isAsleep(payload)} shell={payload?.agent === "shell"} word={pill} />}
     >
-      <Scroller atEnd={words !== null && !report} className="flex flex-col gap-3 p-4 text-(length:--text-ui) leading-5">
-        {nothing && <p className="m-auto text-dp-text-2">{threadId ? t.toRead : t.quiet}</p>}
-        {words && <ChatWords chat={words} />}
-        {why && <p className="rounded-md border border-dp-danger px-3 py-2 break-words whitespace-pre-line">{why}</p>}
-        {(said || chat?.wants) && (
-          <section className="rounded-md border border-dp-wait px-3 py-2">
-            <h4 className="text-xs font-medium text-dp-wait">{t.asks}</h4>
-            <p className="mt-1 break-words whitespace-pre-line">{said || chat?.wants}</p>
-          </section>
-        )}
-        {fleet?.mission && <MissionFacts mission={fleet.mission} />}
-        {task && !report && !words && <p className="break-words whitespace-pre-line text-dp-text-2">{task}</p>}
-        {report && (
-          <section data-generated="" className="min-w-0">
-            <h4 className="mb-1 text-xs font-medium text-dp-text-2">{t.report}</h4>
-            <GeneratedText text={report.ui ?? report.summary} reading />
-          </section>
-        )}
-      </Scroller>
-      <footer data-node-chrome="" className="flex h-11 shrink-0 items-center gap-2 border-t border-dp-line px-3 dp-chrome-text text-dp-text-2">
+      <div className="flex min-h-0 flex-1 flex-col [container-type:size]">
+        <Scroller atEnd={words !== null && !report} className="flex flex-col gap-3 p-4 text-(length:--text-ui) leading-5">
+          {nothing && <p className="m-auto text-dp-text-2">{threadId ? t.toRead : t.quiet}</p>}
+          {words && <ChatWords chat={words} />}
+          {why && <p className="rounded-md border border-dp-danger px-3 py-2 break-words whitespace-pre-line">{why}</p>}
+          {!chat?.asks && (said || chat?.wants) && (
+            <section className="rounded-md border border-dp-wait px-3 py-2">
+              <h4 className="text-xs font-medium text-dp-wait">{t.asks}</h4>
+              <p className="mt-1 break-words whitespace-pre-line">{said || chat?.wants}</p>
+            </section>
+          )}
+          {fleet?.mission && <MissionFacts mission={fleet.mission} />}
+          {task && !report && !words && <p className="break-words whitespace-pre-line text-dp-text-2">{task}</p>}
+          {report && (
+            <section data-generated="" className="min-w-0">
+              <h4 className="mb-1 text-xs font-medium text-dp-text-2">{t.report}</h4>
+              <GeneratedText text={report.ui ?? report.summary} reading />
+            </section>
+          )}
+        </Scroller>
+        {chat?.asks && <Asks nodeId={nodeId} asks={chat.asks} />}
+        <ActLine nodeId={nodeId} />
+      </div>
+      <footer data-node-chrome="" className="flex min-h-11 shrink-0 items-end gap-2 border-t border-dp-line px-3 py-2 dp-chrome-text text-dp-text-2">
         {threadId ? (
-          <Button size="sm" variant="outline" onClick={() => openChat(threadId)} className="ml-auto gap-1.5 text-(length:--text-ui) font-normal">
-            <MessageSquare />
-            {t.openChat}
-          </Button>
+          <>
+            {guarded ? <span className="min-w-0 flex-1" /> : <Compose nodeId={nodeId} name={stand.name} />}
+            <Button size="sm" variant="outline" onClick={() => openChat(threadId)} className="gap-1.5 text-(length:--text-ui) font-normal">
+              <MessageSquare />
+              {t.openChat}
+            </Button>
+          </>
         ) : (
           <span className="truncate">{t.onPc}</span>
         )}

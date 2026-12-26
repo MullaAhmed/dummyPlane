@@ -1,3 +1,5 @@
+import { createStore } from "zustand";
+
 /**
  * The question before an agent the person starts: whether what others wrote into the project's setup may run in it
  * (docs/design/library.md, "When you are asked"). It knows nothing of the Library, which no start may reach: the app's
@@ -18,6 +20,9 @@ export type StartAnswer = "start" | "cancelled";
 type Ask = (place: StartPlace) => Promise<StartAnswer>;
 
 let asker: Ask | null = null;
+
+/** The question on the PC's screen now: whoever asked for the start from elsewhere is told that it waits there. */
+export const startShownStore = createStore<{ shown: StartPlace | null }>()(() => ({ shown: null }));
 
 /** Who asks, while the app's screens are there. */
 export const answerStartsWith = (ask: Ask | null) => {

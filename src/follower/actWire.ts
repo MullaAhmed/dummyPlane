@@ -1,0 +1,40 @@
+/*
+ * What a browser may ask dummyPlane's window to do, and what the window answers (docs/design/web-whole-app.md, "The
+ * bridge"). An act is a name and checked fields, never how it is done: the window does it with the code its own buttons
+ * use, and judges it by how things stand at that moment, as a browser may be behind. Rust reads each into a closed list
+ * of its own before the window hears of it (src-tauri/src/chat_client/app_bridge/acts.rs), with the browser it is from.
+ *
+ * Each has an id of the page's making, and the window runs an id once: a page whose connection was cut asks what became
+ * of it (`became`) and is told, or told that it will never run.
+ */
+
+export interface ActArgs {
+  /** A message of the person's to an agent that is a chat. */
+  message: { nodeId: string; text: string };
+  /** Allow or Deny, of an ordinary approval: `acceptForSession`, for the rest of the chat. */
+  approve: { nodeId: string; threadId: string; requestId: string; decision: "accept" | "acceptForSession" | "decline" };
+  /** The answers to a question's card, by question; null lets the agent go on without. */
+  reply: { nodeId: string; threadId: string; requestId: string; answers: Record<string, string | string[]> | null };
+}
+export type ActName = keyof ActArgs;
+
+/** What a page asks: an act, or what became of those it had no answer to. */
+export type Asked = { [Name in ActName]: { act: Name; args: ActArgs[Name] } }[ActName] | { act: "became"; args: { ids: string[] } };
+
+export type ActState =
+  /** The window has it, and is at it. */
+  | { state: "running" }
+  /** A question about it is open on the PC, which only someone there may answer. */
+  | { state: "waiting" }
+  | { state: "done" }
+  /** It was not done, and why, in words to show. */
+  | { state: "refused"; why: string }
+  /** The window never had it, and will not run it any more. */
+  | { state: "lost" };
+
+/** What the window says of an act, to the pages that asked. `run`: the run of the window, as the documents' `epoch`. */
+export type Acted = { acted: string; run: string } & ActState;
+
+export const settled = ({ state }: ActState): boolean => state === "done" || state === "refused" || state === "lost";
+
+export const isActed = (body: unknown): body is Acted => typeof body === "object" && body !== null && typeof (body as { acted?: unknown }).acted === "string";

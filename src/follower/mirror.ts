@@ -12,6 +12,7 @@ import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { subagentsStore } from "@/store/subagents";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { agentsTopic, canvasTopic, createJoiner, nodesTopic, readTopic, withAgentsChange, withCanvasChange, withNodesChange, type AgentNow, type Ask, type ChatEnd, type Place, type Said, type Told, type Topic } from "./doc";
+import { isActed } from "./actWire";
 import type { Link } from "./link";
 
 export interface CanvasCopy {
@@ -168,6 +169,7 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
     start() {
       const off = [
         link.onDoc((body) => {
+          if (isActed(body)) return;
           const told = joiner.take(body as Said);
           if (told) take(told);
         }),

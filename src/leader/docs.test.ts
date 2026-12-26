@@ -118,6 +118,15 @@ function world(count = 2) {
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
 
 describe("what a browser sees", () => {
+  it("leaves out the line a custom agent starts with, which may hold a key", async () => {
+    const { pages: [page], settle } = world(1);
+    await nodesStore.getState().create("own", { workspaceId: "a1", kind: "terminal", payload: { title: "", name: "Mine", agent: "custom", cwd: "C:/a", shell: "default", command: "mine --key s3cret" } });
+    page.mirror.look("a", "a1");
+    await settle();
+    expect(page.nodes().own.payload).toMatchObject({ name: "Mine", command: "" });
+    expect(JSON.stringify(page.told)).not.toContain("s3cret");
+  });
+
   it("is all of what it looks at, then each change, and nothing of what it does not", async () => {
     const { pages: [page, other], settle } = world();
     page.mirror.look("a", "a1");

@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canvasStore } from "@/canvas/canvasStore";
 import type { NodeKind } from "@/canvas/nodeElement";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { setHost } from "@/host";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { actWith, type Actor } from "../acts";
 import { followerHost } from "../host";
 import { mirrorStore } from "../mirror";
 import { routeStore } from "../route";
@@ -40,8 +41,8 @@ const agent = { title: "Fix the sign-in", name: "Hulk", agent: "claude", cwd: "C
 const chat = { ...agent, engine: { threadId: "t1", model: "m" } };
 const RECORDS: Record<string, { kind: NodeKind; payload: object; reads: string[]; buttons: string[] }> = {
   terminal: { kind: "terminal", payload: { ...agent, lastReport: { status: "done", summary: "All **green**" } }, reads: ["Hulk", "All green", "Its terminal is on the PC"], buttons: [] },
-  chat: { kind: "terminal", payload: chat, reads: ["Hulk", "Fix the sign-in", "the last words"], buttons: ["Open chat"] },
-  fleet: { kind: "fleet", payload: { name: "Night team", session: chat, mission: { state: "en_cours", maxAgents: 2, task: "Rework the sign-in", members: [], queue: [{ title: "Docs", brief: "", budgetMin: 1 }] } }, reads: ["Night team", "Rework the sign-in", "1 task waits"], buttons: ["Open chat"] },
+  chat: { kind: "terminal", payload: chat, reads: ["Hulk", "Fix the sign-in", "the last words"], buttons: ["", "", "Open chat"] },
+  fleet: { kind: "fleet", payload: { name: "Night team", session: chat, mission: { state: "en_cours", maxAgents: 2, task: "Rework the sign-in", members: [], queue: [{ title: "Docs", brief: "", budgetMin: 1 }] } }, reads: ["Night team", "Rework the sign-in", "1 task waits"], buttons: ["", "", "Open chat"] },
   board: { kind: "kanban", payload: { title: "Plan", columns: [{ id: "a", title: "To do", cardIds: ["x"] }], cards: { x: { id: "x", title: "Write it", notes: "soon", priority: "high", agent: "Hulk" } } }, reads: ["Plan", "To do", "Write it", "soon", "High", "Hulk"], buttons: [] },
   output: { kind: "output", payload: { title: "Results", source: "", ui: "**42** pass", updatedAt: 1 }, reads: ["Results", "42 pass"], buttons: [] },
   note: { kind: "note", payload: { text: "Call them back" }, reads: ["Note", "Call them back"], buttons: [] },
@@ -77,7 +78,7 @@ it("opens an agent's chat in this browser", async () => {
       </TooltipProvider>,
     ),
   );
-  await act(async () => box.querySelector("button")!.click());
+  await act(async () => [...box.querySelectorAll("button")].find((one) => one.textContent === "Open chat")!.click());
   expect(routeStore.getState()).toMatchObject({ page: "chats", threadId: "t1", canvasId: "c" });
 });
 
@@ -95,4 +96,38 @@ it("says why a chat's last turn failed, once", async () => {
   expect(box.textContent).toContain("The model is not there");
   await act(async () => mirrorStore.setState({ chats: { chat: { said: [{ who: "agent", text: "API Error: The model is not there" }] } } }));
   expect(box.textContent!.split("The model is not there")).toHaveLength(2);
+});
+
+describe("an agent that asks", () => {
+  const asked = vi.fn(async () => true);
+  const show = async (asks: object) => {
+    actWith({ do: asked } as unknown as Actor);
+    nodesStore.setState({ nodes: { chat: { workspaceId: "c", kind: "terminal", payload: chat } as unknown as NodeRecord } });
+    mirrorStore.setState({ chats: { chat: { said: [], asks: { approvals: [], questions: [], secrets: 0, ...asks } } } });
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <NodeCard nodeId="chat" kind="terminal" />
+        </TooltipProvider>,
+      ),
+    );
+  };
+  const labels = () => [...box.querySelectorAll("button")].map((one) => one.textContent);
+  afterEach(() => {
+    actWith(null);
+    asked.mockClear();
+  });
+
+  it("is answered on its card, on the thread that asks", async () => {
+    await show({ approvals: [{ id: "r", threadId: "t2", kind: "command", text: "npm test", cut: false, hidden: [] }] });
+    await act(async () => [...box.querySelectorAll("button")].find((one) => one.textContent === "Allow")!.click());
+    expect(asked).toHaveBeenCalledWith("approve", { nodeId: "chat", threadId: "t2", requestId: "r", decision: "accept" });
+  });
+
+  it("before a delete is answered on the PC: no button, and no message that would take its place", async () => {
+    await show({ approvals: [{ id: "g", threadId: "t1", kind: "command", text: "rm -rf ../other", guarded: true, cut: false, hidden: [] }] });
+    expect(box.textContent).toContain("that is answered on the PC");
+    expect(labels()).toEqual(["Open chat"]);
+    expect(box.querySelector("textarea")).toBeNull();
+  });
 });

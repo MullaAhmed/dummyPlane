@@ -2,7 +2,7 @@ import { loadScene } from "@/canvas/sceneCache";
 import { chatStore } from "@/engine/chatStore";
 import { openChat, ready } from "@/engine/chatSession";
 import { releaseTeamPermission, setFleetClosed } from "@/mission/store";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { nodesStore, sessionOf } from "@/store/nodes";
 import { removeNodes, type NodeRemoval } from "./nodeRemoval";
 import { sceneAccess } from "./sceneAccess";
 import { reflowSpawnTreesOf } from "./spawnTree";
@@ -50,7 +50,7 @@ export async function reachAgentOn(workspaceId: string, nodeId: string): Promise
   await loadScene(workspaceId);
   const record = nodesStore.getState().nodes[nodeId];
   if (!record || nodesStore.getState().isClosed(nodeId)) return false;
-  const payload = terminalOf(record);
+  const payload = sessionOf(record);
   if (!payload?.engine || ready(nodeId)) return true;
   openChat(nodeId, payload);
   const connecting = () => chatStore.getState().links[nodeId]?.state === "connecting";

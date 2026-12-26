@@ -921,6 +921,28 @@ async function handOver(nodeId: string, written: SentMessage, how: How): Promise
   return false;
 }
 
+const asksNow = (nodeId: string, threadId: string) => waitingOn(threadId, chatOf(nodeId)).approvals;
+
+/** A message takes the place of an answer: the agent would otherwise wait on it, and the message behind the agent. */
+async function declineAsked(nodeId: string, threadId: string): Promise<boolean> {
+  for (const { requestId } of asksNow(nodeId, threadId)) {
+    if (!(await answerChat(nodeId, requestId, "decline"))) return false;
+  }
+  return true;
+}
+
+/**
+ * Sends words the person wrote elsewhere than in the chat's field (a browser), as the field does, what is written there
+ * left alone. `ids`: the message's own, which the engine takes once. False when they did not go, the reason in the chat.
+ */
+export async function sendWords(nodeId: string, text: string, ids: MessageIds): Promise<boolean> {
+  const live = ready(nodeId);
+  if (!live || !text.trim() || isCarrying(nodeId) || !(await declineAsked(nodeId, live.session.threadId))) return false;
+  heardFrom(nodeId, text);
+  personSaid(nodeId, text);
+  return sendChat(nodeId, text, { ids });
+}
+
 /**
  * Sends what is written in the chat's field with the files attached to it, and empties it at once. False when nothing
  * went (a file still going up holds the message), or when it did not arrive: all of it is then back in the field, or stays in the chat as not sent when something else is being written.
@@ -939,10 +961,8 @@ export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean>
   const live = ready(nodeId);
   const nothing = () => !filesToSend(nodeId) || (!sendingOf(nodeId).field.text.trim() && filesToSend(nodeId)?.length === 0);
   if (!live || nothing()) return false;
-  // A message takes the place of an answer: the agent would otherwise wait on it, and the message behind the agent.
-  for (const { requestId } of waitingOn(live.session.threadId, chatOf(nodeId)).approvals) {
-    if (!(await answerChat(nodeId, requestId, "decline"))) return false;
-  }
+  // Waited for only when something is asked: the field empties at once, or a second Enter would send it twice.
+  if (asksNow(nodeId, live.session.threadId).length > 0 && !(await declineAsked(nodeId, live.session.threadId))) return false;
   const files = filesToSend(nodeId);
   if (!files) return false;
   const { state, message } = send(sendingOf(nodeId), freshIds(), files);

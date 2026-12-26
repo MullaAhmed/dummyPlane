@@ -9,6 +9,7 @@ import { WIRE_PATH } from "@/host/wire";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import type { Place } from "./doc";
+import { actWith, createActor } from "./acts";
 import { followerHost } from "./host";
 import { installFollowerLinks } from "./links";
 import { createLink, type Link } from "./link";
@@ -41,6 +42,8 @@ export function bootFollower(open: () => WebSocket = () => new WebSocket(socketA
   setHost(followerHost(mine));
   startTheme();
   const mirror = createMirror(mine);
+  const actor = createActor(mine);
+  actWith(actor);
   const places = () => mirrorStore.getState().places;
   const look = () => {
     const route = routeStore.getState();
@@ -59,6 +62,7 @@ export function bootFollower(open: () => WebSocket = () => new WebSocket(socketA
       look();
     }),
     mirror.start(),
+    actor.start(),
     installFollowerLinks(),
     // Asked again after each cut: the PC's look may have changed meanwhile.
     mine.onArrival(() => void loadThemeSettings()),
@@ -68,5 +72,6 @@ export function bootFollower(open: () => WebSocket = () => new WebSocket(socketA
   return () => {
     for (const end of off) end();
     link = null;
+    actWith(null);
   };
 }

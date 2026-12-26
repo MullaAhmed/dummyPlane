@@ -28,7 +28,19 @@ export interface DocToApp {
   body: unknown;
 }
 
-export type PageFrame = CallFrame | DocToApp;
+/**
+ * Something the window is asked to do, or what became of what it was asked (`src/follower/actWire.ts`). Rust reads `act` and
+ * `args` into a closed list and takes the browser from its cookie. 64 KB at most, as a word.
+ */
+export interface ActFrame {
+  t: "act";
+  /** A UUID of the page's making: the window does what has one id once. */
+  id: string;
+  act: string;
+  args: object;
+}
+
+export type PageFrame = CallFrame | DocToApp | ActFrame;
 
 // ---- PC to page ----
 
@@ -101,12 +113,21 @@ export interface DocToPage {
   body: unknown;
 }
 
-export type AppFrame = HelloFrame | AnswerFrame | EventFrame | DocToPage;
+/** An act Rust refused, so the window never heard of it: `kind` is one of `DOOR_ERRORS`. What the window says of one is a `doc`. */
+export interface ActRefused {
+  t: "acted";
+  id: string;
+  error: CallError;
+}
+
+export type AppFrame = HelloFrame | AnswerFrame | EventFrame | DocToPage | ActRefused;
 
 // ---- the window's side ----
 
 /** What the window hears of the pages: the Tauri event `app-bridge-told`, for the main window alone. */
-export type BridgeTold = { page: number; kind: "arrived" | "left" } | { page: number; kind: "doc"; body: unknown };
+export type BridgeTold = { page: number; kind: "arrived" | "left" } | { page: number; kind: "doc"; body: unknown }
+  /** `browser`: the paired one the page is in, by Rust's word. */
+  | { page: number; kind: "act"; browser: { id: string; name: string }; id: string; act: string; args: object };
 export const BRIDGE_TOLD = "app-bridge-told";
 
 /** What it says to them: the command `app_bridge_say`, `page` null for every one of them. */

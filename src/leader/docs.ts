@@ -9,7 +9,9 @@
 import { knownNodes, canvasAgentsStore } from "@/agents/canvasAgents";
 import { cachedElements, cachedPictures, loadScene, onScenesChanged } from "@/canvas/sceneCache";
 import { readEveryProject } from "@/engine/cardsAnywhere";
+import { shownApproval } from "@/chat/useChatShown";
 import { chatStore } from "@/engine/chatStore";
+import { chatAsks, childStore } from "@/engine/together/asks";
 import type { ChatMessage, ChatState } from "@/engine/reducer";
 import { whoSent } from "@/engine/together/sender";
 import { agentsChange, canvasChange, inPieces, liveOf, nodesChange, readTopic, type AgentNow, type Ask, type ChatEnd, type Change, type Place, type Said, type Told, type Topic, type Whole } from "@/follower/doc";
@@ -19,7 +21,7 @@ import { subagentNodesStore } from "@/nodes/subagent/store";
 import { agentActivityStore, personActivities } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
-import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { nodesStore, sessionOf, type NodeRecord } from "@/store/nodes";
 import { subagentsStore } from "@/store/subagents";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { textQuestionsStore } from "@/store/textQuestions";
@@ -73,10 +75,24 @@ function placesNow(): Place[] {
   }));
 }
 
+/** By the window's own record, so that one unchanged stays the same. */
+const told = new WeakMap<NodeRecord, NodeRecord>();
+
+/** A record as a browser is told it: without the line a custom agent is started with, which may hold a key. */
+function toldOf(record: NodeRecord): NodeRecord {
+  const command = sessionOf(record)?.command;
+  if (!command) return record;
+  const known = told.get(record);
+  if (known) return known;
+  const without = (record.kind === "fleet" ? { ...record, payload: { ...record.payload, session: { ...record.payload.session, command: "" } } } : { ...record, payload: { ...record.payload, command: "" } }) as NodeRecord;
+  told.set(record, without);
+  return without;
+}
+
 /** The nodes of a project that stand: a closed one is in memory for the window's undo alone. */
 function nodesNow(projectId: string): Record<string, NodeRecord> {
   const { isClosed } = nodesStore.getState();
-  return Object.fromEntries(Object.entries(knownNodes()).filter(([id, record]) => !isClosed(id) && projectIdOf(record.workspaceId) === projectId));
+  return Object.fromEntries(Object.entries(knownNodes()).flatMap(([id, record]) => (!isClosed(id) && projectIdOf(record.workspaceId) === projectId ? [[id, toldOf(record)]] : [])));
 }
 
 /** How much of a sub-agent's words a browser is told: what its node shows, not its whole session. */
@@ -86,12 +102,19 @@ const SUB_LINES = 40;
 const CHAT_MESSAGES = 3;
 const CHAT_CHARS = 1_500;
 
-function chatEnd(chat: ChatState | undefined): ChatEnd | undefined {
+function asksOf(nodeId: string): ChatEnd["asks"] {
+  const { approvals, questions, secrets } = chatAsks(nodeId);
+  if (approvals.length + questions.length + secrets.length === 0) return undefined;
+  return { approvals: approvals.map((one) => ({ ...shownApproval(one), threadId: one.threadId })), questions, secrets: secrets.length };
+}
+
+function chatEnd(nodeId: string, chat: ChatState | undefined): ChatEnd | undefined {
   if (!chat) return undefined;
   const said = chat.entries.filter((entry): entry is ChatMessage => entry.kind === "message" && entry.text.trim() !== "").slice(-CHAT_MESSAGES);
   const wants = Object.values(chat.approvals).find((one) => one.status === "pending")?.prompt;
   const error = chat.errors[chat.errors.length - 1];
-  if (said.length === 0 && !wants && !error) return undefined;
+  const asks = asksOf(nodeId);
+  if (said.length === 0 && !wants && !error && !asks) return undefined;
   return {
     said: said.map((message) => {
       if (message.role === "assistant") return { who: "agent", text: cutWhole(message.text, CHAT_CHARS) };
@@ -99,6 +122,7 @@ function chatEnd(chat: ChatState | undefined): ChatEnd | undefined {
       return sender ? { who: "other", name: ("name" in sender && sender.name) || "dummyPlane", text: cutWhole(sender.text, CHAT_CHARS) } : { who: "person", text: cutWhole(text, CHAT_CHARS) };
     }),
     ...(wants ? { wants: cutWhole(wants, CHAT_CHARS) } : {}),
+    ...(asks ? { asks } : {}),
     ...(error ? { error: cutWhole(error, CHAT_CHARS) } : {}),
   };
 }
@@ -116,7 +140,7 @@ function agentsNow(projectId: string): Record<string, AgentNow> {
     if (kind !== "terminal" && kind !== "fleet") continue;
     // Blocked is its report's word, which its pill says by itself (`useActivity`).
     const activity = shown[id]?.decision === "blocked" ? own[id] : shown[id];
-    const chat = chatEnd(chats[id]);
+    const chat = chatEnd(id, chats[id]);
     const now: AgentNow = { ...(chat ? { chat } : {}), ...(statuses[id] ? { status: statuses[id] } : {}), ...(activity ? { activity } : {}), ...(running[id] ? { subagents: running[id] } : {}) };
     if (Object.keys(now).length > 0) agents[id] = now;
   }
@@ -283,7 +307,7 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
       const off = [
         nodesStore.subscribe(changed),
         canvasAgentsStore.subscribe(changed),
-        ...[chatStore, terminalStatusStore, agentActivityStore, subagentsStore, subagentNodesStore, fleetDecisionsStore, deciderWaitsStore, textQuestionsStore].map((store) => (store.subscribe as (heard: () => void) => () => void)(changed)),
+        ...[chatStore, childStore, terminalStatusStore, agentActivityStore, subagentsStore, subagentNodesStore, fleetDecisionsStore, deciderWaitsStore, textQuestionsStore].map((store) => (store.subscribe as (heard: () => void) => () => void)(changed)),
         projectsStore.subscribe((state, before) => state.projects !== before.projects && changed()),
         workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && changed()),
         onScenesChanged(changed),

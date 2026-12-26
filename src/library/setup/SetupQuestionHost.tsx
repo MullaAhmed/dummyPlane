@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { toastError } from "@/lib/errorToast";
-import { answerStartsWith, type StartAnswer, type StartPlace } from "@/agents/startQuestion";
+import { answerStartsWith, startShownStore, type StartAnswer, type StartPlace } from "@/agents/startQuestion";
 import { projectsStore } from "@/store/projects";
 import { setupWaiting } from "../ipc";
 import { setupMessages } from "../setupMessages";
@@ -27,6 +27,10 @@ const look = (place: StartPlace) =>
 /** Answers the starts for the whole app, one question on screen at a time. Mounted once, by the app's root. */
 export function SetupQuestionHost() {
   const [asked, setAsked] = useState<Asked | null>(null);
+  useEffect(() => {
+    startShownStore.setState({ shown: asked?.place ?? null });
+    return () => startShownStore.setState({ shown: null });
+  }, [asked]);
 
   useEffect(() => {
     if (!STARTS_HOLD_BACK) return;

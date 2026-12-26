@@ -97,7 +97,7 @@ describe("a page that looks", () => {
     setHost(followerHost({ call: async () => null, onEvent: () => () => undefined }));
   });
 
-  const acting = () => socket.sent.filter((frame) => (frame.t === "call" ? !READS.has(frame.command) : (frame.body as { ask?: unknown }).ask !== "sync"));
+  const acting = () => socket.sent.filter((frame) => (frame.t === "call" ? !READS.has(frame.command) : frame.t !== "doc" || (frame.body as { ask?: unknown }).ask !== "sync"));
 
   it("saves nothing, even when a part of the app shared with the window tries to", async () => {
     expect(nodesStore.getState().nodes.n).toMatchObject({ payload: { text: "hi" } });

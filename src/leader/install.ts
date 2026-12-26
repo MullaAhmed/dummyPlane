@@ -1,8 +1,11 @@
 /**
  * The window's side of the browsers that look at the whole app: hears what their pages ask, by the bridge in Rust, and tells
- * them the documents (`./docs`). Does nothing while no page is there.
+ * them the documents (`./docs`), and does the acts they ask for (`./acts`). Does nothing while no page is there.
  */
 import { appBridgeSay, onAppBridgeTold } from "@/ipc/webAccess";
+import type { Asked } from "@/follower/actWire";
+import { runAct } from "./acts/all";
+import { createActs } from "./acts/run";
 import { createLeader } from "./docs";
 
 export async function installLeader(): Promise<() => void> {
@@ -11,9 +14,16 @@ export async function installLeader(): Promise<() => void> {
   const say = (page: number, body: unknown) => {
     last = last.then(() => appBridgeSay({ page, body })).catch((error: unknown) => console.warn("a browser was not told", error));
   };
-  const leader = createLeader({ say });
+  const epoch = crypto.randomUUID();
+  const leader = createLeader({ say, epoch });
+  const acts = createActs({ say, epoch, run: runAct });
   const unlisten = await onAppBridgeTold((told) => {
-    if (told.kind === "left") leader.left(told.page);
+    if (told.kind === "left") {
+      leader.left(told.page);
+      acts.left(told.page);
+    }
+    // Rust read it into the acts there are, each with its fields.
+    else if (told.kind === "act") void acts.heard(told.page, told.browser, told.id, { act: told.act, args: told.args } as Asked);
     else if (told.kind === "doc") void leader.heard(told.page, told.body).catch((error: unknown) => console.warn("a browser's question was not answered", error));
   });
   const deaf = leader.listen();
