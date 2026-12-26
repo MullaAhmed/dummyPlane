@@ -149,7 +149,7 @@ async function undone(projectId: string, work: () => Promise<UndoOutcome>): Prom
 }
 
 /** The Undo of a save: a new fact is deleted, a replaced one gets its old text back, while the disk still holds what the agent wrote. */
-function undoSaved(projectId: string, name: string, written: string, before: Fact | undefined): Promise<UndoOutcome> {
+export function undoSaved(projectId: string, name: string, written: string, before: Fact | undefined): Promise<UndoOutcome> {
   const u = w().undo;
   return undone(projectId, async () => {
     if (!before) {
@@ -164,7 +164,7 @@ function undoSaved(projectId: string, name: string, written: string, before: Fac
 }
 
 /** The Undo of a delete: the fact is written back as it was, if no fact of that name exists since. */
-function undoForgotten(projectId: string, fact: Fact): Promise<UndoOutcome> {
+export function undoForgotten(projectId: string, fact: Fact): Promise<UndoOutcome> {
   return undone(projectId, async () => {
     const saved = await memoryWriteFact(projectId, fact.name, fieldsOf(fact), null);
     return saved.status === "saved" ? { done: true } : { done: false, why: w().undo.backSince };

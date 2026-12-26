@@ -12,6 +12,7 @@ import { GROUP_HEADING } from "@/settings/parts";
 import { errorText } from "@/studio/parts";
 import { launchReads } from "./facts";
 import { globalInstructions, LAUNCH_INSTRUCTIONS_CHARS, memoryInstructions, memoryWriteInstructions, saveGlobalInstructions } from "./ipc";
+import { memoryStore } from "./memoryStore";
 import { memoryMessages } from "./messages";
 
 /** A pause in the typing this long saves, so that a window closed on a field still in focus loses nothing. */
@@ -90,6 +91,25 @@ function useScope(io: ScopeIo) {
       setSaving(false);
     },
     [io],
+  );
+
+  // Written elsewhere (a browser of the person's): read again when nothing was typed here, else both texts stay and they choose.
+  useEffect(
+    () =>
+      memoryStore.subscribe((now, before) => {
+        if (now.revision === before.revision) return;
+        void (async () => {
+          await busy.current;
+          const read = await io.read().catch(() => null);
+          if (!read || read.version === kept.current.version) return;
+          if (latest.current === kept.current.text) await load();
+          else {
+            clearTimeout(timer.current);
+            setProblem({ kind: "conflict" });
+          }
+        })();
+      }),
+    [io, load],
   );
 
   const edit = (text: string) => {

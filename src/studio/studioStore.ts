@@ -83,6 +83,12 @@ export function openStudio(project: string) {
   });
 }
 
+/** The open files of project `projectId` are compared with the disk now: something was written there. */
+export function lookAtFiles(projectId: string) {
+  const { tabsFor, tabs, parked } = studioStore.getState();
+  for (const { session } of tabsFor === projectId ? tabs : (parked[projectId]?.tabs ?? [])) void session.getState().poll();
+}
+
 export const closeStudio = () => studioStore.setState({ project: null });
 
 /** Shows the file's tab, reading the file the first time. */

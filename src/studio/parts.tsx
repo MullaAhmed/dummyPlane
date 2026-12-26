@@ -57,7 +57,7 @@ export function DecisionBar({ question, className, children }: { question: React
  * The disk no longer holds what the buffer knows: only the user decides, in the decision bar. Compare comes first
  * and in the accent: it loses nothing. The two answers that do lose something say what, in the danger ink.
  */
-export function DiskBanner({ session, disk, onDrop, className }: { session: FileSession; disk: NonNullable<SessionState["disk"]>; onDrop?: () => void; className?: string }) {
+export function DiskBanner({ session, disk, onDrop, recreates = true, className }: { session: FileSession; disk: NonNullable<SessionState["disk"]>; onDrop?: () => void; /** A deleted file can be made again from here. */ recreates?: boolean; className?: string }) {
   const t = useMessages(studioMessages);
   const { reload, overwrite, dropFile, peek } = session.getState();
   const draft = useStore(session, (s) => s.draft);
@@ -76,9 +76,11 @@ export function DiskBanner({ session, disk, onDrop, className }: { session: File
             <Button variant="destructive" size="sm" onClick={onDrop ?? dropFile}>
               {t.drop}
             </Button>
-            <AccentButton size="sm" onClick={() => void overwrite()}>
-              {t.recreate}
-            </AccentButton>
+            {recreates && (
+              <AccentButton size="sm" onClick={() => void overwrite()}>
+                {t.recreate}
+              </AccentButton>
+            )}
           </>
         ) : (
           <>
