@@ -6,6 +6,7 @@
 //! passes the gate (`gate`, `t3/gate.json`); what the app must judge is sent as the `chat-client-gate` event and
 //! answered with `chat_client_gate_answer`. Without a built client the app keeps its own Chat view.
 
+mod bundle;
 pub mod gate;
 mod lan;
 pub mod proxy;

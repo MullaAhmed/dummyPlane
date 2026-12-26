@@ -3,6 +3,7 @@
 use super::*;
 use crate::chat_client::gate;
 use crate::chat_client::proxy::{Door, Engine, Judge, Proxy, Settings, Verdict, start_on};
+use std::io::Read;
 use std::net::{Ipv4Addr, TcpListener};
 
 struct Fixed(u16);
@@ -113,9 +114,15 @@ impl Drop for Rig {
 }
 
 impl Rig {
-    fn open(&self, method: &str, path: &str, extra: &str, body: &str) -> TcpStream {
-        let mut conn = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap();
+    fn connect(&self) -> TcpStream {
+        let conn = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap();
         conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        conn
+    }
+
+    fn open(&self, method: &str, path: &str, extra: &str, body: &str) -> TcpStream {
+        let extra = &format!("Connection: close\r\n{extra}");
+        let mut conn = self.connect();
         write!(
             conn,
             "{method} {path} HTTP/1.1\r\nHost: {}\r\nContent-Length: {}\r\n{extra}\r\n{body}",
@@ -178,6 +185,138 @@ impl Rig {
             "{set}"
         );
         format!("Cookie: {}\r\n", set.split(';').next().unwrap())
+    }
+}
+
+/// The next answer of a kept connection: its head, once its body was read too.
+fn answer_on(conn: &mut TcpStream) -> String {
+    let mut head = Vec::new();
+    let mut byte = [0u8];
+    while !head.ends_with(b"\r\n\r\n") {
+        if !matches!(conn.read(&mut byte), Ok(1)) {
+            return "ended".into();
+        }
+        head.push(byte[0]);
+    }
+    let head = String::from_utf8(head).unwrap();
+    let long = head
+        .lines()
+        .find_map(|l| l.strip_prefix("Content-Length: "))
+        .map_or(0, |n| n.parse().unwrap());
+    conn.read_exact(&mut vec![0; long]).unwrap();
+    head
+}
+
+/// One more request on a connection that is kept.
+fn ask_on(rig: &Rig, conn: &mut TcpStream, path: &str, extra: &str) -> String {
+    let _ = write!(
+        conn,
+        "GET {path} HTTP/1.1\r\nHost: {}\r\n{extra}\r\n",
+        rig.host
+    );
+    answer_on(conn)
+}
+
+/// Whether a connection nothing was asked on was ended by the other side, soon.
+fn is_cut(conn: &mut TcpStream) -> bool {
+    conn.set_read_timeout(Some(Duration::from_millis(800)))
+        .unwrap();
+    match conn.read(&mut [0u8]) {
+        Ok(n) => n == 0,
+        Err(err) => !matches!(
+            err.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+        ),
+    }
+}
+
+#[test]
+fn a_kept_connection_lets_nobody_in_for_the_request_before() {
+    // Tailscale sends several devices' requests down one connection: each way is held to it.
+    for way in [Way::Pc, Way::Wifi, Way::Tailscale] {
+        let rig = rig_of(way);
+        let (one, two) = (rig.pair(), rig.pair());
+        let mut conn = rig.connect();
+        for cookie in [&one, &two, &one] {
+            let answer = ask_on(&rig, &mut conn, "/dp/me", cookie);
+            assert!(answer.starts_with("HTTP/1.1 204"), "{way:?}: {answer}");
+            assert!(answer.contains("Connection: keep-alive"), "{answer}");
+        }
+        // Then with no cookie, from another site, by another name: as if it were the first.
+        for (extra, status) in [
+            (String::new(), "401"),
+            (format!("{one}Origin: http://evil.example\r\n"), "403"),
+            (format!("{one}Sec-Fetch-Site: cross-site\r\n"), "403"),
+        ] {
+            let mut conn = rig.connect();
+            let before = ask_on(&rig, &mut conn, "/dp/me", &one);
+            assert!(before.starts_with("HTTP/1.1 204"), "{before}");
+            let answer = ask_on(&rig, &mut conn, "/dp/me", &extra);
+            assert!(
+                answer.starts_with(&format!("HTTP/1.1 {status}")),
+                "{way:?} {extra}: {answer}"
+            );
+            assert_eq!(answer_on(&mut conn), "ended", "a refusal ends it");
+        }
+        let mut conn = rig.connect();
+        ask_on(&rig, &mut conn, "/dp/me", &one);
+        write!(
+            conn,
+            "GET /dp/me HTTP/1.1\r\nHost: evil.example:{}\r\n{one}\r\n",
+            rig.port
+        )
+        .unwrap();
+        assert!(answer_on(&mut conn).starts_with("HTTP/1.1 421"));
+    }
+}
+
+#[test]
+fn a_right_taken_back_counts_from_the_next_request_on() {
+    let rig = rig();
+    let cookie = rig.pair();
+    let mut conn = rig.connect();
+    assert!(ask_on(&rig, &mut conn, "/dp/me", &cookie).starts_with("HTTP/1.1 204"));
+    lock(&rig.remote.devices)[0].rights = vec![Right::App];
+    assert!(ask_on(&rig, &mut conn, "/dp/me", &cookie).starts_with("HTTP/1.1 403"));
+    let mut conn = rig.connect();
+    ask_on(&rig, &mut conn, "/app.js", "");
+    assert!(ask_on(&rig, &mut conn, "/api/auth/session", &cookie).starts_with("HTTP/1.1 403"));
+}
+
+#[test]
+fn remove_cuts_a_connection_that_waits_and_not_one_another_device_uses() {
+    let rig = rig();
+    let one = rig.pair();
+    let first = rig.remote.devices()[0].id.clone();
+    let two = rig.pair();
+    let (mut its, mut its_page, mut shared) = (rig.connect(), rig.connect(), rig.connect());
+    ask_on(&rig, &mut its, "/dp/me", &one);
+    ask_on(&rig, &mut its_page, "/", &one);
+    ask_on(&rig, &mut shared, "/dp/me", &one);
+    ask_on(&rig, &mut shared, "/dp/me", &two);
+    rig.remote.forget(&first).unwrap();
+    assert!(is_cut(&mut its) && is_cut(&mut its_page));
+    assert!(ask_on(&rig, &mut shared, "/dp/me", &two).starts_with("HTTP/1.1 204"));
+    assert!(ask_on(&rig, &mut shared, "/dp/me", &one).starts_with("HTTP/1.1 401"));
+}
+
+#[test]
+fn a_door_that_closes_ends_every_connection() {
+    for way in [Way::Pc, Way::Wifi, Way::Tailscale] {
+        let rig = rig_of(way);
+        let cookie = rig.pair();
+        // Of a device, of nobody, and one that never asked.
+        let (mut its, mut nobody, mut silent) = (rig.connect(), rig.connect(), rig.connect());
+        ask_on(&rig, &mut its, "/dp/me", &cookie);
+        ask_on(&rig, &mut nobody, "/app.js", "");
+        rig.entrance.close();
+        assert!(is_cut(&mut its), "{way:?}");
+        // Closed, not yet stopped: it gives nothing more.
+        assert!(ask_on(&rig, &mut nobody, "/app.js", "").starts_with("HTTP/1.1 403"));
+        let mut nobody = rig.connect();
+        std::thread::sleep(Duration::from_millis(200));
+        rig.proxy.stop();
+        assert!(is_cut(&mut nobody) && is_cut(&mut silent), "{way:?}");
     }
 }
 
@@ -516,7 +655,7 @@ fn a_way_that_closes_cuts_its_own_and_frees_its_port() {
         );
     }
     let late = rig.ask("GET", "/dp/me", &cookie, "");
-    assert!(late.starts_with("HTTP/1.1 401"), "{late}");
+    assert!(late.starts_with("HTTP/1.1 403"), "{late}");
     assert!(rig.try_code(&code).starts_with("HTTP/1.1 403"));
     assert!(lock(&rig.remote.codes).contains_key(&Way::Pc));
     assert_eq!(rig.remote.devices().len(), 1, "it stays on the list");

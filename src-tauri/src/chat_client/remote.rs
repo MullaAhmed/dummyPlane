@@ -12,7 +12,7 @@
 //! `/dp/events` and answers at `/dp/tell` (`t3/bridge.ts`).
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::net::{IpAddr, Shutdown, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::proxy::{self, Head};
+use super::proxy::{self, Conn, Head};
 use crate::sync::lock;
 
 pub const CODE_LIFE: Duration = Duration::from_secs(5 * 60);
@@ -186,12 +186,13 @@ pub struct Entrance {
     closed: AtomicBool,
 }
 
-/// What is left to do with a request once the door looked at it.
+/// What is left to do with a request once the door looked at it. The device it is of, when it was looked for and is a
+/// paired one, is held until the connection's next request, so that the device's end is the connection's.
 pub enum Admitted {
     /// Answered here, or refused.
-    Done,
+    Done(Option<Live>),
     /// The client's bundle.
-    File,
+    File(Option<Live>),
     /// The engine's API, for a paired device: its connection is cut when the device is taken off.
     Api(Live),
 }
@@ -406,10 +407,12 @@ impl Remote {
         }
     }
 
-    fn events(&self, conn: &mut TcpStream) -> io::Result<()> {
+    fn events(&self, conn: &mut Conn) -> io::Result<()> {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let from_app = self.arrive(id);
-        let served = stream(conn, &from_app);
+        let served = conn
+            .taken()
+            .and_then(|mut conn| stream(&mut conn, &from_app));
         lock(&self.pages).remove(&id);
         served
     }
@@ -463,13 +466,13 @@ impl Entrance {
 
     /// Who sent a code, for the count of its tries. Tailscale calls from this PC and names the device it calls for last;
     /// a program of this PC could write any name there, and is held by the count of all together.
-    fn sender(&self, conn: &TcpStream, head: &Head) -> IpAddr {
+    fn sender(&self, conn: &Conn, head: &Head) -> IpAddr {
         let named = (self.way == Way::Tailscale)
             .then(|| head.header("x-forwarded-for"))
             .flatten()
             .and_then(|all| all.rsplit(',').next()?.trim().parse().ok());
         named
-            .or_else(|| conn.peer_addr().ok().map(|a| a.ip()))
+            .or_else(|| conn.stream().peer_addr().ok().map(|a| a.ip()))
             .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
     }
 
@@ -487,19 +490,24 @@ impl Entrance {
     }
 
     /// What the door makes of a request. `rest`: the start of its body, already read.
-    pub fn admit(&self, conn: &mut TcpStream, head: &Head, rest: &[u8]) -> io::Result<Admitted> {
+    pub fn admit(&self, conn: &mut Conn, head: &Head, rest: &[u8]) -> io::Result<Admitted> {
+        // A kept connection outlives the way it came by for a moment.
+        if self.closed.load(Ordering::SeqCst) {
+            refuse(conn, "403 Forbidden", "closed")?;
+            return Ok(Admitted::Done(None));
+        }
         if !head
             .header("host")
             .is_some_and(|h| h.eq_ignore_ascii_case(&self.host))
         {
             refuse(conn, "421 Misdirected Request", "wrong host")?;
-            return Ok(Admitted::Done);
+            return Ok(Admitted::Done(None));
         }
         let path = head.path();
         let device = self.remote.device_of(self.way, head);
         if path == "/pair" {
             self.pairing(conn, head, rest, device.is_some())?;
-            return Ok(Admitted::Done);
+            return Ok(Admitted::Done(None));
         }
         let own = path.starts_with("/dp/");
         if !own && !proxy::is_api(path) {
@@ -515,23 +523,27 @@ impl Entrance {
                     ],
                     b"",
                 )?;
-                return Ok(Admitted::Done);
+                return Ok(Admitted::Done(None));
             }
-            return Ok(Admitted::File);
+            let live = match device {
+                Some((device, rights)) => Some(self.track(&device, rights, conn)?),
+                None => None,
+            };
+            return Ok(Admitted::File(live));
         }
         let Some((device, rights)) = device else {
             refuse(conn, "401 Unauthorized", "not paired")?;
-            return Ok(Admitted::Done);
+            return Ok(Admitted::Done(None));
         };
         if !self.own_call(head) {
             refuse(conn, "403 Forbidden", "not allowed")?;
-            return Ok(Admitted::Done);
+            return Ok(Admitted::Done(None));
         }
         let live = self.track(&device, rights, conn)?;
         // Taken off, or this way closed, between the two looks: its connection was not there to be cut.
         if self.closed.load(Ordering::SeqCst) || self.remote.device_of(self.way, head).is_none() {
             refuse(conn, "401 Unauthorized", "not paired")?;
-            return Ok(Admitted::Done);
+            return Ok(Admitted::Done(None));
         }
         if !own {
             return Ok(Admitted::Api(live));
@@ -539,7 +551,7 @@ impl Entrance {
         // The door's own calls are the chats' (`t3/remote.ts`).
         if !live.may(Right::Chats) {
             refuse(conn, "403 Forbidden", "not allowed")?;
-            return Ok(Admitted::Done);
+            return Ok(Admitted::Done(None));
         }
         match (head.method.as_str(), path) {
             ("GET", "/dp/me") => proxy::respond(
@@ -563,12 +575,15 @@ impl Entrance {
             }
             _ => refuse(conn, "404 Not Found", "not found")?,
         }
-        Ok(Admitted::Done)
+        Ok(Admitted::Done(Some(live)))
     }
 
-    fn track(&self, device: &str, rights: Vec<Right>, conn: &TcpStream) -> io::Result<Live> {
+    fn track(&self, device: &str, rights: Vec<Right>, conn: &Conn) -> io::Result<Live> {
         let id = self.remote.next.fetch_add(1, Ordering::SeqCst);
-        lock(&self.remote.live).insert(id, (device.to_string(), self.way, conn.try_clone()?));
+        lock(&self.remote.live).insert(
+            id,
+            (device.to_string(), self.way, conn.stream().try_clone()?),
+        );
         Ok(Live {
             remote: self.remote.clone(),
             id,
@@ -576,13 +591,7 @@ impl Entrance {
         })
     }
 
-    fn pairing(
-        &self,
-        conn: &mut TcpStream,
-        head: &Head,
-        rest: &[u8],
-        paired: bool,
-    ) -> io::Result<()> {
+    fn pairing(&self, conn: &mut Conn, head: &Head, rest: &[u8], paired: bool) -> io::Result<()> {
         match head.method.as_str() {
             "GET" | "HEAD" if paired => proxy::respond(
                 conn,
@@ -681,18 +690,13 @@ fn write(file: &std::path::Path, devices: &[Device]) -> io::Result<()> {
     std::fs::rename(&beside, file)
 }
 
-fn refuse(to: &mut impl Write, status: &str, words: &str) -> io::Result<()> {
+fn refuse(to: &mut Conn, status: &str, words: &str) -> io::Result<()> {
     proxy::refuse(to, status, words)
 }
 
 /// A JSON body of at most `most` bytes; none for a longer one, one of no stated length, or another type (a form of
 /// another site's can send no JSON without asking first).
-fn body(
-    conn: &mut TcpStream,
-    head: &Head,
-    rest: &[u8],
-    most: usize,
-) -> io::Result<Option<Vec<u8>>> {
+fn body(conn: &mut Conn, head: &Head, rest: &[u8], most: usize) -> io::Result<Option<Vec<u8>>> {
     let json = head
         .header("content-type")
         .is_some_and(|t| t.to_ascii_lowercase().starts_with("application/json"));
@@ -705,7 +709,7 @@ fn body(
     let mut body = rest[..rest.len().min(length)].to_vec();
     let have = body.len();
     body.resize(length, 0);
-    conn.read_exact(&mut body[have..])?;
+    conn.read_whole(&mut body[have..])?;
     Ok(Some(body))
 }
 
