@@ -24,6 +24,8 @@ export interface Viewer {
   size(cols: number, rows: number): void;
   /** `turn` goes up each time the answer changes on the PC. */
   held(held: Held, turn: number): void;
+  /** What was typed last came too late: something else was asked meanwhile, and the PC dropped it. */
+  dropped(): void;
   /** It does not run: asked for again by itself. */
   ended(): void;
 }
@@ -45,6 +47,8 @@ interface Shown {
   stream: number | null;
   turn: number;
   held: Held;
+  /** What the PC said last of it, turn and word. The same again is its answer to a key it did not type. */
+  told: string | null;
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -88,6 +92,7 @@ export function createTerminals(link: Wire) {
       const stream = ++streams;
       if (!link.watch(stream, one.nodeId)) return;
       one.stream = stream;
+      one.told = null;
       byStream.set(stream, one);
     }
   }
@@ -116,8 +121,7 @@ export function createTerminals(link: Wire) {
         if (has(4)) one.viewer.size(view.getUint16(5, true), view.getUint16(7, true));
         return;
       case TO_PAGE.standing:
-        // A word this page does not know is no yes.
-        if (has(5)) say(one, heldOf(view.getUint8(9)), view.getUint32(5, true));
+        if (has(5)) stands(one, view.getUint32(5, true), view.getUint8(9));
         return;
       case TO_PAGE.ended:
         say(one, "unknown");
@@ -125,6 +129,14 @@ export function createTerminals(link: Wire) {
         later(one);
         fill();
     }
+  }
+
+  function stands(one: Shown, turn: number, code: number) {
+    const told = `${turn}:${code}`;
+    if (told === one.told) one.viewer.dropped();
+    one.told = told;
+    // A word this page does not know is no yes.
+    say(one, heldOf(code), turn);
   }
 
   function type(one: Shown, kind: number, bytes: Uint8Array): boolean {
@@ -140,7 +152,7 @@ export function createTerminals(link: Wire) {
 
   return {
     watch(nodeId: string, viewer: Viewer): Watch {
-      const one: Shown = { nodeId, viewer, stream: null, turn: 0, held: "unknown" };
+      const one: Shown = { nodeId, viewer, stream: null, turn: 0, held: "unknown", told: null };
       all.add(one);
       fill();
       return {

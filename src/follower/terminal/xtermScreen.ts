@@ -39,7 +39,7 @@ export interface ScreenState {
 }
 
 /** Why something the person did was not typed, told each time. */
-export type NotTyped = "held" | "long" | "image";
+export type NotTyped = "held" | "late" | "long" | "image";
 
 export interface ScreenDeps {
   nodeId: string;
@@ -146,6 +146,7 @@ export function createScreen({ nodeId, types, onState, onNotTyped }: ScreenDeps)
       if (types) term.options.cursorBlink = held === HELD.no;
       tell({ held });
     },
+    dropped: () => onNotTyped?.("late"),
     ended: () => tell({ shows: "ended" }),
   };
 

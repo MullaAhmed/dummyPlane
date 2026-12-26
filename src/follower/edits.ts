@@ -16,9 +16,13 @@ import type { Link } from "./link";
 import { followerMessages } from "./messages";
 import type { Mirror } from "./mirror";
 
-/** The last thing said of a change that was not taken: `n` tells one from the next. */
-export const refusedEditStore = createStore<{ why: string | null; n: number }>()(() => ({ why: null, n: 0 }));
-const tell = (why: string) => refusedEditStore.setState(({ n }) => ({ why, n: n + 1 }));
+/** The last thing said of a change: why one was not taken, or what was deleted, with the edit an Undo takes back. `n` tells one from the next. */
+export const editNoticeStore = createStore<{ text: string | null; undo: string | null; n: number }>()(() => ({ text: null, undo: null, n: 0 }));
+export const noticeEdit = (text: string | null, undo: string | null = null) => editNoticeStore.setState(({ n }) => ({ text, undo, n: n + 1 }));
+const tell = (why: string) => noticeEdit(why);
+
+/** The quick note just made here, which takes the keyboard once it is drawn. */
+export const newNoteStore = createStore<{ nodeId: string | null }>()(() => ({ nodeId: null }));
 
 export interface EditDone {
   id: string;

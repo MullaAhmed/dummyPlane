@@ -8,7 +8,7 @@ fn drawing() -> Value {
         "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "cross-hatch", "strokeWidth": 2.0,
         "strokeStyle": "dashed", "roughness": 1.0, "opacity": 100.0, "roundness": 2, "seed": 2_000_000_000_u32,
         "groupIds": ["g"], "bound": [{ "id": "t", "type": "text" }], "points": [[0.0, 0.0], [3.5, 4.0]],
-        "start": { "elementId": "n", "focus": -0.25, "gap": 4.0 }, "end": null, "startHead": null, "endHead": "triangle_outline",
+        "start": { "elementId": "n", "focus": -0.25, "gap": 4.0, "fixed": [0.5, 1.0] }, "end": null, "startHead": null, "endHead": "triangle_outline", "elbow": true, "text": "a b", "original": "a b",
     })
 }
 

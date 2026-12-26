@@ -1,6 +1,10 @@
-import { Bot, FileText, Globe, LayoutDashboard, StickyNote } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bot, FileText, Globe, LayoutDashboard, StickyNote, X } from "lucide-react";
 import { useCanvas } from "@/canvas/canvasStore";
 import { useMessages } from "@/i18n";
+import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
+import { MAX_NOTE_TEXT } from "@/nodes/types";
+import { IconButton } from "@/shell/buttons";
 import { STATUS_TEXT } from "@/nodes/terminal/StatusPill";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { subagentAbout, subagentType } from "@/nodes/subagent/title";
@@ -10,6 +14,7 @@ import { GeneratedText } from "@/openui/GeneratedText";
 import { nodeNameOf, useNodes } from "@/store/nodes";
 import { useStore } from "zustand";
 import { FileText as FileBody } from "../FileView";
+import { makeEdit, newNoteStore, noticeEdit } from "../edits";
 import { followerMessages } from "../messages";
 import { useRoute } from "../route";
 import { Card, Missing } from "./NodeCard";
@@ -44,9 +49,66 @@ export function NoteCard({ nodeId }: { nodeId: string }) {
   const host = useNodes((s) => (hostId ? nodeNameOf(s.nodes[hostId]) : ""));
   if (text === null) return <Missing text={followerMessages.canvas.missingNode} />;
   return (
-    <Card mark={<StickyNote aria-hidden className="size-3.5 shrink-0 text-dp-text-2" />} name={host ? t.titleOf(host) : t.title}>
-      <Scroller className="px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap">{text}</Scroller>
+    <Card
+      mark={<StickyNote aria-hidden className="size-3.5 shrink-0 text-dp-text-2" />}
+      name={host ? t.titleOf(host) : t.title}
+      end={
+        <IconButton
+          label={t.delete}
+          onClick={() => void makeEdit("noteGone", { nodeId, was: text }).then((done) => done && noticeEdit(followerMessages.edits.gone.note, done.id))}
+        >
+          <X />
+        </IconButton>
+      }
+    >
+      <NoteField key={nodeId} nodeId={nodeId} text={text} label={t.field(host)} placeholder={t.placeholder} />
     </Card>
+  );
+}
+
+/** The words of a quick note. They go once the person leaves the field: over the words they saw there, never over newer ones. */
+function NoteField({ nodeId, text, label, placeholder }: { nodeId: string; text: string; label: string; placeholder: string }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  /** What is written here and not taken yet, and the words it replaces. */
+  const [draft, setDraft] = useState<{ text: string; was: string } | null>(null);
+  const asked = useStore(newNoteStore, (s) => s.nodeId === nodeId);
+  useEffect(() => {
+    if (!asked) return;
+    newNoteStore.setState({ nodeId: null });
+    field.current?.focus();
+  }, [asked]);
+  useNativeKeyDown(field, (event) => {
+    if (event.key === "Escape" && !event.isComposing) field.current?.blur();
+  });
+  useEffect(() => {
+    const element = field.current;
+    if (!element) return;
+    const listener = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey && element.scrollHeight > element.clientHeight) event.stopPropagation();
+    };
+    element.addEventListener("wheel", listener);
+    return () => element.removeEventListener("wheel", listener);
+  }, []);
+  const keep = async () => {
+    if (!draft) return;
+    if (draft.text === draft.was) return setDraft(null);
+    const done = await makeEdit("noteText", { nodeId, text: draft.text, was: draft.was });
+    // Refused: the words stay here, now over those the note has, so that leaving it again writes them.
+    setDraft((now) => (done ? (now?.text === draft.text ? null : now && { ...now, was: draft.text }) : now && { ...now, was: latest.current }));
+  };
+  const latest = useRef(text);
+  latest.current = text;
+  return (
+    <textarea
+      ref={field}
+      aria-label={label}
+      placeholder={placeholder}
+      value={draft?.text ?? text}
+      maxLength={MAX_NOTE_TEXT}
+      onChange={({ target }) => setDraft((now) => ({ text: target.value, was: now?.was ?? text }))}
+      onBlur={() => void keep()}
+      className="min-h-0 flex-1 resize-none bg-transparent px-3 py-2 text-(length:--text-ui) leading-5 text-dp-text outline-none placeholder:text-dp-text-3 focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset"
+    />
   );
 }
 

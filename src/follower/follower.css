@@ -7,8 +7,12 @@
 [data-generated] button:disabled {
   display: none;
 }
-[data-follower] .excalidraw__embeddable-container [data-node-id] :is([data-scrolls], button, a[href], [role="tab"]) {
+[data-follower] .excalidraw__embeddable-container [data-node-id] :is([data-scrolls], button, a[href], textarea, [role="tab"], [data-card-id]) {
   pointer-events: auto;
+}
+/* While the canvas is edited a card's body is what it is dragged by, as on the PC: pressed once, it is worked in. */
+[data-follower][data-editing] .excalidraw__embeddable-container [data-node-id] [data-scrolls]:not(:has([data-card-id])) {
+  pointer-events: none;
 }
 
 /* A node's address, which Excalidraw would say over it as a link's: it is none a browser opens. */

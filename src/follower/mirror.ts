@@ -18,6 +18,9 @@ import type { Link } from "./link";
 export interface CanvasCopy {
   elements: readonly ExcalidrawElement[];
   pictures: Readonly<Record<string, StoredFile>>;
+  /** The version of the window's these are of (its run and the document's number), which a change made here names. */
+  run: string | null;
+  seq: number;
 }
 
 export interface MirrorState {
@@ -109,11 +112,11 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
   }
 
   const setCanvas = (id: string, change: (copy: CanvasCopy) => CanvasCopy) =>
-    mirrorStore.setState((s) => ({ canvases: { ...s.canvases, [id]: change(s.canvases[id] ?? { elements: [], pictures: {} }) } }));
+    mirrorStore.setState((s) => ({ canvases: { ...s.canvases, [id]: change(s.canvases[id] ?? { elements: [], pictures: {}, run: null, seq: 0 }) } }));
 
   const setElements = (id: string, elements: readonly ExcalidrawElement[]) => {
     canvases.set(id, elements);
-    setCanvas(id, ({ pictures }) => ({ elements: over?.canvas(id, elements) ?? elements, pictures }));
+    setCanvas(id, ({ pictures }) => ({ elements: over?.canvas(id, elements) ?? elements, pictures, run: epoch, seq: seen.get(canvasTopic(id)) ?? 0 }));
   };
 
   function whole(topic: Topic, value: unknown) {
@@ -152,7 +155,7 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
       return mirrorStore.setState((s) => ({ gone: s.gone.includes(topic) ? s.gone : [...s.gone, topic] }));
     }
     if ("picture" in told) {
-      if (of.kind === "canvas") setCanvas(of.id, ({ elements, pictures }) => ({ elements, pictures: { ...pictures, [told.picture.id]: told.picture } }));
+      if (of.kind === "canvas") setCanvas(of.id, ({ pictures, ...rest }) => ({ ...rest, pictures: { ...pictures, [told.picture.id]: told.picture } }));
       return;
     }
     mirrorStore.setState((s) => (s.gone.includes(topic) ? { gone: s.gone.filter((one) => one !== topic) } : s));

@@ -14,6 +14,7 @@ import { AgentsList, useAgents } from "./AgentsList";
 import { Chats } from "./Chats";
 import { Crash } from "./Crash";
 import { canvasTopic, type Place } from "./doc";
+import { EditNotice, EditSwitch } from "./EditBar";
 import { followerMessages } from "./messages";
 import { mirrorStore } from "./mirror";
 import { LaunchLine, StartAgent } from "./StartAgent";
@@ -85,10 +86,15 @@ export function Shell() {
       <Chats shown={chats} fits={fits} />
       {fits && <Bar places={places!} place={place} />}
       {fits && !covered && route.canvasId && (
-        <div className="absolute right-3 bottom-3 z-10">
+        <div className="absolute right-3 bottom-3 z-10 flex items-center gap-2">
+          <EditSwitch />
           <ZoomControl />
         </div>
       )}
+      {/* Over the bar the canvas is edited with; it speaks of a board and a note too. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-16 z-40 flex justify-center">
+        <EditNotice />
+      </div>
       <AwayBand />
     </div>
   );

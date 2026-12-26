@@ -43,9 +43,9 @@ const RECORDS: Record<string, { kind: NodeKind; payload: object; reads: string[]
   terminal: { kind: "terminal", payload: { ...agent, lastReport: { status: "done", summary: "All **green**" } }, reads: ["Hulk", "All green", "Its terminal is on the PC"], buttons: [""] },
   chat: { kind: "terminal", payload: chat, reads: ["Hulk", "Fix the sign-in", "the last words"], buttons: ["", "", "", "Open chat"] },
   fleet: { kind: "fleet", payload: { name: "Night team", session: chat, mission: { state: "en_cours", maxAgents: 2, task: "Rework the sign-in", members: [], queue: [{ title: "Docs", brief: "", budgetMin: 1 }] } }, reads: ["Night team", "Rework the sign-in", "1 task waits"], buttons: ["", "", "", "Open chat"] },
-  board: { kind: "kanban", payload: { title: "Plan", columns: [{ id: "a", title: "To do", cardIds: ["x"] }], cards: { x: { id: "x", title: "Write it", notes: "soon", priority: "high", agent: "Hulk" } } }, reads: ["Plan", "To do", "Write it", "soon", "High", "Hulk"], buttons: [] },
+  board: { kind: "kanban", payload: { title: "Plan", columns: [{ id: "a", title: "To do", cardIds: ["x"] }], cards: { x: { id: "x", title: "Write it", notes: "soon", priority: "high", agent: "Hulk" } } }, reads: ["Plan", "To do", "Write it", "soon", "High", "Hulk"], buttons: ["", "", "Write it", "", "New card"] },
   output: { kind: "output", payload: { title: "Results", source: "", ui: "**42** pass", updatedAt: 1 }, reads: ["Results", "42 pass"], buttons: [] },
-  note: { kind: "note", payload: { text: "Call them back" }, reads: ["Note", "Call them back"], buttons: [] },
+  note: { kind: "note", payload: { text: "Call them back" }, reads: ["Note", "Call them back"], buttons: ["", "Call them back"] },
   file: { kind: "file", payload: { path: "src/a.ts" }, reads: ["a.ts"], buttons: [] },
   browser: { kind: "browser", payload: { chatId: "t", title: "Docs" }, reads: ["Docs", "on the PC"], buttons: [] },
 };

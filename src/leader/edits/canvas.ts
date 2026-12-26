@@ -72,7 +72,7 @@ export function place(args: EditArgs["place"], editing: Editing): Done {
   return { topic: canvasTopic(args.canvasId), named: ids };
 }
 
-const holdOf = (hold: Hold | null | undefined) => (hold ? { elementId: hold.elementId, focus: hold.focus, gap: hold.gap } : null);
+const holdOf = (hold: Hold | null | undefined) => (hold ? { elementId: hold.elementId, focus: hold.focus, gap: hold.gap, ...(hold.fixed ? { fixedPoint: hold.fixed } : {}) } : null);
 
 /** A drawing as Excalidraw keeps it, over the one it changes: what a browser does not say of it stays. */
 function drawn(drawing: Drawing, was: ExcalidrawElement | undefined, points: { points: Drawing["points"]; pressures: number[] }): ExcalidrawElement {
@@ -110,7 +110,7 @@ function drawn(drawing: Drawing, was: ExcalidrawElement | undefined, points: { p
     return {
       ...base,
       text: drawing.text ?? "",
-      originalText: drawing.text ?? "",
+      originalText: drawing.original ?? drawing.text ?? "",
       fontSize: drawing.fontSize ?? 20,
       fontFamily: drawing.fontFamily ?? 5,
       textAlign: drawing.textAlign ?? "left",
@@ -129,7 +129,8 @@ function drawn(drawing: Drawing, was: ExcalidrawElement | undefined, points: { p
       endBinding: holdOf(drawing.end),
       startArrowhead: drawing.startHead ?? null,
       endArrowhead: drawing.endHead ?? null,
-      ...(type === "arrow" ? { elbowed: false } : {}),
+      // Its bends are those the browser says: none is held where a hand on the PC had put it.
+      ...(type === "arrow" ? (drawing.elbow ? { elbowed: true, fixedSegments: null, startIsSpecial: null, endIsSpecial: null } : { elbowed: false }) : {}),
     } as unknown as ExcalidrawElement;
   return base as unknown as ExcalidrawElement;
 }

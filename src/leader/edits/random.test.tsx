@@ -149,7 +149,9 @@ async function run(seed: number, steps: number) {
   const d = dice(seed);
   let made = 0;
   vi.spyOn(Math, "random").mockImplementation(d.next);
-  vi.spyOn(crypto, "randomUUID").mockImplementation(() => `00000000-0000-4000-8000-${(++made).toString(16).padStart(12, "0")}`);
+  // The seed is in each id: a node closed in one run stays known as closed in the next one of this file.
+  const run = (seed % 0x10000).toString(16).padStart(4, "0");
+  vi.spyOn(crypto, "randomUUID").mockImplementation(() => `00000000-${run}-4000-8000-${(++made).toString(16).padStart(12, "0")}`);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   const db = database();
   mockIPC((cmd, raw) => db.answer(cmd, raw));

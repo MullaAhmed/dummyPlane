@@ -52,6 +52,7 @@ function viewer() {
     output: (bytes) => void seen.push(["output", text(bytes)]),
     size: (cols, rows) => void seen.push(["size", cols, rows]),
     held: (held) => void (made.now = held),
+    dropped: () => void seen.push(["dropped"]),
     ended: () => void seen.push(["ended"]),
   };
   return made;
@@ -104,6 +105,20 @@ describe("a key", () => {
     expect([a.now, codex.now]).toEqual([HELD.noRight, HELD.viewOnly]);
     expect(watch.keys(key)).toBe(false);
     expect(sent.frames).toEqual([]);
+  });
+
+  it("that the PC did not type is told, whichever of its two words comes first; a turn that only changed is not", () => {
+    const a = viewer();
+    const watch = terminals.watch("a", a);
+    standing(1, 1, HELD.no);
+    watch.keys(key);
+    // The person's own answer: the turn is another, once.
+    standing(1, 2, HELD.no);
+    expect(a.seen).toEqual([]);
+    watch.keys(key);
+    standing(1, 3, HELD.question);
+    standing(1, 3, HELD.question);
+    expect(a.seen).toEqual([["dropped"]]);
   });
 
   it("longer than a frame is not sent in pieces", () => {

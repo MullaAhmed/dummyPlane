@@ -27,6 +27,8 @@ export interface Hold {
   elementId: string;
   focus: number;
   gap: number;
+  /** Of an elbow arrow: where on the shape, as parts of its width and its height. */
+  fixed?: Point;
 }
 
 /** What a browser draws. */
@@ -57,7 +59,10 @@ export interface Drawing extends Spot {
   end?: Hold | null;
   startHead?: string | null;
   endHead?: string | null;
+  elbow?: boolean;
+  /** As it is broken into lines, and as it was typed. */
   text?: string;
+  original?: string;
   fontSize?: number;
   fontFamily?: number;
   textAlign?: string;

@@ -193,6 +193,8 @@ pub struct Hold {
     element_id: Name,
     focus: Number,
     gap: Number,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fixed: Option<[Number; 2]>,
 }
 
 /// A drawing whole. A link, a picture, a lock or a node's own data is one field too many.
@@ -252,7 +254,11 @@ pub struct Drawing {
     )]
     end_head: Option<Option<Head>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    elbow: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    original: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     font_size: Option<Length>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

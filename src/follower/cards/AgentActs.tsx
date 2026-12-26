@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { Ellipsis, Pause, Play, RotateCcw, Square, X } from "lucide-react";
+import { Ellipsis, Pause, Play, RotateCcw, Square, StickyNote, X } from "lucide-react";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { act } from "../acts";
+import { makeEdit, newNoteStore } from "../edits";
 import { followerMessages } from "../messages";
 import { mirrorStore } from "../mirror";
 import type { Stand } from "../state";
@@ -30,6 +31,7 @@ export function AgentActs({ nodeId, stand }: { nodeId: string; stand: Stand }) {
   if (chat && paused && !working) row(t.resume, <Play />, () => void act("resume", { nodeId }));
   if (chat ? working : running) row(t.stop, <Square />, () => void act("stop", { nodeId }));
   if (!chat || !working) row(t.restart, <RotateCcw />, () => void act("restart", { nodeId }));
+  row(followerMessages.edits.addNote, <StickyNote />, () => void makeEdit("note", { hostId: nodeId, text: "" }).then((done) => done?.made && newNoteStore.setState({ nodeId: done.made })));
   row(t.close, <X />, () => setClosing(true));
   return (
     <>
