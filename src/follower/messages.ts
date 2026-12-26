@@ -81,6 +81,10 @@ export const followerMessages = defineMessages({
   fleet: {
     amendment: "It proposes a change to its plan: that is answered on the PC",
     newAgent: "New agent",
+    on: "On",
+    off: "Off",
+    routerFollows: "As in Settings on the PC",
+    itsBoard: "One on the PC",
     waitsFor: (titles: readonly string[]) => `after ${titles.join(", ")}`,
   },
   strip: { open: "Show them", fold: "Hide them" },

@@ -3,6 +3,7 @@ import { plainText } from "@/agents/taskSummary";
 import { Button } from "@/components/ui/button";
 import type { Mission } from "@/mission/mission";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
+import { cn } from "@/lib/utils";
 import { isAsleep } from "@/nodes/types";
 import { GeneratedText } from "@/openui/GeneratedText";
 import { Markdown } from "@/openui/plainParts";
@@ -117,7 +118,8 @@ function MissionFacts({ mission }: { mission: Mission }) {
       {mission.task && (
         <div>
           <h4 className="text-xs font-medium text-dp-text-2">{t.mission}</h4>
-          <p className="mt-1 line-clamp-4 break-words whitespace-pre-line">{mission.task}</p>
+          {/* Whole before the go-ahead: the yes is to all of it. */}
+          <p className={cn("mt-1 break-words whitespace-pre-line", !planned && "line-clamp-4")}>{mission.task}</p>
         </div>
       )}
       {planned && <PlanFacts mission={mission} />}
