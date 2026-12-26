@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** Stop, pause and resume from a browser, on agents of a project the window does not show. */
 // First: its stand-ins must be there before what they stand in for is read.
-import { refused, startWorld, TABLET, type World } from "./testWorld";
+import { refused, startWorld, TABLET, type World } from "./world.test.helper";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { pausedStore } from "@/agents/broadcast";
 import { chatStore } from "@/engine/chatStore";

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** Messages and answers from a browser, to a chat of a project the window does not show, through the engine's own calls. */
 // First: its stand-ins must be there before what they stand in for is read.
-import { refused, startWorld, TABLET, type World } from "./testWorld";
+import { refused, startWorld, TABLET, type World } from "./world.test.helper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GUARD_MARKER } from "@/agents/dialogScreen";
 import { closeChat } from "@/engine/chatSession";

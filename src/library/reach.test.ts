@@ -153,12 +153,13 @@ describe("what agents can reach", () => {
       "suggestions/analyst.ts",
     ]);
     // A Resume or a Restart asks at the person's own presses: the terminal's menu and the palette, its card, "Resume all", after a folder
-    // move or a changed launch setting, and a Fleet's "Try again". The restarts those make by themselves ask nothing.
+    // move or a changed launch setting, a Fleet's "Try again", and one from their browser. The restarts those make by themselves ask nothing.
     expect(using(/\b(restartByHand|mayRestart)\(/)).toEqual([
       "agents/ResumeAllToast.tsx",
       "canvas/folderMove.ts",
       "canvas/launchRestart.ts",
       "commands/catalog/current.ts",
+      "leader/acts/life.ts",
       "nodes/fleet/ToolsUnavailable.tsx",
       "nodes/terminal/ResumeCard.tsx",
       "nodes/terminal/restartByHand.ts",

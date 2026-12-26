@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** Restart and close from a browser, on agents of a project the window does not show. */
 // First: its stand-ins must be there before what they stand in for is read.
-import { refused, row, startWorld, TABLET, type World } from "./testWorld";
+import { refused, row, startWorld, TABLET, type World } from "./world.test.helper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerStartsWith, startShownStore, type StartAnswer } from "@/agents/startQuestion";
 import { cachedElements } from "@/canvas/sceneCache";

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** A Fleet's go-ahead and its Land from a browser: a yes counts for what the person read, once, and git checks it again. */
 // First: its stand-ins must be there before what they stand in for is read.
-import { refused, startWorld, TABLET, type World } from "./testWorld";
+import { refused, startWorld, TABLET, type World } from "./world.test.helper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { planMark } from "@/follower/actWire";
 import type { Landed } from "@/ipc/mission";

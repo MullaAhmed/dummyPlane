@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** An agent started from a browser on a canvas the window does not show: how it runs is the window's word alone. */
 // First: its stand-ins must be there before what they stand in for is read.
-import { refused, startWorld, TABLET, type World } from "./testWorld";
+import { refused, startWorld, TABLET, type World } from "./world.test.helper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { agentsStore } from "@/agents/agentsStore";
 import { answerStartsWith, startShownStore, type StartAnswer } from "@/agents/startQuestion";
