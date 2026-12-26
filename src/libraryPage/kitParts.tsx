@@ -1,6 +1,7 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Search, type LucideIcon } from "lucide-react";
+import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronRight, Search, type LucideIcon } from "lucide-react";
 import { PanelToggleItem } from "@/components/PanelTabs";
+import { SideColumn } from "@/components/SideColumn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -93,7 +94,7 @@ export function KitSide<S extends string>({
 }) {
   const t = useMessages(libraryPageMessages);
   return (
-    <div data-kit-side onKeyDown={walk} className="flex w-60 shrink-0 flex-col border-r border-dp-line @5xl/page:w-72">
+    <SideColumn splitKey="library-side" label={t.sideWidth} data-kit-side onKeyDown={walk}>
       <div className="flex shrink-0 flex-col gap-2 px-3 pt-3 pb-2">
         <div className="relative">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-dp-text-3" />
@@ -138,7 +139,7 @@ export function KitSide<S extends string>({
         )}
       </nav>
       {foot && <div className="shrink-0 border-t border-dp-line p-2">{foot}</div>}
-    </div>
+    </SideColumn>
   );
 }
 
@@ -188,5 +189,31 @@ export function KitHead({ icon: Icon, name, tags, line, actions }: { icon: Lucid
         {actions && <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
       </div>
     </header>
+  );
+}
+
+/** "Advanced": what a page holds that most never need, folded at its foot. */
+export function KitFold({ label, open: first = false, children, ...data }: { label: string; open?: boolean; children: ReactNode } & { [key: `data-${string}`]: string | undefined }) {
+  const [open, setOpen] = useState(first);
+  const id = useId();
+  return (
+    <div {...data} className="border-t border-dp-line py-3">
+      <button
+        type="button"
+        data-kit-fold
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+        className="-ml-1 flex items-center gap-1 rounded-sm px-1 py-1 text-(length:--text-ui) leading-5 text-dp-text-2 hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none"
+      >
+        <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-90")} />
+        {label}
+      </button>
+      {open && (
+        <div id={id} className="pt-3 @2xl/detail:pl-[11.5rem]">
+          {children}
+        </div>
+      )}
+    </div>
   );
 }

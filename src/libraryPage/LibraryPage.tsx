@@ -4,28 +4,28 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { HeadActions } from "@/settings/parts";
 import { FloatingPage } from "@/settings/SettingsPage";
 import { settingsPageStore } from "@/settings/settingsStore";
 import { CrashNotice } from "@/shell/CrashNotice";
 import { useWorkWindowPlace } from "@/shell/lane";
-import { LANE_TOP } from "@/shell/layout";
+import { laneInDock } from "@/shell/layout";
 import { shellMessages } from "@/shell/messages";
 import { closeLibrary, enterLibrary, showLibrarySection, useLibraryPage } from "./libraryPageStore";
 import { libraryPageMessages } from "./messages";
 import type { LibrarySectionId } from "./sectionIds";
 import { LIBRARY_SECTIONS } from "./sections";
 
-/** The project's Library tab: the page of what agents start from, standing as Memory and Settings do. */
+/** The project's Library tab: it fills the docked frame (shell/ProjectView.tsx), as the Chat view and the Code page do. */
 export function LibraryWorkspace() {
   const t = useMessages(libraryPageMessages);
-  const place = useWorkWindowPlace();
+  // Less an occupied lane where it fits: the Agents panel floats over a page.
+  const lane = laneInDock(useWorkWindowPlace());
   return (
-    <div className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section data-library-page aria-label={t.title} className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
-        <LibrarySections titled />
-      </section>
-    </div>
+    <section data-library-page aria-label={t.title} className="flex min-w-0 flex-1 flex-col text-dp-text" style={{ paddingRight: lane }}>
+      <LibrarySections titled lane={lane > 0} />
+    </section>
   );
 }
 
@@ -50,30 +50,36 @@ export function LibraryHost() {
   );
 }
 
-/** One head row, then the chosen section's list and detail. Only the section on screen is mounted. */
-function LibrarySections({ titled = false }: { titled?: boolean }) {
+/** A tab of the page's head, as the Code page's: its underline on the head's own hairline, its focus ring round the word, not the row. */
+const HEAD_TAB = "h-7.75 group-data-horizontal/tabs:after:bottom-[-11px]";
+
+/** One head row, level with the Chat view's and the Code page's, then the chosen section's list and detail. Only the section on screen is mounted. */
+function LibrarySections({ titled = false, lane = false }: { titled?: boolean; /** The Agents panel stands beside the page: a hairline ends it. */ lane?: boolean }) {
   const t = useMessages(libraryPageMessages);
   const loading = useMessages(shellMessages).loading;
   const section = useLibraryPage((s) => s.section);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   return (
     <HeadActions.Provider value={actions}>
-      <PanelTabs value={section} onValueChange={(next) => showLibrarySection(next as LibrarySectionId)} className="@container/page min-h-0 flex-1">
-        <header data-library-tabs className="flex h-12 shrink-0 items-end gap-5 border-b border-dp-line px-4">
+      <PanelTabs value={section} onValueChange={(next) => showLibrarySection(next as LibrarySectionId)} className={cn("@container/page min-h-0 flex-1", lane && "border-r border-dp-line")}>
+        <header data-library-tabs className="flex h-13 shrink-0 items-center gap-3 border-b border-dp-line px-4">
           {titled && (
-            <span className="-mb-px flex h-10 shrink-0 items-center gap-2">
-              <Library aria-hidden className="size-4 shrink-0 text-dp-text-2" />
-              <h2 className="text-sm font-medium @max-2xl/page:sr-only">{t.title}</h2>
-            </span>
+            <>
+              <span className="flex shrink-0 items-center gap-2">
+                <Library aria-hidden className="size-4 shrink-0 text-dp-text-2" />
+                <h2 className="text-(length:--text-ui) font-medium @max-2xl/page:sr-only">{t.title}</h2>
+              </span>
+              <span aria-hidden className="h-4.5 w-px shrink-0 bg-dp-line" />
+            </>
           )}
-          <PanelTabsList look="line" aria-label={t.title} className="-mb-px border-b-0">
+          <PanelTabsList look="line" aria-label={t.title} className="shrink-0 border-b-0">
             {LIBRARY_SECTIONS.map(({ id }) => (
-              <PanelTabsTrigger key={id} value={id} data-library-tab={id} className="h-10">
+              <PanelTabsTrigger key={id} value={id} data-library-tab={id} className={HEAD_TAB}>
                 {t.sections[id]}
               </PanelTabsTrigger>
             ))}
           </PanelTabsList>
-          <div ref={setActions} data-section-actions className="ml-auto flex h-12 shrink-0 items-center gap-2" />
+          <div ref={setActions} data-section-actions className="ml-auto flex shrink-0 items-center gap-2" />
         </header>
         {LIBRARY_SECTIONS.map(({ id, component: Component }) => (
           // No tab stop of its own: every section holds controls.

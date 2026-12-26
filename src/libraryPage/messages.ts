@@ -29,5 +29,6 @@ export const libraryPageMessages = defineMessages({
   addToPreset: "Add to a preset",
   addToPresetLabel: (name: string) => `Add ${name} to a preset`,
   noPresets: "No preset here can take it",
+  sideWidth: "Resize the list",
   readingPresets: "Reading what the presets can take…",
 });

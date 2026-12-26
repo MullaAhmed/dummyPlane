@@ -33,7 +33,7 @@ export const FLOAT_INSET = 12;
 export const RAIL_WIDTH = 46;
 
 /*
- * Docked. Over the Chat view and the Code page the same bar and the same rail leave their floating places and stand as an app's frame:
+ * Docked. Over the Chat view, the Code page and the Library the same bar and the same rail leave their floating places and stand as an app's frame:
  * the bar flush with the window's top and sides, the rail flush with its right edge, from the bar down; the view fills
  * what they leave, edge to edge. `<div data-docked>` (ProjectView) says so, and index.css moves them (one motion,
  * `--dp-dock-dur`); back on the canvas they float again.
