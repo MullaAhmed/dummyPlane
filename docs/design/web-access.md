@@ -242,5 +242,7 @@ strictly.
 - dummyPlane's own guard questions (a recursive delete outside the agent's folder) are answered in the app's window alone.
 - T3's voice input opens a socket (`/ws/voice`) that the route table refuses, here and in the app's own Chat view.
 - The built-in browser is a window of the app's and does not show in the page.
+- A terminal's replay is the last 512 KB it wrote, as for the window after a reload. A full-screen program that wrote more
+  since it last drew everything can come back with parts missing or doubled, until it draws them again.
 - No IPv6 and no `<name>.local` on the Wi-Fi. When the router gives this PC another address, its devices pair again: a
   cookie belongs to an address.

@@ -155,7 +155,8 @@ it (`app_bridge/acts.rs`), the window does it (`src/leader/acts/`), the page ask
   installs and worktrees: they stay on the PC. A mode is no field of any act, so a browser starts nothing above what the
   PC would.
 - **Not yet from a browser**: a change to the plan of a running mission, *Land again* after a refusal, stopping a mission,
-  choosing an agent preset (the project's default one is used), and words to a terminal, which wait for its screens (4b).
+  and choosing an agent preset (the project's default one is used). Words to a terminal are no act: they are typed in its
+  large view (`web-access.md`, "Terminals").
 
 ## Inventory
 

@@ -62,18 +62,18 @@ export const followerMessages = defineMessages({
     gone: "This terminal is not on its canvas any more",
     close: "Back to the canvas",
     interrupt: "Interrupt",
-    // Whether what is typed goes to the PC: a title, then why.
-    viewOnly: { title: "View only.", why: "This kind of agent is typed to on the PC for now." },
-    starting: { title: "View only for now.", why: "Its session is not known to be open: it is starting, it has left, or its Claude Code is too old to say." },
-    question: { title: "The PC is being asked something.", why: "It is answered there, and nothing is typed from here until it is done." },
-    dialog: { title: "A question of the agent's own is open.", why: "dummyPlane cannot tell what it asks, so it is answered on the PC. Nothing is typed from here until then." },
-    noRight: { title: "View only.", why: "This browser may not type in terminals: pair it again on the PC to change that." },
-    cut: { title: "The connection was cut.", why: "This is how it was. Nothing is typed until the PC is back." },
+    // Whether what is typed goes to the PC: what holds it, then why, one sentence with a colon between.
+    viewOnly: { title: "View only", why: "this kind of agent is typed to on the PC for now" },
+    starting: { title: "View only for now", why: "its session is not known to be open (it is starting, it has left, or it is too old to say)" },
+    question: { title: "The PC is being asked something", why: "it is answered there, and nothing is typed from here until it is done" },
+    dialog: { title: "A question of the agent's own is open", why: "dummyPlane cannot tell what it asks, so it is answered on the PC, and nothing is typed from here until then" },
+    noRight: { title: "View only", why: "this browser may not type in terminals until it is paired again on the PC" },
+    cut: { title: "The connection was cut", why: "this is how it was, and nothing is typed until the PC is back" },
     unknown: { title: "Asking the PC whether you may type…", why: "" },
     lost: {
-      held: "What you typed was not sent, and is not kept.",
+      held: "What you typed was not sent, and is not kept",
       long: "That is too long to paste here: 64 KB at most. Nothing was pasted.",
-      image: "Only text can be pasted here for now.",
+      image: "Only text can be pasted here for now",
     },
   },
   act: {

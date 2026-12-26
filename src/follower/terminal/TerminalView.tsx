@@ -10,7 +10,7 @@ import { Hint } from "@/shell/buttons";
 import { followerMessages } from "../messages";
 import { go } from "../route";
 import { StandMark, useStand } from "../state";
-import { createScreen, type NotTyped, type Screen, type ScreenState } from "./screen";
+import { createScreen, type NotTyped, type Screen, type ScreenState } from "./xtermScreen";
 import type { Held } from "./stream";
 
 const t = followerMessages.terminal;
@@ -79,45 +79,47 @@ export function TerminalView({ nodeId }: { nodeId: string }) {
   const agent = stand?.payload?.agent;
   const note = !there ? t.gone : state?.shows === "ended" ? t.ended : !state || state.shows === "waiting" ? t.waiting : state.small ? t.smallLarge : null;
   return (
-    <section aria-label={t.of(stand?.name ?? "")} data-terminal={nodeId} className="absolute inset-x-3 top-16 bottom-3 z-10 flex flex-col overflow-hidden rounded-xl border border-dp-line">
-      <header data-node-chrome="" className="flex h-11 shrink-0 items-center gap-2 border-b border-dp-line bg-dp-terminal-head pr-2 pl-3 text-(length:--text-ui) text-dp-text">
-        {stand && <StandMark stand={stand} />}
-        <h2 className="min-w-0 shrink-0 truncate font-medium">{stand?.name}</h2>
-        <span className="min-w-0 truncate text-dp-text-2">{stand?.work}</span>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {stand && <StatusPill status={stand.status} activity={stand.activity} report={stand.payload?.lastReport?.status} asleep={isAsleep(stand.payload)} shell={agent === "shell"} word={stand.pill} />}
-          {held === HELD.no && agent !== "shell" && (
-            <Button variant="ghost" size="sm" onClick={() => { screen.current?.interrupt(); screen.current?.focus(); }} className="gap-1.5 text-dp-text-2">
-              <Square />
-              {t.interrupt}
-            </Button>
-          )}
-          <Hint label={t.close} side="bottom">
-            <Button variant="ghost" size="icon-sm" aria-label={t.close} onClick={() => go({})} className="text-dp-text-2">
-              <X />
-            </Button>
-          </Hint>
+    <section aria-label={t.of(stand?.name ?? "")} data-terminal={nodeId} className="absolute inset-0 z-10 px-3 pt-16 pb-3">
+      <div className="flex h-full flex-col overflow-hidden rounded-xl border border-dp-line">
+        <header data-node-chrome="" className="flex h-11 shrink-0 items-center gap-2 border-b border-dp-line bg-dp-terminal-head pr-2 pl-3 text-(length:--text-ui) text-dp-text">
+          {stand && <StandMark stand={stand} />}
+          <h2 className="min-w-0 shrink-0 truncate font-medium">{stand?.name}</h2>
+          <span className="min-w-0 truncate text-dp-text-2">{stand?.work}</span>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {stand && <StatusPill status={stand.status} activity={stand.activity} report={stand.payload?.lastReport?.status} asleep={isAsleep(stand.payload)} shell={agent === "shell"} word={stand.pill} />}
+            {held === HELD.no && agent !== "shell" && (
+              <Button variant="ghost" size="sm" onClick={() => { screen.current?.interrupt(); screen.current?.focus(); }} className="gap-1.5 text-dp-text-2">
+                <Square />
+                {t.interrupt}
+              </Button>
+            )}
+            <Hint label={t.close} side="bottom">
+              <Button variant="ghost" size="icon-sm" aria-label={t.close} onClick={() => go({})} className="text-dp-text-2">
+                <X />
+              </Button>
+            </Hint>
+          </div>
+        </header>
+        <div data-terminal-body="" className="relative min-h-0 flex-1 p-3">
+          <div ref={box} className={cn("relative h-full", note && "opacity-0")} />
+          {note && <p role="status" className="pointer-events-none absolute inset-0 grid place-items-center p-6 text-center text-(length:--text-ui) text-dp-text">{note}</p>}
         </div>
-      </header>
-      <div data-terminal-body="" className="relative min-h-0 flex-1 p-3">
-        <div ref={box} className={cn("relative h-full", (note || held === "cut") && "opacity-40")} />
-        {note && <p role="status" className="pointer-events-none absolute inset-0 grid place-items-center p-6 text-center text-(length:--text-ui) text-dp-text">{note}</p>}
+        {there && !note && (words || lost) && (
+          <Foot asks={asks(held)} icon={asks(held) || held === "cut" ? <Lock /> : <Eye />}>
+            {words && (
+              <p>
+                <span className="font-medium">{words.why ? `${words.title}:` : words.title}</span> <span className="text-dp-text-2">{words.why}</span>
+              </p>
+            )}
+            {lost && (lost.why !== "held" || words) && (
+              // A new element each time, so that it is read out again.
+              <p key={lost.times} role="alert" className="font-medium">
+                {t.lost[lost.why]}
+              </p>
+            )}
+          </Foot>
+        )}
       </div>
-      {there && !note && (words || lost) && (
-        <Foot asks={asks(held)} icon={asks(held) || held === "cut" ? <Lock /> : <Eye />}>
-          {words && (
-            <p>
-              <span className="font-medium">{words.title}</span> <span className="text-dp-text-2">{words.why}</span>
-            </p>
-          )}
-          {lost && (lost.why !== "held" || words) && (
-            // A new element each time, so that it is read out again.
-            <p key={lost.times} role="alert" className="font-medium">
-              {t.lost[lost.why]}
-            </p>
-          )}
-        </Foot>
-      )}
     </section>
   );
 }

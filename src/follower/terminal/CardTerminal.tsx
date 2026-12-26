@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { canvasStore } from "@/canvas/canvasStore";
 import { createFitScheduler, ZOOM_SETTLE_MS } from "@/nodes/terminal/fitScheduler";
 import { followerMessages } from "../messages";
-import { createScreen, type ScreenState } from "./screen";
+import { createScreen, type ScreenState } from "./xtermScreen";
 
 const t = followerMessages.terminal;
 
@@ -68,7 +68,7 @@ export function CardTerminal({ nodeId, name }: { nodeId: string; name: string })
   return (
     <div role="img" aria-label={t.of(name)} data-terminal-body="" className="relative min-h-0 flex-1 overflow-hidden px-2 py-1.5">
       {/* None of it takes the keyboard here. */}
-      <div ref={box} inert className={note ? "relative h-full opacity-30" : "relative h-full"} />
+      <div ref={box} inert className={note ? "relative h-full opacity-0" : "relative h-full"} />
       {note && <p className="absolute inset-0 grid place-items-center p-4 text-center text-(length:--text-ui) text-dp-text-2">{note}</p>}
     </div>
   );

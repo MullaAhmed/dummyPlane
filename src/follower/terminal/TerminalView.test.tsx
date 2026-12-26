@@ -10,12 +10,12 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { AgentCard } from "../cards/AgentCard";
 import { followerMessages } from "../messages";
 import { routeStore } from "../route";
-import type { ScreenDeps, ScreenState } from "./screen";
+import type { ScreenDeps, ScreenState } from "./xtermScreen";
 import { TerminalView } from "./TerminalView";
 
 const made = vi.hoisted(() => [] as unknown[]);
 const calls = vi.hoisted(() => ({ attach: [] as boolean[], interrupt: 0, focus: 0, disposed: 0 }));
-vi.mock("./screen", () => ({
+vi.mock("./xtermScreen", () => ({
   createScreen: (deps: unknown) => {
     made.push(deps);
     return { mount: () => undefined, layout: () => undefined, attach: (on: boolean) => void calls.attach.push(on), focus: () => void calls.focus++, interrupt: () => void calls.interrupt++, dispose: () => void calls.disposed++ };
@@ -59,7 +59,7 @@ it("says nothing while keys go to the PC, and else why they do not", async () =>
   const words = [[HELD.viewOnly, t.viewOnly], [HELD.starting, t.starting], [HELD.question, t.question], [HELD.dialog, t.dialog], [HELD.noRight, t.noRight], ["cut", t.cut]] as const;
   for (const [held, { title, why }] of words) {
     await state({ held });
-    expect(box.querySelector("footer")?.textContent).toBe(`${title} ${why}`);
+    expect(box.querySelector("footer")?.textContent).toBe(`${title}: ${why}`);
     // No key of the agent's own is offered either.
     expect(box.textContent).not.toContain(t.interrupt);
   }

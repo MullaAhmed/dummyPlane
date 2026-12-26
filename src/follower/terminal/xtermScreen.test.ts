@@ -17,7 +17,7 @@ vi.mock("./stream", async (original) => ({
     };
   },
 }));
-const { createScreen, BEHIND, pressesIn } = await import("./screen");
+const { createScreen, BEHIND, pressesIn } = await import("./xtermScreen");
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const said = () => pc.viewer as Viewer;
