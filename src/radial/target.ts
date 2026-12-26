@@ -1,3 +1,4 @@
+import { drawnOrder } from "@/canvas/grownOnTop";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
@@ -140,8 +141,9 @@ export function sceneTarget({ point, zoom, elements, selectedIds, groupIds }: Sc
   }
   // The terminals a folded group keeps off the screen are not under the press, and neither is its body: only its label is the group's.
   const folded = new Set(elements.filter((e) => e.type === "frame" && groupInfoOf(e)?.folded).map((e) => e.id));
-  for (let i = elements.length - 1; i >= 0; i--) {
-    const element = elements[i];
+  const drawn = drawnOrder(elements);
+  for (let i = drawn.length - 1; i >= 0; i--) {
+    const element = drawn[i];
     if (element.type === "frame" || element.type === "magicframe" || !hits(element, point, tolerance)) continue;
     const kind = nodeKindOf(element);
     if (kind === "terminal" && element.frameId && folded.has(element.frameId)) continue;

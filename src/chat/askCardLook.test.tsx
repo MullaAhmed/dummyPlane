@@ -48,23 +48,23 @@ describe("what asks for an answer", () => {
     expect(classes(words)).toContain("text-dp-wait");
   });
 
-  it("offers the same answers in the same order", async () => {
+  it("puts its answers at the right as a dialog does, the one that goes on last", async () => {
     await body({ approvals: [approval] });
-    expect(names("button")).toEqual(["Allow", "Allow for this chat", "Deny"]);
+    expect(names("button")).toEqual(["Deny", "Allow for this chat", "Allow"]);
     expect(classes(ask().querySelector("code")!).filter((each) => each.startsWith("border"))).toEqual([]);
   });
 
-  it("draws each choice without a box, its radio with it, and keeps the field for one's own answer whole", async () => {
+  it("draws each choice in a hairline, the picked one in the accent, its radio with it, and keeps the field for one's own answer whole", async () => {
     await body({ questions: [question] });
     const choices = [...ask().querySelectorAll("label")];
     expect(choices.map((each) => each.textContent)).toEqual(options.map((each) => each.label));
     for (const choice of choices) {
-      expect(classes(choice).filter((each) => /^border|has-checked:border/.test(each))).toEqual([]);
+      expect(classes(choice).filter((each) => /^border|has-checked:border/.test(each))).toEqual(["border", "border-dp-line", "has-checked:border-dp-accent"]);
       expect(classes(choice)).toContain("has-checked:bg-dp-accent-soft");
       expect(choice.querySelector('input[type="radio"]')).not.toBeNull();
     }
     expect(classes(ask().querySelector('input[aria-label="Something else"]')!)).toContain("shrink-0");
-    expect(names("button")).toEqual(["Answer", "Skip"]);
+    expect(names("button")).toEqual(["Skip", "Answer"]);
   });
 
   it("scrolls its long part by itself, with its answers out of that scroll", async () => {

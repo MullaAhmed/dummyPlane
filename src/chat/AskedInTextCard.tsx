@@ -2,8 +2,9 @@ import { useState } from "react";
 import { MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { Markdown } from "@/openui/plainParts";
-import { AskCard } from "./AskCard";
+import { ASK_PART, AskAnswers, AskCard } from "./AskCard";
 import type { AskedInText } from "./askedInText";
 import { chatMessages } from "./messages";
 import type { ChatActions } from "./shown";
@@ -29,33 +30,41 @@ export function AskedInTextCard({ asked, write, say, putAside }: { asked: AskedI
     <AskCard kind="text-question" icon={MessageCircleQuestion} title={t.title} more={0}>
       <div
         data-asked-words=""
+        data-ask-part=""
         tabIndex={0}
         role="region"
         aria-label={t.title}
-        className="max-h-[max(2.5rem,min(14rem,45cqh,100cqh-11.5rem))] min-w-0 overflow-y-auto rounded-md outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
+        className={cn(ASK_PART, "rounded-md outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70")}
       >
-        <Markdown reading text={asked.part} />
+        <div>
+          <Markdown reading text={asked.part} />
+        </div>
       </div>
       {/* Live before the chat is the active node (canvas/liveControls.ts), as the blocked card's. */}
-      <div data-node-chrome="" className="flex flex-wrap items-center gap-2">
-        {quick && (
-          <>
-            <Button type="button" size="sm" disabled={sending} onClick={() => answer(t.yes)}>
-              {t.yes}
-            </Button>
-            <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => answer(t.no)}>
-              {t.no}
-            </Button>
-          </>
-        )}
-        <Button type="button" size="sm" variant={quick ? "outline" : "default"} data-write-answer="" disabled={sending} onClick={write}>
-          {t.write}
-        </Button>
-        {putAside && (
-          <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={sending} onClick={putAside}>
-            {t.aside}
+      <div data-node-chrome="">
+        <AskAnswers
+          aside={
+            putAside && (
+              <Button type="button" size="sm" variant="ghost" className="-ml-2.5" disabled={sending} onClick={putAside}>
+                {t.aside}
+              </Button>
+            )
+          }
+        >
+          <Button type="button" size="sm" variant={quick ? "outline" : "default"} data-write-answer="" disabled={sending} onClick={write}>
+            {t.write}
           </Button>
-        )}
+          {quick && (
+            <>
+              <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => answer(t.no)}>
+                {t.no}
+              </Button>
+              <Button type="button" size="sm" disabled={sending} onClick={() => answer(t.yes)}>
+                {t.yes}
+              </Button>
+            </>
+          )}
+        </AskAnswers>
       </div>
     </AskCard>
   );

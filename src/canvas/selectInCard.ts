@@ -2,6 +2,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { copyAppSelection } from "@/app/selectCopySetting";
 import { isCoveredByCard } from "@/nodes/far/covered";
 import { canvasStore } from "./canvasStore";
+import { drawnOrder } from "./grownOnTop";
 import { activateAsPress, LIVE_CONTROL, NODE_ID_ATTRIBUTE } from "./liveControls";
 
 /**
@@ -96,7 +97,7 @@ export function topmostAt(scene: Scene, x: number, y: number): string | null {
   const { zoom, scrollX, scrollY, offsetLeft, offsetTop } = scene.getAppState();
   const px = (x - offsetLeft) / zoom.value - scrollX;
   const py = (y - offsetTop) / zoom.value - scrollY;
-  const shapes = scene.getSceneElements();
+  const shapes = drawnOrder(scene.getSceneElements());
   for (let i = shapes.length - 1; i >= 0; i--) {
     const shape = shapes[i];
     if (shape.isDeleted || shape.type === "frame" || shape.type === "magicframe") continue;

@@ -20,7 +20,7 @@ export function Asks({ nodeId, asks }: { nodeId: string; asks: NonNullable<ChatE
   const [question] = asks.questions;
   const more = approvals.length + asks.questions.length - 1;
   return (
-    <div className="flex max-h-[70cqh] shrink-0 flex-col gap-2 overflow-y-auto px-3 pb-2">
+    <div className="flex max-h-[calc(100cqh-4rem)] shrink-0 flex-col gap-2 overflow-y-auto px-3 pb-2">
       {guarded.map((one) => (
         <OnPc key={one.id} words={t.guarded}>
           {one.text}
@@ -36,7 +36,7 @@ export function Asks({ nodeId, asks }: { nodeId: string; asks: NonNullable<ChatE
             ask={question}
             more={more}
             answer={(requestId, answers) => act("reply", { nodeId, threadId: question.threadId, requestId, answers: answers as Record<string, string | string[]> })}
-            dismiss={(requestId) => act("reply", { nodeId, threadId: question.threadId, requestId, answers: null })}
+            dismiss={({ requestId }) => act("reply", { nodeId, threadId: question.threadId, requestId, answers: null })}
           />
         )
       )}

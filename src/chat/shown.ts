@@ -124,7 +124,7 @@ export interface ChatActions {
   /** `acceptForSession`: this kind of thing, for the rest of the chat. */
   answer: (approvalId: string, decision: "accept" | "acceptForSession" | "decline") => Promise<boolean>;
   answerQuestion: (requestId: string, answers: Record<string, unknown>) => Promise<boolean>;
-  dismissQuestion: (requestId: string) => Promise<boolean>;
+  dismissQuestion: (question: Question) => Promise<boolean>;
   /** Sends `words` as the person's message, the field left alone. */
   say?: (words: string) => Promise<boolean>;
   /** The question its last reply ends on needs no answer: it is asked no more. */

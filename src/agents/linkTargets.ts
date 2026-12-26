@@ -1,3 +1,4 @@
+import { underGrown } from "@/canvas/grownOnTop";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { nodeKindOf, type NodeKind } from "@/canvas/nodeElement";
 import { boxOf } from "./arrangeDrawings";
@@ -18,6 +19,7 @@ const inside = (box: { x: number; y: number; width: number; height: number }, po
 
 /** The topmost live node of `LINKABLE_NODES` under `point`; a locked one (a folded group hides it) is none. */
 export function linkableNodeAt(elements: readonly ExcalidrawElement[], point: Point): string | null {
+  if (underGrown(elements, point)) return null;
   for (let i = elements.length - 1; i >= 0; i--) {
     const e = elements[i];
     const kind = nodeKindOf(e);
@@ -33,6 +35,7 @@ export function linkableNodeAt(elements: readonly ExcalidrawElement[], point: Po
  * selects a shape by its inside.
  */
 export function drawingAt(elements: readonly ExcalidrawElement[], point: Point): string | null {
+  if (underGrown(elements, point)) return null;
   for (let i = elements.length - 1; i >= 0; i--) {
     const e = elements[i];
     if (e.isDeleted || e.locked || nodeKindOf(e) !== null || e.type === "frame" || e.type === "magicframe" || isWire(e)) continue;

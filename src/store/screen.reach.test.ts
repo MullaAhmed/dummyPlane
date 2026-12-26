@@ -57,6 +57,7 @@ const MAY_ASK: Record<string, string> = {
   "mission/missionToasts.ts": "whether the person sees the mission already",
   "mission/store.ts": "whether the Fleet's canvas is drawn",
   "nodes/output/outputTabs.ts": "the tabs of the window",
+  "nodes/terminal/askRoom.ts": "a card grows on the drawn canvas alone",
   "nodes/terminal/minimize.ts": "the drawn canvas or the stored one, by the terminal's canvas",
   "notifications/go.ts": "whether another project must open first",
   "notifications/reachAgent.ts": "whether the agent is in the open project",

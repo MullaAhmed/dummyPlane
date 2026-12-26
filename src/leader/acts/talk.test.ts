@@ -105,6 +105,7 @@ describe("an answer from a browser", () => {
     // Still there long after: the engine had it lapse, or asks again.
     vi.advanceTimersByTime(10_000);
     expect(await world.ask("reply", { ...answer, answers: null })).toMatchObject({ state: "done" });
-    expect(world.sent.map(({ type, answers: given }) => [type, given])).toEqual([["runtime-request.respond", { which: "Two" }], ["thread.user-input.dismiss", undefined]]);
+    // Skipped as on the PC: the engine takes no dismissal of a question its agent waits on.
+    expect(world.sent.map(({ type, decision, answers: given }) => [type, decision, given])).toEqual([["runtime-request.respond", undefined, { which: "Two" }], ["runtime-request.respond", "cancel", {}]]);
   });
 });

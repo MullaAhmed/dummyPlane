@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { HintedButton } from "@/shell/buttons";
-import { AskCard, Sending } from "./AskCard";
+import { AskAnswers, AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
 import type { ChatActions, ShownApproval } from "./shown";
 import { useCut } from "./useCut";
@@ -88,19 +88,18 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
           <span className="min-w-0 break-words">{warnings.join(". ")}</span>
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {careful && deny}
-        <Button ref={allow} type="button" size="sm" variant={careful ? "outline" : "default"} disabled={sending} onClick={() => decide("accept")}>
-          {t.allow}
-        </Button>
+      <AskAnswers aside={sending && <Sending />}>
+        {!careful && deny}
         {!careful && (
           <HintedButton size="sm" variant="outline" hint={t.allowChatHint} hintSide="top" disabled={sending} onClick={() => decide("acceptForSession")}>
             {t.allowChat}
           </HintedButton>
         )}
-        {!careful && deny}
-        {sending && <Sending />}
-      </div>
+        <Button ref={allow} type="button" size="sm" variant={careful ? "outline" : "default"} disabled={sending} onClick={() => decide("accept")}>
+          {t.allow}
+        </Button>
+        {careful && deny}
+      </AskAnswers>
     </AskCard>
   );
 }

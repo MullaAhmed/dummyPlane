@@ -27,6 +27,7 @@ import { useTerminalStatus } from "@/store/terminalStatus";
 import { AgentFoot, type FootWord } from "./AgentFoot";
 import { ArrivalFlash } from "./ArrivalFlash";
 import { keepChatWheel } from "./chatWheel";
+import { useAskRoom } from "./askRoom";
 import { SwitchCard } from "./SwitchCard";
 import { HeaderButton } from "./NodeHeader";
 import type { PillTone } from "./pill";
@@ -65,6 +66,9 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
   const minimized = payload.minimized === true;
   useEffect(() => (rootRef.current && !minimized ? watchNear(nodeId, rootRef.current) : undefined), [nodeId, minimized]);
   const drawKey = useRedraws(nodeId);
+  // What it asks in words and choices, when that is what its card shows: an approval stands before it.
+  const asking = shown.refusal || shown.approvals.length > 0 ? null : (shown.questions[0]?.requestId ?? (shown.secrets.length > 0 || shown.blocked ? null : (shown.asks?.part ?? null)));
+  useAskRoom(nodeId, rootRef, asking && `${drawKey} ${asking}`, minimized);
 
   const header = <ChatHeader nodeId={nodeId} payload={payload} />;
   // Its word, not its process status: a chat also starts, reconnects, and can be deleted (`chatWord`).
@@ -88,7 +92,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
     />
   );
   return (
-    <ChatCard nodeId={nodeId} header={header} foot={foot} shown={shown} actions={actions} selected={selected} enterDelay={entering} rootRef={rootRef} scrollRef={scrollRef} modeInFoot drawKey={drawKey}>
+    <ChatCard nodeId={nodeId} header={header} foot={foot} shown={shown} actions={actions} selected={selected} enterDelay={entering} rootRef={rootRef} scrollRef={scrollRef} modeInFoot drawKey={drawKey} grown={payload.askRoom !== undefined}>
       <ArrivalFlash nodeId={nodeId} />
       {/* Going to its terminal view: under its header, over its conversation, which stays as it is meanwhile. */}
       <SwitchCard nodeId={nodeId} place="top-12" />

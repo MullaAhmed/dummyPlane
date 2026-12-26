@@ -72,7 +72,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   const folded = fieldFolded && shown.rows.length === 0 && shown.queued.length === 0 && shown.files.length === 0 && shown.draft === "";
   return (
     // Its height is what the cards that ask measure themselves by (`cqh`): in a low card their long parts scroll sooner.
-    <div ref={root} className="relative flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]">
+    <div ref={root} data-chat-height="" className="relative flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]">
       {shown.link.state !== "gone" ? (
         <>
           {said ? (

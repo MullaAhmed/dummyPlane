@@ -43,7 +43,7 @@ describe("a Decider that is a chat", () => {
     asks(["r1", "r2"], ["q1"]);
     chatStore.setState({ chats: { ...chatStore.getState().chats, decider: { ...emptyChat } } } as never);
     expect(vi.mocked(answerChat).mock.calls.map(([, id]) => id)).toEqual(["r1", "r2"]);
-    expect(dismissQuestion).toHaveBeenCalledWith("decider", "q1");
+    expect(dismissQuestion).toHaveBeenCalledWith("decider", expect.objectContaining({ requestId: "q1" }));
     stop();
     asks(["r3"]);
     chatStore.setState({ chats: { ...chatStore.getState().chats } } as never);

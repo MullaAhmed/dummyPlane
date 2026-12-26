@@ -7,6 +7,7 @@ import type {
 } from "@excalidraw/excalidraw/element/types";
 import { currentPalette, PALETTES, type ThemeChoice } from "@/app/theme";
 import { groupAt, groupInfoOf, type SceneFrame } from "@/canvas/groups";
+import { underGrown } from "@/canvas/grownOnTop";
 import { findTerminalAt } from "@/canvas/hitTest";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { sceneColorFor } from "@/theme/sceneColors";
@@ -1209,6 +1210,7 @@ export function withBoardLink(elements: readonly ExcalidrawElement[], agentId: s
 
 /** What a click of "Link" designates on a Kanban board: the topmost board under the pointer. */
 export function boardAt(elements: readonly ExcalidrawElement[], point: Point): string | null {
+  if (underGrown(elements, point)) return null;
   for (let i = elements.length - 1; i >= 0; i--) {
     const e = elements[i];
     if (!isLiveBoard(e)) continue;
@@ -1358,6 +1360,7 @@ export function linkTargetAt(elements: readonly ExcalidrawElement[], frames: rea
 
 /** What a click of an agent's "Link" designates: the topmost fleet under the pointer. */
 export function fleetAt(elements: readonly ExcalidrawElement[], point: Point): string | null {
+  if (underGrown(elements, point)) return null;
   for (let i = elements.length - 1; i >= 0; i--) {
     const e = elements[i];
     if (e.isDeleted || nodeKindOf(e) !== "fleet") continue;
