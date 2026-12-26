@@ -360,6 +360,17 @@ async fn pass_on(
             "The model proxy refused dummyPlane's key. Check it in Settings > Agents > Model proxy.",
         );
     }
+    if (answer.headers().get_all("content-encoding").iter())
+        .any(|coding| !coding.as_bytes().eq_ignore_ascii_case(b"identity"))
+    {
+        // Nobody asked for one (`kept_back`), and the key could not be looked for in it.
+        return refuse(
+            conn,
+            "502 Bad Gateway",
+            "api_error",
+            "The model proxy compressed its answer without being asked to, so dummyPlane cannot check that your key is not in it.",
+        );
+    }
     let mut scrub = Scrub::new(&setup.key);
     let mut out = format!(
         "HTTP/1.1 {} {}\r\n",

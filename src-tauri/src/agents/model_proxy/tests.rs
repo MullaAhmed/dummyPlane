@@ -465,6 +465,40 @@ fn an_agent_that_leaves_ends_its_call_at_the_proxy() {
 }
 
 #[test]
+fn an_answer_compressed_unasked_is_refused() {
+    let (url, heard) = stand_in(|sent| {
+        let coding = if sent.contains("plain") {
+            "identity"
+        } else {
+            "gzip"
+        };
+        answer(
+            "200 OK",
+            &format!("Content-Encoding: {coding}\r\n"),
+            "{\"in\":1}",
+        )
+    });
+    let trial = trial(&url, Speaks::Both, true);
+    let grant = claude(&trial);
+    let headers = format!("{}Accept-Encoding: gzip\r\n", bearer(&grant));
+    let back = call(&grant, "POST", "/v1/messages", &headers, "{}");
+    assert!(
+        back.starts_with("HTTP/1.1 502") && back.contains("compressed"),
+        "{back}"
+    );
+    assert!(!back.contains("{\"in\":1}"), "{back}");
+    assert!(
+        !heard
+            .recv()
+            .unwrap()
+            .to_lowercase()
+            .contains("accept-encoding")
+    );
+    let back = call(&grant, "POST", "/v1/messages", &headers, "plain");
+    assert!(back.contains("{\"in\":1}"), "{back}");
+}
+
+#[test]
 fn a_test_says_how_each_way_went_and_nothing_the_proxy_wrote() {
     let (url, heard) = stand_in(|sent| {
         if sent.starts_with("POST /v1/messages") {
