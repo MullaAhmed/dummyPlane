@@ -50,9 +50,9 @@ Drafts:
 
 | Kind | Draft | Accept |
 |---|---|---|
-| preset | name, skills, plugins, mcpServers, instructions | a preset proposal (`src/agentPresets/proposals.ts`), shown in Settings › Agent presets (`showProposal`), where the user applies it |
-| fleetType | name, description, playbook, roles (name, description, kit, level, maxAtOnce), phases | a new type in the store, opened in Settings › Fleets for the user to edit (its Undo deletes it) |
-| skill | name, description, body (the SKILL.md) | Settings › Skills on a new skill pre-filled (the project's skills store, docs/design/skills.md); accepted only once that skill is saved, so Cancel or a closed app leaves it waiting |
+| preset | name, skills, plugins, mcpServers, instructions | a preset proposal (`src/agentPresets/proposals.ts`), shown in Library › Presets (`showProposal`), where the user applies it |
+| fleetType | name, description, playbook, roles (name, description, kit, level, maxAtOnce), phases | a new type in the store, opened in Library › Fleet types for the user to edit (its Undo deletes it) |
+| skill | name, description, body (the SKILL.md) | Library › Skills on a new skill pre-filled (the project's skills store, docs/design/skills.md); accepted only once that skill is saved, so Cancel or a closed app leaves it waiting |
 | plugin | plugin id (`name@marketplace`), why | the existing install path: `installPresetPlugin` (`claude plugin install` typed in a terminal in plain sight) |
 | memory | items: add (text, about), merge (names + versions, new text, about), forget (name + version, why), instructions (text to add) | each item through the memory store with its Undo; per item or all at once |
 
@@ -137,7 +137,7 @@ tells an agent when: it repeats a multi-step procedure, the user asks for the sa
 team again, it finds a plugin that would have saved work, or the memory holds duplicates or stale facts; and to read
 the memory and `list_presets` first. A preset suggestion goes through the preset proposals (it is checked as
 `create_preset` is, and Accept opens its proposal card); an agent's own `create_preset` keeps working as before, its
-proposals waiting in Settings › Agent presets only (they are not mirrored in the inbox: they live in memory, and the
+proposals waiting in Library › Presets only (they are not mirrored in the inbox: they live in memory, and the
 section is where they are applied).
 
 The agent hears the answer typed into its terminal while it runs, as for a preset proposal.
@@ -179,7 +179,7 @@ which opens the view; never a modal.
 
 ## Skills
 
-An accepted skill opens Settings › Skills on a new skill filled in (`showNewSkill`, src/skills/skillsIntentStore.ts): the
+An accepted skill opens Library › Skills on a new skill filled in (`showNewSkill`, src/skills/skillsIntentStore.ts): the
 user saves it there, its name and description within the format's limits. A skill left unsaved there, on screen or not,
 is asked about first (docs/design/skills.md); when the user keeps it, the suggestion goes back to the inbox as it was. A suggested name is compared with the skills of every folder (`listProjectSkills`).
 `src/suggestions/skillsAdapter.ts` is the one place that calls both.

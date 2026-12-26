@@ -23,7 +23,7 @@ references may sit beside it.
 | `.grok/skills/` | Grok Build (its docs) | lists, reads, copies in and out |
 
 `.agents/skills/` is the shared one: the folder to export to when a CLI dummyPlane cannot serve should still have a
-skill. The other folders are only ever written by a copy the user asked for in Settings › Skills, never silently, and
+skill. The other folders are only ever written by a copy the user asked for in Library › Skills, never silently, and
 never over a skill of the same name.
 
 ## What each CLI gets, and how
@@ -90,7 +90,7 @@ Grok Build's docs (`docs/user-guide/08-skills.md`, `05-configuration.md`, `09-pl
 `[skills] paths` in `~/.grok/config.toml`. The `GROK_CONFIG` overlay "cannot … add a discovery source", and
 `--plugin-dir` is for `grok agent … stdio` only. dummyPlane gives Grok no tools and no role yet (`cli/grok.rs`), so it
 cannot serve dummyPlane's skills to it: a skill Grok should have is copied to `.agents/skills/` (or `.claude/skills/`)
-from Settings › Skills.
+from Library › Skills.
 
 ### Other CLIs
 
@@ -103,12 +103,12 @@ own folders.
 - `skill` (`name`, optional `folder`): one skill's SKILL.md whole, and the files beside it by name.
 
 They read; they never write. Writing a skill stays the user's: accepting a suggestion (the Suggestions inbox opens
-Settings › Skills on a new skill filled in, `showNewSkill`), or Settings › Skills itself.
+Library › Skills on a new skill filled in, `showNewSkill`), or Library › Skills itself.
 
-## Settings › Skills
+## Library › Skills
 
-Beside Agent presets and Fleets. One plain list, grouped by folder (`.dummyplane/skills` first, then each folder that
-holds any), each row a skill's name and the first line of its description; a readable detail beside it: the
+Beside Presets and Fleet types, in their layout (docs/design-system.md, Library). One list: the project's own
+(`.dummyplane/skills`), its other folders', then what Claude Code finds on this PC, its plugins' last; each row a skill's name and the first line of its description; a readable detail beside it: the
 description, the instructions rendered as text, the files beside SKILL.md. dummyPlane's own skills are edited in place
 (name, description, instructions; the other keys of its front matter, such as `allowed-tools` or `license`, are
 kept as they are) and deleted; any skill is copied to another folder ("Copy to…"), which never

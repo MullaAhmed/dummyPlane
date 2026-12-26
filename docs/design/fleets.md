@@ -284,24 +284,24 @@ mission alone: the selector says "reported" for a done task (and its agent) not 
 in the lane it left as "handed" while its agent has taken nothing since, and in its new lane by its status there; the
 hand-off itself stays in both lanes' `handoffs`. Also in src/mission/lanes.ts: `laneOf(task)`, `laneNames(mission)`,
 `laneReady` and `takesTask` (the queue's rules), and `MAX_HANDOFFS`. The UI
-work (Fleet node, mission panel, board, Settings › Fleets as a workflow) reads this and nothing else of the engine.
+work (Fleet node, mission panel, board, Library › Fleet types as a workflow) reads this and nothing else of the engine.
 
 ## Where you see it
 
 - **Creating a fleet:** the ＋ menu's "Fleet", the group menu's "Link a Fleet" and the palette's command each offer the
   repo's fleet types (Generic first). With only Generic, nothing changes: no extra click.
 - **On the Fleet:** its type shows beside its name in the header. The type is fixed once a plan is proposed.
-- **Settings › Fleets**, a section beside Settings › Agent presets, built like it: the repo's fleet types on the left
-  ("N lanes · M phases" under each name), one type's tabs on the right: **Workflow** (first), **Settings** (name,
-  description, budgets, plan approval, max active agents, reports and scratch folders) and **Playbook**. The Workflow
-  tab draws the type as it runs (2026-12-17, the user: "fleets is more of a workflow like concept"): its roles are lanes,
+- **Library › Fleet types**, in the layout every list of the Library has (docs/design-system.md, Library): the repo's fleet
+  types, Generic, then the templates, and one type's page: its team and phases, how its missions run (budgets, plan
+  approval, max active agents, reports and scratch folders), its instructions. The grid
+  draws the type as it runs (2026-12-17, the user: "fleets is more of a workflow like concept"): its roles are lanes,
   one row each with their kit, level, width ("one at a time", "up to N at once") and worktree in one line; its phases
   are the columns, numbered, a gate marked on the phase that asks first; a cell is a switch saying the lane works in
   that phase, and a lane's run through phases in a row reads as one bar. A lane's or a phase's name opens its fields in
   a panel that slides over the grid's right side (moved, renamed, removed there; Escape or its X closes it); "Add a
   lane" and "Add a phase" stand under the grid. A type with no phases is one "Whole mission" column; with phases and no
-  lane the columns stand over one row saying what a lane is for. A type just made opens on Settings, its name ready to
-  type. "New from template" adds Design audit, and creates any of its presets the repo lacks (Generic is built in,
+  lane the columns stand over one row saying what a lane is for. A type just made has its name ready to
+  type. A template is read whole before it is added, which creates any of its presets the repo lacks (Generic is built in,
   cannot be deleted, and has no editor: its pane draws how a Generic Fleet runs in four steps, then what a type adds).
 - **The mission panel** (2026-12-17) draws a mission as its fleet type is drawn, so the two read as one thing: the phases
   in a line, then the lanes as rows, a lane's name and what is true of it whole on the left, its agents and their tasks on
@@ -418,7 +418,7 @@ files changes until S6 is captured; the plumbing above goes first.
 
 1. `fleetTypeId` on the payload, "Generic" in the words, the type on the header.
 2. `preset` and `role` per sub-task in `propose_plan` and `add_tasks`; the launch applies them (Generic benefits first).
-3. Fleet types storage, Settings › Fleets, templates.
+3. Fleet types storage, Library › Fleet types, templates.
 4. Project skills copied into mission worktrees; reports folder per type.
 5. The type reaches the Fleet and the Manager (playbook, roster, phases in their prompts), roles in the plan, role
    caps in the queue.

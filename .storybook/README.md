@@ -37,8 +37,8 @@ agree. A story that only makes sense in one theme, or over a picture, pins it: `
   | `shell/` · `commands/` | `Shell/TitleBar` · `Commands/Palette` |
   | `home/` | `Home/…` |
   | `canvas/` · `menus/`, `radial/` | `Canvas/…` · `Menus/…` |
-  | `fleet/`, `mission/` · `fleetTypes/` | `Fleet/…` · `Fleets/…` (Settings › Fleets) |
-  | `settings/` · `agentPresets/`, `presets/` | `Settings/…` · `Presets/NewPresetDialog` |
+  | `fleet/`, `mission/` · `fleetTypes/` | `Fleet/…` · `Fleets/…` (Library › Fleet types) |
+  | `settings/` · `agentPresets/`, `presets/` · `libraryPage/` | `Settings/…` · `Presets/…` · `Library/…` |
   | `plugins/` · `skills/` · `memory/` · `notes/` · `suggestions/` | `Plugins/…` · `Skills/…` · `Memory/…` · `Notes/…` · `Suggestions/…` |
   | `studio/` · `review/` · `git/` · `loops/` · `widget/` | `Studio/…` · `Review/…` · `Git/…` · `Loops/…` · `Widget/…` |
   | `redesign/` | `Redesign/…`: a picture of it before beside the real component (Compare) |

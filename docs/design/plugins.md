@@ -1,6 +1,6 @@
 # Plugins page
 
-The user (2026-12-17): "i think we needa plugins page too with plugin managent". Settings › Plugins, beside Settings ›
+The user (2026-12-17): "i think we needa plugins page too with plugin managent". Library › Plugins, beside Library ›
 Skills: which plugins there are, what each brings, whether it is on in this project, and the ways to turn it on or off,
 install, update and remove it, and to add, update and remove a marketplace.
 
@@ -16,8 +16,9 @@ shown as plain text.
 | Codex (0.175.0) | list, install, remove, marketplaces | it has no `enable`, `disable` nor `update` command, its switch is a line of `config.toml`, which dummyPlane does not write: on or off is shown, not switched |
 | Gemini CLI, Grok Build | not listed | neither is on this PC: their commands are unverified |
 
-The picker between CLIs shows only when more than one that has plugins is installed. A CLI's plugins are read when it is
-chosen: a cold `codex plugin list` took 2 min 42 s here (it fetches its marketplaces), so it never holds the page.
+Every CLI's plugins stand in one list since 2026-12-26: Claude Code's by where they are on, then Codex's under "In Codex",
+then what can be installed, the same way. Each CLI is read by itself: a cold `codex plugin list` took 2 min 42 s here (it
+fetches its marketplaces), so it never holds the page.
 
 ## Commands
 
