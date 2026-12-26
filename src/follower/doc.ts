@@ -48,6 +48,8 @@ export interface AgentNow {
   activity?: AgentActivity;
   /** How many sub-agents its session runs itself. */
   subagents?: number;
+  /** dummyPlane paused it: it goes on when it is told to. */
+  paused?: true;
   /** The end of its chat, when it is one: its whole conversation is in the chats' own page. */
   chat?: ChatEnd;
   sub?: Omit<SubagentEntry, "elementId">;

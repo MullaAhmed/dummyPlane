@@ -15,6 +15,11 @@ export interface ActArgs {
   approve: { nodeId: string; threadId: string; requestId: string; decision: "accept" | "acceptForSession" | "decline" };
   /** The answers to a question's card, by question; null lets the agent go on without. */
   reply: { nodeId: string; threadId: string; requestId: string; answers: Record<string, string | string[]> | null };
+  /** A chat's work, or a terminal's process. */
+  stop: { nodeId: string };
+  /** Of a chat alone: stopped, to go on later. */
+  pause: { nodeId: string };
+  resume: { nodeId: string };
 }
 export type ActName = keyof ActArgs;
 

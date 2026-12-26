@@ -6,6 +6,7 @@
  * A document is kept only while a page looks at it, and the changes that led to it for a while after each: a page back
  * from a cut gets what it missed. Its canvases may be of any project (`@/store/places`), shown in the window or not.
  */
+import { pausedStore } from "@/agents/broadcast";
 import { knownNodes, canvasAgentsStore } from "@/agents/canvasAgents";
 import { cachedElements, cachedPictures, loadScene, onScenesChanged } from "@/canvas/sceneCache";
 import { readEveryProject } from "@/engine/cardsAnywhere";
@@ -135,13 +136,14 @@ function agentsNow(projectId: string): Record<string, AgentNow> {
   const { statuses } = terminalStatusStore.getState();
   const { running } = subagentsStore.getState();
   const { chats } = chatStore.getState();
+  const { pausedAt } = pausedStore.getState();
   const agents: Record<string, AgentNow> = {};
   for (const [id, { kind }] of Object.entries(nodes)) {
     if (kind !== "terminal" && kind !== "fleet") continue;
     // Blocked is its report's word, which its pill says by itself (`useActivity`).
     const activity = shown[id]?.decision === "blocked" ? own[id] : shown[id];
     const chat = chatEnd(id, chats[id]);
-    const now: AgentNow = { ...(chat ? { chat } : {}), ...(statuses[id] ? { status: statuses[id] } : {}), ...(activity ? { activity } : {}), ...(running[id] ? { subagents: running[id] } : {}) };
+    const now: AgentNow = { ...(chat ? { chat } : {}), ...(statuses[id] ? { status: statuses[id] } : {}), ...(activity ? { activity } : {}), ...(running[id] ? { subagents: running[id] } : {}), ...(pausedAt[id] !== undefined ? { paused: true } : {}) };
     if (Object.keys(now).length > 0) agents[id] = now;
   }
   for (const { elementId, ...sub } of Object.values(subagentNodesStore.getState().agents)) {
@@ -307,7 +309,7 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
       const off = [
         nodesStore.subscribe(changed),
         canvasAgentsStore.subscribe(changed),
-        ...[chatStore, childStore, terminalStatusStore, agentActivityStore, subagentsStore, subagentNodesStore, fleetDecisionsStore, deciderWaitsStore, textQuestionsStore].map((store) => (store.subscribe as (heard: () => void) => () => void)(changed)),
+        ...[chatStore, childStore, pausedStore, terminalStatusStore, agentActivityStore, subagentsStore, subagentNodesStore, fleetDecisionsStore, deciderWaitsStore, textQuestionsStore].map((store) => (store.subscribe as (heard: () => void) => () => void)(changed)),
         projectsStore.subscribe((state, before) => state.projects !== before.projects && changed()),
         workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && changed()),
         onScenesChanged(changed),

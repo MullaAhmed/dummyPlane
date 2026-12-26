@@ -11,6 +11,7 @@ import type { ChatEnd } from "../doc";
 import { followerMessages } from "../messages";
 import { mirrorStore } from "../mirror";
 import { openChat, StandMark, StateRow, useStand } from "../state";
+import { AgentActs } from "./AgentActs";
 import { Card, Missing } from "./NodeCard";
 import { Scroller } from "./Scroller";
 import { ActLine, Asks, Compose } from "./Talk";
@@ -43,7 +44,12 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
       about={stand.work}
       waiting={waiting}
       className="bg-dp-terminal-head"
-      end={<StatusPill status={status} activity={activity} report={report?.status} asleep={isAsleep(payload)} shell={payload?.agent === "shell"} word={pill} />}
+      end={
+        <>
+          <StatusPill status={status} activity={activity} report={report?.status} asleep={isAsleep(payload)} shell={payload?.agent === "shell"} word={pill} />
+          <AgentActs nodeId={nodeId} stand={stand} />
+        </>
+      }
     >
       <div className="flex min-h-0 flex-1 flex-col [container-type:size]">
         <Scroller atEnd={words !== null && !report} className="flex flex-col gap-3 p-4 text-(length:--text-ui) leading-5">

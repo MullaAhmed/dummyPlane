@@ -95,6 +95,15 @@ pub enum Act {
         /// None: the agent goes on without.
         answers: Option<BTreeMap<Name, Reply>>,
     },
+    Stop {
+        node_id: Name,
+    },
+    Pause {
+        node_id: Name,
+    },
+    Resume {
+        node_id: Name,
+    },
 }
 
 /// The act `act` with `args`, when it is one and this browser may.
@@ -139,6 +148,9 @@ mod tests {
                 with("answers", json!({ "a": "One", "b": ["x", "y"] })),
             ),
             ("reply", with("answers", Value::Null)),
+            ("stop", json!({ "nodeId": "n" })),
+            ("pause", json!({ "nodeId": "n" })),
+            ("resume", json!({ "nodeId": "n" })),
         ]
     }
 

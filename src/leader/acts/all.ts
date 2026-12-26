@@ -1,6 +1,7 @@
 import { actMessages } from "./messages";
 import { Refused, type Run } from "./run";
 import { approve, message, reply } from "./talk";
+import { pause, resume, stop } from "./work";
 
 /** Every act there is: one named here by nothing is refused. */
 export const runAct: Run = (asked, asking) => {
@@ -11,6 +12,12 @@ export const runAct: Run = (asked, asking) => {
       return approve(asked.args, asking);
     case "reply":
       return reply(asked.args, asking);
+    case "stop":
+      return stop(asked.args, asking);
+    case "pause":
+      return pause(asked.args, asking);
+    case "resume":
+      return resume(asked.args, asking);
     default:
       return Promise.reject(new Refused(actMessages.failed));
   }

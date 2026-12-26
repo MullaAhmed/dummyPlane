@@ -28,11 +28,13 @@ export interface MirrorState {
   canvases: Readonly<Record<string, CanvasCopy>>;
   /** The end of each chat of the project looked at, by its node. */
   chats: Readonly<Record<string, ChatEnd>>;
+  /** The agents paused, which go on when told to. */
+  paused: readonly string[];
   /** The documents that are not there any more: a canvas closed, a project taken off the list. */
   gone: readonly Topic[];
 }
 
-const EMPTY: MirrorState = { places: null, nodesOf: [], canvases: {}, chats: {}, gone: [] };
+const EMPTY: MirrorState = { places: null, nodesOf: [], canvases: {}, chats: {}, paused: [], gone: [] };
 export const createMirrorStore = () => createStore<MirrorState>()(() => EMPTY);
 export const mirrorStore = createMirrorStore();
 
@@ -57,7 +59,7 @@ const PAGE: MirrorInto = {
     terminalStatusStore.setState({ statuses: partOf(agents, (one) => one.status) });
     agentActivityStore.setState({ activities: partOf(agents, (one) => one.activity) });
     subagentsStore.setState({ running: partOf(agents, (one) => one.subagents) });
-    mirrorStore.setState({ chats: partOf(agents, (one) => one.chat) });
+    mirrorStore.setState({ chats: partOf(agents, (one) => one.chat), paused: Object.keys(partOf(agents, (one) => one.paused)) });
     subagentNodesStore.setState({ agents: Object.fromEntries(Object.entries(agents).flatMap(([elementId, { sub }]) => (sub ? [[sub.agentId, { ...sub, elementId }]] : []))) });
   },
 };
