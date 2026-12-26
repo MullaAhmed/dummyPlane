@@ -166,29 +166,29 @@ function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, 
 
 /**
  * The glass of the wedges and the hub: the wheel's one blurring layer (index.css, .dp-dial-glass), a plain round box masked
- * to the wheel's outline (glassMask). It has no tint of its own: the tint is the petals' (DialShape), so that the gaps between
- * them stay clear and each reads apart. One layer, and never a clip-path: a wedge that blurred inside its own was painted by Chromium as a rectangle. In the preview it blurs
+ * to their outlines (glassMask), so that the gaps, and all between the petals' outer corners, show the canvas untouched: no
+ * circle behind them (the user, 2026-12-26). The tint is DialShape's. One layer, and never a clip-path: a wedge that blurred inside its own was painted by Chromium as a rectangle. In the preview it blurs
  * nothing: the Settings pane under it is glass already.
  */
-function DialDisc({ glass, count }: { glass: boolean; count: number }) {
+function DialDisc({ glass, places, count }: { glass: boolean; places: readonly number[]; count: number }) {
   return (
     <div
       aria-hidden
       data-radial-disc
       className={cn("pointer-events-none absolute rounded-full", glass && "dp-dial-glass")}
-      style={{ left: -DISC_RADIUS, top: -DISC_RADIUS, width: 2 * DISC_RADIUS, height: 2 * DISC_RADIUS, maskImage: glassMask(count) }}
+      style={{ left: -DISC_RADIUS, top: -DISC_RADIUS, width: 2 * DISC_RADIUS, height: 2 * DISC_RADIUS, maskImage: glassMask(places, count) }}
     />
   );
 }
 
-/** How far the dial's shadow reaches past its box: its blur and its drop. */
-const SHADOW_PAD = 28;
+/** How far the dial's shadow reaches past its box: close to each petal, so that it never fills the gaps. */
+const SHADOW_PAD = 6;
 
 /**
  * The petals and the hub under their fills: the glass's tint (--dp-dial-disc), and the shadow they cast (--dp-dial-shadow). A layer beside the glass, never a filter above it (it would
  * stop the blur), and drawn outside their outlines only: under a translucent petal, a shadow would darken the glass.
  */
-function DialShape({ places, count, lit }: { places: readonly number[]; count: number; lit: number | null }) {
+function DialShape({ places, count }: { places: readonly number[]; count: number }) {
   const id = `dp-dial-shadow-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const size = 2 * (DIAL_RADIUS + SHADOW_PAD);
   return (
@@ -200,15 +200,14 @@ function DialShape({ places, count, lit }: { places: readonly number[]; count: n
       viewBox={`${-SHADOW_PAD} ${-SHADOW_PAD} ${size} ${size}`}
     >
       <filter id={id} filterUnits="userSpaceOnUse" x={-SHADOW_PAD} y={-SHADOW_PAD} width={size} height={size}>
-        <feGaussianBlur in="SourceAlpha" stdDeviation="7" />
-        <feOffset dy="4" result="drop" />
+        <feGaussianBlur in="SourceAlpha" stdDeviation="1" />
+        <feOffset dy="1" result="drop" />
         <feFlood style={{ floodColor: "var(--dp-dial-shadow)" }} />
         <feComposite in2="drop" operator="in" result="shadow" />
         <feComposite in="shadow" in2="SourceAlpha" operator="out" />
       </filter>
       <path filter={`url(#${id})`} fillRule="evenodd" d={dialPath(places, count)} />
-      {/* None under the lit petal: moved out, it would leave a sliver of it at its foot. */}
-      <path data-radial-tint fillRule="evenodd" d={dialPath(places.filter((place) => place !== lit), count)} className="fill-(--dp-dial-disc)" />
+      <path data-radial-tint fillRule="evenodd" d={dialPath(places, count)} className="fill-(--dp-dial-disc)" />
     </svg>
   );
 }
@@ -267,12 +266,13 @@ export function RingDrawing({ lines, pointed, pressed = null, level = null, chip
       </svg>
     ),
   );
-  const filled = lines.flatMap((line, at) => (line ? [at] : []));
+  // The lit petal is opaque and moves out: with no glass left at its place, the clear gap goes with it.
+  const glazed = lines.flatMap((line, at) => (line && !(pointed === at && line.enabled) ? [at] : []));
   // The dial: a box of no size at the ring's center, every wedge drawn from it, their glass, then their tint and shadow under them.
   return (
     <div data-radial-dial className={cn("dp-dial absolute top-0 left-0", !preview && "dp-dial-in")}>
-      <DialDisc glass={!preview} count={count} />
-      <DialShape places={filled} count={count} lit={pointed !== null && lines[pointed]?.enabled ? pointed : null} />
+      <DialDisc glass={!preview} places={glazed} count={count} />
+      <DialShape places={glazed} count={count} />
       {level ? (
         // A level takes the ring's place: its entries grow and fade in from the ring's center (a fade alone when
         // motion is reduced), at once from the keyboard. The disc stands beside the group and stays: no fade reaches its glass.

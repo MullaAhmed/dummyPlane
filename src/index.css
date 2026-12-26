@@ -567,8 +567,8 @@
 }
 
 /* The radial menu's dial, after Open Tangerine's wheel, in glass (the user's choice): one round layer blurs
-   what lies behind the wedges and the hub (--dp-dial-glass), masked to the wheel's outline (src/radial/wedge.ts,
-   glassMask); they are translucent tints over it, the gaps between them have none, with no blur of their own. Eight wedges each blurring inside its own clip-path were painted by Chromium in rectangles, over one
+   what lies behind the wedges and the hub (--dp-dial-glass), masked to their outlines (src/radial/wedge.ts,
+   glassMask), the gaps between them left untouched; they are translucent tints over it, with no blur of their own. Eight wedges each blurring inside its own clip-path were painted by Chromium in rectangles, over one
    another, wherever a rounded pane that clips held them (Settings > Menus). Nothing above that layer may carry a filter,
    an opacity under 1, a mask or a clip: it would become the blur's backdrop root, and it would blur nothing. */
 .dp-dial-glass {
