@@ -697,7 +697,7 @@
   "pairedRefuse": {
     "comment": "Refused to a paired browser alone, whatever the classes above say: these are the PC's too, and would outlast the pairing. rpc: methods; patch: settings of server.updateSettings.",
     "rpc": ["server.upsertKeybinding", "server.removeKeybinding"],
-    "patch": []
+    "patch": ["usagePriceOverrides"]
   },
   "nestedFields": {
     "/patch": ["snoozePresets", "snoozeLimitedThreads", "sidebarAutoSettleOnMerge", "sidebarAutoSettleAfterDays", "sidebarAutoSettleKeepPullRequests", "usagePriceOverrides"],

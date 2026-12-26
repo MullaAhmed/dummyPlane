@@ -1054,11 +1054,15 @@ mod tests {
     }
 
     #[test]
-    fn a_paired_browser_changes_no_shortcut_of_the_pc_s() {
+    fn a_paired_browser_changes_no_shortcut_and_no_price_of_the_pc_s() {
         let shortcut = json!({ "key": "mod+k", "command": "chat.new" });
+        let prices = json!({ "usagePriceOverrides": { "claude-x": null } });
+        let both = json!({ "snoozeLimitedThreads": true, "usagePriceOverrides": {} });
         let refused = [
             ("server.upsertKeybinding", shortcut.clone()),
             ("server.removeKeybinding", shortcut),
+            ("server.updateSettings", json!({ "patch": prices })),
+            ("server.updateSettings", json!({ "patch": both })),
         ];
         for (tag, payload) in refused {
             assert_eq!(

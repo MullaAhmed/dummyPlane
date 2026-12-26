@@ -87,8 +87,8 @@ repository:
   `t3 auth session issue --scope ...` (`chat_client::SCOPES`: no terminal, no relay, no access writes, no provider
   logins, no server upkeep, no source-control or file writes). `settings:write` is held for three methods alone, each judged by
   name in the gate: `server.updateSettings` with the settings `gate.json` lists (snooze, auto-settle, usage prices), and
-  a shortcut added or removed, never one that runs a project's script. A paired browser is refused the shortcuts
-  (`pairedRefuse`, `gate::decide_paired`): they are the PC's too, and would outlast the pairing.
+  a shortcut added or removed, never one that runs a project's script. A paired browser is refused the shortcuts and the
+  prices (`pairedRefuse`, `gate::decide_paired`): they are the PC's too, and would outlast the pairing.
 - The engine's traces (`server.getTraceDiagnostics`) are refused: they hold the text of failures. The page draws no
   section for them.
 - HTTP routes the page may reach are listed in `proxy::route`; any other is refused, and so is any path with a dot

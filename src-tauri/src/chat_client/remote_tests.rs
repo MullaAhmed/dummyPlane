@@ -1253,7 +1253,7 @@ fn an_edit_that_waits_goes_with_the_browser_that_is_taken_off() {
 }
 
 #[test]
-fn a_paired_page_is_told_that_the_pc_changes_the_shortcuts() {
+fn a_paired_page_is_told_that_the_pc_changes_the_shortcuts_and_the_prices() {
     let engine = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let rig = rig_with(
         Way::Pc,
@@ -1287,12 +1287,16 @@ fn a_paired_page_is_told_that_the_pc_changes_the_shortcuts() {
         "server.upsertKeybinding",
         json!({ "key": "mod+k", "command": "chat.new" }),
     );
+    ask(
+        "server.updateSettings",
+        json!({ "patch": { "usagePriceOverrides": {} } }),
+    );
     // What stays its own goes on to the engine, the first it hears of this page.
     ask(
         "server.updateSettings",
         json!({ "patch": { "snoozeLimitedThreads": true } }),
     );
-    for _ in 0..1 {
+    for _ in 0..2 {
         let said = super::super::ws::read_message(&mut page).unwrap().payload;
         let said = String::from_utf8(said).unwrap();
         assert!(said.contains("changed on the PC"), "{said}");
