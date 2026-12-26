@@ -1,5 +1,8 @@
 pub mod env_path;
 pub mod modes;
+// The reading side of a viewer beside the desktop's waits for its caller (docs/design/web-whole-app.md, stage 4b).
+#[cfg_attr(not(test), allow(dead_code))]
+pub mod output;
 pub mod paste;
 // What lists a terminal's processes does on Windows alone (`process::ProcessTree::processes`).
 #[cfg(any(windows, test))]
@@ -21,6 +24,7 @@ use crate::error::{AppError, AppResult};
 use crate::process::Look;
 use crate::process::{ProcessTree, ProcessUse};
 use crate::sync::lock;
+use output::Viewer;
 use paste::{ENTER_DELAY, paste_payload};
 use session::{OnOutput, OutputSink, Session, Started};
 use shell::SpawnPlan;
@@ -126,6 +130,8 @@ impl PtyManager {
                 );
             }
             lock(&sessions).remove(&node_id);
+            // Once it is off the list: a viewer told of the end finds no terminal to view again.
+            session.end_output();
             on_exit(ExitInfo {
                 pid,
                 code,
@@ -136,8 +142,8 @@ impl PtyManager {
         Ok(pid)
     }
 
-    /// Sends the current scrollback to `sink`, then streams new output to it.
-    /// Returns false when no session is running for `node_id`.
+    /// The desktop's viewer: sends the current scrollback to `sink`, then streams new output to it, in place of the
+    /// sink before. Returns false when no session is running for `node_id`.
     pub fn attach(&self, node_id: &str, sink: Box<dyn OutputSink>) -> bool {
         match self.get(node_id) {
             Some(session) => {
@@ -146,6 +152,12 @@ impl PtyManager {
             }
             None => false,
         }
+    }
+
+    /// One more viewer of a terminal that runs, beside the desktop's and without its size to set (`output`).
+    #[cfg_attr(not(test), allow(dead_code))] // Stage 4b of docs/design/web-whole-app.md calls it.
+    pub fn view(&self, node_id: &str) -> Option<Viewer> {
+        self.get(node_id).map(|session| session.view())
     }
 
     pub fn write(&self, node_id: &str, data: &[u8]) -> AppResult<()> {
@@ -777,6 +789,102 @@ mod windows_tests {
         mgr.kill("c");
         wait_exit(&exited);
         assert!(!mgr.attach("c", Box::new(VecSink::default())));
+    }
+
+    /// Reads `viewer` until the end: what its screen was given since the last replay.
+    fn read_to_end(mut viewer: Viewer) -> Vec<u8> {
+        let mut shown = Vec::new();
+        loop {
+            match viewer.next(Duration::from_secs(20)) {
+                output::Seen::Replay { data, .. } => shown = data,
+                output::Seen::Output(data) => shown.extend(data),
+                output::Seen::Size { .. } => {}
+                output::Seen::Ended => return shown,
+                output::Seen::Quiet => panic!("no end came"),
+            }
+        }
+    }
+
+    #[test]
+    fn two_viewers_beside_the_desktop_see_what_it_sees_until_the_exit() {
+        let mgr = PtyManager::default();
+        let desktop = VecSink::default();
+        let exited = spawn_answering(&mgr, "v", cmd_plan(&[], None), desktop.clone());
+        let early = mgr.view("v").unwrap();
+        let early = std::thread::spawn(move || read_to_end(early));
+        mgr.write("v", b"echo one-%OS%\r").unwrap();
+        wait_until("first line", || desktop.text().contains("one-Windows_NT"));
+        let late = mgr.view("v").unwrap();
+        let gone = mgr.view("v").unwrap();
+        mgr.resize("v", pty_size(100, 30)).unwrap();
+        drop(gone);
+        mgr.write("v", b"echo two-%OS%\rexit\r").unwrap();
+        wait_exit(&exited);
+        let seen = desktop.0.lock().unwrap().clone();
+        assert!(String::from_utf8_lossy(&seen).contains("two-Windows_NT"));
+        assert_eq!(early.join().unwrap(), seen);
+        assert_eq!(read_to_end(late), seen);
+        assert!(mgr.view("v").is_none());
+    }
+
+    /// Prints about 1.5 MB, past a viewer's queue.
+    fn printing_plan() -> SpawnPlan {
+        let line = "x".repeat(70);
+        cmd_plan(
+            &[
+                "/q",
+                "/c",
+                &format!("for /l %i in (1,1,20000) do @echo %i-{line}"),
+            ],
+            None,
+        )
+    }
+
+    /// Runs `printing_plan` with `stalled` viewers that never read: how long it took, and what the desktop got.
+    fn print_beside(stalled: usize) -> (Duration, String) {
+        let mgr = PtyManager::default();
+        let desktop = VecSink::default();
+        let started = Instant::now();
+        let exited = spawn_answering(&mgr, "p", printing_plan(), desktop.clone());
+        let mut viewers: Vec<Viewer> = (0..stalled).map(|_| mgr.view("p").unwrap()).collect();
+        // Past its first replay, so that its queue fills.
+        for viewer in &mut viewers {
+            viewer.next(Duration::ZERO);
+        }
+        exited
+            .recv_timeout(Duration::from_secs(120))
+            .expect("the terminal is not held back");
+        (started.elapsed(), desktop.text())
+    }
+
+    #[test]
+    fn a_viewer_that_never_reads_holds_no_terminal_back() {
+        let (_, text) = print_beside(1);
+        assert!(text.contains("20000-xxx"), "the desktop got it all");
+    }
+
+    /// The figures, for a minute: `cargo test --lib stalled_viewers_cost -- --ignored --nocapture`. A terminal's own
+    /// time varies with the PC's load far more than with this; `output` measures what a chunk costs.
+    #[test]
+    #[ignore = "a measure, on a quiet PC"]
+    fn stalled_viewers_cost() {
+        let mut took = [Vec::new(), Vec::new()];
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(45) {
+            for (times, stalled) in took.iter_mut().zip([0, 8]) {
+                times.push(print_beside(stalled).0);
+            }
+        }
+        for (times, stalled) in took.iter_mut().zip([0, 8]) {
+            times.sort();
+            println!(
+                "{stalled} stalled: {} runs, median {:?}, {:?} to {:?}",
+                times.len(),
+                times[times.len() / 2],
+                times[0],
+                times[times.len() - 1]
+            );
+        }
     }
 
     #[test]
