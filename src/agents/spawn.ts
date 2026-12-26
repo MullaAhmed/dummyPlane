@@ -24,6 +24,7 @@ import { missionFolder } from "@/mission/folder";
 import { memberOf } from "@/mission/store";
 import { whenReady } from "@/mission/ready";
 import { MODEL_ID, modelLabel, readLevel } from "@/mission/router";
+import { modelProxyStore, servesTool } from "@/modelProxy/store";
 import { newTerminalPayload } from "@/nodes/terminal/launch";
 import { freshText, quietFor } from "@/nodes/terminal/registry";
 import { cutWhole } from "@/lib/cut";
@@ -381,8 +382,11 @@ export function underMission(parentId: string): boolean {
 /** A terminal parent's permission as the mode of its chat sub-agents: what it runs under, never above auto; none is auto, as the person's chats start. */
 const modeUnder = (permission: Permission | undefined): ChatMode => (permission ? MODE_OF_PERMISSION[permission] : "auto");
 
-/** Whether a sub-agent a level sends to `agent` can run there: the CLI is installed and has dummyPlane's tools (`runsSubAgents`). */
-const canRunHere = (agent: AgentId) => isAvailable(agentsStore.getState().agents, agent) && runsSubAgents(agent, true);
+/**
+ * Whether a sub-agent a level sends to `agent` can run there: the CLI is installed, has dummyPlane's tools (`runsSubAgents`)
+ * and, while the person's model proxy is on, is one it serves (another does not start).
+ */
+const canRunHere = (agent: AgentId) => isAvailable(agentsStore.getState().agents, agent) && runsSubAgents(agent, true) && servesTool(modelProxyStore.getState().proxy, agent) !== false;
 
 /** The sub-agent's payload with the kinds picked: each replaces what it inherited of that kind, its parent's pick and Edit panel's switches. */
 export function withExtras(payload: TerminalPayload, picked: SubagentExtras): TerminalPayload {
@@ -444,7 +448,7 @@ export async function listExtras(parentId: string): Promise<SpawnResult> {
     return [`${x.kinds[kind]}:`, ...(items.length ? items.map(line) : [x.none])].join("\n");
   });
   // Levels the user sends to another agent: a pick made from this list is checked against that agent's there.
-  const across = levelsAcross(parentId, agent);
+  const across = levelsAcross(parentId, agent, canRunHere);
   return { text: [x.head(AGENTS[agent].label, parent.cwd), ...sections, ...(across.length ? [x.across(across)] : [])].join("\n\n") };
 }
 

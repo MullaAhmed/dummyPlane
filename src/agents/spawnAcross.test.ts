@@ -11,6 +11,7 @@ import type { AgentInfo, Permission } from "@/ipc/pty";
 import type { InstalledExtras } from "@/ipc/subagentExtras";
 import { answer } from "@/mcp/router";
 import { NEW_MISSION } from "@/mission/mission";
+import { modelProxyStore } from "@/modelProxy/store";
 import { readLadders } from "@/mission/router";
 import { teamModel, teamRoute } from "@/mission/teamModel";
 import { buildSpawnSpec, fleetSession } from "@/nodes/terminal/launch";
@@ -87,6 +88,7 @@ let created = 0;
 const OWN_LIST: InstalledExtras = { skills: [], mcpServers: [], plugins: [] };
 
 beforeEach(async () => {
+  modelProxyStore.setState({ proxy: null });
   codexModels = [{ id: "gpt-x", label: "X", efforts: [], defaultEffort: null }];
   installed = {};
   checks = [];
@@ -274,6 +276,13 @@ describe("a level that sends the sub-agent to Codex", () => {
   it.each([
     ["Codex is not installed", () => available("claude")],
     ["Codex is found but unavailable", () => [{ id: "claude" as const, available: true }, { id: "codex" as const, available: false }]],
+    [
+      "the user's model proxy does not serve Codex",
+      () => {
+        modelProxyStore.setState({ proxy: { on: true, url: "https://gw.example", speaks: "anthropic", keySet: true, supported: true, fault: null, notServed: [{ agent: "codex", why: "" }] } });
+        return available("claude", "codex");
+      },
+    ],
   ])("3. falls back to Claude on Fable and says Codex cannot take it here when %s", async (_why, agents) => {
     useLadders(EXTREME_TO_CODEX);
     agentsStore.setState({ agents: agents() });
@@ -283,7 +292,7 @@ describe("a level that sends the sub-agent to Codex", () => {
     expect(modelOf(opened())).toBe("claude-fable-5-2");
     const text = textOf(result);
     expect(text).toContain("on Fable 5.2 (the model router's extreme level)");
-    expect(text).toContain("Its level (extreme) sends work to Codex in Settings, which cannot take it here (not installed, or without dummyPlane's tools): it opened on Claude instead, Fable 5.2.");
+    expect(text).toContain("Its level (extreme) sends work to Codex in Settings, which cannot take it here (not installed, without dummyPlane's tools, or not served by the user's model proxy): it opened on Claude instead, Fable 5.2.");
     expect(text).not.toContain("which the user sends to Codex");
     // On Claude, a chat: it has the task at once.
     expect(text).toContain("a chat on Fable 5.2");
@@ -545,8 +554,8 @@ describe("a mission's team agent keeps its CLI", () => {
     expect(teamRoute("claude", "moyen")).toEqual({ agent: "claude", model: "claude-sonnet-5-6" });
     const mission = { ...NEW_MISSION, state: "en_cours" as const };
     expect(teamModel("chef", mission, { level: "eleve" })).toBe("claude-opus-5-6");
-    // A linked Codex agent keeps Codex: Claude's ladder is not its ladder.
-    expect(teamRoute("codex", "eleve")).toEqual({ agent: "codex", model: undefined });
+    // A linked Codex agent keeps Codex, and follows Claude's ladder where the model named is Codex's own.
+    expect(teamRoute("codex", "eleve")).toEqual({ agent: "codex", model: "gpt-x" });
   });
 
   it("13b. hand_off into the running mission says its agent starts on Opus 5.6 and that a team agent keeps its CLI", async () => {

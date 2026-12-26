@@ -666,7 +666,8 @@ export const agentMessages = defineMessages({
     /** The model router's ladders, in the tools' texts (`@/agents/spawnModel` routerLevels, ladderText, fellText). */
     ladders: {
       ladder: (cli: string, levels: string) => `on ${cli} ${levels}`,
-      otherCli: "on another CLI, its own default model",
+      otherCli:
+        "another CLI follows Claude's levels: a sub-agent opens on the CLI that has the level's model, while a mission's team or a preset's sub-agent keeps its CLI, on its own default model where the level's is another's",
       ownDefault: "its own default model",
       onAgent: (model: string, cli: string) => `${model} on ${cli}`,
       agentDefault: (cli: string) => `${cli}'s own default model`,
@@ -674,7 +675,7 @@ export const agentMessages = defineMessages({
       fixed: (level: string, to: string, from: string, runs: string, team: boolean) =>
         `Its level (${level}) sends work to ${to} in Settings, but ${team ? "a mission's team agent keeps its CLI" : "a preset's sub-agent keeps Claude"}: it runs on ${from}, ${runs}.`,
       missing: (level: string, to: string, from: string, runs: string) =>
-        `Its level (${level}) sends work to ${to} in Settings, which cannot take it here (not installed, or without dummyPlane's tools): it opened on ${from} instead, ${runs}.`,
+        `Its level (${level}) sends work to ${to} in Settings, which cannot take it here (not installed, without dummyPlane's tools, or not served by the user's model proxy): it opened on ${from} instead, ${runs}.`,
       unlisted: (level: string, model: string, to: string, from: string | undefined, runs: string) =>
         `Its level (${level}) picks ${model} on ${to} in Settings, which ${to} no longer lists: it ${from ? `opened on ${from} instead` : "runs"}, ${runs}.`,
     },

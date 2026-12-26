@@ -55,9 +55,9 @@ export interface Rung {
 
 /**
  * The rungs the user set, ladder by ladder: the ladder is the CLI the work would run on (a sub-agent's spawner's, a
- * mission's team's), and each of its levels may name a model of that CLI or send the work to another agent. A level
- * left out is the ladder's default (`ladderDefault`). Kept per CLI, not as one ladder: a mission's team and a linked
- * agent keep their CLI, so each CLI needs its own models, and a Codex sub-agent's own sub-agents read Codex's ladder.
+ * mission's team's), and each of its levels may name a model of that CLI or send the work to another agent.
+ * Claude's ladder is the shared one (docs/design/one-setup.md): another CLI with no rung stored follows it
+ * (`effectiveRung`). One with any rung stored keeps its own, and a level left out there is its own default.
  */
 export type Ladders = Partial<Record<LadderCli, Partial<Record<Level, Rung>>>>;
 
@@ -94,8 +94,22 @@ export function ladderDefault(agent: AgentId, level: Level): string | undefined 
   return agent === "claude" ? LEVELS[level].model : undefined;
 }
 
-/** Whether a rung says nothing a level does not already do: its own ladder's agent, and that agent's default. */
-const isDefault = (ladder: LadderCli, level: Level, rung: Rung) => rung.agent === ladder && (rung.model === undefined || rung.model === ladderDefault(ladder, level));
+/**
+ * Whether a rung says nothing a level does not already do. Only on Claude's ladder: on another, its own CLI with no
+ * model says "its own default, not the shared model".
+ */
+const isDefault = (ladder: LadderCli, level: Level, rung: Rung) => ladder === "claude" && rung.agent === ladder && (rung.model === undefined || rung.model === ladderDefault(ladder, level));
+
+/** Whether `cli` has models of its own instead of following Claude's ladder. Never Claude: its ladder is the shared one. */
+export function hasOwnLadder(cli: AgentId, ladders: Ladders): boolean {
+  return isLadder(cli) && cli !== "claude" && ladders[cli] !== undefined;
+}
+
+/** What `level` stands for on `cli`'s work: its own ladder's rung where it has one, else the shared ladder's. */
+export function effectiveRung(cli: LadderCli, level: Level, ladders: Ladders): Rung {
+  if (hasOwnLadder(cli, ladders)) return ladders[cli]?.[level] ?? { agent: cli };
+  return ladders.claude?.[level] ?? { agent: "claude", model: LEVELS[level].model };
+}
 
 /**
  * One stored rung of `ladder`, checked. A text is a model of the ladder's own CLI (the only form v0.7.0 saved, for Codex
@@ -157,7 +171,7 @@ export function writtenLadders(ladders: Ladders): Record<string, Record<string, 
   return written;
 }
 
-/** `ladders` with `level` of `ladder` set to `rung`; none, or a rung that only says the default, clears it. */
+/** `ladders` with `level` of `ladder` set to `rung`; none, or a rung that only says Claude's default, clears it. */
 export function withRung(ladders: Ladders, ladder: LadderCli, level: Level, rung: Rung | undefined): Ladders {
   const rungs = { ...ladders[ladder] };
   if (rung && !isDefault(ladder, level, rung)) rungs[level] = rung;
@@ -174,7 +188,7 @@ export type FellWhy = "fixed" | "missing" | "unlisted";
 export interface Routed {
   agent: AgentId;
   model?: string;
-  /** The rung the level names, not taken, and why: the work stays on its own CLI, on that CLI's default for the level. */
+  /** The rung the user set for the level, not taken, and why: the work stays on its own CLI, on that CLI's default. */
   fell?: { rung: Rung; why: FellWhy };
 }
 
@@ -190,27 +204,28 @@ export interface RouteOptions {
 /**
  * The one resolver of the model router: the agent and model a `level` gives work that would run on `from`, from the
  * user's ladders. Every caller reads it (spawn_agent, hand_off, add_tasks, a mission's team), so none can disagree.
- * The rung of `from`'s ladder for the level, else its default (LEVELS' on Claude, the CLI's own on another). A rung on
- * another agent is taken unless the work keeps its CLI (`fixed`) or that agent cannot take it here (`canRun`); a model
- * its CLI no longer lists (`listed`) is not taken either. Each of those falls back to `from` on its default for the
- * level, and says why (`fell`), so the caller tells it. A CLI with no ladder takes no model.
+ * The level's rung is `effectiveRung`'s. A rung on another agent is taken unless the work keeps its CLI (`fixed`) or
+ * that agent cannot take it here (`canRun`); a model its CLI no longer lists (`listed`) is not taken either. Each of
+ * those falls back to `from` on its default for the level (LEVELS' on Claude, the CLI's own on another), and says why
+ * (`fell`) when the user set that rung: a mere default set aside is nothing to tell. A CLI with no ladder takes no model.
  */
 export function routeLevel(from: AgentId, level: Level, ladders: Ladders, options: RouteOptions = {}): Routed {
   if (!isLadder(from)) return { agent: from };
   const own: Routed = { agent: from, model: ladderDefault(from, level) };
-  const rung = ladders[from]?.[level];
-  if (!rung) return own;
+  const rung = effectiveRung(from, level, ladders);
+  const set = ladders[hasOwnLadder(from, ladders) ? from : "claude"]?.[level] !== undefined;
+  const aside = (why: FellWhy): Routed => (set ? { ...own, fell: { rung, why } } : own);
   const crosses = rung.agent !== from;
-  if (crosses && options.fixed) return { ...own, fell: { rung, why: "fixed" } };
-  if (crosses && options.canRun && !options.canRun(rung.agent)) return { ...own, fell: { rung, why: "missing" } };
+  if (crosses && options.fixed) return aside("fixed");
+  if (crosses && options.canRun && !options.canRun(rung.agent)) return aside("missing");
   const model = rung.model ?? ladderDefault(rung.agent, level);
-  if (model && options.listed?.(rung.agent, model) === false) return { ...own, fell: { rung, why: "unlisted" } };
+  if (model && options.listed?.(rung.agent, model) === false) return aside("unlisted");
   return { agent: rung.agent, model };
 }
 
 /**
  * Whether any level picks a model for work that keeps `cli` (a mission's team): always on Claude, on another CLI once
- * its ladder names one of its own models.
+ * its ladder, or the shared one it follows, names one of its own models.
  */
 export function cliRouted(cli: AgentId, ladders: Ladders): boolean {
   return LEVEL_KEYS.some((level) => routeLevel(cli, level, ladders, { fixed: true }).model !== undefined);
