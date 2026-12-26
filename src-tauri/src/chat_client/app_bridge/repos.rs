@@ -26,10 +26,12 @@ const INCLUDES_MOST: usize = 10;
 /// Object folders that name one another (`objects/info/alternates`), as deep as git goes.
 const ALTERNATES_DEEP: usize = 5;
 
+type Judged = Result<Arc<Spot>, String>;
+
 /// What git may be told in one call: each repository is judged once, and stays as it was judged to the call's end.
 struct Bench {
     known: Known,
-    seen: Mutex<HashMap<Vec<String>, Result<Arc<Spot>, String>>>,
+    seen: Mutex<HashMap<Vec<String>, Judged>>,
 }
 
 impl Judge for Bench {

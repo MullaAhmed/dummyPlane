@@ -4,6 +4,10 @@
 //!
 //! The judge goes with the work: from the call (`judged`), to the thread it runs on (`blocking`), to the threads that one
 //! starts (`under`). `command` and `read_git` ask it; with none, git looks for itself.
+//!
+//! Told where to run, git no longer asks who owns the folder (`safe.directory`): a browser may read a repository of
+//! another owner's that git refuses to the window. Its programs stay off all the same, and its files are still a known
+//! project's.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
