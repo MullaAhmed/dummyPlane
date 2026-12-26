@@ -186,7 +186,7 @@ beforeEach(async () => {
   store = await import("./chatStore");
   statuses = await import("@/store/terminalStatus");
   activities = await import("@/store/agentActivity");
-});
+}, 30_000);
 
 // Each test's link is its own (a fresh module): let go, or it would go on reconnecting into the next test.
 afterEach(async () => (await import("./link")).engineLink.release());

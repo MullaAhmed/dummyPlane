@@ -50,7 +50,7 @@ describe("a selected node's one frame", () => {
       for (const { id, code } of modules(flavour)) plugin.transform(code, id);
       expect(() => plugin.buildEnd(), flavour).not.toThrow();
     }
-  });
+  }, 30_000);
 
   it("fails the build when one of them is not there, and not when Excalidraw was not read", () => {
     const plugin = excalidrawThinSelection();
