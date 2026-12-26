@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
 import { modelProxyTest, type ModelProxy, type Speaks, type Tried } from "@/ipc/modelProxy";
+import type { AgentId } from "@/ipc/pty";
 import { errorText } from "@/lib/format";
 import { MoreAbout } from "@/settings/MoreAbout";
 import { ButtonRow, GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
@@ -17,6 +18,8 @@ import { modelProxyMessages } from "./messages";
 import { forgetModelProxy, loadModelProxy, saveModelProxy, turnModelProxy, useModelProxy } from "./store";
 
 const WAYS: readonly Speaks[] = ["anthropic", "openai", "both"];
+/** The tools each way of talking serves (Rust `model_proxy::served`). */
+const SERVES: Record<Speaks, readonly AgentId[]> = { anthropic: ["claude", "opencode"], openai: ["codex"], both: ["claude", "opencode", "codex"] };
 const FIELD = "w-80 max-w-full font-mono text-xs";
 
 /** Settings › Agents › Model proxy: one address and one key every agent calls models through. */
@@ -132,7 +135,7 @@ function Form({ proxy }: { proxy: ModelProxy }) {
         />
         <SettingRow
           label={t.speaks}
-          hint={t.waysHint[speaks]}
+          hint={t.waysHint(SERVES[speaks].map((agent) => AGENTS[agent].label))}
           labels={false}
           control={({ describedBy }) => (
             <ToggleGroup type="single" variant="choice" size="xs" aria-label={t.speaks} aria-describedby={describedBy} value={speaks} onValueChange={(next) => next && setSpeaks(next as Speaks)}>

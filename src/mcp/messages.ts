@@ -667,7 +667,7 @@ export const agentMessages = defineMessages({
     ladders: {
       ladder: (cli: string, levels: string) => `on ${cli} ${levels}`,
       otherCli:
-        "another CLI follows Claude's levels: a sub-agent opens on the CLI that has the level's model, while a mission's team or a preset's sub-agent keeps its CLI, on its own default model where the level's is another's",
+        "any other CLI follows the first of these: a sub-agent opens on the CLI that has the level's model, while a mission's team or a preset's sub-agent keeps its CLI, on its own default model where the level's is another's",
       ownDefault: "its own default model",
       onAgent: (model: string, cli: string) => `${model} on ${cli}`,
       agentDefault: (cli: string) => `${cli}'s own default model`,

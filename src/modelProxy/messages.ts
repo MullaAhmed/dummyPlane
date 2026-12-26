@@ -23,7 +23,7 @@ export const modelProxyMessages = defineMessages({
     "Windows keeps the key in its Credential Manager. A program you run, and so an agent that runs commands as you, could ask Windows for it.",
     "A chat takes the proxy up, or leaves it, at its next message. An agent in a terminal does when you restart it.",
     "If the proxy does not answer, agents stop with an error. They do not go on with your own accounts.",
-    "Remote Control and the usage meter do not work through a proxy. They need your own Claude account.",
+    "Remote Control and the usage meter do not work through a proxy. They need an account of your own.",
   ],
   url: "Address",
   urlExample: "https://gateway.example.com",
@@ -32,7 +32,8 @@ export const modelProxyMessages = defineMessages({
   keyNew: "Paste the key",
   speaks: "It speaks",
   ways: { anthropic: "Anthropic", openai: "OpenAI", both: "Both" } satisfies Record<Speaks, string>,
-  waysHint: { anthropic: "For Claude Code and opencode", openai: "For Codex", both: "For Claude Code, opencode and Codex" } satisfies Record<Speaks, string>,
+  /** Under the choice: the tools that way of talking serves. */
+  waysHint: (tools: readonly string[]) => `For ${tools.length > 1 ? `${tools.slice(0, -1).join(", ")} and ${tools[tools.length - 1]}` : tools[0]}`,
   save: "Save",
   test: "Test",
   testing: "Testing…",
