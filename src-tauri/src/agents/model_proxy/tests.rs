@@ -423,6 +423,48 @@ fn connections_that_say_nothing_keep_no_agent_out_and_are_closed() {
 }
 
 #[test]
+fn an_agent_that_leaves_ends_its_call_at_the_proxy() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let trial = trial(&url, Speaks::Both, true);
+    let grant = claude(&trial);
+    let address = grant.base.strip_prefix("http://").unwrap();
+    // Before a word of the answer, and in the middle of it.
+    for begun in [false, true] {
+        let agent = stays(
+            &grant,
+            &format!(
+                "POST /v1/messages HTTP/1.1\r\nHost: {address}\r\n{}Content-Length: 2\r\n\r\n{{}}",
+                bearer(&grant)
+            ),
+        );
+        let (mut upstream, _) = listener.accept().unwrap();
+        whole(&mut upstream);
+        if begun {
+            upstream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nsome")
+                .unwrap();
+        }
+        upstream
+            .set_read_timeout(Some(std::time::Duration::from_millis(600)))
+            .unwrap();
+        assert!(
+            upstream.read(&mut [0; 8]).is_err(),
+            "dropped while its agent waits"
+        );
+        drop(agent);
+        upstream
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        match upstream.read(&mut [0; 8]) {
+            Ok(0) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::ConnectionReset => {}
+            other => panic!("the call goes on: {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn a_test_says_how_each_way_went_and_nothing_the_proxy_wrote() {
     let (url, heard) = stand_in(|sent| {
         if sent.starts_with("POST /v1/messages") {

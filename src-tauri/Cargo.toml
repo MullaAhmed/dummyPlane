@@ -73,6 +73,8 @@ tauri-plugin-log = "2"
 log = "0.4"
 # The engine's one download (`agents::engine_fetch`), with what the updater already brings.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+# A call to the model proxy is dropped when its agent leaves (`agents::model_proxy::forward`); tauri runs on it already.
+tokio = { version = "1", default-features = false, features = ["time"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 sha2 = "0.10"
 # Finds a text's Windows line ends for its fingerprint (`library::fingerprint::content`).

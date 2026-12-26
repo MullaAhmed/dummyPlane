@@ -5,6 +5,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
+use std::pin::pin;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -21,6 +22,8 @@ const CONNECTION_LIMIT: usize = 256;
 const UNKNOWN_LIMIT: usize = 64;
 /// How long a connection may take to say who it is.
 const HEAD_TIME: Duration = Duration::from_secs(10);
+/// How often an agent that waits for its answer is looked at: one that left has its call dropped.
+const LOOK: Duration = Duration::from_millis(250);
 /// How long an agent known by its pass may take to send its request, or to read the answer.
 const PATIENCE: Duration = Duration::from_secs(120);
 /// How long the proxy may say nothing: a long answer asked for whole comes at its end.
@@ -319,7 +322,11 @@ async fn pass_on(
     if !body.is_empty() {
         asking = asking.body(body);
     }
-    let mut answer = match asking.send().await {
+    // Dropped here, a call is ended at the proxy too: nobody pays for an answer nobody reads.
+    let Some(sent) = while_there(conn, asking.send()).await else {
+        return Ok(());
+    };
+    let mut answer = match sent {
         Ok(answer) => answer,
         Err(err) => {
             let why = unreached(&err);
@@ -368,7 +375,10 @@ async fn pass_on(
     out.push_str("Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
     conn.write_all(out.as_bytes())?;
     loop {
-        match answer.chunk().await {
+        let Some(came) = while_there(conn, answer.chunk()).await else {
+            return Ok(());
+        };
+        match came {
             Ok(Some(chunk)) => send_chunk(conn, &scrub.push(&chunk))?,
             Ok(None) => break,
             // Cut short, and left unfinished: the agent sees a broken answer, not a whole one.
@@ -381,6 +391,36 @@ async fn pass_on(
     send_chunk(conn, &scrub.end())?;
     conn.write_all(b"0\r\n\r\n")?;
     conn.flush()
+}
+
+/// What `work` gives; none, and `work` dropped, once the agent at the other end of `conn` has left.
+async fn while_there<T>(conn: &TcpStream, work: impl Future<Output = T>) -> Option<T> {
+    let mut work = pin!(work);
+    loop {
+        match tokio::time::timeout(LOOK, work.as_mut()).await {
+            Ok(done) => return Some(done),
+            Err(_) if left(conn) => return None,
+            Err(_) => {}
+        }
+    }
+}
+
+/// Whether the other end is closed. Its request was read whole and the connection ends with the answer: what else it
+/// sends is dropped, or it would hide the end behind it.
+fn left(mut conn: &TcpStream) -> bool {
+    if conn.set_nonblocking(true).is_err() {
+        return true;
+    }
+    let mut dropped = [0u8; 1024];
+    let ended = loop {
+        match conn.read(&mut dropped) {
+            Ok(0) => break true,
+            Ok(_) => {}
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+            Err(err) => break err.kind() != io::ErrorKind::WouldBlock,
+        }
+    };
+    conn.set_nonblocking(false).is_err() || ended
 }
 
 /// The key, where this way of talking reads it. A gateway that speaks Anthropic's reads one of two headers: both are sent,
