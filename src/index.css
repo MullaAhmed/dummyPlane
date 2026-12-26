@@ -893,8 +893,8 @@
 }
 
 /*
- * Docked (src/shell/layout.ts). On the canvas the title bar and the activity rail float; over the Chat view the same two
- * stand as an app's frame: the bar flush with the window's top and sides, the rail flush with its right edge from the bar
+ * Docked (src/shell/layout.ts). On the canvas the title bar and the activity rail float; over the Chat view and the Code page
+ * the same two stand as an app's frame: the bar flush with the window's top and sides, the rail flush with its right edge from the bar
  * down, the view edge to edge in what they leave. One motion both ways (320 ms), on these two elements and the view
  * alone. Their measures are theirs (`--dp-bar-h`, `--dp-dock-top`, `--dp-dock-right`, set where they are drawn): none
  * on the project's view, where a variable would style the whole canvas anew.
@@ -968,7 +968,7 @@
 
 /* The view in the frame: one pane, edge to edge, its columns parted by hairlines. It comes as the bars dock, from the
    place a floating pane had, and leaves the same way (Presence keeps it for its exit). */
-[data-chat-frame] {
+:is([data-chat-frame], [data-code-frame]) {
   position: absolute;
   inset: var(--dp-dock-top) var(--dp-dock-right) 0 0;
   z-index: 20;
@@ -980,7 +980,7 @@
   animation: dp-dock-in 320ms var(--dp-ease-out) both;
 }
 
-[data-chat-frame][data-state="closed"] {
+:is([data-chat-frame], [data-code-frame])[data-state="closed"] {
   pointer-events: none;
   animation: dp-dock-out 320ms var(--dp-ease-out) both;
 }
@@ -1036,8 +1036,8 @@
     transition: none;
   }
 
-  [data-chat-frame],
-  [data-chat-frame][data-state="closed"] {
+  :is([data-chat-frame], [data-code-frame]),
+  :is([data-chat-frame], [data-code-frame])[data-state="closed"] {
     animation: none;
   }
 }

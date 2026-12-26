@@ -15,10 +15,26 @@ function Bars({ widths }: { widths: string[] }) {
  * a page, with quiet bars for their rows, instead of the bare canvas ground. It waits `GRACE_MS` before it draws, so a
  * module already loaded shows nothing, and it does not animate (the dot is the one thing that does).
  */
-export function PanelSkeleton({ label }: { label: string }) {
+export function PanelSkeleton({ label, docked = false }: { label: string; docked?: boolean }) {
   const late = useGrace();
   // The workspace's own frame (shell/layout.ts): under the bars, left of the activity rail or of an occupied lane.
   const place = useWorkWindowPlace();
+  // In the docked frame (ProjectView), which is the pane: a list and a page, parted by a hairline.
+  if (docked)
+    return (
+      <div role="status" aria-label={label} aria-busy="true" className="flex min-w-0 flex-1">
+        {late && (
+          <>
+            <div aria-hidden className="flex w-64 shrink-0 flex-col gap-3 border-r border-dp-line p-4 pt-16">
+              <Bars widths={TREE} />
+            </div>
+            <div aria-hidden className="flex min-w-0 flex-1 flex-col gap-3 p-6 pt-16">
+              <Bars widths={PAGE} />
+            </div>
+          </>
+        )}
+      </div>
+    );
   return (
     <div role="status" aria-label={label} aria-busy="true" className="absolute inset-0 flex gap-3 pb-3 pl-3" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
       {late && (

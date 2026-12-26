@@ -25,7 +25,11 @@ interface TabSet {
   active: string | null;
 }
 
+/** What the Code page shows: the files and the editor, or the repository's changes, or its history. */
+export type StudioView = "files" | "changes" | "history";
+
 export interface StudioState extends TabSet {
+  view: StudioView;
   /** The project (its id) while the studio is open; null when it is closed. */
   project: string | null;
   /** Whose the tabs are: they wait for it through a close. */
@@ -44,6 +48,7 @@ export const isDirty = (tab: StudioTab) => sessionIsDirty(tab.session.getState()
 
 /** The Code Studio (issue #49), shown by the code workspace: one project at a time; open files stay through a close. */
 export const studioStore = createStore<StudioState>()(() => ({
+  view: "files",
   project: null,
   tabsFor: null,
   tabs: [],
@@ -75,6 +80,7 @@ export function openStudio(project: string) {
   const { [project]: back, ...others } = parked;
   studioStore.setState({
     project,
+    view: "files",
     tabsFor: project,
     tabs: back?.tabs ?? [],
     active: back?.active ?? null,
@@ -83,12 +89,15 @@ export function openStudio(project: string) {
   });
 }
 
+export const showStudioView = (view: StudioView) => studioStore.setState({ view });
+
 export const closeStudio = () => studioStore.setState({ project: null });
 
 /** Shows the file's tab, reading the file the first time. */
 export async function openFile(path: string) {
   const { project } = studioStore.getState();
   if (!project) return;
+  showStudioView("files");
   if (tabOf(path)) {
     studioStore.setState({ active: path });
     return;

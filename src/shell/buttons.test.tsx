@@ -116,7 +116,7 @@ it("says `aria-pressed` only on a real toggle: a one-shot action or a menu trigg
   host.remove();
 });
 
-it("marks every rail's real toggles, and only them (the tools, the pen, the shapes, the file tree)", async () => {
+it("marks every rail's real toggles, and only them (the tools, the pen, the shapes)", async () => {
   const { readSource } = await import("@/theme/cssBlocks");
   const toggles = (file: string) => (readSource(file).match(/<(?:Rail|Tool)Button toggle(?=[\s>])/g) ?? []).length;
   expect(toggles("shell/ToolRail.tsx")).toBe(5);
@@ -124,7 +124,6 @@ it("marks every rail's real toggles, and only them (the tools, the pen, the shap
   expect(toggles("shell/ActivityRail.tsx")).toBe(0);
   expect(toggles("shell/ShapesMenu.tsx")).toBe(1);
   expect(toggles("shell/PenMenu.tsx")).toBe(1);
-  expect(toggles("studio/CodeWorkspace.tsx")).toBe(1);
   // The workspaces it goes to say where the user is.
   expect(readSource("shell/ActivityRail.tsx").match(/aria-current=\{(code|notes)OnScreen \? "page" : undefined\}/g)).toHaveLength(2);
 });

@@ -33,7 +33,7 @@ export const FLOAT_INSET = 12;
 export const RAIL_WIDTH = 46;
 
 /*
- * Docked. Over the Chat view the same bar and the same rail leave their floating places and stand as an app's frame:
+ * Docked. Over the Chat view and the Code page the same bar and the same rail leave their floating places and stand as an app's frame:
  * the bar flush with the window's top and sides, the rail flush with its right edge, from the bar down; the view fills
  * what they leave, edge to edge. `<div data-docked>` (ProjectView) says so, and index.css moves them (one motion,
  * `--dp-dock-dur`); back on the canvas they float again.
@@ -181,6 +181,14 @@ export function workWindowPlace(windowWidth: number, laneOccupied: boolean): Wor
   const beside = laneOccupied && windowWidth - LANE_ROOM - WORK_WINDOW_LEFT >= WORK_WINDOW_MIN;
   const right = beside ? LANE_ROOM : RAIL_ROOM;
   return { right, width: Math.max(0, Math.min(WORK_WINDOW_MAX, windowWidth - right - WORK_WINDOW_LEFT)) };
+}
+
+/**
+ * What a docked page leaves free at its right for the Agents panel, which floats over it: the occupied lane's room, less
+ * the rail's own place, where the page keeps enough beside it (`workWindowPlace`); nothing otherwise.
+ */
+export function laneInDock({ right }: WorkWindowPlace): number {
+  return right > RAIL_ROOM ? right - DOCK_RIGHT : 0;
 }
 
 /**
