@@ -25,6 +25,7 @@ import { useSide } from "../side/sideStore";
 import { useListKey } from "../useListKey";
 import { clientTiedStore, connectClient, nodeOnPage, pageThreadStore, pathOfThread, tellClient } from "./bridge";
 import { keptFolds, keptSidebarHidden, layoutHash, widthsOf } from "./layout";
+import { keptSettings } from "./pageSettings";
 import { FramedBrowser } from "./FramedBrowser";
 
 /** The page of the client and the engine's environment id, once known; "off" when no client was built. */
@@ -79,9 +80,9 @@ function retryChatClient() {
 export function pageOf(url: string, environmentId: string, threadId: string | undefined): string {
   const page = new URL(url);
   if (threadId) page.pathname = `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
-  // The widths the person gave T3's columns, for the page to write into its storage before T3 reads it (`./layout.ts`).
+  // The widths the person gave T3's columns and how they set the page up, for the page to write into its storage before T3 reads it (`./layout.ts`).
   const sizes = splitStore.getState().sizes;
-  page.hash = layoutHash(widthsOf(sizes), keptFolds(), keptSidebarHidden());
+  page.hash = layoutHash(widthsOf(sizes), keptFolds(), keptSidebarHidden(), keptSettings());
   return page.toString();
 }
 

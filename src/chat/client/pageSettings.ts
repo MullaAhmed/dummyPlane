@@ -1,0 +1,156 @@
+/*
+ * How the person set the Chat view's page up (T3's own settings: how it looks and behaves), kept by the app for the client.
+ * The page keeps them in its storage, and it is a new origin at every start (`./layout.ts` says why its columns are kept
+ * the same way): without this, every one went back to its default each time the app opened. A new address each time is
+ * the safer of the two ways: whatever else a page left in its storage is gone with it.
+ *
+ * Named one by one, and nothing else is carried: no draft, no history, no consent (the microphone's), no sign-in, no
+ * theme (the app's own is laid over the page), nothing the app sets itself.
+ */
+
+/** T3's settings of one browser (`ClientSettings`), those carried over. */
+export const CARRIED_SETTINGS = [
+  "appearanceContrast",
+  "boringSidebarEnabled",
+  "boringSidebarMultilineRows",
+  "chatWidth",
+  "composerRichTextEnabled",
+  "confirmThreadArchive",
+  "confirmThreadDelete",
+  "confirmThreadUnpin",
+  "diffColorScheme",
+  "diffFilesCollapsed",
+  "diffIgnoreWhitespace",
+  "diffLayout",
+  "effortDisplay",
+  "followUpBehavior",
+  "fontFamilyCode",
+  "fontFamilyComposer",
+  "fontFamilySans",
+  "fontFamilyTerminal",
+  "fontSizeCode",
+  "fontSizeInterface",
+  "fontSizePrompt",
+  "fontSizeTerminal",
+  "htmlPreviewWidth",
+  "language",
+  "mathRenderingEnabled",
+  "panelAnimationDurationMs",
+  "persistComposerContextStrip",
+  "proactivePanelsEnabled",
+  "pullRequestLinksOpenInApp",
+  "readAloud",
+  "screenReaderAnnouncements",
+  "sendShortcut",
+  "showSkillsInSlashMenu",
+  "sideThreadOpenTarget",
+  "sidebarProjectGroupingMode",
+  "sidebarProjectSortOrder",
+  "sidebarRowLayout",
+  "sidebarThreadSortOrder",
+  "sidebarWorkingShelfEnabled",
+  "speechCorrectionWord",
+  "speechCustomWords",
+  "speechLanguage",
+  "speechRemoveFillerWords",
+  "speechSilenceFiltering",
+  "speechStreaming",
+  "speechTranslateToEnglish",
+  "threadDetailsItems",
+  "threadDetailsOrder",
+  "timestampFormat",
+  "toolCallVisibility",
+  "usageLimitsShowUsed",
+  "voiceShortcutMode",
+  "wordWrap",
+] as const;
+
+/** Where T3 keeps them, all in one. */
+export const T3_SETTINGS_KEY = "t3code:client-settings:v1";
+
+/** What T3 keeps under a key of its own: open or shut, on or off. */
+const SWITCH_KEYS = [
+  "t3code:typography-advanced",
+  "t3code:sidebar:settled-expanded",
+  "t3code:sidebar:snoozed-expanded",
+  "t3code:sidebar:working-expanded",
+  "t3code.diffFileTreeOpen",
+  "t3code.diffHideTestFiles",
+  "t3code.fileExplorerOpen",
+  "t3code.pullRequestFileTreeOpen",
+  "t3code.renderBrowserFile",
+  "t3code.renderMarkdown",
+  "t3code.renderMermaid",
+  "t3code.renderTable",
+] as const;
+
+/** And as a list or an object of its own: the links hidden at the sidebar's foot, what the Usage page shows. */
+const HIDDEN_LINKS_KEY = "t3code.hiddenNavigationEntries";
+const USAGE_PAGE_KEY = "t3code:usage-page-preferences:v1";
+const USAGE_FIELDS = ["metric", "windowDays", "hiddenProviders"];
+
+/** The longest text kept under one key: a dictionary of the person's own words is the largest. */
+const LONGEST = 20_000;
+
+const fieldsOf = (value: unknown, names: readonly string[]): string | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const kept = Object.fromEntries(names.flatMap((name) => (Object.hasOwn(value, name) ? [[name, (value as Record<string, unknown>)[name]]] : [])));
+  return Object.keys(kept).length === 0 ? null : JSON.stringify(kept);
+};
+
+/** What is carried of `raw`, T3's text under `key`: only what is named above, or null for nothing. */
+export function readSetting(key: unknown, raw: unknown): string | null {
+  if (typeof key !== "string" || typeof raw !== "string" || raw.length > 4 * LONGEST) return null;
+  if ((SWITCH_KEYS as readonly string[]).includes(key)) return raw === "true" || raw === "false" ? raw : null;
+  if (key !== T3_SETTINGS_KEY && key !== HIDDEN_LINKS_KEY && key !== USAGE_PAGE_KEY) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const kept =
+    key === T3_SETTINGS_KEY
+      ? fieldsOf(value, CARRIED_SETTINGS)
+      : key === USAGE_PAGE_KEY
+        ? fieldsOf(value, USAGE_FIELDS)
+        : Array.isArray(value) && value.length <= 20 && value.every((one) => typeof one === "string" && /^[A-Za-z-]{1,40}$/.test(one))
+          ? JSON.stringify(value)
+          : null;
+  return kept !== null && kept.length <= LONGEST ? kept : null;
+}
+
+/** Those of `raw` that are carried, by T3's key: a page's, a storage's or an address's, read the same way. */
+export function readSettings(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).flatMap(([key, value]) => {
+      const kept = readSetting(key, value);
+      return kept === null ? [] : [[key, kept]];
+    }),
+  );
+}
+
+/** Where the app keeps them. */
+const STORAGE_KEY = "dp.t3.settings";
+
+/** The settings the app kept. */
+export function keptSettings(): Record<string, string> {
+  try {
+    return readSettings(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}"));
+  } catch {
+    return {};
+  }
+}
+
+/** A setting the page said it saved. */
+export function keepSetting(said: unknown) {
+  const { key, value } = (said ?? {}) as { key?: unknown; value?: unknown };
+  const kept = readSetting(key, value);
+  if (kept === null) return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...keptSettings(), [key as string]: kept }));
+  } catch {
+    // No storage: it holds in the page until the app ends.
+  }
+}

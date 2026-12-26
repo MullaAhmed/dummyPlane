@@ -1,9 +1,11 @@
 // Inside the Chat view's client (bundled with t3/bridge.ts, ahead of T3's own code). T3 keeps the widths of its columns,
 // which groups of its list are folded and whether its sidebar shows, in this page's storage, and the page is a new origin at every start of the app: every column went back to its default
 // each time. The app keeps them instead (src/chat/client/layout.ts): the page opens with them in its address
-// (`#dp-layout=…`), written here into the storage before T3 reads it, and says each width T3 saves.
+// (`#dp-layout=…`), written here into the storage before T3 reads it, and says each width T3 saves. Its settings go the
+// same way, those the app names and no other (src/chat/client/pageSettings.ts).
 
-import { foldsOf, hasLayout, isWidthKey, layoutOf, readFolds, readSidebar, readWidth, sidebarHiddenOf, T3_FOLDS_KEY, T3_SIDEBAR_KEY } from "../src/chat/client/layout";
+import { foldsOf, hasLayout, isWidthKey, layoutOf, readFolds, readSidebar, readWidth, settingsOf, sidebarHiddenOf, T3_FOLDS_KEY, T3_SIDEBAR_KEY } from "../src/chat/client/layout";
+import { readSetting } from "../src/chat/client/pageSettings";
 
 export function keepColumns(win: Window, tell: (message: Record<string, unknown>) => void) {
   const { location, history, localStorage: store } = win;
@@ -13,6 +15,7 @@ export function keepColumns(win: Window, tell: (message: Record<string, unknown>
     const kept: [string, string][] = Object.entries(layoutOf(location.hash)).map(([key, width]) => [key, String(width)]);
     if (folds.length > 0) kept.push([T3_FOLDS_KEY, JSON.stringify(folds)]);
     if (sidebarHiddenOf(location.hash)) kept.push([T3_SIDEBAR_KEY, "false"]);
+    kept.push(...Object.entries(settingsOf(location.hash)));
     for (const [key, value] of kept) {
       try {
         store.setItem(key, value);
@@ -35,7 +38,10 @@ export function keepColumns(win: Window, tell: (message: Record<string, unknown>
       const sidebar = readSidebar(value);
       if (sidebar !== null) tell({ sidebar });
     }
-    if (this !== store || !isWidthKey(key)) return;
+    if (this !== store) return;
+    const setting = readSetting(key, value);
+    if (setting !== null) tell({ setting: { key, value: setting } });
+    if (!isWidthKey(key)) return;
     const width = readWidth(value);
     if (width !== null) tell({ layout: { key, width } });
   };

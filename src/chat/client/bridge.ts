@@ -16,6 +16,7 @@ import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
 import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
+import { keepSetting } from "./pageSettings";
 import { currentPalette, currentTheme, themeStore } from "@/app/theme";
 import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
 import { engineMessages } from "@/engine/messages";
@@ -52,7 +53,7 @@ import { outputsFor } from "./outputs";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; outputs?: unknown; output?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; outputs?: unknown; output?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -301,6 +302,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     // Its sidebar hidden, or shown again: kept as well.
     const sidebar = readSidebar(message.sidebar);
     if (sidebar !== null) keepSidebar(sidebar);
+    // One of its own settings saved: kept for the next page (`./pageSettings.ts`).
+    if (message.setting !== undefined) keepSetting(message.setting);
     const pressedAround = AROUND.find((what) => what === message.around);
     if (pressedAround) aroundPressed?.(pressedAround);
     // A column of T3's the person resized: its width is kept here, for the next page (`./layout.ts`).
