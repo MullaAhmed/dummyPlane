@@ -138,7 +138,7 @@ fn claude_code_goes_through_it_whatever_the_project_says() {
     let (url, heard) = stand_in(model);
     let trial = trial(&url, Speaks::Both, true);
     let mut settings = json!({});
-    claude(&trial).into_claude(&mut settings);
+    claude(&trial).write_claude(&mut settings);
     std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
     // As a person who set a gateway up by hand has it.
     let by_hand = json!({ "env": {
@@ -200,4 +200,23 @@ fn opencode_goes_through_it_whatever_its_config_says() {
     let args = ["run".to_string(), "Say hello".into()];
     let said = run(&dir, "opencode", &args, &grant.env(Agent::Opencode));
     judge(&dir, &said, &heard);
+}
+
+/// The forwarder alone, for a rig that runs the chat engine: it sends to `DP_LIVE_UPSTREAM` until `stop` is there, and
+/// writes the settings of a kit.
+#[test]
+#[ignore = "waits for a rig"]
+fn held_for_a_rig() {
+    let dir = PathBuf::from(std::env::var_os("DP_LIVE_DIR").expect("DP_LIVE_DIR"));
+    let upstream = std::env::var("DP_LIVE_UPSTREAM").expect("DP_LIVE_UPSTREAM");
+    let trial = trial(&upstream, Speaks::Both, true);
+    let mut settings = json!({});
+    claude(&trial).write_claude(&mut settings);
+    std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
+    for _ in 0..1200 {
+        if dir.join("stop").exists() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }

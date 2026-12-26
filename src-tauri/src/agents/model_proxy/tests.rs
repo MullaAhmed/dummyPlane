@@ -342,7 +342,7 @@ fn claude_s_settings_answer_every_other_way_out() {
     let trial = trial("https://gw.example", Speaks::Both, true);
     let grant = claude(&trial);
     let mut settings = json!({ "env": { "KEPT": "1", "ANTHROPIC_API_KEY": "sk-own" } });
-    grant.into_claude(&mut settings);
+    grant.write_claude(&mut settings);
     let env = &settings["env"];
     assert_eq!(env["ANTHROPIC_BASE_URL"], grant.base.as_str());
     assert_eq!(env["ANTHROPIC_AUTH_TOKEN"], grant.pass.as_str());

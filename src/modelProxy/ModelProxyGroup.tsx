@@ -14,7 +14,7 @@ import { errorText } from "@/lib/format";
 import { MoreAbout } from "@/settings/MoreAbout";
 import { ButtonRow, GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
 import { modelProxyMessages } from "./messages";
-import { forgetModelProxy, refreshModelProxy, saveModelProxy, turnModelProxy, useModelProxy } from "./store";
+import { forgetModelProxy, loadModelProxy, saveModelProxy, turnModelProxy, useModelProxy } from "./store";
 
 const WAYS: readonly Speaks[] = ["anthropic", "openai", "both"];
 const FIELD = "w-80 max-w-full font-mono text-xs";
@@ -24,7 +24,7 @@ export function ModelProxyGroup() {
   const t = useMessages(modelProxyMessages);
   const proxy = useModelProxy((state) => state.proxy);
   useEffect(() => {
-    refreshModelProxy().catch((error: unknown) => console.warn("the model proxy was not read", errorText(error)));
+    void loadModelProxy();
   }, []);
   if (!proxy) return null;
   if (!proxy.supported)
@@ -102,9 +102,20 @@ function Form({ proxy }: { proxy: ModelProxy }) {
       )}
       {left.length > 0 && (
         <GroupBlock>
-          <p data-proxy-not-served="" className={SETTING_HINT}>
-            {t.notServed(left.map(({ agent }) => AGENTS[agent].label).join(", "))}
-          </p>
+          <div data-proxy-not-served="" className={SETTING_HINT}>
+            <p>{t.notServed}</p>
+            <ul className="mt-1 flex flex-col gap-1">
+              {left.map(({ agent, why }) => {
+                const { Icon } = AGENTS[agent];
+                return (
+                  <li key={agent} className="flex items-start gap-2">
+                    <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+                    {why}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </GroupBlock>
       )}
       <form id={form} onSubmit={(event) => void save(event)} className="contents">

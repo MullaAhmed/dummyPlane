@@ -4,6 +4,7 @@
  */
 import { createStore, useStore } from "zustand";
 import type { AgentId } from "@/ipc/pty";
+import { errorText } from "@/lib/format";
 import { modelProxyForget, modelProxySave, modelProxyState, modelProxyTurn, toolsSignedIn, type ModelProxy, type Speaks } from "@/ipc/modelProxy";
 
 interface State {
@@ -19,6 +20,8 @@ export const useModelProxy = <T,>(pick: (state: State) => T): T => useStore(mode
 const show = (proxy: ModelProxy) => modelProxyStore.setState({ proxy });
 
 export const refreshModelProxy = () => modelProxyState().then(show);
+/** At boot: which tools a level may send work to depends on it (`@/agents/spawn`). Unread, Rust still refuses the others. */
+export const loadModelProxy = () => refreshModelProxy().catch((error: unknown) => console.warn("the model proxy was not read", errorText(error)));
 export const saveModelProxy = (url: string, key: string | null, speaks: Speaks) => modelProxySave(url, key, speaks).then(show);
 export const turnModelProxy = (on: boolean) => modelProxyTurn(on).then(show);
 export const forgetModelProxy = () => modelProxyForget().then(show);

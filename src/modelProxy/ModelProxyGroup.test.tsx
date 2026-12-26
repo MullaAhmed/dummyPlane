@@ -78,7 +78,7 @@ describe("Model proxy", () => {
     await open(kept);
     ipc.modelProxyTurn.mockResolvedValue({ ...kept, on: true, notServed: [...kept.notServed, { agent: "gemini", why: "" }] });
     await press(toggle());
-    expect(host.querySelector("[data-proxy-not-served]")!.textContent).toMatch(/do not start while it is on: Codex$/);
+    expect([...host.querySelectorAll("[data-proxy-not-served] li")].map((one) => one.textContent)).toEqual(["it speaks OpenAI's way"]);
   });
 
   it("says how each way of talking went", async () => {

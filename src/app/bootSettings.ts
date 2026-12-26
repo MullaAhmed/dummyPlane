@@ -4,6 +4,7 @@ import { loadElsewhereLinks } from "@/agents/elsewhere/links";
 import { installFullAuto } from "@/agents/fullAutoStore";
 import { loadFleetAgent } from "@/fleet/fleetAgent";
 import { loadMenuLayout } from "@/menus/menuLayout";
+import { loadModelProxy } from "@/modelProxy/store";
 import { loadNotifications } from "@/notifications/store";
 import { loadArrangeLayout } from "./arrangeLayoutSetting";
 import { loadAutoArrange } from "./autoArrangeSetting";
@@ -38,6 +39,7 @@ export async function loadBootSettings(): Promise<void> {
     loadDefaultAgent(),
     loadSubagentSettings(),
     loadModelRouter(),
+    loadModelProxy(),
     // Off at every start: the window shows what Rust holds, and follows it.
     installFullAuto(),
     loadAgentsPanel(),

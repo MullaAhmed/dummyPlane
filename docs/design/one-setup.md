@@ -84,4 +84,10 @@ While the proxy is on, an agent whose tool it does not serve **does not start**,
 
 Off, nothing is added: settings files, command lines and environments are as before, byte for byte, and so are the kits' names.
 
+A level that sends a sub-agent to a tool the proxy does not serve is set aside, as for a tool that is not installed: the sub-agent opens on its spawner's tool.
+
 What a person starts by hand in a Shell is theirs, and is left alone.
+
+### Tried
+
+`agents/model_proxy/live.rs` (ignored tests) runs the Claude Code, Codex and opencode of the PC against a stand-in, with a made-up key and with settings of the project's or the person's that name another way, then looks for the key in every file the run made. A real t3 0.1.16 with no sign-in was run the same way, with a trap where the person's own account would be.

@@ -343,7 +343,7 @@ impl Grant {
 
     /// Puts Claude on the proxy, in the settings dummyPlane starts it with. They stand over the person's and the project's
     /// own, whose `env` may name another address, another key or a cloud: each is answered here.
-    pub fn into_claude(&self, settings: &mut Value) {
+    pub fn write_claude(&self, settings: &mut Value) {
         for (name, value) in [
             ("ANTHROPIC_BASE_URL", self.base.as_str()),
             ("ANTHROPIC_AUTH_TOKEN", self.pass.as_str()),
@@ -379,7 +379,7 @@ impl Grant {
         .collect()
     }
 
-    /// The variables of a terminal's process. Claude's are in its settings (`into_claude`).
+    /// The variables of a terminal's process. Claude's are in its settings (`write_claude`).
     pub fn env(&self, agent: Agent) -> Vec<(String, String)> {
         let pass = (PASS_ENV.to_string(), self.pass.clone());
         match agent {

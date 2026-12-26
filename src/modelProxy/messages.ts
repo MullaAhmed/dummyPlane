@@ -46,7 +46,7 @@ export const modelProxyMessages = defineMessages({
   failed: "Could not change the proxy",
   went: (tried: Tried) => `${WAY[tried.speaks]}: ${WENT[tried.went](tried.status)}`,
   /** On, of the tools of this PC it does not serve. */
-  notServed: (tools: string) => `Not through your proxy, so they do not start while it is on: ${tools}`,
+  notServed: "These do not start while it is on:",
   windowsOnly: "On Windows only, for now",
   /** Two words on a tool's row, under Advanced. */
   through: "Through your proxy",

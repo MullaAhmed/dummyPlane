@@ -1196,7 +1196,7 @@ fn hooks_with(
             let mut extensions =
                 claude_settings::with_output_style(extensions, style.named.as_deref());
             if let Some(proxy) = proxy {
-                proxy.into_claude(extensions.get_or_insert_with(|| json!({})));
+                proxy.write_claude(extensions.get_or_insert_with(|| json!({})));
             }
             // A fleet or a Manager reads no MCP configuration but its own file (`--strict-mcp-config`):
             // the servers its MCP tab leaves on go into that file. So does a sub-agent with an MCP pick.

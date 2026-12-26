@@ -743,7 +743,7 @@ fn put_allow(
     let mut settings = chat_kit::settings(guard_url, chat_kit::KitRole::Agent, None);
     chat_kit::hold_to(&mut settings, claude_settings::chats_claude());
     if let Some(proxy) = proxy {
-        proxy.into_claude(&mut settings);
+        proxy.write_claude(&mut settings);
     }
     chat_kit::put_settings(allow, &settings, guard_url)
 }

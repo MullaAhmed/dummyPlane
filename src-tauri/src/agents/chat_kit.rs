@@ -922,7 +922,7 @@ pub fn write(
         name_mark(&mut made, mark);
     }
     if let Some(proxy) = &composed.proxy {
-        proxy.into_claude(&mut made);
+        proxy.write_claude(&mut made);
     }
     let held = match composed.hold.claude() {
         None => made,
