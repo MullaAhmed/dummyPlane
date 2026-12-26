@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { CopyPlus, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronRight, CopyPlus, Trash2, TriangleAlert } from "lucide-react";
 import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
 import { can, routedAgents } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
@@ -44,9 +44,9 @@ const CONTROL = "w-56";
 
 /**
  * One preset, read and edited on one page (docs/design/agent-presets.md), each change saved as it is made: its head
- * (name, what it is for, the CLI it runs on, its marks; Start an agent, Duplicate, Delete), its kit (what it loads, only
+ * (name, what it is for, its marks; Start an agent, Duplicate, Delete), its kit (what it loads, only
  * what is on, each kind's Edit opening its whole list in place), how it launches (model, effort, permissions) in one
- * row, its instructions, and what its CLI cannot hold, folded. It replaced six tabs, where what a preset gives an
+ * row, its instructions, and, folded, the tool it runs on and what that cannot hold. It replaced six tabs, where what a preset gives an
  * agent took five clicks to read (the user, 2026-12-17: "still not very usable"). A running terminal never changes: its
  * next launch reads the preset, and the footer says so.
  */
@@ -76,11 +76,54 @@ export function PresetEditor(props: {
           <PresetKit projectId={props.projectId} preset={preset} cwd={props.cwd} lists={props.lists} onRetryLists={props.onRetryLists} missing={props.missing} />
           <Launch {...props} />
           {presetTakes(preset.agent, "instructions") && <Instructions projectId={props.projectId} preset={preset} />}
-          <PresetNotOn agent={preset.agent} />
+          <Advanced projectId={props.projectId} preset={preset} />
         </div>
       </div>
       <SavedFooter presetId={preset.id} />
     </section>
+  );
+}
+
+/** Folded at the page's foot: the tool the preset runs on, and what of the preset that tool cannot hold. */
+function Advanced({ projectId, preset }: { projectId: string; preset: AgentPreset }) {
+  const g = useMessages(agentPresetsMessages).general;
+  const [open, setOpen] = useState(false);
+  const body = useId();
+  const agentId = useId();
+  const agentHint = useId();
+  return (
+    <div data-preset-advanced className="border-t border-dp-line pt-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={body}
+        onClick={() => setOpen((was) => !was)}
+        className="flex w-full items-center gap-1 rounded-sm py-1 text-left text-(length:--text-ui) font-medium text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent focus-visible:outline-none"
+      >
+        <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-dp-text-2 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-90")} />
+        {g.advanced}
+      </button>
+      <div id={body} hidden={!open} className="flex flex-col gap-2 pt-2">
+        {/* Another tool clears the model and the effort, which are the old one's. */}
+        <span data-preset-agent={preset.agent} className="flex items-center gap-2 pl-[18px]">
+          <label htmlFor={agentId} className="text-xs text-dp-text-2">
+            {g.agent}
+          </label>
+          <Choice
+            id={agentId}
+            describedBy={agentHint}
+            value={preset.agent}
+            options={PRESET_AGENTS.map((value) => ({ value, label: AGENTS[value].label }))}
+            onChange={(value) => void savePreset(projectId, preset.id, { agent: value as AgentPreset["agent"], model: null, effort: null })}
+            className="w-32"
+          />
+          <span id={agentHint} className="sr-only">
+            {g.agentHint}
+          </span>
+        </span>
+        <PresetNotOn agent={preset.agent} />
+      </div>
+    </div>
   );
 }
 
@@ -100,8 +143,6 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
   const t = useMessages(agentPresetsMessages);
   const g = t.general;
   const nameHint = useId();
-  const agentId = useId();
-  const agentHint = useId();
   const derivedHint = useId();
   const derived = preset.description ? "" : presetPurpose(preset);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -159,23 +200,6 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
           )}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 pt-0.5">
-          {/* The CLI it runs on: another one clears the model and the effort, which are the old CLI's. */}
-          <span data-preset-agent={preset.agent} className="mr-2 flex items-center gap-2">
-            <label htmlFor={agentId} className="text-xs text-dp-text-2">
-              {g.agent}
-            </label>
-            <Choice
-              id={agentId}
-              describedBy={agentHint}
-              value={preset.agent}
-              options={PRESET_AGENTS.map((value) => ({ value, label: AGENTS[value].label }))}
-              onChange={(value) => void savePreset(projectId, preset.id, { agent: value as AgentPreset["agent"], model: null, effort: null })}
-              className="w-32"
-            />
-            <span id={agentHint} className="sr-only">
-              {g.agentHint}
-            </span>
-          </span>
           <StartButton preset={preset} />
           <IconButton label={t.duplicate} onClick={props.onDuplicate}>
             <CopyPlus />

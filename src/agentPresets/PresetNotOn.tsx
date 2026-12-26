@@ -11,7 +11,7 @@ import { presetLacks, type PresetPart } from "./parts";
 const OWN_FILES: readonly PresetPart[] = ["agents", "carried"];
 
 /**
- * The editor's last line: "Not on <CLI>", folded. It lists the parts of a preset the CLI does not take, from the
+ * The last line of the editor's Advanced: "Not on <CLI>", folded. It lists the parts of a preset the CLI does not take, from the
  * capability table: a limit with its reason, and what is only not built yet as "Not yet on <CLI>". Nothing when the CLI
  * takes them all (Claude Code).
  */
@@ -23,7 +23,7 @@ export function PresetNotOn({ agent }: { agent: AgentId }) {
   if (lacks.length === 0) return null;
   const cli = AGENTS[agent].label;
   return (
-    <div data-preset-not-on className="border-t border-dp-line pt-2">
+    <div data-preset-not-on>
       <button
         type="button"
         aria-expanded={open}
