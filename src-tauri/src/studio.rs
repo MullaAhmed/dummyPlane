@@ -2,6 +2,7 @@
 //! from the interface. Nothing outside the project is ever read or written,
 //! and never over what an agent wrote meanwhile.
 
+use crate::local_path;
 use crate::review::{self, MAX_FILES};
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hasher};
@@ -240,7 +241,7 @@ fn git_tree(project: &Path, max: usize) -> Option<Tree> {
         .split('\0')
         .chain(others.split('\0').filter(|file| !is_loose_secret(file)))
         // `--cached` still names a tracked file that was deleted.
-        .filter(|p| !p.is_empty() && project.join(p).is_file())
+        .filter(|p| !p.is_empty() && local_path::is_file(&project.join(p)))
         .collect();
     let mut dirs = BTreeSet::new();
     for file in &files {

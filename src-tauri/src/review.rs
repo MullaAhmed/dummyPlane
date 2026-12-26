@@ -149,7 +149,12 @@ pub(crate) fn inside(root: &Path, path: &str) -> Result<PathBuf, String> {
     let base = std::fs::canonicalize(root).map_err(|err| err.to_string())?;
     let real =
         std::fs::canonicalize(base.join(rel)).map_err(|_| format!("file not found: {path}"))?;
-    if !real.starts_with(&base) {
+    // Its git folder is no file of its: the config there may hold a token.
+    let in_git = |rest: &Path| {
+        rest.components()
+            .any(|part| part.as_os_str().eq_ignore_ascii_case(".git"))
+    };
+    if real.strip_prefix(&base).map_or(true, in_git) {
         return Err(format!("path refused: {path}"));
     }
     Ok(real)
@@ -305,9 +310,9 @@ fn changes_limited(dir: &Path, base: Option<&str>, max: usize) -> Result<Changes
     // The agent's changes to tracked files come first: untracked files take the room left.
     for path in untracked.into_iter().take(max.saturating_sub(files.len())) {
         let full = root.join(path);
-        // Lines are counted below `MAX_BYTES` only; a bigger file shows none.
-        let small =
-            std::fs::metadata(&full).is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES as u64);
+        // Lines are counted below `MAX_BYTES` only; a bigger file shows none, nor a link: it may lead to another machine.
+        let small = std::fs::symlink_metadata(&full)
+            .is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES as u64);
         let bytes = if small {
             read_start(&full).unwrap_or_default()
         } else {
@@ -341,7 +346,9 @@ pub fn file_diff(dir: &Path, file: &ChangedFile, base: Option<&str>) -> Result<S
     }
     let root = root(dir)?;
     if file.status == "untracked" {
-        inside(&root, &file.path)?;
+        if !inside(&root, &file.path)?.is_file() {
+            return Err(format!("not a file: {}", file.path));
+        }
         // `--no-index` answers 1 when the files differ.
         return diff_output(
             &root,
@@ -360,6 +367,32 @@ pub fn file_diff(dir: &Path, file: &ChangedFile, base: Option<&str>) -> Result<S
         );
     }
     let from = compared(dir, base)?;
+    let paths: Vec<&str> = file
+        .old_path
+        .as_deref()
+        .into_iter()
+        .chain([file.path.as_str()])
+        .collect();
+    // A folder would give every file in it: what changed must be what was named.
+    let mut named = vec![
+        "--literal-pathspecs",
+        "diff",
+        "--no-ext-diff",
+        "--no-relative",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        from.as_str(),
+        "--",
+    ];
+    named.extend(&paths);
+    let changed = git(&root, &named)?;
+    if changed
+        .split('\0')
+        .any(|name| !name.is_empty() && !paths.contains(&name))
+    {
+        return Err(format!("not a file: {}", file.path));
+    }
     // A path is never a pattern: `[id].tsx` would also name `i.tsx` and `d.tsx`.
     let mut args = vec![
         "--literal-pathspecs",
@@ -372,10 +405,7 @@ pub fn file_diff(dir: &Path, file: &ChangedFile, base: Option<&str>) -> Result<S
         from.as_str(),
         "--",
     ];
-    if let Some(old) = file.old_path.as_deref() {
-        args.push(old);
-    }
-    args.push(&file.path);
+    args.extend(&paths);
     diff_output(&root, &args, &[0])
 }
 
