@@ -1129,6 +1129,17 @@ describe("the sub-agents a fleet opened with spawn_agent, which got its night's 
     expect(permission("zatanna")).toBe("work");
   });
 
+  it("ask, when they were held to their opener's limit, whichever way the mission ends; the team's own too", async () => {
+    const end = [() => releaseTeamPermission("chef"), () => endMission("chef", "Done.")];
+    for (const go of end) {
+      setMission("chef", { state: "en_cours", permission: "work", manager: "m1", members: [{ nodeId: "a1", name: "Ra", task: "T", budgetMin: 10, linked: false, branch: "b", worktree: "w" }] });
+      for (const [id, by] of [["held", "cyborg"], ["under-manager", "m1"], ["a1", "chef"]]) await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: { ...terminal(id, by, "work"), underChat: true } });
+      go();
+      for (const id of ["held", "under-manager", "a1"]) expect(permission(id), id).toBe("ask");
+    }
+    nodesStore.setState(({ nodes }) => ({ nodes: Object.fromEntries(Object.entries(nodes).filter(([id]) => !["held", "under-manager", "a1"].includes(id))) }));
+  });
+
   it("lose it when the night ends, and stay open: they are not on the team", () => {
     endMission("chef", "Done.");
     expect(permission("cyborg")).toBeUndefined();

@@ -102,20 +102,41 @@ describe("a helper started again from a browser", () => {
     expect(world.sent.filter(({ type }) => String(type).includes("mode"))).toEqual([]);
   });
 
-  // FINDING, not fixed: a mission's end takes its permission back from every sub-agent that has the same one, the held ones
-  // included. With none, Codex gets no sandbox flag (`shell.rs`, a_chats_helper_on_codex_asks_whatever_the_users_config_says)
-  // and runs as the person's own config says, full access perhaps. Turns red once it is fixed: then drop `.fails`.
-  it.fails("stays held once the mission it was opened in has ended", async () => {
-    const mission = { ...NEW_MISSION, state: "en_cours", permission: "edits" };
-    const session = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/b", shell: "default", command: "", role: "orchestrator" };
-    world = await startWorld({
-      rows: [{ id: "chef", kind: "orchestrator", payloadJson: JSON.stringify({ name: "Night team", session, mission }) }, row("bea", "Bea", { ...CHAT, spawnedBy: "chef", permission: "edits" }), row("kid", "Kid", { ...HELD, permission: "edits" })],
+  describe("once the mission it was opened in has ended", () => {
+    /** A Fleet's agent (Bea), her helper on `agent`, held to the mission's Edits, and a child of hers that never was. */
+    async function ended(agent: "codex" | "claude", permission: Permission = "edits") {
+      const mission = { ...NEW_MISSION, state: "en_cours", permission };
+      const session = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/b", shell: "default", command: "", role: "orchestrator" };
+      world = await startWorld({
+        rows: [
+          { id: "chef", kind: "orchestrator", payloadJson: JSON.stringify({ name: "Night team", session, mission }) },
+          row("bea", "Bea", { ...CHAT, spawnedBy: "chef", permission }),
+          row("kid", "Kid", { ...HELD, agent, permission }),
+          row("free", "Free", { agent, sessionId: "f", spawnedBy: "bea", permission }),
+        ],
+      });
+      await readEveryProject();
+      await loadScene("b1");
+      releaseSpawnedPermission("chef", permission);
+    }
+
+    it.each(["codex", "claude"] as const)("asks from then on, on %s; one never held has no permission, as before", async (agent) => {
+      await ended(agent);
+      expect(await world.ask("restart", { nodeId: "kid" })).toMatchObject({ state: "done" });
+      expect(startedWith()).toMatchObject({ permission: "ask", underChat: true });
+      expect(payloadOf("free").permission).toBeUndefined();
     });
-    await readEveryProject();
-    await loadScene("b1");
-    releaseSpawnedPermission("chef", "edits");
-    expect(await world.ask("restart", { nodeId: "kid" })).toMatchObject({ state: "done" });
-    expect(startedWith()?.underChat).toBe(true);
-    expect(startedWith()?.permission).toBeDefined();
+
+    it("comes back asking, whether its card was closed or its project read again", async () => {
+      await ended("codex");
+      await world.ask("close", { nodeId: "kid", also: [], working: true });
+      const { undoChange } = await import("@/agents/agentChanges");
+      await undoChange(world.keys[0]);
+      expect(payloadOf("kid")).toMatchObject({ permission: "ask", underChat: true });
+      const { workspaceId, kind, payload } = nodesStore.getState().nodes.kid;
+      nodesStore.getState().forgetWorkspace(workspaceId);
+      nodesStore.getState().hydrate(workspaceId, [{ id: "kid", kind, payloadJson: JSON.stringify(payload) }] as never);
+      expect(payloadOf("kid")).toMatchObject({ permission: "ask", underChat: true });
+    });
   });
 });
