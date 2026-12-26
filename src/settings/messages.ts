@@ -35,7 +35,7 @@ export const settingsMessages = defineMessages({
     plugins: "Skills, sub-agents, MCP servers and hooks, packed together. An MCP server for one kind of agent is added in its preset",
     library: "Plugins, skills, presets and fleet types in this project's files, for everyone on it",
     worktrees: "The folders agents and chats work in apart from yours, and which can be removed",
-    webAccess: "Your chats in a browser on this PC, with the same agents as here",
+    webAccess: "Your chats in a browser, on this PC or another device, with the same agents as here",
     /** `key`: the function palette's own shortcut, as the app registers it. */
     menus: (key: string) => `Pin, hide and move what each ring and menu shows; what you hide stays in the search bar (${key})`,
   },
