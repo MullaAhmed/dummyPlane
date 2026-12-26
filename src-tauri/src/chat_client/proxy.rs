@@ -1405,7 +1405,11 @@ fn relay(
             .to_string();
         let id = frame.get("id").cloned().unwrap_or(Value::Null);
         let request = frame.get("payload").cloned().unwrap_or(Value::Null);
-        let decision = match gate::decide(&tag, &request, shared.judge.as_ref()) {
+        let decide = match shared.settings.door {
+            Door::App(_) => gate::decide,
+            Door::Remote(_) => gate::decide_paired,
+        };
+        let decision = match decide(&tag, &request, shared.judge.as_ref()) {
             Decision::Ask(_) if lock(held).len() >= HELD_LIMIT => {
                 Decision::Refuse(gate::words("busy"))
             }

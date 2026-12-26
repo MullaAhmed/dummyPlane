@@ -42,6 +42,15 @@ struct Table {
     /// mode, a first message, its context, a workspace strategy.
     #[serde(default)]
     nested_fields: HashMap<String, Vec<String>>,
+    paired_refuse: PairedRefuse,
+}
+
+/// What a paired browser is refused though the window's page is not.
+#[derive(Deserialize)]
+struct PairedRefuse {
+    rpc: Vec<String>,
+    /// Settings of `server.updateSettings`.
+    patch: Vec<String>,
 }
 
 fn table() -> &'static Table {
@@ -152,6 +161,7 @@ pub fn words(about: &str) -> String {
         "projects.writeFile" => {
             "Files are not saved from here: edit them in dummyPlane's Code tab, which shows what it saves.".into()
         }
+        "paired" => "This is changed on the PC, in dummyPlane.".into(),
         "outside" => "This folder is not one of dummyPlane's.".into(),
         "busy" => "Too many requests wait for dummyPlane: try again in a moment.".into(),
         "unanswered" => "dummyPlane did not answer in time: try again.".into(),
@@ -350,6 +360,20 @@ fn inside_relative(path: &str) -> bool {
         && path.split(['/', '\\']).all(|part| {
             !part.is_empty() && part != "." && part != ".." && !part.contains([':', '~'])
         })
+}
+
+/// What becomes of a paired browser's request: refused what the PC alone changes (`pairedRefuse`), as it would outlast the
+/// pairing; judged as the window's page's (`decide`) for the rest.
+pub fn decide_paired(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
+    let refuse = &table().paired_refuse;
+    let sets = |name: &String| {
+        tag == "server.updateSettings"
+            && (payload.get("patch")).is_some_and(|patch| patch.get(name).is_some())
+    };
+    if refuse.rpc.iter().any(|one| one == tag) || refuse.patch.iter().any(sets) {
+        return Decision::Refuse(words("paired"));
+    }
+    decide(tag, payload, chats)
 }
 
 /// What becomes of a request of method `tag` with `payload`.
@@ -1027,6 +1051,46 @@ mod tests {
             &json!({ "command": "script.build.run" }),
             &NONE
         )));
+    }
+
+    #[test]
+    fn a_paired_browser_changes_no_shortcut_of_the_pc_s() {
+        let shortcut = json!({ "key": "mod+k", "command": "chat.new" });
+        let refused = [
+            ("server.upsertKeybinding", shortcut.clone()),
+            ("server.removeKeybinding", shortcut),
+        ];
+        for (tag, payload) in refused {
+            assert_eq!(
+                decide(tag, &payload, &NONE),
+                Decision::Pass,
+                "the window's: {tag}"
+            );
+            let words = Decision::Refuse(words("paired"));
+            assert_eq!(decide_paired(tag, &payload, &NONE), words, "{payload}");
+        }
+        // The list's other settings stay its own to set, and nothing else is let through for being asked there.
+        for (tag, payload) in [
+            (
+                "server.updateSettings",
+                json!({ "patch": { "snoozePresets": [], "sidebarAutoSettleOnMerge": false } }),
+            ),
+            ("server.getSettings", json!({})),
+            ("server.getTraceDiagnostics", json!({})),
+            (
+                "server.updateSettings",
+                json!({ "patch": { "mcpServers": {} } }),
+            ),
+        ] {
+            let window = decide(tag, &payload, &NONE);
+            assert_eq!(decide_paired(tag, &payload, &NONE), window, "{payload}");
+        }
+        for tag in &table().paired_refuse.rpc {
+            assert_eq!(class_of_rpc(tag), Class::Gate, "{tag}");
+        }
+        for name in &table().paired_refuse.patch {
+            assert!(table().nested_fields["/patch"].contains(name), "{name}");
+        }
     }
 
     #[test]
