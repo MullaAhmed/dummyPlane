@@ -4,6 +4,7 @@ import { defaultLaunchOptions } from "@/agents/launchAgent";
 import { nameForNewAgent } from "@/agents/naming";
 import { viewportCenter } from "@/agents/placement";
 import { IN_VIEW } from "@/agents/arrivals";
+import { sceneAccess } from "@/agents/sceneAccess";
 import { addTerminal, placeTerminal } from "@/agents/terminals";
 import { canvasStore } from "@/canvas/canvasStore";
 import { messages } from "@/i18n";
@@ -47,9 +48,9 @@ export async function openTerminalFor(chatId: string): Promise<void> {
   const { workspaceId } = record;
   try {
     const payload = newTerminalPayload({ ...defaultLaunchOptions(workspaceId), agent: "shell", cwd: chat.cwd }, await nameForNewAgent(workspaceId));
-    const { api, view } = canvasStore.getState();
-    const card = api?.getSceneElements().find((element) => element.id === chatId && !element.isDeleted);
-    const center = card ? { x: card.x + card.width / 2, y: card.y + card.height / 2 } : viewportCenter(view, currentWorkArea());
+    // The chat's own canvas, on screen or not: the page shows chats of every project.
+    const card = sceneAccess(workspaceId)?.elements().find((element) => element.id === chatId && !element.isDeleted);
+    const center = card ? { x: card.x + card.width / 2, y: card.y + card.height / 2 } : viewportCenter(canvasStore.getState().view, currentWorkArea());
     const groupId = card ? groupHolding(chatId) : null;
     const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) => placeTerminal(elements, element, groupId, [], center));
     if (nodeId) dockStore.setState({ open: true, nodeId, asked: true });

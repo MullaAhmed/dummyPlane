@@ -35,12 +35,14 @@ import { toastError } from "@/lib/errorToast";
 import { terminalOfImport } from "@/engine/terminalImports";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
-import { chatViewStore, showOnCanvas } from "../chatViewStore";
-import { viewportCenter } from "@/agents/placement";
-import { canvasStore } from "@/canvas/canvasStore";
+import { chatViewStore, followChat, showOnCanvas } from "../chatViewStore";
+import { canvasAgentsStore, knownNodes } from "@/agents/canvasAgents";
+import { canvasFor, centerOf, readCardsOf } from "@/engine/cardsAnywhere";
+import { shellStore } from "@/engine/roster";
+import { everyWorkspace, workspacesBeside } from "@/store/places";
+import { screenTabId } from "@/store/screen";
 import { chatChanges } from "@/engine/manage/live";
 import { openThread } from "@/engine/openThread";
-import { currentWorkArea } from "@/shell/lane";
 import { cardsOfChats } from "../list/canvasChats";
 import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
@@ -112,9 +114,10 @@ function marksOf(entries: readonly { kind: string }[]): Record<string, AgentMark
   return marks;
 }
 
-/** Every chat of the open canvases, as the client's slot shows it. */
+/** Every chat of every project, as the client's slot shows it: those of the canvases not read yet by their agents' rows. */
 export function agentsMessage() {
-  const { nodes, isClosed } = nodesStore.getState();
+  const { isClosed } = nodesStore.getState();
+  const nodes = knownNodes();
   const activities = agentActivityStore.getState().activities;
   const words = messages(stateWords);
   const agents = Object.entries(nodes).flatMap(([nodeId, record]) => {
@@ -165,8 +168,8 @@ export function agentsMessage() {
       },
     ];
   });
-  // What the client's list shows: the canvas's chats alone, read as the own list reads them (`../list/canvasChats.ts`).
-  const { cards, unlaunched } = cardsOfChats(nodes, isClosed, workspacesStore.getState().workspaces);
+  // What the client's list shows: the chats that have a card, of every project, read as the own list reads its own project's (`../list/canvasChats.ts`).
+  const { cards, unlaunched } = cardsOfChats(nodes, isClosed, everyWorkspace());
   // A card whose thread the engine does not have yet is not one the list could load.
   const listed = Object.keys(cards).filter((threadId) => !unlaunched.has(threadId));
   // Who spawned whom: each family lists as its tree in its group (t3/families.ts).
@@ -176,6 +179,7 @@ export function agentsMessage() {
 
 /** A chat in terminal view goes back to chat view from the client's slot, as from the own Chat view's banner. */
 export async function goBack(threadId: string) {
+  if (!asideNodeOf(threadId)) await readCardsOf([threadId]).catch((error: unknown) => console.warn("a project could not be read", error));
   const nodeId = asideNodeOf(threadId);
   if (!nodeId) return;
   const name = nodeNameOf(nodesStore.getState().nodes[nodeId]) ?? "";
@@ -183,18 +187,32 @@ export async function goBack(threadId: string) {
   if (!done.ok) toastError(messages(engineMessages).terminal.failedBack(name), { error: done.why });
 }
 
+/** The folder thread `threadId` works in, as the engine's list says it. */
+function folderOfThread(threadId: string): string | undefined {
+  const { records, archived, projects } = shellStore.getState().shell;
+  const record = records[threadId] ?? archived[threadId];
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+  return text(record?.worktreePath) ?? text(projects[text(record?.projectId) ?? ""]?.workspaceRoot);
+}
+
 /**
  * The card of a chat the canvas closed, placed again when the client opens it (its search still finds it, marked
- * Closed): the canvas and the Chat view show the same agents. Only a chat of the engine's list: never a sub-agent of
+ * Closed): the canvas and the Chat view show the same agents. It goes on a canvas of
+ * its own project, on screen or not; a chat of another project that has its card is only read. Only a chat of the engine's list: never a sub-agent of
  * T3's own (seen inside its parent), nor a terminal's imported conversation. `show`: the app's own Chat view goes to it.
  */
 export async function bringBack(threadId: string, show = true) {
   const chat = chatChanges.view()[threadId];
-  const { activeId } = workspacesStore.getState();
-  if (!chat || chat.inside || threadId.startsWith("import:") || asideNodeOf(threadId) || activeId === null) return;
+  if (!chat || chat.inside || threadId.startsWith("import:") || asideNodeOf(threadId)) return;
   try {
-    const card = await openThread(activeId, threadId, viewportCenter(canvasStore.getState().view, currentWorkArea()));
-    if (card && show) chatViewStore.setState({ nodeId: card.nodeId });
+    const folder = folderOfThread(threadId);
+    const own = folder ? await canvasFor(folder) : null;
+    // A folder no project has any more (a worktree removed since): the canvas on screen takes the card, as it always did.
+    const here = screenTabId();
+    const at = own ?? (here ? { workspaceId: here, center: centerOf(here) } : null);
+    if (!at) return;
+    const card = await openThread(at.workspaceId, threadId, at.center);
+    if (card && show) followChat(card.nodeId);
   } catch (error) {
     toastError(messages(chatListMessages).openFailed, { error });
   }
@@ -242,7 +260,7 @@ function followDrawer({ threadId, open }: { threadId: string | null; open: boole
   const { nodes, isClosed } = nodesStore.getState();
   const folder = nodeId ? terminalOf(nodes[nodeId])?.cwd : undefined;
   if (!nodeId || !folder) return;
-  toggleDock(nodeId, terminalsIn(folder, { nodes, isClosed, workspaces: workspacesStore.getState().workspaces }).length === 0);
+  toggleDock(nodeId, terminalsIn(folder, { nodes, isClosed, workspaces: workspacesBeside(nodes[nodeId].workspaceId) }).length === 0);
 }
 
 /** Ties the frame to the app; returns the unhooking. */
@@ -299,7 +317,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
         return thread ? nodeOfThread(thread) : undefined;
       })();
       // The view's chat follows the client's, without a navigation back to it.
-      if (nodeId && chatViewStore.getState().nodeId !== nodeId) chatViewStore.setState({ nodeId });
+      if (nodeId && chatViewStore.getState().nodeId !== nodeId) followChat(nodeId);
       // A chat whose card was closed, opened from the client's search: its card comes back to the canvas.
       const thread = threadOfPath(message.route, environmentId);
       pageThreadStore.setState({ threadId: thread ?? null });
@@ -327,7 +345,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   };
   const unsubscribe = [
     nodesStore.subscribe(sendAgents),
-    workspacesStore.subscribe((state, before) => state.workspaces !== before.workspaces && sendAgents()),
+    workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && sendAgents()),
+    canvasAgentsStore.subscribe(sendAgents),
     agentActivityStore.subscribe(sendAgents),
     fullAutoLinesStore.subscribe(sendAgents),
     onAsks(sendAgents),

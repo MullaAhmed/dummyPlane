@@ -4,7 +4,7 @@ import { chatOfThread } from "@/engine/continueAsChat";
 import { openConversation } from "@/engine/conversations";
 import { isImported } from "@/engine/imports";
 import { currentWorkArea } from "@/shell/lane";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { openChatView } from "../chatViewStore";
 
 /**
@@ -21,7 +21,7 @@ export async function showChatThread(threadId: string, options: { environmentId?
     if (page && page !== "off" && page.environmentId !== options.environmentId) return false;
   }
   if (isImported(threadId) && !chatOfThread(threadId)) return false;
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   if (!workspaceId) return false;
   const opened = await openConversation({ thread: threadId }, { workspaceId, center: viewportCenter(canvasStore.getState().view, currentWorkArea()) });
   if (!opened.ok) return false;
