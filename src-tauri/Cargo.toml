@@ -94,6 +94,16 @@ opt-level = 3
 [profile.dev.package.memchr]
 opt-level = 3
 
+# The chat client's files are compressed as they are first asked for (`chat_client::bundle`): seconds of it, unoptimized.
+[profile.dev.package.flate2]
+opt-level = 3
+
+[profile.dev.package.zlib-rs]
+opt-level = 3
+
+[profile.dev.package.crc32fast]
+opt-level = 3
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

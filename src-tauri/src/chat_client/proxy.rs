@@ -27,7 +27,7 @@ use sha2::{Digest, Sha256};
 
 use super::bundle;
 use super::gate::{self, Decision};
-use super::remote::{Admitted, Entrance, Live, Right, Way};
+use super::remote::{Admitted, Entrance, Live, Right, Waiting, Way};
 use super::ws;
 use crate::sync::lock;
 
@@ -35,7 +35,7 @@ use crate::sync::lock;
 const API_PREFIXES: [&str; 5] = ["/api", "/oauth", "/.well-known", "/ws", "/mcp"];
 const HEAD_LIMIT: usize = 64 * 1024;
 /// For a whole head, or a small body, from its first byte: one sent a byte at a time holds nothing for longer.
-pub(super) const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a connection waits for its next request. A page asks for its files at once, then for little.
 const KEEP_IDLE: Duration = Duration::from_secs(15);
 /// A client that takes nothing for so long is gone.
@@ -234,6 +234,13 @@ pub fn start_on(
                         continue;
                     }
                 };
+                let waiting = match (&shared.settings.door, conn.peer_addr()) {
+                    (Door::Remote(entrance), Ok(from)) => match entrance.arrives(from.ip()) {
+                        Ok(waiting) => waiting,
+                        Err(()) => continue,
+                    },
+                    _ => None,
+                };
                 let Some(place) = Place::take(&places) else {
                     continue;
                 };
@@ -242,7 +249,7 @@ pub fn start_on(
                 let _ = std::thread::Builder::new()
                     .name("chat-client-conn".into())
                     .spawn(move || {
-                        if let Err(err) = serve(&shared, conn, &place) {
+                        if let Err(err) = serve(&shared, conn, &place, waiting) {
                             log::debug!("chat client: {err}");
                         }
                     });
@@ -295,11 +302,18 @@ pub struct Conn {
     stream: TcpStream,
     /// Whether it waits for another request after this answer.
     keep: bool,
+    /// Its place among its address's connections that are nobody's, kept or not, until a paired browser is behind it.
+    waiting: Option<Waiting>,
 }
 
 impl Conn {
     pub(super) fn stream(&self) -> &TcpStream {
         &self.stream
+    }
+
+    /// A paired browser is behind it: it is no longer counted among nobody's.
+    pub(super) fn paired(&mut self) {
+        self.waiting = None;
     }
 
     /// The connection for an answer that ends with it: no request comes after.
@@ -629,13 +643,19 @@ pub(super) fn refuse(to: &mut Conn, status: &str, words: &str) -> io::Result<()>
     )
 }
 
-fn serve(shared: &Shared, stream: TcpStream, place: &Place) -> io::Result<()> {
+fn serve(
+    shared: &Shared,
+    stream: TcpStream,
+    place: &Place,
+    waiting: Option<Waiting>,
+) -> io::Result<()> {
     lock(&shared.open.all).insert(place.id, stream.try_clone()?);
     // Kept, an answer would wait for the client's word on the one before.
     stream.set_nodelay(true)?;
     let mut conn = Conn {
         stream,
         keep: false,
+        waiting,
     };
     let mut early = Vec::new();
     let mut wait = HEAD_TIMEOUT;

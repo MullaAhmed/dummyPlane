@@ -63,6 +63,10 @@ fn rig_of(way: Way) -> Rig {
 }
 
 fn rig_in(way: Way, dir: tempfile::TempDir) -> Rig {
+    rig_with(way, dir, engine())
+}
+
+fn rig_with(way: Way, dir: tempfile::TempDir, engine: u16) -> Rig {
     std::fs::write(
         dir.path().join("index.html"),
         "<html><head></head>chat</html>",
@@ -84,18 +88,17 @@ fn rig_in(way: Way, dir: tempfile::TempDir) -> Rig {
             let _ = lock(&tx).send((page, message));
         }),
     ));
-    let entrance = Arc::new(Entrance::new(remote.clone(), way, &origin));
+    let entrance = Arc::new(Entrance::new(
+        remote.clone(),
+        way,
+        &origin,
+        (way == Way::Wifi).then(|| "home".to_string()),
+    ));
     let settings = Settings {
         bundle: dir.path().to_path_buf(),
         door: Door::Remote(entrance.clone()),
     };
-    let proxy = start_on(
-        listener,
-        settings,
-        Arc::new(Fixed(engine())),
-        Arc::new(Never),
-    )
-    .unwrap();
+    let proxy = start_on(listener, settings, Arc::new(Fixed(engine)), Arc::new(Never)).unwrap();
     Rig {
         proxy,
         remote,
@@ -619,8 +622,14 @@ fn one_device_s_wrong_codes_stop_it_alone_and_all_together_kill_the_code() {
     assert!(rig.try_code_as(&code, &from(2)).starts_with("HTTP/1.1 204"));
 
     let code = rig.new_code();
+    // One device under a few addresses does not get there.
+    for n in 0..30 {
+        rig.try_code_as("0000000000", &from(n % 6));
+    }
+    assert!(lock(&rig.remote.codes).contains_key(&Way::Tailscale));
     for n in 0..CODE_TRIES_ALL {
-        rig.try_code_as("0000000000", &from(n));
+        let ip = IpAddr::from([100, 65, (n / 200) as u8, (n % 200) as u8]);
+        rig.remote.take_code(Way::Tailscale, "0000000000", ip);
     }
     let late = rig.try_code_as(&code, &from(200));
     assert!(late.starts_with("HTTP/1.1 403"), "{late}");
@@ -690,6 +699,126 @@ fn a_browser_is_given_every_right_and_one_without_the_chats_gets_none_of_them() 
     }
 }
 
+/// The proofs of the review of 66516317, S1 to S3.
+#[test]
+fn a_browser_dropped_to_make_room_loses_what_it_has_open() {
+    let engine = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let rig = rig_with(
+        Way::Wifi,
+        tempfile::tempdir().unwrap(),
+        engine.local_addr().unwrap().port(),
+    );
+    let first = rig.pair();
+    let mut events = io::BufReader::new(rig.open("GET", "/dp/events", &first, ""));
+    next_event(&mut events);
+    let socket = format!(
+        "{first}{}Upgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n",
+        rig.origin()
+    );
+    let mut ws = io::BufReader::new(rig.open("GET", "/ws", &socket, ""));
+    let (mut engine, _) = engine.accept().unwrap();
+    let _ = engine.read(&mut [0u8; 4096]).unwrap();
+    engine
+        .write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n")
+        .unwrap();
+    let mut line = String::new();
+    io::BufRead::read_line(&mut ws, &mut line).unwrap();
+    assert!(line.contains(" 101 "), "{line}");
+    // It is the one seen longest ago.
+    lock(&rig.remote.devices)[0].seen -= 1000;
+    for _ in 0..DEVICES_MOST {
+        rig.pair();
+    }
+    assert_eq!(rig.remote.devices().len(), DEVICES_MOST);
+    for mut open in [events, ws] {
+        let mut rest = String::new();
+        if let Err(err) = open.read_to_string(&mut rest) {
+            assert!(
+                !matches!(
+                    err.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ),
+                "still open: {err}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_wifi_secret_opens_its_own_address_on_its_own_network_alone() {
+    let rig = rig_of(Way::Wifi);
+    let cookie = rig.pair();
+    let own = rig.entrance.origin();
+    let me = |origin: &str, network: Option<&str>| {
+        let door = Entrance::new(
+            rig.remote.clone(),
+            Way::Wifi,
+            origin,
+            network.map(str::to_string),
+        );
+        let head = proxy::parse_head(&format!("GET /dp/me HTTP/1.1\r\n{cookie}\r\n")).unwrap();
+        door.remote
+            .device_of(Way::Wifi, door.at.as_ref(), &head)
+            .is_some()
+    };
+    assert!(me(own, Some("home")));
+    assert!(!me("http://10.0.0.5:4680", Some("home")), "another address");
+    assert!(!me(own, Some("cafe")), "the same address elsewhere");
+    assert!(!me(own, None), "nobody knows where");
+    // One written before it said where opens no Wi-Fi door.
+    lock(&rig.remote.devices)[0].at = None;
+    assert!(!me(own, Some("home")) && !me(own, None));
+}
+
+#[test]
+fn one_address_cannot_fill_the_wifi_door() {
+    let rig = rig_of(Way::Wifi);
+    let cookie = rig.pair();
+    // Paired browsers' connections do not count.
+    let pages: Vec<_> = (0..WAITING_MOST + 4)
+        .map(|_| {
+            let mut page = io::BufReader::new(rig.open("GET", "/dp/events", &cookie, ""));
+            next_event(&mut page);
+            page
+        })
+        .collect();
+    let here = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let count = || lock(&rig.entrance.waiting).get(&here).copied().unwrap_or(0);
+    let until = Instant::now() + Duration::from_secs(5);
+    let silent: Vec<_> = (0..WAITING_MOST)
+        .map(|_| TcpStream::connect((Ipv4Addr::LOCALHOST, rig.port)).unwrap())
+        .collect();
+    while count() < WAITING_MOST && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(count(), WAITING_MOST);
+    assert_eq!(rig.ask("GET", "/pair", "", ""), "", "one too many of it");
+    // Another address has room.
+    let other = rig.entrance.arrives(IpAddr::from([192, 168, 7, 30]));
+    assert!(matches!(other, Ok(Some(_))));
+    drop(other);
+    drop(silent);
+    while count() > 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // One that is kept counts while it waits, until a paired browser asks something over it.
+    let mut kept = rig.connect();
+    ask_on(&rig, &mut kept, "/app.js", "");
+    assert_eq!(count(), 1);
+    ask_on(&rig, &mut kept, "/dp/me", &cookie);
+    assert_eq!(count(), 0);
+    while count() > 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(lock(&rig.entrance.waiting).is_empty(), "given back");
+    assert!(rig.ask("GET", "/pair", "", "").starts_with("HTTP/1.1 200"));
+    drop(pages);
+    // The other ways' connections all come from this PC.
+    let rig = rig_of(Way::Tailscale);
+    let held: Vec<_> = (0..40).map(|_| rig.entrance.arrives(here)).collect();
+    assert!(held.iter().all(|h| matches!(h, Ok(None))));
+}
+
 /// Not a test: serves a built client to a browser against a running engine, for a live check by hand. DP_LIVE_ENGINE_PORT,
 /// DP_LIVE_TOKEN, DP_LIVE_BUNDLE, DP_LIVE_KIT (the instance a launch is put on), DP_LIVE_SECONDS, DP_LIVE_DIR: there, the
 /// pairing link is written to `link.txt`, and each line put in `say.jsonl` before the start is said to the pages.
@@ -725,11 +854,17 @@ fn live() {
     let port = listener.local_addr().unwrap().port();
     // DP_LIVE_WIFI: a name to serve as the local network's, over plain HTTP. Still on loopback.
     let entrance_of = |remote: &Arc<Remote>| match std::env::var("DP_LIVE_WIFI") {
-        Ok(name) => Entrance::new(remote.clone(), Way::Wifi, &format!("http://{name}:{port}")),
+        Ok(name) => Entrance::new(
+            remote.clone(),
+            Way::Wifi,
+            &format!("http://{name}:{port}"),
+            None,
+        ),
         Err(_) => Entrance::new(
             remote.clone(),
             Way::Pc,
             &format!("http://dummyplane.localhost:{port}"),
+            None,
         ),
     };
     let remote = Arc::new(Remote::new(

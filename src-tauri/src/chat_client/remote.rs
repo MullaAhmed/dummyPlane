@@ -30,9 +30,12 @@ use crate::sync::lock;
 pub const CODE_LIFE: Duration = Duration::from_secs(5 * 60);
 /// Wrong codes one device may send; past them it is refused, the right code too, until a new code is made.
 const CODE_TRIES: u8 = 5;
-/// Wrong codes from all of them together; past them the code is dead. More than one device's, so that a single one on
-/// the network cannot use up the person's code.
-const CODE_TRIES_ALL: u8 = 25;
+/// Wrong codes from all of them together; past them the code is dead. A machine can take many addresses on its network,
+/// each with tries of its own: so many that using them up takes two hundred, and still nothing against a code's 50 bits.
+const CODE_TRIES_ALL: u32 = 1000;
+/// Connections one address may have open before a paired browser is behind them, on the local network. A page asks for
+/// its files over 6.
+const WAITING_MOST: usize = 16;
 const DAY_MS: u64 = 24 * 3600 * 1000;
 /// `seen` is written to disk at most this often.
 const SEEN_EVERY_MS: u64 = 60_000;
@@ -132,10 +135,21 @@ struct Device {
     /// The way it was paired by, the only one its secret is good for: one read off the Wi-Fi opens nothing elsewhere.
     #[serde(default)]
     way: Way,
+    /// The Wi-Fi door it was paired at. None for the other ways, and then for no Wi-Fi door.
+    #[serde(default)]
+    at: Option<Place>,
     #[serde(default = "Right::of_before")]
     rights: Vec<Right>,
     paired: u64,
     seen: u64,
+}
+
+/// A door on a local network: its address, and the network it was on. Another network can have the same address, and a
+/// browser sends its cookie there: what was read off that one opens nothing on this one, nor the other way round.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Place {
+    origin: String,
+    network: Option<String>,
 }
 
 /// A device as Settings lists it.
@@ -183,7 +197,29 @@ pub struct Entrance {
     origin: String,
     /// The Host it stands for.
     host: String,
+    /// On the Wi-Fi alone.
+    at: Option<Place>,
+    /// The connections no paired browser is behind yet, by address.
+    waiting: Arc<Mutex<HashMap<IpAddr, usize>>>,
     closed: AtomicBool,
+}
+
+/// One of an address's connections that are not a paired browser's yet: no more counted once this is dropped.
+pub struct Waiting {
+    all: Arc<Mutex<HashMap<IpAddr, usize>>>,
+    from: IpAddr,
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        let mut all = lock(&self.all);
+        if let Some(n) = all.get_mut(&self.from) {
+            *n -= 1;
+            if *n == 0 {
+                all.remove(&self.from);
+            }
+        }
+    }
 }
 
 /// What is left to do with a request once the door looked at it. The device it is of, when it was looked for and is a
@@ -327,14 +363,14 @@ impl Remote {
             return true;
         }
         *code.wrong.entry(from).or_default() += 1;
-        if code.wrong.values().sum::<u8>() >= CODE_TRIES_ALL {
+        if code.wrong.values().map(|n| u32::from(*n)).sum::<u32>() >= CODE_TRIES_ALL {
             codes.remove(&way);
         }
         false
     }
 
     /// Pairs a device: its secret, given once.
-    fn pair(&self, way: Way, name: &str) -> io::Result<String> {
+    fn pair(&self, way: Way, at: Option<Place>, name: &str) -> io::Result<String> {
         let secret = format!(
             "{}{}",
             uuid::Uuid::new_v4().simple(),
@@ -347,6 +383,7 @@ impl Remote {
             .collect();
         let now = now_ms();
         let mut devices = lock(&self.devices);
+        let before: Vec<String> = devices.iter().map(|d| d.id.clone()).collect();
         devices.retain(|d| fresh(d, now));
         while devices.len() >= DEVICES_MOST {
             let oldest = (0..devices.len())
@@ -354,28 +391,38 @@ impl Remote {
                 .unwrap_or(0);
             devices.remove(oldest);
         }
+        let gone: Vec<String> = before
+            .into_iter()
+            .filter(|id| !devices.iter().any(|d| d.id == *id))
+            .collect();
         devices.push(Device {
             id: uuid::Uuid::new_v4().simple().to_string(),
             name: name.trim().to_string(),
             hash: hash(&secret),
             way,
+            at,
             rights: Right::FULL.to_vec(),
             paired: now,
             seen: now,
         });
-        write(&self.file, &devices)?;
+        let kept = write(&self.file, &devices);
+        drop(devices);
+        // Off the list, they lose what they have open, as with Remove.
+        self.cut(|device, _| gone.iter().any(|id| id == device));
+        kept?;
         Ok(secret)
     }
 
-    /// The device paired by `way` whose secret the request carries.
-    fn device_of(&self, way: Way, head: &Head) -> Option<(String, Vec<Right>)> {
+    /// The device paired by `way`, at this very door `at` on the Wi-Fi, whose secret the request carries.
+    fn device_of(&self, way: Way, at: Option<&Place>, head: &Head) -> Option<(String, Vec<Right>)> {
         let given = proxy::cookies(head, way.cookie()).next()?;
         let given = hash(given);
         let now = now_ms();
         let mut devices = lock(&self.devices);
         let device = devices
             .iter_mut()
-            .find(|d| d.way == way && proxy::constant_eq(&d.hash, &given) && fresh(d, now))?;
+            .find(|d| d.way == way && proxy::constant_eq(&d.hash, &given) && fresh(d, now))
+            .filter(|d| way != Way::Wifi || (at.is_some() && d.at.as_ref() == at))?;
         let known = (device.id.clone(), device.rights.clone());
         if now.saturating_sub(device.seen) > SEEN_EVERY_MS {
             device.seen = now;
@@ -430,7 +477,8 @@ impl Remote {
 }
 
 impl Entrance {
-    pub fn new(remote: Arc<Remote>, way: Way, origin: &str) -> Self {
+    /// `network`: the local network it is on, for the Wi-Fi, when it is known.
+    pub fn new(remote: Arc<Remote>, way: Way, origin: &str, network: Option<String>) -> Self {
         Self {
             remote,
             way,
@@ -439,6 +487,11 @@ impl Entrance {
                 .split_once("://")
                 .map_or(origin, |(_, host)| host)
                 .to_string(),
+            at: (way == Way::Wifi).then(|| Place {
+                origin: origin.to_string(),
+                network,
+            }),
+            waiting: Arc::default(),
             closed: AtomicBool::new(false),
         }
     }
@@ -449,6 +502,24 @@ impl Entrance {
 
     pub fn way(&self) -> Way {
         self.way
+    }
+
+    /// Counts a connection that arrives from `from`; `Err` when that address has too many no paired browser is behind.
+    /// On the local network alone: the other ways' connections all come from this PC.
+    pub fn arrives(&self, from: IpAddr) -> Result<Option<Waiting>, ()> {
+        if self.way != Way::Wifi {
+            return Ok(None);
+        }
+        let mut all = lock(&self.waiting);
+        let n = all.entry(from).or_default();
+        if *n >= WAITING_MOST {
+            return Err(());
+        }
+        *n += 1;
+        Ok(Some(Waiting {
+            all: self.waiting.clone(),
+            from,
+        }))
     }
 
     /// A link that pairs the browser it is opened in: the pairing page, with a new code after its `#`, which no browser
@@ -504,14 +575,18 @@ impl Entrance {
             return Ok(Admitted::Done(None));
         }
         let path = head.path();
-        let device = self.remote.device_of(self.way, head);
+        let device = self.remote.device_of(self.way, self.at.as_ref(), head);
+        if device.is_some() {
+            conn.paired();
+        }
         if path == "/pair" {
             self.pairing(conn, head, rest, device.is_some())?;
             return Ok(Admitted::Done(None));
         }
         let own = path.starts_with("/dp/");
         if !own && !proxy::is_api(path) {
-            // The bundle's files are the same for anyone; its page is only opened by a paired device.
+            // The bundle's files are the same for anyone and hold no secret, its page by its file's name included: a
+            // browser that is not paired is sent to pair from the page's own addresses, and gets nothing of the engine.
             let page = !path.rsplit('/').next().unwrap_or("").contains('.');
             if page && device.is_none() {
                 proxy::respond(
@@ -541,7 +616,12 @@ impl Entrance {
         }
         let live = self.track(&device, rights, conn)?;
         // Taken off, or this way closed, between the two looks: its connection was not there to be cut.
-        if self.closed.load(Ordering::SeqCst) || self.remote.device_of(self.way, head).is_none() {
+        if self.closed.load(Ordering::SeqCst)
+            || self
+                .remote
+                .device_of(self.way, self.at.as_ref(), head)
+                .is_none()
+        {
             refuse(conn, "401 Unauthorized", "not paired")?;
             return Ok(Admitted::Done(None));
         }
@@ -643,7 +723,7 @@ impl Entrance {
                     log::info!("web access: a wrong or spent code was refused");
                     return refuse(conn, "403 Forbidden", "code");
                 }
-                let secret = self.remote.pair(self.way, &asked.name)?;
+                let secret = self.remote.pair(self.way, self.at.clone(), &asked.name)?;
                 log::info!("web access: a device was paired");
                 (self.remote.heard)(0, json!({ "paired": true }));
                 // Lax: opened from a link or the home screen it is sent; the API takes this origin's calls alone.

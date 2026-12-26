@@ -25,11 +25,11 @@ const SHUT = { on: false, url: null, problem: null };
 interface State {
   access: WebAccess;
   busy: boolean;
-  /** The switch being turned: opening a way takes seconds. */
-  turning: Way | null;
+  /** The switches being turned on: opening a way takes seconds. */
+  turning: readonly Way[];
 }
 
-export const webAccessStore = createStore<State>()(() => ({ access: { url: null, wifi: SHUT, tailscale: SHUT, devices: [] }, busy: false, turning: null }));
+export const webAccessStore = createStore<State>()(() => ({ access: { url: null, wifi: SHUT, tailscale: SHUT, devices: [] }, busy: false, turning: [] }));
 export const useWebAccess = <T>(pick: (state: State) => T): T => useStore(webAccessStore, pick);
 
 let unfeed: (() => void) | null = null;
@@ -51,7 +51,8 @@ function readCanvases() {
   for (const workspace of workspacesStore.getState().workspaces.filter(isCanvas)) loadScene(workspace.id).catch((error: unknown) => console.warn("a canvas could not be read", error));
 }
 
-async function start() {
+/** Turns web access on. `stands`: whether the press it is for still does, once the engine is there. */
+async function start(stands: () => boolean) {
   // The engine first: the server's session is issued on the one that runs; and the gate answered before a page asks.
   await Promise.all([connected(), answerClientGate()]);
   hearing ??= onWebAccessTold(({ page, message }) => {
@@ -59,61 +60,97 @@ async function start() {
     else answerPage(page, message);
   });
   await hearing;
+  if (!stands()) return;
   readCanvases();
-  show(await webAccessStart());
+  const access = await webAccessStart();
+  // Turned off meanwhile: what was closed then is closed again.
+  show(stands() ? access : await webAccessStop());
 }
 
 /** What the person left on, at the app's start. The Wi-Fi opens again only on the network they turned it on for. */
-async function startAsLeft() {
-  await start();
-  for (const way of ["wifi", "tailscale"] as const) if ((await getSetting<unknown>(FAR[way])) === true) show(await webAccessReach(way, true, false));
+async function startAsLeft(stands: () => boolean) {
+  await start(stands);
+  for (const way of ["wifi", "tailscale"] as const) {
+    // Each by itself, as a press is: Tailscale's seconds hold up nothing else.
+    if ((await getSetting<unknown>(FAR[way])) === true && stands()) void turn(way, true, async () => show(await webAccessReach(way, true, false)), reachFailed(way, true));
+  }
 }
 
-/** One change at a time: a second press while one goes on does nothing. */
-async function change(run: () => Promise<void>, failed: string, turning: Way | null = null) {
-  if (webAccessStore.getState().busy) return;
-  webAccessStore.setState({ busy: true, turning });
+const reachFailed = (way: FarWay, on: boolean) => {
+  const t = messages(webAccessMessages);
+  return t[on ? "reachNotOn" : "reachNotOff"](t.ways[way]);
+};
+
+/** The last press on each switch: what an earlier one still brings back does not count any more. */
+const presses: Record<Way, number> = { pc: 0, wifi: 0, tailscale: 0 };
+
+/**
+ * One switch turned. Off goes through at once, whatever is still opening, its own way included; on waits for nothing but
+ * is pressed once. `run` is told whether its press still stands.
+ */
+async function turn(way: Way, on: boolean, run: (stands: () => boolean) => Promise<void>, failed: string) {
+  if (on && webAccessStore.getState().turning.includes(way)) return;
+  const press = ++presses[way];
+  const stands = () => presses[way] === press;
+  const turning = (now: boolean) => webAccessStore.setState((s) => ({ turning: [...s.turning.filter((w) => w !== way), ...(now ? [way] : [])] }));
+  turning(on);
   try {
-    await run();
+    await run(stands);
   } catch (error) {
-    toastError(failed, { error });
+    if (stands()) toastError(failed, { error });
   } finally {
-    webAccessStore.setState({ busy: false, turning: null });
+    if (stands()) turning(false);
   }
 }
 
 export const setWebAccess = (on: boolean) =>
-  change(
-    async () => {
-      if (on) await start();
+  turn(
+    "pc",
+    on,
+    async (stands) => {
+      if (on) await start(stands);
       else {
+        // What is opening from other devices is called off with it.
+        presses.wifi++;
+        presses.tailscale++;
+        webAccessStore.setState({ turning: [] });
         show(await webAccessStop());
         // Turned on again, it is on this PC alone: reaching further is always a press of its own.
         for (const key of Object.values(FAR)) await setSetting(key, false);
       }
-      await setSetting(KEY, on);
+      if (stands()) await setSetting(KEY, on);
     },
     messages(webAccessMessages)[on ? "notOn" : "notOff"],
-    "pc",
   );
 
 /** Wi-Fi or Tailscale, by the person's press. Pressed on again on another network, the Wi-Fi is allowed on that one. */
 export const setReach = (way: FarWay, on: boolean) =>
-  change(
-    async () => {
-      show(await webAccessReach(way, on, true));
-      await setSetting(FAR[way], on);
-    },
-    messages(webAccessMessages)[on ? "reachNotOn" : "reachNotOff"](messages(webAccessMessages).ways[way]),
+  turn(
     way,
+    on,
+    async (stands) => {
+      show(await webAccessReach(way, on, true));
+      if (stands()) await setSetting(FAR[way], on);
+    },
+    reachFailed(way, on),
   );
 
-export const forgetBrowser = (id: string) => change(async () => show(await webAccessForget(id)), messages(webAccessMessages).notRemoved);
+export const forgetBrowser = async (id: string) => {
+  if (webAccessStore.getState().busy) return;
+  webAccessStore.setState({ busy: true });
+  try {
+    show(await webAccessForget(id));
+  } catch (error) {
+    toastError(messages(webAccessMessages).notRemoved, { error });
+  } finally {
+    webAccessStore.setState({ busy: false });
+  }
+};
 
 /** For the app's life: on again at its start when the person left it on, and on the new engine when that restarts. */
 export function installWebAccess(): void {
   getSetting<unknown>(KEY).then(
-    (on) => (on === true ? change(startAsLeft, messages(webAccessMessages).notOn, "pc") : undefined),
+    (on) => (on === true ? turn("pc", true, startAsLeft, messages(webAccessMessages).notOn) : undefined),
     (error: unknown) => console.warn("web access setting not read", error),
   );
   let seen = engineLink.connection;

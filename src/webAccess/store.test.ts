@@ -37,7 +37,7 @@ const on = { ...off, url: "http://dummyplane.localhost:4680" };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  webAccessStore.setState({ access: off, busy: false, turning: null });
+  webAccessStore.setState({ access: off, busy: false, turning: [] });
   ipc.webAccessStart.mockResolvedValue(on);
   ipc.webAccessStop.mockResolvedValue(off);
 });
@@ -52,7 +52,7 @@ it("stays off at the start until the person turned it on", async () => {
 
 it("turned on, it tells the pages what stands and is kept; off, it is forgotten", async () => {
   await setWebAccess(true);
-  expect(webAccessStore.getState()).toEqual({ access: on, busy: false, turning: null });
+  expect(webAccessStore.getState()).toEqual({ access: on, busy: false, turning: [] });
   expect(ipc.webAccessSay.mock.calls.map(([message]: unknown[]) => (message as { dp: string }).dp)).toEqual(["theme", "words", "browser", "agents"]);
   expect(db.setSetting).toHaveBeenLastCalledWith("webAccess.on", true);
   await setWebAccess(false);
@@ -77,6 +77,36 @@ it("reaches other devices by a press alone, and turned off and on is on this PC 
   expect(ipc.webAccessReach).not.toHaveBeenCalled();
 });
 
+it("closes the Wi-Fi at once while Tailscale is still opening", async () => {
+  await setWebAccess(true);
+  let opened = (_: unknown) => {};
+  ipc.webAccessReach.mockImplementation((way: string, wanted: boolean) => (way === "tailscale" && wanted ? new Promise((done) => (opened = done)) : Promise.resolve(on)));
+  const opening = setReach("tailscale", true);
+  expect(webAccessStore.getState().turning).toEqual(["tailscale"]);
+  await setReach("wifi", false);
+  expect(ipc.webAccessReach).toHaveBeenLastCalledWith("wifi", false, true);
+  expect(db.setSetting).toHaveBeenLastCalledWith("webAccess.wifi", false);
+  // Called off itself while it opens: its late end neither keeps it on nor shows it turning.
+  await setReach("tailscale", false);
+  expect(webAccessStore.getState().turning).toEqual([]);
+  opened(on);
+  await opening;
+  expect(db.setSetting).not.toHaveBeenCalledWith("webAccess.tailscale", true);
+});
+
+it("turned off while it starts, it stays off", async () => {
+  let started = (_: unknown) => {};
+  ipc.webAccessStart.mockReturnValue(new Promise((done) => (started = done)));
+  const starting = setWebAccess(true);
+  await vi.waitFor(() => expect(ipc.webAccessStart).toHaveBeenCalled());
+  await setWebAccess(false);
+  started(on);
+  await starting;
+  expect(ipc.webAccessStop).toHaveBeenCalledTimes(2);
+  expect(webAccessStore.getState()).toEqual({ access: off, busy: false, turning: [] });
+  expect(db.setSetting).not.toHaveBeenCalledWith("webAccess.on", true);
+});
+
 it("at the app's start, puts back what was left on, not as a press", async () => {
   db.getSetting.mockImplementation((key: string) => Promise.resolve(key !== "webAccess.wifi"));
   ipc.webAccessReach.mockResolvedValue(on);
@@ -89,7 +119,7 @@ it("not turned on, it says so and is not kept as on", async () => {
   ipc.webAccessStart.mockRejectedValue(new Error("ports in use"));
   await setWebAccess(true);
   expect(toastError).toHaveBeenCalledTimes(1);
-  expect(webAccessStore.getState()).toEqual({ access: off, busy: false, turning: null });
+  expect(webAccessStore.getState()).toEqual({ access: off, busy: false, turning: [] });
   expect(db.setSetting).not.toHaveBeenCalled();
 });
 

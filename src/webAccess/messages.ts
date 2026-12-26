@@ -15,7 +15,7 @@ export const webAccessMessages = defineMessages({
   farRisk: "A paired device can control your agents and run commands on this PC. Pair only your own.",
   ways: { pc: "This PC", wifi: "Wi-Fi", tailscale: "Tailscale" },
   wifiHint: "For devices on the same network as this PC",
-  wifiRisk: "Wi-Fi access is not encrypted: someone on that network could read your chats, or take over a paired device and run commands on this PC",
+  wifiRisk: "Wi-Fi access is not encrypted: someone on that network could read your chats, or take over a paired device and run commands on this PC. A paired device's sign-in can also be read on any other network it joins.",
   tailscaleHint: "Encrypted, for devices on your Tailscale network, wherever they are",
   opening: "Opening…",
   problems: {
