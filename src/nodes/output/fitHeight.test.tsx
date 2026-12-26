@@ -206,6 +206,20 @@ describe("following the content", () => {
     expect(updateScene.mock.calls[0][0].elements[0].height).toBe(OUTPUT_CHROME + 300);
   });
 
+  it("keeps its height while nothing is drawn yet (the kit is loading), and fits once something is", () => {
+    vi.useFakeTimers();
+    let drawn = 0;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => drawn });
+    mount(<Follow on />);
+    act(() => observers[0]());
+    act(() => void vi.advanceTimersByTime(SETTLE_MS * 3));
+    expect(updateScene).not.toHaveBeenCalled();
+    drawn = 300;
+    act(() => observers[0]());
+    act(() => void vi.advanceTimersByTime(SETTLE_MS));
+    expect(updateScene.mock.calls[0][0].elements[0].height).toBe(OUTPUT_CHROME + 300);
+  });
+
   it("does not watch while it is off (the kit is loading, the node is hidden), and lets go when it is turned off", () => {
     mount(<Follow on={false} />);
     expect(observers).toHaveLength(0);
