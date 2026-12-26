@@ -7,8 +7,8 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { messages, useMessages } from "@/i18n";
 import { logError, toastError } from "@/lib/errorToast";
 import { splitStore, useSplitDragging } from "@/lib/split";
-import { useLaneOccupied, useWindowWidth } from "@/shell/lane";
-import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
+import { useWindowWidth } from "@/shell/lane";
+import { DOCK_RIGHT } from "@/shell/layout";
 import { loadScene } from "@/canvas/sceneCache";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
@@ -20,10 +20,10 @@ import { chatMessages } from "../messages";
 import { ChatDock } from "../terminal/ChatDock";
 import { useDock } from "../terminal/dock";
 import { ChatSide } from "../side/ChatSide";
-import { SideBar } from "../side/SideBar";
+import { AroundInPage } from "./Around";
 import { useSide } from "../side/sideStore";
 import { useListKey } from "../useListKey";
-import { connectClient, nodeOnPage, pageThreadStore, pathOfThread, tellClient } from "./bridge";
+import { clientTiedStore, connectClient, nodeOnPage, pageThreadStore, pathOfThread, tellClient } from "./bridge";
 import { keptFolds, keptSidebarHidden, layoutHash, widthsOf } from "./layout";
 import { FramedBrowser } from "./FramedBrowser";
 
@@ -113,9 +113,8 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const around = useNodes(() => (pageThread === undefined ? nodeId : nodeOnPage(pageThread)));
   // While one of the app's own edges (the terminals') is dragged, the page under the pointer does not take it.
   const dragging = useSplitDragging();
-  const place = workArea(useLaneOccupied());
   const t = useMessages(chatMessages);
-  const side = useSide(useWindowWidth() - place.right - FLOAT_INSET, PAGE_LEAST);
+  const side = useSide(useWindowWidth() - DOCK_RIGHT, PAGE_LEAST);
   useEffect(() => void openChatClient(), []);
   // The client lists the cards of every canvas of the project, as the own list does: those not opened yet are read too.
   const workspaces = useWorkspaces((s) => s.workspaces);
@@ -131,6 +130,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   // Once the page has drawn, its own opaque ground covers the pane: the pane's blur, unseen, is dropped then, as it would
   // be drawn again on every frame the page moves (index.css, [data-page-shown]).
   const [pageShown, setPageShown] = useState(false);
+  const tied = useStore(clientTiedStore, (s) => s.tied);
   useEffect(() => {
     if (!src || !iframe.current || !page || page === "off") return;
     return connectClient(iframe.current, src, page.environmentId);
@@ -142,16 +142,25 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   // No client built: the own view, as if the switch were off.
   if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
   return (
-    <div className="absolute inset-0 z-20 flex" style={{ gap: FLOAT_INSET, paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
-      <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown ? "" : undefined} className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+    // The columns of the docked frame (ProjectView, `[data-chat-frame]`): the page, T3's own layout whole, and beside it
+    // the app's panel of what stands around the agent. No bar of the app's over the page: its controls stand in T3's
+    // own header (`./Around.tsx`).
+    <div className="flex h-full w-full min-w-0">
+      <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown && tied ? "" : undefined} className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <UnlessDamaged>
           <SidebarKey />
-          <SideBar nodeId={around} side={side} agent />
+          <AroundInPage nodeId={around} threadId={pageThread ?? null} side={side} />
           {src ? (
             // The app's own browser lies over T3's right panel, placed in the frame's own coordinates: the two share a box
             // that holds nothing else, whatever stands over the page (`./FramedBrowser.tsx`).
             <div data-client-frame="" className="relative flex min-h-0 w-full flex-1 flex-col">
-              <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
+              {/* Until the page is tied it draws T3's own start (a black page): the frame's ground stands there, and the page comes in on it. */}
+              {!tied && (
+                <div className="absolute inset-0 flex">
+                  <Busy text={t.link.connecting} />
+                </div>
+              )}
+              <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 transition-opacity duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none ${tied ? "" : "opacity-0"} ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
               <FramedBrowser />
             </div>
           ) : error !== null ? (
