@@ -11,6 +11,7 @@ import { notesClearOfNodes, settleNotes } from "@/nodes/note/link";
 import { forgetSaving, keepSaving } from "@/store/keepSaving";
 import { nodesStore } from "@/store/nodes";
 import { withFoldedDrawingsShown } from "./groups";
+import { withHeavyDrawingsPlain } from "./heavyDrawings";
 import { liveNodeIds, type SavedAppState } from "./sceneSync";
 
 export interface LoadedScene {
@@ -63,7 +64,7 @@ async function readScene(workspaceId: string): Promise<LoadedScene> {
       // A subagent's node lives only as long as its session: a stored one has ended, so it goes first.
       // Then wires saved before they were elbowed are elbowed, between the ends that remain, before Excalidraw restores them;
       // and a family's group saved before its layout was what it is now comes out right at once (@/agents/families).
-      elements: data.elementsJson ? familiesSettled(elbowWires(withoutSubagents(JSON.parse(data.elementsJson) as ExcalidrawElement[]))) : [],
+      elements: data.elementsJson ? familiesSettled(elbowWires(withoutSubagents(withHeavyDrawingsPlain(JSON.parse(data.elementsJson) as ExcalidrawElement[])))) : [],
       appState: data.appStateJson ? (JSON.parse(data.appStateJson) as SavedAppState) : {},
       files,
     },

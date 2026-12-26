@@ -110,6 +110,7 @@ export const followerMessages = defineMessages({
     delete: "Delete",
     tooMany: "That is too much to change at once from a browser: 200 things at most",
     tooLong: "This drawing is too long to send",
+    tooLarge: "This drawing is too large, or its lines too thin: 100,000 wide and high at most",
     agentsOne: "Close agents one at a time",
     onPc: "Only the PC can delete this",
     groupKept: "Ungroup it, or close its agents one at a time",

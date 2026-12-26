@@ -150,3 +150,14 @@ export const PIECE_POINTS = 1_000;
 export const PIECES_MOST = 50;
 /** The most elements one edit names. */
 export const ELEMENTS_MOST = 200;
+
+/** The widest and highest a drawing is made: one far larger takes seconds and gigabytes to draw, on every screen that shows it. */
+export const DRAWING_MOST = 100_000;
+/** The thinnest line, which says how close the lines of a hatching are. The same two as in `edits.rs`. */
+export const STROKE_LEAST = 0.5;
+/** The least a node or a group is resized to: under it, nothing of it can be seen or taken hold of. A minimized agent is higher. */
+export const NODE_LEAST = 40;
+
+/** Whether a drawing is of a size that any screen draws at once. */
+export const isDrawable = ({ width, height, strokeWidth, points = [] }: Pick<Drawing, "width" | "height" | "strokeWidth" | "points">): boolean =>
+  Math.max(Math.abs(width), Math.abs(height)) <= DRAWING_MOST && !(strokeWidth < STROKE_LEAST) && points.every(([x, y]) => Math.abs(x) <= DRAWING_MOST && Math.abs(y) <= DRAWING_MOST);

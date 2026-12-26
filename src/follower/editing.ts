@@ -8,7 +8,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { createStore, useStore } from "zustand";
 import { changesOf, differs, isDrawing, sendable } from "./canvasEdits";
-import { ELEMENTS_MOST } from "./editWire";
+import { ELEMENTS_MOST, isDrawable } from "./editWire";
 import { makeEdit, noticeEdit } from "./edits";
 import { followerMessages } from "./messages";
 import type { CanvasCopy } from "./mirror";
@@ -97,8 +97,9 @@ export function createCanvasEditing(canvasId: string, api: Api, make: typeof mak
       return;
     }
     const batches = sendable(drawings);
-    if (count > ELEMENTS_MOST || !batches || run === null) {
-      noticeEdit(!batches ? followerMessages.edits.tooLong : followerMessages.edits.tooMany);
+    const drawable = drawings.every(isDrawable);
+    if (count > ELEMENTS_MOST || !batches || !drawable || run === null) {
+      noticeEdit(!drawable ? followerMessages.edits.tooLarge : !batches ? followerMessages.edits.tooLong : followerMessages.edits.tooMany);
       return give();
     }
     // By the version the hand took them from: one the window changed since is its own to keep.

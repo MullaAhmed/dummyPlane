@@ -10,6 +10,8 @@ export const editMessages = defineMessages({
   notYours: "Only drawings are changed or erased this way",
   locked: "It is locked on the PC",
   tooLong: "This drawing is too long to send",
+  tooLarge: "This drawing is too large, or its lines too thin: 100,000 wide and high at most",
+  tooSmall: "It cannot be made that small",
   notGrouped: "These cannot be put in one group",
   hostGone: "Its agent is not on this canvas any more",
   boardGone: "This board is not on its canvas any more",

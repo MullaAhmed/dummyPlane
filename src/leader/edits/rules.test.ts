@@ -381,3 +381,27 @@ it("a group is named on one line, over a name that was not", async () => {
   expect(await world.make("nameGroup", { ...at(), groupId: "g", name: "New\nname", was: "Old name" })).toEqual(done);
   expect(element("g")).toMatchObject({ name: "New name" });
 });
+
+describe("sizes", () => {
+  it("a drawing is not made too large nor its lines too thin, and one saved so is moved and erased", async () => {
+    for (const more of [{ width: 100_001 }, { height: 1e7 }, { strokeWidth: 0.01 }]) expect(await world.make("draw", { ...at(), drawings: [shape("big", more)] })).toEqual(refused(t.tooLarge));
+    expect(await world.make("draw", { ...at(), drawings: [shape("big", { type: "line", points: [[0, 0], [100_001, 0]] })] })).toEqual(refused(t.tooLarge));
+    expect(await world.make("draw", { ...at(), drawings: [shape("big", { width: 100_000, height: 100_000, strokeWidth: 0.5 })] })).toEqual(done);
+
+    const scene = sceneAccess("w")!;
+    scene.write([...scene.elements(), { ...element("line"), id: "saved", width: 1e7, height: 1e7 } as ExcalidrawElement], { undoable: false });
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 2);
+    expect(await world.make("place", { ...at(), spots: [spot("saved", { x: 40 })] })).toEqual(done);
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 2);
+    expect(await world.make("erase", { ...at(), ids: ["saved"] })).toEqual(done);
+  });
+
+  it("a node is not made too small to be seen, and one that is so is moved", async () => {
+    expect(await world.make("place", { ...at(), spots: [spot(ids.agent, { width: 0, height: 0 })] })).toEqual(refused(t.tooSmall));
+    expect(await world.make("place", { ...at(), spots: [spot(ids.agent, { height: 39 })] })).toEqual(refused(t.tooSmall));
+    const scene = sceneAccess("w")!;
+    scene.write(scene.elements().map((e) => (e.id === ids.other ? ({ ...e, width: 10, height: 10, version: e.version + 1 } as ExcalidrawElement) : e)), { undoable: false });
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 2);
+    expect(await world.make("place", { ...at(), spots: [spot(ids.other, { x: 3000 })] })).toEqual(done);
+  });
+});

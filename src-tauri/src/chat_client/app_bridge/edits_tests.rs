@@ -155,6 +155,39 @@ fn a_drawing_is_nothing_but_a_drawing() {
     assert!(judge("draw", with("pieces", json!(50)), &|_| true).is_ok());
 }
 
+/// The same limits as in `editWire.ts`.
+#[test]
+fn a_drawing_is_of_a_size_that_any_screen_draws() {
+    let with = |key: &str, value: Value| {
+        let mut one = drawing();
+        one[key] = value;
+        json!({ "canvasId": "c", "run": ID, "seq": 7, "drawings": [one] })
+    };
+    for (key, most, over) in [
+        ("width", json!(100_000.0), json!(100_001.0)),
+        ("height", json!(100_000.0), json!(10_000_000.0)),
+        ("strokeWidth", json!(0.5), json!(0.01)),
+        (
+            "points",
+            json!([[0.0, 0.0], [-100_000.0, 1.0]]),
+            json!([[0.0, 0.0], [0.0, -100_001.0]]),
+        ),
+    ] {
+        assert!(judge("draw", with(key, most), &|_| true).is_ok(), "{key}");
+        let error = judge("draw", with(key, over), &|_| true).unwrap_err();
+        assert_eq!(error.kind, "arguments", "{key}");
+        assert!(error.message.contains("too large"), "{key}: {error:?}");
+    }
+    let points =
+        |far: f64| json!({ "drawing": "d", "piece": 0, "points": [[far, 0.0]], "pressures": [] });
+    assert!(judge("points", points(100_000.0), &|_| true).is_ok());
+    assert_eq!(refused("points", points(100_001.0)), "arguments");
+    // One saved larger is still moved.
+    let spot = json!({ "id": "n", "x": 0.0, "y": 0.0, "width": 10_000_000.0, "height": 200.0, "frame": null });
+    let args = json!({ "canvasId": "c", "run": ID, "seq": 7, "spots": [spot] });
+    assert!(judge("place", args, &|_| true).is_ok());
+}
+
 #[test]
 fn no_edit_closes_an_agent_names_a_repository_or_holds_too_much() {
     for edit in [

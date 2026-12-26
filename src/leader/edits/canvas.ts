@@ -13,7 +13,7 @@ import { withNewNest } from "@/agents/nests";
 import { isWire } from "@/agents/wires";
 import { groupInfoOf } from "@/canvas/groups";
 import { canvasTopic } from "@/follower/doc";
-import type { Drawing, EditArgs, Hold, Spot } from "@/follower/editWire";
+import { isDrawable, NODE_LEAST, type Drawing, type EditArgs, type Hold, type Spot } from "@/follower/editWire";
 import { oneLine } from "@/lib/oneLine";
 import { projectIdOf, workspaceOf } from "@/store/places";
 import { Refused, type Browser } from "../acts/run";
@@ -122,6 +122,8 @@ export function place(args: EditArgs["place"], editing: Editing): Done {
     if (element.locked) throw new Refused(t.locked);
     // A drawing's size is in its points or its letters: `draw` changes it.
     if (isDrawing(element) && (element.width !== spot.width || element.height !== spot.height)) throw new Refused(t.notYours);
+    // One that is as small already is still moved.
+    if ((spot.width < NODE_LEAST && spot.width !== element.width) || (spot.height < NODE_LEAST && spot.height !== element.height)) throw new Refused(t.tooSmall);
     if (spot.frame !== null && spot.frame !== element.frameId && !takesMembers(byId.get(spot.frame))) throw new Refused(t.gone);
     spots.set(spot.id, spot);
   }
@@ -213,6 +215,7 @@ export function draw(args: EditArgs["draw"], editing: Editing): Done {
     if (was?.locked) throw new Refused(t.locked);
     const points = drawing.pieces ? editing.points(drawing.id, drawing.pieces) : { points: drawing.points ?? [], pressures: drawing.pressures ?? [] };
     if (!points || (ofPoints.has(drawing.type) && points.points.length < 1)) throw new Refused(t.tooLong);
+    if (!isDrawable({ ...drawing, points: points.points })) throw new Refused(t.tooLarge);
     // A group that went meanwhile: it stands where it was drawn, in none.
     const frame = drawing.frame !== null && takesMembers(byId.get(drawing.frame)) ? drawing.frame : null;
     made.set(drawing.id, drawn({ ...drawing, frame }, was, points));

@@ -14,6 +14,9 @@ use super::acts::{ActId, Name};
 const PIECE_POINTS: usize = 1_000;
 const PIECES_MOST: u32 = 50;
 const ELEMENTS_MOST: usize = 200;
+/// The widest and highest a drawing is made, and its thinnest line: a hatching of 10,000,000 takes 5 s and 3 GB to draw.
+const DRAWING_MOST: f64 = 100_000.0;
+const STROKE_LEAST: f64 = 0.5;
 /// Farther than any canvas goes, and near enough that the arithmetic on it stays right.
 const FARTHEST: f64 = 10_000_000.0;
 
@@ -449,6 +452,25 @@ pub enum Edit {
     },
 }
 
+fn is_near(points: &[[Number; 2]]) -> bool {
+    points
+        .iter()
+        .flatten()
+        .all(|number| number.0.abs() <= DRAWING_MOST)
+}
+
+impl Drawing {
+    /// Whether any screen draws it at once. Not asked of a `place`: what was saved larger is still moved, and the window
+    /// judges the rest of it, as it knows what stands there.
+    fn is_drawable(&self) -> bool {
+        let size = |length: &Length| length.0.0;
+        size(&self.width) <= DRAWING_MOST
+            && size(&self.height) <= DRAWING_MOST
+            && size(&self.stroke_width) >= STROKE_LEAST
+            && self.points.as_deref().is_none_or(is_near)
+    }
+}
+
 /// The edit `edit` with `args`, when it is one and this browser may.
 pub fn judge(edit: &str, args: Value, may: &dyn Fn(Right) -> bool) -> Result<Edit, CallError> {
     if !may(Right::App) {
@@ -459,6 +481,17 @@ pub fn judge(edit: &str, args: Value, may: &dyn Fn(Right) -> bool) -> Result<Edi
             kind: "arguments",
             message: err.to_string(),
         })?;
+    let drawable = match &read {
+        Edit::Draw { drawings, .. } => drawings.iter().all(Drawing::is_drawable),
+        Edit::Points { points, .. } => is_near(points),
+        _ => true,
+    };
+    if !drawable {
+        return Err(CallError::door(
+            "arguments",
+            "This drawing is too large, or its lines too thin: 100,000 wide and high at most.",
+        ));
+    }
     let fits = match &read {
         Edit::Place { spots, .. } => (1..=ELEMENTS_MOST).contains(&spots.len()),
         Edit::Draw { drawings, .. } => {
