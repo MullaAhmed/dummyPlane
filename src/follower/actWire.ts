@@ -21,7 +21,6 @@ export interface SettingValues {
   "ui.copyOnSelect": boolean;
   "canvas.autoArrange": boolean;
   "canvas.arrangeLayout": ArrangeLayout;
-  "notifications.native": boolean;
   "notifications.follow": boolean;
   "notifications.finish": boolean;
   "notifications.cornerWidget": boolean;

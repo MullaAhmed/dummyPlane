@@ -17,6 +17,7 @@ import { AccentButton, IconButton } from "@/shell/buttons";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { baseName } from "@/studio/tree";
 import { commit, discard, NotChanged, push, switchTo } from "./changes";
+import { AskFirst } from "./Editor";
 import { followerMessages } from "./messages";
 import { ListRow, Page, PaneHead, PaneNote } from "./Page";
 import { useRead } from "./useRead";
@@ -33,7 +34,7 @@ function problemOf(doing: GitDoing, error: unknown): GitProblem {
 }
 
 /** What changed in the project's folder: not committed yet, where it is committed, pushed and discarded, or since its branch left the default one. */
-export function ChangesView({ projectId, folder }: { projectId: string; folder: string }) {
+export function ChangesView({ projectId, folder, atWork = 0 }: { projectId: string; folder: string; /** How many of the project's agents work now. */ atWork?: number }) {
   const t = followerMessages.changes;
   const [whole, setWhole] = useState(false);
   const [path, setPath] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export function ChangesView({ projectId, folder }: { projectId: string; folder: 
           {changes.state === "loading" && <p className="p-4 text-(length:--text-ui) text-dp-text-2">{followerMessages.loading}</p>}
           {changes.state === "error" && <InlineProblem place="list" title={t.failed} error={changes.error} action={{ label: followerMessages.states.retry, onClick: changes.again }} />}
           {against === null && repo.state === "ready" ? (
-            <Working projectId={projectId} folder={folder} repo={repo.value} path={path} onPick={setPath} again={repo.again} />
+            <Working projectId={projectId} folder={folder} atWork={atWork} repo={repo.value} path={path} onPick={setPath} again={repo.again} />
           ) : (
             changes.state === "ready" && (
               <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
@@ -99,7 +100,7 @@ const FileRow = ({ file, on, onPick }: { file: ChangedFile; on: boolean; onPick:
 );
 
 /** What is not committed yet, with the git window's buttons: each acts on what is shown here, and is refused when that moved. */
-function Working({ projectId, folder, repo, path, onPick, again }: { projectId: string; folder: string; repo: BrowserState; path: string | null; onPick: (path: string) => void; again: () => Promise<void> }) {
+function Working({ projectId, folder, atWork, repo, path, onPick, again }: { projectId: string; folder: string; atWork: number; repo: BrowserState; path: string | null; onPick: (path: string) => void; again: () => Promise<void> }) {
   const t = followerMessages.changes;
   const words = useMessages(gitMessages);
   // What is left out, not what is in: a new file arrives checked.
@@ -107,6 +108,7 @@ function Working({ projectId, folder, repo, path, onPick, again }: { projectId: 
   const [message, setMessage] = useState("");
   const [going, setGoing] = useState<GitDoing["what"] | null>(null);
   const [asking, setAsking] = useState<{ file: ChangedFile; stamp: string } | null>(null);
+  const [toBranch, setToBranch] = useState<string | null>(null);
   const [problem, setProblem] = useState<GitProblem | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const { files } = repo;
@@ -160,6 +162,11 @@ function Working({ projectId, folder, repo, path, onPick, again }: { projectId: 
       </>
     );
   const target = repo.pushTo;
+  const goTo = (branch: string) =>
+    run({ what: "switch", branch }, async () => {
+      await switchTo(projectId, branch);
+      return words.branch.switched(branch);
+    });
   return (
     <>
       <div className="flex shrink-0 items-center gap-2 border-b border-dp-line px-3 py-2">
@@ -167,12 +174,7 @@ function Working({ projectId, folder, repo, path, onPick, again }: { projectId: 
           path={folder}
           branch={repo.branch}
           onFailure={setProblem}
-          switchTo={(branch) =>
-            run({ what: "switch", branch }, async () => {
-              await switchTo(projectId, branch);
-              return words.branch.switched(branch);
-            })
-          }
+          switchTo={async (branch) => (atWork > 0 ? setToBranch(branch) : goTo(branch))}
         />
         <span className="ml-auto min-w-0 shrink-0">
           <PushButton
@@ -190,6 +192,7 @@ function Working({ projectId, folder, repo, path, onPick, again }: { projectId: 
           />
         </span>
       </div>
+      {target && repo.ahead > 0 && <p className="shrink-0 px-4 pt-2 text-xs text-dp-text-2">{t.pushGoes}</p>}
       {problem && <InlineProblem place="band" title={problem.title} next={problem.next} error={problem.line} />}
       {said && (
         <p role="status" className="shrink-0 px-4 py-2 text-xs text-dp-text-2">
@@ -211,6 +214,7 @@ function Working({ projectId, folder, repo, path, onPick, again }: { projectId: 
       {files.length > 0 && (
         <div className="grid shrink-0 gap-2 border-t border-dp-line p-2">
           <Textarea aria-label={words.changes.messageLabel} placeholder={words.changes.messagePlaceholder} value={message} rows={3} onChange={(event) => setMessage(event.target.value)} className="min-h-0 resize-none rounded-md px-2 py-1.5 text-xs field-sizing-fixed md:text-xs" />
+          <p className="px-1 text-xs text-dp-text-2">{t.commitRuns}</p>
           <GreyedHint label={going !== null ? null : chosen.length === 0 ? words.changes.needFile : !message.trim() ? words.changes.needMessage : null} side="top" className="cursor-not-allowed [&>button]:w-full">
             <AccentButton
               disabled={going !== null || chosen.length === 0 || !message.trim()}
@@ -227,6 +231,18 @@ function Working({ projectId, folder, repo, path, onPick, again }: { projectId: 
             </AccentButton>
           </GreyedHint>
         </div>
+      )}
+      {toBranch !== null && (
+        <AskFirst
+          title={t.switchTo(toBranch)}
+          body={t.switchUnder(atWork)}
+          yes={t.switchYes}
+          onNo={() => setToBranch(null)}
+          onYes={() => {
+            setToBranch(null);
+            void goTo(toBranch);
+          }}
+        />
       )}
       {/* The change the question was asked about: one that moved meanwhile is refused by its stamp. */}
       <DiscardDialog

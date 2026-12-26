@@ -129,6 +129,23 @@ describe("a repository", () => {
     expect(made("repo_push")).toMatchObject([{ head: "f00" }]);
   });
 
+  it("says what a commit and a push do on the PC, and asks before a switch under agents at work", async () => {
+    answers.repo_branches = () => ["main", "fix"];
+    await show(<ChangesView projectId="p" folder="C:/p" atWork={2} />);
+    for (const words of ["hooks run on the PC", "pushed from the PC"]) expect(box.textContent).toContain(words);
+    const pick = async () => {
+      await act(async () => void document.querySelector('[aria-label="Switch branch"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((one) => one.textContent === "fix")!.click());
+    };
+    await pick();
+    expect(document.body.textContent).toContain("2 agents are at work");
+    await press("Cancel");
+    expect(made("repo_switch")).toEqual([]);
+    await pick();
+    await press("Switch");
+    expect(made("repo_switch")).toEqual([{ projectId: "p", branch: "fix" }]);
+  });
+
   it("is asked about before a discard, whose answer is for the change it showed", async () => {
     await show(<ChangesView projectId="p" folder="C:/p" />);
     await press("Discard src/a.ts");

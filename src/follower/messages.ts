@@ -103,7 +103,8 @@ export const followerMessages = defineMessages({
     long: (lines: number) => `Only the first ${lines.toLocaleString("en")} lines are shown`,
     refresh: "Read again",
     edit: "Edit",
-    atPc: "Changed on the PC only: it sets up agents",
+    atPc: "Changed on the PC only: it sets up agents, or runs by itself",
+    agentsRead: "Agents follow what this file says",
   },
   /** A text being changed: a file, a note, the instructions, a skill. */
   edit: {
@@ -139,12 +140,18 @@ export const followerMessages = defineMessages({
     fileFailed: "This change could not be read",
     binary: "A binary file: nothing to show",
     count: (count: number) => plural(count, "file", "files"),
+    commitRuns: "The repository's hooks run on the PC",
+    pushGoes: "It is pushed from the PC, with the sign-in git has there",
+    switchTo: (branch: string) => `Switch to ${branch}?`,
+    switchUnder: (working: number) => `${plural(working, "agent is", "agents are")} at work in this project: the files change under those that use this folder`,
+    switchYes: "Switch",
     above: "The repository is larger than this project: commit, push and switch on the PC",
   },
   memory: {
     instructions: "Instructions",
     noInstructions: "No instructions for this project",
     learned: "Learned by agents",
+    agentsRead: "Agents of this project read this",
     noLearned: "Nothing learned yet",
     notes: "Notes",
     noNotes: "No note",

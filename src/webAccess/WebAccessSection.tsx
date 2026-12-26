@@ -241,6 +241,7 @@ function ReachRows({ way, hint, risk, access, turning, shown, onReach, onCopy, o
                 <p data-pairing-link="" className="font-mono text-xs leading-5 break-all text-dp-text-2 select-text">
                   {link.link.url}
                 </p>
+                <p className={SETTING_HINT}>{t.gives}</p>
                 <p className={SETTING_HINT}>{t.once}</p>
               </>
             )}

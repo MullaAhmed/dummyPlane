@@ -30,7 +30,6 @@ const READ: { [Key in SettingKey]: (raw: unknown) => SettingValues[Key] } = {
   "ui.copyOnSelect": onUnlessOff,
   "canvas.autoArrange": (raw) => raw === true,
   "canvas.arrangeLayout": readArrangeLayout,
-  "notifications.native": onUnlessOff,
   "notifications.follow": onUnlessOff,
   "notifications.finish": onUnlessOff,
   "notifications.cornerWidget": onUnlessOff,
@@ -76,7 +75,6 @@ function Rows({ now, set }: { now: SettingValues; set: SetOne }) {
         <Pick settingKey="ui.theme" label={labels.theme} hint={hints.theme} now={now["ui.theme"]} options={(Object.keys(PALETTES) as ThemeChoice[]).map((one) => [one, labels.palettes[one]])} set={set} />
       </SettingsGroup>
       <SettingsGroup label={groups.alerts}>
-        {toggle("notifications.native", labels.nativeNotifications, hints.nativeNotifications)}
         {toggle("notifications.follow", labels.followWaiting, hints.followWaiting)}
         {toggle("notifications.finish", labels.finishAlerts, hints.finishAlerts)}
         {toggle("notifications.cornerWidget", labels.cornerWidget, hints.cornerWidget)}

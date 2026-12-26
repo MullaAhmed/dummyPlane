@@ -8,7 +8,7 @@ import { studioRead, studioTree, studioVersion } from "@/ipc/studio";
 import { cn } from "@/lib/utils";
 import { IconButton } from "@/shell/buttons";
 import type { StudioIo } from "@/studio/fileSession";
-import { buildTree, toggle, visibleRows } from "@/studio/tree";
+import { baseName, buildTree, toggle, visibleRows } from "@/studio/tree";
 import { saveFile } from "./changes";
 import { draftOf, dropDraft, hasDraft, useDrafts } from "./drafts";
 import { AskFirst, Editor } from "./Editor";
@@ -22,6 +22,10 @@ const CodeEditor = lazy(() => import("@/studio/CodeEditor").then((m) => ({ defau
 
 /** The rows drawn at once: a search narrows a list that is longer. */
 const MOST_ROWS = 1500;
+
+/** The files agents take their instructions from, in any folder. */
+const AGENTS_READ = new Set(["agents.md", "agents.override.md", "claude.md", "claude.local.md", "gemini.md", "grok.md", "qwen.md", "copilot-instructions.md", ".cursorrules", ".windsurfrules", ".clinerules", ".rules"]);
+const agentsRead = (path: string) => AGENTS_READ.has(baseName(path).toLowerCase());
 
 const draftKey = (projectId: string, path: string) => `file:${projectId}:${path}`;
 
@@ -74,12 +78,17 @@ function OneFile({ projectId, path }: { projectId: string; path: string }) {
   const [editing, setEditing] = useState(() => hasDraft(draftKey(projectId, path)));
   /** Whether the PC lets a browser change it; null until it was read. */
   const [file, setFile] = useState<{ atPc: boolean } | null>(null);
-  const name = <span className="truncate font-mono text-xs text-dp-text-2">{path}</span>;
+  const name = (
+    <>
+      <span className="font-mono text-xs text-dp-text-2">{path}</span>
+      {agentsRead(path) && <span className="ml-3 text-xs text-dp-text-2">{t.agentsRead}</span>}
+    </>
+  );
   if (editing) return <FileEditor projectId={projectId} path={path} title={name} onDone={() => setEditing(false)} />;
   return (
     <>
       <PaneHead>
-        {name}
+        <span className="min-w-0 truncate">{name}</span>
         {file &&
           (file.atPc ? (
             <span className="ml-auto shrink-0 text-xs text-dp-text-2">{t.atPc}</span>
