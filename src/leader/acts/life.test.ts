@@ -59,6 +59,16 @@ describe("a restart", () => {
     expect(relaunched).toEqual([]);
   });
 
+  it("of a browser removed while the PC was asked is dropped", async () => {
+    answerStartsWith(() => {
+      world.paired = [];
+      return Promise.resolve("start");
+    });
+    await world.ask("restart", { nodeId: "cli" });
+    expect(relaunched).toEqual([]);
+    expect(world.told).toEqual([`Chrome on Windows: ${t.asked.restart}, ${t.told.dropped}`]);
+  });
+
   it("of a chat at work is not done: its work is stopped first", async () => {
     world.projection = { runs: [{ id: "run-1", ordinal: 1, status: "running", startedAt: "2026-06-20T00:00:00.000Z" }] };
     expect(await world.ask("restart", { nodeId: "bea" })).toEqual(refused(t.stopFirst));

@@ -48,7 +48,7 @@ it("falls back to a pantheon name for a one-shot command with no title", async (
 it("places nothing when the person gives up at the question on the project's setup", async () => {
   vi.mocked(personMayStart).mockResolvedValueOnce(false);
   expect(await launchAgent("claude", { ...defaultLaunchOptions(), cwd: "C:/example-project" }, { x: 0, y: 0 })).toBeNull();
-  expect(personMayStart).toHaveBeenCalledWith("w1", ["claude"], "C:/example-project");
+  expect(personMayStart).toHaveBeenCalledWith("w1", ["claude"], "C:/example-project", { from: undefined });
   expect(nameForNewAgent).not.toHaveBeenCalled();
   expect(addTerminal).not.toHaveBeenCalled();
 });

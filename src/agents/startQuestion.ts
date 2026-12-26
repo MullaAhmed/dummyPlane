@@ -14,6 +14,13 @@ export interface StartPlace {
   message?: boolean;
 }
 
+/** Who asks for a start, when it is not the person at the PC: a paired browser of theirs. */
+export interface FromBrowser {
+  name: string;
+  /** Whether it is still paired: it may have been removed while its start waited. */
+  stays: () => Promise<boolean>;
+}
+
 /** `start`: approved, started without, or nothing to ask. `cancelled`: the person gave up, nothing starts. */
 export type StartAnswer = "start" | "cancelled";
 

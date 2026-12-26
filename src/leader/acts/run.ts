@@ -2,7 +2,7 @@
  * The window's side of what a browser asks it to do (`@/follower/actWire`): each act is run once, whatever the page sends
  * again, and its page is told how it goes. What an act does is in the files beside this one; which there are, in `./all`.
  */
-import { startShownStore } from "@/agents/startQuestion";
+import { startShownStore, type FromBrowser } from "@/agents/startQuestion";
 import { settled, type Acted, type ActState, type Asked } from "@/follower/actWire";
 import { errorDetail } from "@/lib/errorToast";
 import { actMessages } from "./messages";
@@ -20,6 +20,9 @@ export interface Asking {
   id: string;
   /** Says which project it is about: a question open for it on the PC is then told to the browser. */
   about: (projectId: string | null) => void;
+  /** Given to whatever may wait before it is done. A page that left says nothing of its browser: a closed tab's act goes
+   * on, one of a browser removed since does not. */
+  from: FromBrowser;
 }
 
 /** An act that is not done, with the words the browser shows. */
@@ -42,9 +45,13 @@ export interface ActsDeps {
   run: Run;
   /** This run of the window. */
   epoch: string;
+  /** Whether a browser is still on the list, with the whole app. */
+  isPaired: (browserId: string) => Promise<boolean>;
+  /** An act was not done, as its browser was removed while it waited: no page is there to hear it. */
+  dropped: (browser: Browser, asked: Asked["act"]) => void;
 }
 
-export function createActs({ say, run, epoch }: ActsDeps) {
+export function createActs({ say, run, epoch, isPaired, dropped }: ActsDeps) {
   /** By browser, then id: one browser neither learns nor stops what another asked, nor has it forgotten. */
   const kept = new Map<string, Map<string, Kept>>();
   const of = (browser: Browser) => kept.get(browser.id) ?? kept.set(browser.id, new Map()).get(browser.id)!;
@@ -77,12 +84,21 @@ export function createActs({ say, run, epoch }: ActsDeps) {
       project = projectId;
       look();
     };
+    let removed = false;
+    const from: FromBrowser = {
+      name: browser.name,
+      stays: async () => {
+        removed = !(await isPaired(browser.id));
+        return !removed;
+      },
+    };
     try {
-      const made = await run(asked, { browser, id, about });
+      const made = await run(asked, { browser, id, about, from });
       unhear();
       turn({ state: "done", ...(made ? { made } : {}) });
     } catch (error) {
       unhear();
+      if (removed) dropped(browser, asked.act);
       if (!(error instanceof Refused)) console.warn(`${asked.act}, asked from ${browser.name}, failed`, error);
       turn({ state: "refused", why: error instanceof Refused ? error.message : errorDetail(error) || actMessages.failed });
     }

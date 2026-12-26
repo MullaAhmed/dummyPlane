@@ -1,4 +1,5 @@
 import { personMayStart } from "@/agents/personStart";
+import type { FromBrowser } from "@/agents/startQuestion";
 import { nodesStore, sessionOf } from "@/store/nodes";
 
 /**
@@ -9,10 +10,10 @@ import { nodesStore, sessionOf } from "@/store/nodes";
 export class Undecided extends Error {}
 
 /** Puts that question, the one a start puts, for chat `nodeId`: false when the person gave up, and nothing is sent. */
-export async function personSendsOn(nodeId: string): Promise<boolean> {
+export async function personSendsOn(nodeId: string, from?: FromBrowser): Promise<boolean> {
   const record = nodesStore.getState().nodes[nodeId];
   const cwd = sessionOf(record)?.cwd;
   // Closed meanwhile: there is nobody to ask for.
   if (!record || cwd === undefined) return false;
-  return personMayStart(record.workspaceId, ["claude"], cwd, { message: true });
+  return personMayStart(record.workspaceId, ["claude"], cwd, { message: true, from });
 }

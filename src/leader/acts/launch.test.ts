@@ -55,6 +55,29 @@ it("waits for the PC where what others wrote in the project's setup must be look
   expect(standing()).toHaveLength(3);
 });
 
+it("goes on when its tab was closed while it waited, and not when its browser was removed: the PC says so", async () => {
+  let answer: (given: StartAnswer) => void = () => undefined;
+  answerStartsWith((place) => {
+    startShownStore.setState({ shown: place });
+    return new Promise((resolve) => (answer = resolve));
+  });
+  const leave = async (meanwhile: () => void) => {
+    const asked = world.ask("launch", { canvasId: "b1", agent: "claude" });
+    await vi.waitFor(() => expect(startShownStore.getState().shown).not.toBeNull());
+    // All the window hears, of a tab closed as of a browser removed.
+    world.left();
+    meanwhile();
+    startShownStore.setState({ shown: null });
+    answer("start");
+    await asked;
+  };
+  await leave(() => undefined);
+  expect(standing()).toHaveLength(4);
+  await leave(() => (world.paired = [TABLET.id]));
+  expect(standing()).toHaveLength(4);
+  expect(world.told).toEqual([expect.stringContaining("started it"), `Chrome on Windows: ${t.asked.launch}, ${t.told.dropped}`]);
+});
+
 it("is refused for what is no agent, is not installed, or stands nowhere", async () => {
   for (const agent of ["shell", "custom", "ollama"]) expect((await world.ask("launch", { canvasId: "b1", agent: agent as Cli })).state, agent).toBe("refused");
   expect(await world.ask("launch", { canvasId: "b1", agent: "gemini" })).toMatchObject({ state: "refused", why: expect.stringContaining("not installed") });

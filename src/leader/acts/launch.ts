@@ -37,7 +37,7 @@ export async function launch({ canvasId, agent }: ActArgs["launch"], asking: Ask
   if (!takesDefault(agent) || !isAvailable(await loadedAgents(), agent)) throw new Refused(t.notInstalled(AGENTS[agent].label));
   asking.about(projectId);
   await loadScene(canvasId);
-  const nodeId = await inTurn(() => launchAgentOn(canvasId, agent, defaultLaunchOptions(canvasId), centerOf(canvasId), { alone: true, arrival: { reveal: false, source: null } }));
+  const nodeId = await inTurn(() => launchAgentOn(canvasId, agent, defaultLaunchOptions(canvasId), centerOf(canvasId), { alone: true, arrival: { reveal: false, source: null }, from: asking.from }));
   // Given up at that question, or its canvas closed meanwhile.
   if (!nodeId) throw new Refused(workspaceOf(canvasId) ? t.givenUp : t.canvasGone);
   tellDone(asking.browser, {

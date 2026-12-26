@@ -42,6 +42,8 @@ function notLanded({ kind, request: { target }, files = "", error = "" }: LandEn
       return t.landMoved(target);
     case "conflict":
       return `${m.conflict(target)}. ${m.conflictNext(files)}`;
+    case "dropped":
+      return t.removed;
     case "failed":
       return t.landFailed(error);
   }
@@ -50,7 +52,7 @@ function notLanded({ kind, request: { target }, files = "", error = "" }: LandEn
 /** Git on the person's branch, with the checks of the window's own Land: the same commit as they were shown, or nothing. */
 export async function land({ nodeId, at, yes }: ActArgs["land"], asking: Asking): Promise<void> {
   const { name, record } = await agentAt(nodeId, asking, { away: true });
-  const end = await answerLand(nodeId, at, yes);
+  const end = await answerLand(nodeId, at, yes, asking.from);
   if (!end) throw new Refused(t.landAnswered);
   const why = notLanded(end);
   if (why) throw new Refused(why);

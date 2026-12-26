@@ -26,7 +26,7 @@ export async function restart({ nodeId }: ActArgs["restart"], asking: Asking): P
   } else {
     if (isRestarting(nodeId)) throw new Refused(t.restarting);
     let started: Promise<void> | undefined;
-    if (!(await restartByHand(nodeId, (payload) => (started = relaunchTerminal(nodeId, payload, relaunchMode(payload)))))) throw new Refused(t.givenUp);
+    if (!(await restartByHand(nodeId, (payload) => (started = relaunchTerminal(nodeId, payload, relaunchMode(payload))), { from: asking.from }))) throw new Refused(t.givenUp);
     await started;
     const status = statusOf(nodeId);
     if (status.state === "error") throw new Refused(status.message);

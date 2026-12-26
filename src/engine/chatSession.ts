@@ -4,6 +4,7 @@ import { messages } from "@/i18n";
 import { engineBindChat, engineUnbindChat } from "@/ipc/engine";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodeNameOf, nodesStore, sessionOf, updateSession } from "@/store/nodes";
+import type { FromBrowser } from "@/agents/startQuestion";
 import { forgetQuestion, reflectQuestion } from "@/agents/textQuestions";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, drawUnsent, sendingOf, type ChatLink } from "./chatStore";
@@ -337,14 +338,14 @@ const HELD = Symbol("held");
  * nothing: what the kit says by then is what their card says, as at a start. Asked here, where nothing but this message
  * waits on it: an agent's line, a launch and another message go on meanwhile.
  */
-async function decidedFirst(live: Live, asks: boolean, go: (live: Live, asks: boolean) => Promise<string | null>): Promise<string | null | typeof HELD> {
+async function decidedFirst(live: Live, asks: boolean, go: (live: Live, asks: boolean) => Promise<string | null>, from?: FromBrowser): Promise<string | null | typeof HELD> {
   try {
     return await go(live, asks);
   } catch (error) {
     if (!(error instanceof Undecided)) throw error;
   }
   const { nodeId } = live.session;
-  if (!(await personSendsOn(nodeId))) return HELD;
+  if (!(await personSendsOn(nodeId, from))) return HELD;
   // The question may have stood for long: the engine was lost meanwhile, or the chat closed.
   const now = ready(nodeId);
   return now ? go(now, false) : messages(engineMessages).notSent;
@@ -654,6 +655,8 @@ interface How {
   unattended?: boolean;
   /** The message's own ids, kept by its sender for a next try: the engine takes one message of one id once. */
   ids?: MessageIds;
+  /** The browser the person wrote it in, not at the PC. */
+  from?: FromBrowser;
 }
 
 const freshIds = (): MessageIds => ({ messageId: crypto.randomUUID(), commandId: crypto.randomUUID() });
@@ -677,10 +680,11 @@ async function deliver(session: Session, message: Outgoing, how: How, onCut: () 
   /** The connection of the latest try. */
   let { connection } = live;
   try {
-    return await decidedFirst(live, how.by !== "agent" && !how.unattended, (on, asks) => {
+    const go = (on: Live, asks: boolean) => {
       connection = on.connection;
       return handTo(on, message, how, asks);
-    });
+    };
+    return await decidedFirst(live, how.by !== "agent" && !how.unattended, go, how.from);
   } catch (error) {
     const refusal = refusalIn(error);
     if (refusal) {
@@ -935,12 +939,12 @@ async function declineAsked(nodeId: string, threadId: string): Promise<boolean> 
  * Sends words the person wrote elsewhere than in the chat's field (a browser), as the field does, what is written there
  * left alone. `ids`: the message's own, which the engine takes once. False when they did not go, the reason in the chat.
  */
-export async function sendWords(nodeId: string, text: string, ids: MessageIds): Promise<boolean> {
+export async function sendWords(nodeId: string, text: string, ids: MessageIds, from?: FromBrowser): Promise<boolean> {
   const live = ready(nodeId);
   if (!live || !text.trim() || isCarrying(nodeId) || !(await declineAsked(nodeId, live.session.threadId))) return false;
   heardFrom(nodeId, text);
   personSaid(nodeId, text);
-  return sendChat(nodeId, text, { ids });
+  return sendChat(nodeId, text, { ids, from });
 }
 
 /**

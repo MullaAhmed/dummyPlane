@@ -20,7 +20,7 @@ export async function message({ nodeId, text }: ActArgs["message"], asking: Aski
   // A message takes the place of the answers asked for: the guard's question is answered on the PC alone, by a No too.
   if (waitingOn(engine.threadId, chatOf(nodeId)).approvals.some((one) => one.guarded)) throw new Refused(t.guarded);
   const before = chatOf(nodeId).errors;
-  if (!(await sendWords(nodeId, text, { messageId: asking.id, commandId: asking.id }))) {
+  if (!(await sendWords(nodeId, text, { messageId: asking.id, commandId: asking.id }, asking.from))) {
     const why = chatOf(nodeId).errors.at(-1);
     throw new Refused(why !== undefined && !before.includes(why) ? why : t.notSent);
   }

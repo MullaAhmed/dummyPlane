@@ -110,7 +110,7 @@ it("has the window's open editors look at the disk at once", async () => {
 });
 
 it("sets a setting as its own row does, from the value the person saw", async () => {
-  const asking = { browser: TABLET, id: "1", about: () => undefined } satisfies Asking;
+  const asking = { browser: TABLET, id: "1", about: () => undefined, from: { name: TABLET.name, stays: () => Promise.resolve(true) } } satisfies Asking;
   await setThemeChoice("expressive");
   await setting({ key: "ui.theme", value: "calm", was: "expressive" }, asking);
   expect(currentPalette()).toBe("calm");
