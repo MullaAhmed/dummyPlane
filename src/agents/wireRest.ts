@@ -1,11 +1,11 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { groupInfoOf } from "@/canvas/groups";
+import { foldedAwayNodeIds } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { foldedInOf } from "@/canvas/strips";
 import { anchorsOf } from "./attachments";
 import { familiesOf, makerOf, type Family } from "./familyLayout";
 import { liveNodes, type IsDownRoot, type ParentOf } from "./spawnLayout";
-import { isDeciderWire, isHiddenWire, isSpawnWire, isTalkWire, isWire, wireFlagsOf, withWireFlags, withWiresHidden } from "./wires";
+import { isDeciderWire, isSpawnWire, isTalkWire, isWire, wireFlagsOf, withWireFlags, withWiresHidden } from "./wires";
 
 /**
  * Which wires of a family's group are not drawn (`withWiresHidden`, ./wires.ts): those that say what another line says
@@ -15,7 +15,8 @@ import { isDeciderWire, isHiddenWire, isSpawnWire, isTalkWire, isWire, wireFlags
  * The talk wires between two agents of the family are not drawn at rest either: they are drawn over the scene for the
  * agent picked. Two agents of one group reach each other with or without one. One that leaves the family is drawn.
  *
- * Nor are the wires to agents folded in a strip, but for one: they all end there (`intoStrips`).
+ * Nor are the wires to agents folded in a strip, but for one: they all end there (`intoStrips`). Nor any wire to a node a
+ * folded group keeps off the screen, from inside the group or outside it: it comes back when the group opens.
  *
  * All of it whatever layout the group's own Arrange gave it: who is linked to whom is the same in a grid, a row or a tree
  * (the user, 2026-12-20, on every hidden line drawn again by an Arrange). Only the trunk is the family's own layout's.
@@ -59,10 +60,9 @@ export function wiresAtRest<T extends ExcalidrawElement>(elements: readonly T[],
   const homes = new Map(families.flatMap((family, i) => [...family.ids].map((id) => [id, i] as const)));
   // Who messaged whom inside a family is drawn at rest too, not only while one of the two is picked (the user, 2026-12-18:
   // "i want self agent links to be always visible not only on click"). Into a strip, one line stands for them (`intoStrips`).
-  // A folded group's agents are off the canvas: its wires stay as they were until it unfolds.
-  const folded = new Set(elements.filter((e) => !e.isDeleted && groupInfoOf(e)?.folded).map((e) => e.id));
-  const asleep = (id: string) => folded.size > 0 && folded.has(live.get(id)?.frameId ?? "");
-  for (const { wire, start, end } of wires) if (isHiddenWire(wire) && (asleep(start) || asleep(end))) hidden.add(wire.id);
+  const away = foldedAwayNodeIds(elements);
+  const asleep = (id: string) => away.has(id);
+  for (const { wire, start, end } of wires) if (asleep(start) || asleep(end)) hidden.add(wire.id);
   for (const id of intoStrips(wires, strips, hidden)) hidden.add(id);
   // Down to what stands under its parent, drawn so from the start: the wire is added once the node has its place.
   const anchorOf = families.length > 0 ? anchorsOf(elements) : null;

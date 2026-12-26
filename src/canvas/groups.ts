@@ -162,6 +162,16 @@ export function nodesShownIn(frame: SceneFrame): string[] {
   return frame.deciderIds ? [...frame.memberIds, ...frame.deciderIds] : frame.memberIds;
 }
 
+/** The node kinds a folded group does not draw: its terminals (NodeHost) and what hides with them (`@/nodes/foldedGroup`). */
+const FOLDS_AWAY: ReadonlySet<string> = new Set(["terminal", "kanban", "output", "browser"]);
+
+/** The nodes of `elements` that a folded group keeps off the screen, so that nothing drawn for one floats without it. */
+export function foldedAwayNodeIds(elements: readonly ExcalidrawElement[]): Set<string> {
+  const folded = new Set(elements.filter((e) => !e.isDeleted && groupInfoOf(e)?.folded).map((e) => e.id));
+  if (folded.size === 0) return new Set();
+  return new Set(elements.filter((e) => !e.isDeleted && e.frameId && folded.has(e.frameId) && FOLDS_AWAY.has(nodeKindOf(e) ?? "")).map((e) => e.id));
+}
+
 /** The terminals that folded groups keep off the screen, and those folded in a strip (./strips.ts). */
 export function hiddenNodeIds(frames: readonly SceneFrame[]): Set<string> {
   return new Set(frames.flatMap((f) => (f.group?.folded ? nodesShownIn(f) : (f.strips ?? []).flatMap((strip) => strip.ids))));

@@ -316,3 +316,18 @@ describe("what draws a frieze again", () => {
     await view.unmount();
   });
 });
+
+it("draws no steps under an agent its folded group hides", async () => {
+  mockIPC(() => undefined);
+  await nodesStore.getState().create("thor", { workspaceId: "w1", kind: "terminal", payload: { title: "", name: "Thor", agent: "claude", cwd: "C:/code", shell: "default", command: "", steps: [{ title: "Plan", state: "fait" }] } });
+  const group = (folded: boolean) => ({ id: "g", name: "Backend", x: 0, y: 0, width: 900, height: 500, group: { role: "backend" as const, pantheon: "norse", folded }, memberIds: ["thor"] });
+  canvasStore.setState({ view: EMPTY_VIEW, nodeRects: { thor: { x: 0, y: 0, width: 800, height: 400 } }, frames: [group(true)] });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(<StepTimelines />));
+  expect(host.querySelector("[data-steps]")).toBeNull();
+  await act(async () => canvasStore.setState({ frames: [group(false)] }));
+  expect(host.querySelector("[data-steps=thor]")).not.toBeNull();
+  await act(async () => root.unmount());
+  host.remove();
+});

@@ -150,11 +150,16 @@ describe("which lines are drawn", () => {
     expect(drawn(withWiresAtRest(said)).filter((id) => id.startsWith("d-"))).toEqual(["d-root"]);
   });
 
-  it("keeps a folded group's lines as they were, for when it unfolds", () => {
-    const settled = familiesSettled(messyFamily(WORKING));
-    const folded = moved(settled, FRAME, { customData: withGroupFolded(get(settled, FRAME).customData, true) });
-    expect(drawn(withWiresAtRest(folded))).toEqual(drawn(settled));
-    expect(withWiresAtRest(folded)).toBe(folded);
+  it("draws no line to what a folded group hides, from outside it either, and brings them back when it opens", () => {
+    const outside = node("terminal", "outside", { x: -2000, y: 0 });
+    const linked = familiesSettled([...messyFamily(WORKING), outside]);
+    const settled = withWiresAtRest([...linked, { ...createWire(outside, get(linked, "k3"), "calm", {}), id: "in" } as unknown as ExcalidrawElement]);
+    expect(drawn(settled)).toContain("in");
+    const folded = withWiresAtRest(moved(settled, FRAME, { customData: withGroupFolded(get(settled, FRAME).customData, true) }));
+    expect(drawn(folded)).toEqual([]);
+    const opened = withWiresAtRest(moved(folded, FRAME, { customData: withGroupFolded(get(folded, FRAME).customData, false) }));
+    expect(drawn(opened)).toEqual(drawn(settled));
+    for (const id of drawn(opened)) expect(get(opened, id)).toMatchObject({ locked: false });
   });
 
   it("leaves a group its own Arrange laid out where it stands, the lines that repeat another undrawn there too (the user, 2026-12-20)", () => {

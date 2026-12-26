@@ -3,7 +3,7 @@ import { isDeciderWire, isHiddenWire, isSpawnWire, isTalker, isTalkWire, isWire,
 import type { Point } from "@/agents/terminals";
 import type { WireDirection, WirePulse } from "../wireActivity";
 import { nodeKindOf } from "../nodeElement";
-import type { SceneFrame } from "../groups";
+import { foldedAwayNodeIds, type SceneFrame } from "../groups";
 import { foldedInOf, type Strip } from "../strips";
 
 /** A wire of the scene on screen, read from the fleet's end to the other one. */
@@ -33,13 +33,15 @@ export interface WirePath {
 export function wirePaths(elements: readonly ExcalidrawElement[]): WirePath[] {
   const fleets = new Set(elements.filter((e) => !e.isDeleted && nodeKindOf(e) === "fleet").map((e) => e.id));
   const byId = new Map(elements.map((e) => [e.id, e]));
+  const away = foldedAwayNodeIds(elements);
   const paths: WirePath[] = [];
   for (const element of elements) {
     if (element.isDeleted || element.type !== "arrow" || !isWire(element)) continue;
     const arrow = element as ExcalidrawArrowElement;
     const start = arrow.startBinding?.elementId;
     const end = arrow.endBinding?.elementId;
-    if (!start || !end) continue;
+    // An end in a folded group is not on the screen: nothing lights a line to it, picked or for a message.
+    if (!start || !end || away.has(start) || away.has(end)) continue;
     // spawn_agent drew it from the parent, "+ Link" from the agent clicked first, a message from its sender: a pulse on
     // its end naming its start lights it. Not a wire between two things that do not talk (an output, a plain frame).
     const reaches = fleets.has(start) || fleets.has(end) || isSpawnWire(arrow) || isTalkWire(arrow) || (isTalker(byId.get(start)) && isTalker(byId.get(end)));
