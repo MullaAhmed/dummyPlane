@@ -21,6 +21,7 @@ Ours lives beside it: settings, build overrides, slots, and patches, each small 
 | `build.mjs` | Sync if needed, install with upstream's pnpm and lockfile, build into `src-tauri/chat-client/` (untracked) | ours |
 | `outputs.vite.config.ts`, `scope-css.mjs` | Build `src/outputPage`, what draws agents' outputs in the page, with the app's own Vite and dependencies, and hold its stylesheet to those outputs alone | ours |
 | `stamp.mjs` | Whether the built client is made of the sources as they are; `src-tauri/build.rs` asks it | ours |
+| `same-names.mjs` | No file name stands in both the app's build and the client's with other content, as a paired browser takes both from one address; `src-tauri/build.rs` asks it | ours |
 | `../src-tauri/tauri.chat-client.conf.json` | Ships `chat-client/` as a resource; merged by the release build only (`tauri build --config`), so `tauri dev` and `cargo test` need no bundle | ours |
 
 ## Commands
