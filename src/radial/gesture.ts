@@ -9,13 +9,13 @@ import { TITLE_BAR_BOTTOM } from "@/shell/layout";
 /** Where the wedges start, and where they end: Tangerine's 64 and 150. */
 export const INNER_RADIUS = 64;
 export const DIAL_RADIUS = 150;
-/** The gap, what lies behind showing in it with no tint, between two wedges, and between the wedges and the hub. */
+/** The gap, what lies behind showing in it sharp and untinted, between two wedges, and between the wedges and the hub. */
 export const WEDGE_GAP = 4;
 /** The round of a wedge's four corners, smaller where a narrow wedge cannot take it (./wedge.ts). */
 export const WEDGE_CORNER = 14;
 /** The hub fills the hole, the wedges' gap round it. */
 export const HUB_RADIUS = INNER_RADIUS - WEDGE_GAP;
-/** The one layer of glass under them all: the dial's own box, masked to the wheel's outline (./wedge.ts, glassMask). */
+/** The one layer of glass under them all: the dial's own box, masked to the petals and the hub (./wedge.ts, glassMask). */
 export const DISC_RADIUS = DIAL_RADIUS;
 /**
  * The circle the glyph and name of a wedge are centered on: the band's middle and a little out (Tangerine's 56% is 112),

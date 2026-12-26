@@ -670,15 +670,20 @@ describe("the dial and its wedges", () => {
     for (const b of items()) expect(b.getAttribute("style")).not.toMatch(/backdrop/);
   });
 
-  it("cuts the glass to the wheel's outline with a mask, tints the petals and the hub alone, and none under the lit one", async () => {
+  it("cuts the glass and its tint to the petals and the hub, no circle behind them, and leaves none under the lit one", async () => {
     await open();
     const outlines = (d: string) => d.match(/M/g)!.length;
     const tint = () => document.querySelector("[data-radial-tint]")!.getAttribute("d")!;
-    expect(document.querySelector<HTMLElement>("[data-radial-disc]")!.style.maskImage).toMatch(/^url\("data:image\/svg\+xml,/);
-    // Eight wedges and the hub.
+    const mask = () => document.querySelector<HTMLElement>("[data-radial-disc]")!.style.maskImage.match(/url\("data:image\/svg\+xml,[^"]*"\)/g)!;
+    // Eight wedges and the hub, a mask image each: none is a circle over the gaps.
     expect(outlines(tint())).toBe(9);
+    const rest = mask();
+    expect(rest).toHaveLength(9);
+    for (const layer of rest) expect(layer).not.toContain("circle");
     await act(async () => updateRadial({ hovered: 0 }));
     expect(outlines(tint())).toBe(8);
+    // The others keep their very images: nothing to load, so no flicker as the pointer goes round.
+    expect(mask()).toEqual(rest.slice(1));
   });
 
   it("puts nothing above the glass that would stop its blur: no filter on the wheel, none in its rule", async () => {

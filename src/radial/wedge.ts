@@ -76,14 +76,17 @@ export function dialPath(places: readonly number[], count: number): string {
   return places.map((place) => wedgePath(place, count)).join("") + HUB_PATH;
 }
 
-/**
- * The mask of the dial's one layer of glass: every place of the dial, and the circle within the corners of their rims. The
- * petals' own outline shows outside, and the gaps between them are blurred but not tinted, so that no scrap of the words
- * behind shows in them.
- */
-export function glassMask(count: number): string {
+const maskLayer = (path: string): string => {
   const side = 2 * DIAL_RADIUS;
-  const places = Array.from({ length: count }, (_, place) => `<path fill-rule="evenodd" d="${wedgePath(place, count)}"/>`).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}">${places}<circle cx="${DIAL_RADIUS}" cy="${DIAL_RADIUS}" r="${DIAL_RADIUS - WEDGE_CORNER}"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}"><path fill-rule="evenodd" d="${path}"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+};
+
+/**
+ * The mask of the dial's one layer of glass: its wedges at `places` and its hub, and nothing between them, where what lies
+ * behind shows sharp. One mask image per outline, never one for them all: a petal that is picked leaves the list, and the
+ * others keep images already drawn, where a new image would leave the glass unmasked or gone until it loads.
+ */
+export function glassMask(places: readonly number[], count: number): string {
+  return [...places.map((place) => wedgePath(place, count)), HUB_PATH].map(maskLayer).join(", ");
 }
