@@ -311,6 +311,17 @@ describe("Undo", () => {
     expect(warn).toHaveBeenCalled();
   });
 
+  it("of one browser's change outlives all that another, or an agent, changes after it", async () => {
+    const undo = vi.fn((): UndoOutcome => done);
+    agentChanged(change({ agentId: "ag-one", undo }));
+    agentChanged(change({ agentId: "browser:one", undo }));
+    const [theirs, mine] = entries().map(({ key }) => key!);
+    for (let i = 0; i <= MAX_CHANGES; i++) agentChanged(change({ agentId: "browser:two", undo }));
+    expect(entries()).toHaveLength(MAX_CHANGES + 2);
+    expect(await undoChange(theirs)).toEqual(done);
+    expect(await undoChange(mine)).toEqual(done);
+  });
+
   it("is not there for a notice, nor for a change whose entry was dropped: the oldest go first", async () => {
     agentChanged(change({ agentId: "ag-notice" }));
     expect(await undoChange(entries()[0].key!)).toBeNull();
