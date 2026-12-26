@@ -17,9 +17,8 @@ use super::repos::{Repo, names};
 use super::{Asked, CallError};
 use crate::agents::plugins::Cli;
 use crate::commands::{
-    self, agents, app, background, claude_sessions, engine_remove, full_auto, git, github, memory,
-    mission, notes, output_image, plugins, project, pty, repo, review, skills, studio, tokens,
-    workspace,
+    self, agents, app, background, claude_sessions, full_auto, git, github, memory, mission, notes,
+    output_image, plugins, project, pty, repo, review, skills, studio, tokens, workspace,
 };
 use crate::db::Db;
 use crate::error::AppError;
@@ -44,7 +43,6 @@ pub enum Call {
     Diagnostics {},
     TokenUsage {},
     FullAutoState {},
-    EngineOnThisPc {},
     ReadBackground {
         name: String,
     },
@@ -410,9 +408,6 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
         Call::Diagnostics {} => of(app::diagnostics(app.clone()).await),
         Call::TokenUsage {} => of(tokens::token_usage().await),
         Call::FullAutoState {} => plain(full_auto::full_auto_state()),
-        Call::EngineOnThisPc {} => {
-            plain(engine_remove::engine_on_this_pc(app.clone()).map_err(CallError::text)?)
-        }
         Call::ReadBackground { name } => {
             bytes(background::read_background(app.clone(), name).await)
         }

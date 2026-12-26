@@ -507,30 +507,6 @@ fn a_chat_that_waits_makes_the_download_in_the_background_hurry() {
 }
 
 #[test]
-fn the_removal_of_the_engine_stops_a_download_in_the_background() {
-    let (_dir, depot) = depot();
-    let bytes = engine("one, removed while it comes");
-    let server = serve_ranged(bytes.clone(), None, Duration::from_millis(100));
-    let pinned = pinned("1.0.0", &bytes, &server.url);
-    std::thread::scope(|scope| {
-        let ahead = scope.spawn(|| depot.get_quietly(&pinned));
-        assert!(until(|| lock(&depot.now).is_some()));
-        let began = std::time::Instant::now();
-        // It does not wait the two seconds the download would take.
-        let found = depot.alone(|| depot.installed(&pinned));
-        assert_eq!(found, None);
-        assert!(
-            began.elapsed() < Duration::from_millis(1500),
-            "{:?}",
-            began.elapsed()
-        );
-        assert_eq!(ahead.join().unwrap(), Err("engine-fetch: cut".into()));
-    });
-    // A removal takes what was kept with the rest.
-    assert!(!depot.leaving.load(Ordering::SeqCst));
-}
-
-#[test]
 fn a_download_in_the_background_that_fails_says_why_and_leaves_no_engine() {
     let (_dir, depot) = depot();
     let bytes = engine("one");

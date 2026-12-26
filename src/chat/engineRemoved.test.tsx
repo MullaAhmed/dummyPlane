@@ -63,23 +63,14 @@ async function write(text: string) {
 const enter = () => act(async () => void field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
 
 describe.each(PLACES)("a chat on %s", (_, place) => {
-  it.each(["ready", "removed"] as const)("sends what is written, with Enter and with the button, when its link is %s", async (state) => {
-    await show(place, { state });
+  it("sends what is written, with Enter and with the button", async () => {
+    await show(place, { state: "ready" });
     await write("Carry on");
     await enter();
     expect(engine.send).toHaveBeenCalledExactlyOnceWith("quill", undefined);
     expect(sendButton().disabled).toBe(false);
     await act(async () => sendButton().click());
     expect(engine.send).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps the conversation with the engine removed, and says what the next message does", async () => {
-    await show(place, { state: "removed" });
-    expect(host.textContent).toContain("What was said before");
-    expect(host.textContent).toContain("The engine is removed. Your next message downloads it again.");
-    expect(host.textContent).not.toContain("Reconnecting");
-    expect(host.textContent).toContain("Engine removed");
-    expect(field().disabled).toBe(false);
   });
 
   it("sends nothing while the engine is only being reached again", async () => {
@@ -89,7 +80,7 @@ describe.each(PLACES)("a chat on %s", (_, place) => {
     expect(engine.send).not.toHaveBeenCalled();
   });
 
-  it("shows how far the engine is while it downloads again", async () => {
+  it("shows how far the engine is while it downloads", async () => {
     await show(place, { state: "getting", step: "download", share: 0.4 });
     expect(host.textContent).toContain("Getting the engine");
     expect(host.textContent).toContain("40 %");

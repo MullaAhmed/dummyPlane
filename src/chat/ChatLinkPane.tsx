@@ -12,9 +12,9 @@ import type { ChatShown } from "./shown";
 
 /**
  * The link's states with a conversation to show: while it reconnects the words stay, and the field says nothing can be
- * sent; with the engine removed they stay too, and a message asks for it again.
+ * sent.
  */
-export const talks = (link: ChatShown["link"]): boolean => link.state === "ready" || link.state === "reconnecting" || link.state === "removed";
+export const talks = (link: ChatShown["link"]): boolean => link.state === "ready" || link.state === "reconnecting";
 
 /** The engine is on its way: what is written and sent waits for it, and goes once it is there. */
 export const starts = (link: ChatShown["link"]): boolean => link.state === "connecting" || link.state === "getting";

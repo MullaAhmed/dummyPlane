@@ -10,6 +10,7 @@ import type { TerminalReportStatus } from "@/nodes/types";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { useSubagents } from "@/store/subagents";
 import { useCanvas } from "../canvasStore";
+import { hiddenNodeIds } from "../groups";
 import { SceneLayer } from "./layers";
 import { BUDGET_COLOR, budgetTitle, dotsOf, TIMELINE_GAP } from "./timeline";
 
@@ -29,7 +30,7 @@ export function StepTimelines() {
   const rects = useCanvas((s) => s.nodeRects);
   const nodes = useNodes((s) => s.nodes);
   const frames = useCanvas((s) => s.frames);
-  const folded = new Set(frames.flatMap((f) => (f.strips ?? []).flatMap((strip) => strip.ids)));
+  const hidden = hiddenNodeIds(frames);
   // The budget bars move with time, not only with the canvas. Not memoised on its
   // arguments: a fleet closed (mission store) takes its bars away without changing them.
   const now = useNow(15_000);
@@ -38,8 +39,8 @@ export function StepTimelines() {
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       <SceneLayer>
         {Object.entries(rects).map(([id, rect]) => {
-          // One folded in its group's strip shows its name, or its card, there (./FinishedStrips.tsx).
-          if (folded.has(id)) return null;
+          // None under an agent off the screen: in a folded group, or in its group's strip (./FinishedStrips.tsx).
+          if (hidden.has(id)) return null;
           const payload = terminalOf(nodes[id]);
           const steps = payload?.steps ?? NO_STEPS;
           const budget = budgets[id];

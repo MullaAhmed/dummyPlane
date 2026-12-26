@@ -109,14 +109,12 @@ pub fn pointed_at(set: Option<OsString>, debug: bool) -> Option<PathBuf> {
 /// Where the engines are kept, each version in its own folder.
 pub struct Depot {
     root: PathBuf,
-    /// Held by the one download (or removal) under way.
+    /// Held by the one download under way.
     one: Mutex<()>,
     /// How far that download is, for the chat that joins it.
     now: Mutex<Option<Progress>>,
     /// A person waits for the engine now: a download made in the background stops being quiet.
     hurried: AtomicBool,
-    /// The person removes the engine: a download made in the background lets go of it.
-    leaving: AtomicBool,
 }
 
 /// What a download made in the background did.
@@ -138,18 +136,11 @@ struct Pace<'a> {
 }
 
 impl Pace<'_> {
-    /// Called often. Ends the quiet when a person waits; stops a download in the background that the person's removal of
-    /// the engine waits for.
-    fn tick(&mut self) -> Result<(), String> {
-        if self.quiet.is_none() {
-            return Ok(());
-        }
-        if self.depot.hurried.load(Ordering::SeqCst) {
+    /// Called often. Ends the quiet when a person waits.
+    fn tick(&mut self) {
+        if self.quiet.is_some() && self.depot.hurried.load(Ordering::SeqCst) {
             self.quiet = None;
-        } else if self.depot.leaving.load(Ordering::SeqCst) {
-            return Err("engine-fetch: cut".into());
         }
-        Ok(())
     }
 }
 
@@ -203,16 +194,7 @@ impl Depot {
             one: Mutex::new(()),
             now: Mutex::new(None),
             hurried: AtomicBool::new(false),
-            leaving: AtomicBool::new(false),
         }
-    }
-
-    /// `work` done while no engine is being got. A download made in the background lets go for it.
-    pub fn alone<T>(&self, work: impl FnOnce() -> T) -> T {
-        self.leaving.store(true, Ordering::SeqCst);
-        let _one = lock(&self.one);
-        self.leaving.store(false, Ordering::SeqCst);
-        work()
     }
 
     /// The folder of this engine, when it is here and whole.
@@ -340,7 +322,7 @@ impl Depot {
         clear(&folder)?;
         let unpacked = unpack(file, &part, &mut |share| {
             // Too late to stop, but not to hurry.
-            let _ = pace.tick();
+            pace.tick();
             told(Progress {
                 step: Step::Check,
                 share: Some(share),
@@ -479,7 +461,7 @@ async fn download(
     }
     let mut said = -1.0;
     while let Some(chunk) = answer.chunk().await.map_err(failed)? {
-        pace.tick()?;
+        pace.tick();
         got += chunk.len() as u64;
         if got > pinned.size {
             return Err(wrong().into());
@@ -506,7 +488,7 @@ fn check(file: &mut File, pinned: &Pinned, pace: &mut Pace<'_>) -> Result<(), St
     let mut sum = Sha256::new();
     let mut buffer = vec![0u8; 1024 * 1024];
     loop {
-        pace.tick()?;
+        pace.tick();
         let count = file.read(&mut buffer).map_err(read)?;
         if count == 0 {
             break;

@@ -229,7 +229,6 @@ fn samples() -> Vec<(&'static str, Value)> {
         ("diagnostics", json!({})),
         ("token_usage", json!({})),
         ("full_auto_state", json!({})),
-        ("engine_on_this_pc", json!({})),
         ("read_background", json!({ "name": "a.png" })),
         ("read_output_image", json!({ "path": "C:/app/a.png" })),
         ("list_projects", json!({})),

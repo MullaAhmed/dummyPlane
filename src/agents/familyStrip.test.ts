@@ -359,7 +359,10 @@ describe("a strip whose group changes under it", () => {
   it("stays as it is while its group is folded", () => {
     const scene = before().map((e) => (e.id === FRAME ? ({ ...e, customData: withGroupFolded(e.customData, true) } as ExcalidrawElement) : e));
     expect(withStraysOut(scene)).toBe(scene);
-    expect(familiesSettled(scene)).toBe(scene);
+    const after = familiesSettled(scene);
+    // Only the wires into it go (./wireRest.ts): nothing moves.
+    expect(after.filter((e) => e.type !== "arrow")).toEqual(scene.filter((e) => e.type !== "arrow"));
+    expect(familiesSettled(after)).toBe(after);
   });
 
   it("shrinks as one of its agents closes, the frame with it", () => {

@@ -25,7 +25,6 @@ const READ: &[&str] = &[
     "diagnostics",
     "token_usage",
     "full_auto_state",
-    "engine_on_this_pc",
     "read_background",
     "read_output_image",
     // Projects, canvases, agents
@@ -136,9 +135,8 @@ const ADAPT: &[&str] = &[
 ];
 
 const WINDOW: &[&str] = &[
-    // The engine and its chats: `engine_start` and `engine_running` answer its address and its token.
+    // The engine and its chats: `engine_start` answers its address and its token.
     "engine_start",
-    "engine_running",
     "engine_get",
     "engine_prefetch",
     "engine_restore_copy",
@@ -271,7 +269,6 @@ const NEVER: &[&str] = &[
     "t3_home_ticket",
     "t3_home_environment_id",
     "set_codex_guard",
-    "engine_remove_downloads",
     // A project's own commands, and what removes files
     "worktrees_approve_setup",
     "worktrees_remove",

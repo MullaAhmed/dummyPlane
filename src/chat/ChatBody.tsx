@@ -136,7 +136,6 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
                 folded={folded}
                 denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}
-                removed={shown.link.state === "removed"}
                 starting={starting}
                 stopped={!up && !starting}
                 fieldRef={fieldRef}
