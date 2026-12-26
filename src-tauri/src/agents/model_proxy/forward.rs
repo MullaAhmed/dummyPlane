@@ -2,12 +2,11 @@
 //! with the pass it was given, and sends them to the person's proxy with the key. The key goes nowhere else: not to an
 //! agent, a redirect, an answer or a log.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{Setup, Speaks};
 use crate::chat_client::proxy::{Head, parse_head};
@@ -16,8 +15,13 @@ use crate::sync::lock;
 const HEAD_LIMIT: usize = 64 * 1024;
 /// Above what either provider takes in one request (32 MB).
 const BODY_LIMIT: usize = 64 * 1024 * 1024;
+/// Calls of agents at once.
 const CONNECTION_LIMIT: usize = 256;
-/// How long an agent may take to send its request, or to read the answer.
+/// Connections that have shown no pass yet, counted apart: anything on this PC can open one, and must not keep agents out.
+const UNKNOWN_LIMIT: usize = 64;
+/// How long a connection may take to say who it is.
+const HEAD_TIME: Duration = Duration::from_secs(10);
+/// How long an agent known by its pass may take to send its request, or to read the answer.
 const PATIENCE: Duration = Duration::from_secs(120);
 /// How long the proxy may say nothing: a long answer asked for whole comes at its end.
 const SILENCE: Duration = Duration::from_secs(15 * 60);
@@ -44,32 +48,89 @@ pub struct Shared {
 pub fn start(shared: Arc<Shared>) -> io::Result<u16> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     let port = listener.local_addr()?.port();
-    let open = Arc::new(AtomicUsize::new(0));
+    let door = Arc::new(Door::default());
     std::thread::Builder::new()
         .name("model-proxy".into())
         .spawn(move || {
             for conn in listener.incoming() {
                 let Ok(conn) = conn else { continue };
-                if open.load(Ordering::SeqCst) >= CONNECTION_LIMIT {
+                let Ok(seat) = Door::seat(&door, &conn) else {
                     continue;
-                }
-                open.fetch_add(1, Ordering::SeqCst);
-                let (shared, count) = (shared.clone(), open.clone());
-                let spawned = std::thread::Builder::new()
+                };
+                let shared = shared.clone();
+                // One that cannot be made gives its seat back by itself.
+                let _ = std::thread::Builder::new()
                     .name("model-proxy-conn".into())
                     .spawn(move || {
                         // A socket's error: never what went through it.
-                        if let Err(err) = serve(&shared, port, conn) {
+                        if let Err(err) = serve(&shared, port, conn, seat) {
                             log::debug!("model proxy: {}", err.kind());
                         }
-                        count.fetch_sub(1, Ordering::SeqCst);
                     });
-                if spawned.is_err() {
-                    open.fetch_sub(1, Ordering::SeqCst);
-                }
             }
         })?;
     Ok(port)
+}
+
+/// Who is in: the connections nobody knows yet, oldest first, and how many agents call.
+#[derive(Default)]
+struct Door {
+    inside: Mutex<Inside>,
+}
+
+#[derive(Default)]
+struct Inside {
+    next: u64,
+    unknown: VecDeque<(u64, TcpStream)>,
+    known: usize,
+}
+
+/// One connection's place, given back when it ends.
+struct Seat {
+    door: Arc<Door>,
+    id: u64,
+    known: bool,
+}
+
+impl Door {
+    /// A place among the unknown. With none left, the oldest is closed: an agent says who it is at once, so that one
+    /// that has not is no agent.
+    fn seat(door: &Arc<Door>, conn: &TcpStream) -> io::Result<Seat> {
+        let conn = conn.try_clone()?;
+        let mut inside = lock(&door.inside);
+        inside.next += 1;
+        let id = inside.next;
+        inside.unknown.push_back((id, conn));
+        if inside.unknown.len() > UNKNOWN_LIMIT
+            && let Some((_, oldest)) = inside.unknown.pop_front()
+        {
+            let _ = oldest.shutdown(Shutdown::Both);
+        }
+        Ok(Seat {
+            door: door.clone(),
+            id,
+            known: false,
+        })
+    }
+}
+
+impl Seat {
+    /// It showed a pass: it counts among the agents from now on. False where they are too many.
+    fn known(&mut self) -> bool {
+        let mut inside = lock(&self.door.inside);
+        inside.unknown.retain(|(id, _)| *id != self.id);
+        self.known = inside.known < CONNECTION_LIMIT;
+        inside.known += usize::from(self.known);
+        self.known
+    }
+}
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        let mut inside = lock(&self.door.inside);
+        inside.unknown.retain(|(id, _)| *id != self.id);
+        inside.known -= usize::from(self.known);
+    }
 }
 
 /// Whether an agent may make this call, and which way of talking it is; none for any other path of the proxy, which the
@@ -151,11 +212,10 @@ fn refuse(to: &mut impl Write, status: &str, kind: &str, words: &str) -> io::Res
     to.flush()
 }
 
-fn serve(shared: &Shared, port: u16, mut conn: TcpStream) -> io::Result<()> {
-    conn.set_read_timeout(Some(PATIENCE))?;
-    conn.set_write_timeout(Some(PATIENCE))?;
+fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io::Result<()> {
+    conn.set_write_timeout(Some(HEAD_TIME))?;
     conn.set_nodelay(true)?;
-    let (text, rest) = read_head(&mut conn)?;
+    let (text, rest) = read_head(&mut conn, Instant::now() + HEAD_TIME)?;
     let Some(head) = parse_head(&text) else {
         return refuse(
             &mut conn,
@@ -187,6 +247,16 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream) -> io::Result<()> {
             "dummyPlane's model proxy does not know this agent. Restart it in dummyPlane.",
         );
     }
+    if !seat.known() {
+        return refuse(
+            &mut conn,
+            "503 Service Unavailable",
+            "overloaded_error",
+            "Too many calls at once through dummyPlane's model proxy. Try again.",
+        );
+    }
+    conn.set_read_timeout(Some(PATIENCE))?;
+    conn.set_write_timeout(Some(PATIENCE))?;
     let setup = lock(&shared.setup).clone();
     let Some(setup) = setup else {
         return refuse(
@@ -374,11 +444,17 @@ fn build(local: bool) -> Result<reqwest::Client, String> {
         .map_err(|_| "the model proxy's client could not be made".to_string())
 }
 
-/// Reads a head up to its blank line, and what came after it.
-fn read_head(from: &mut impl Read) -> io::Result<(String, Vec<u8>)> {
+/// Reads a head up to its blank line, whole by `until`, and what came after it.
+fn read_head(from: &mut TcpStream, until: Instant) -> io::Result<(String, Vec<u8>)> {
     let mut held = Vec::with_capacity(4096);
     let mut chunk = [0u8; 4096];
     loop {
+        // One byte now and then does not buy more time.
+        let time = until.saturating_duration_since(Instant::now());
+        if time.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        from.set_read_timeout(Some(time))?;
         let read = from.read(&mut chunk)?;
         if read == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());

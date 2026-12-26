@@ -387,6 +387,41 @@ fn every_tool_reaches_the_forwarder_without_a_network_proxy() {
     }
 }
 
+/// A connection to the forwarder that says `text` and stays.
+fn stays(grant: &Grant, text: &str) -> TcpStream {
+    let mut conn = TcpStream::connect(grant.base.strip_prefix("http://").unwrap()).unwrap();
+    conn.write_all(text.as_bytes()).unwrap();
+    conn
+}
+
+#[test]
+fn connections_that_say_nothing_keep_no_agent_out_and_are_closed() {
+    let (url, _heard) = stand_in(|_| answer("200 OK", "", "{\"ok\":1}"));
+    let trial = trial(&url, Speaks::Both, true);
+    let grant = claude(&trial);
+    let began = std::time::Instant::now();
+    let mut silent: Vec<TcpStream> = (0..300).map(|_| stays(&grant, "POST /v1")).collect();
+    let back = call(&grant, "POST", "/v1/messages", &bearer(&grant), "{}");
+    assert!(back.starts_with("HTTP/1.1 200"), "{back}");
+    // The last of them too, though it says a little more all the time.
+    let last = silent.last_mut().unwrap();
+    last.set_read_timeout(Some(std::time::Duration::from_millis(500)))
+        .unwrap();
+    loop {
+        let more = last.write_all(b"x");
+        match last.read(&mut [0; 16]) {
+            Err(err)
+                if more.is_ok()
+                    && matches!(
+                        err.kind(),
+                        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                    ) => {}
+            _ => break,
+        }
+        assert!(began.elapsed().as_secs() < 20, "still open");
+    }
+}
+
 #[test]
 fn a_test_says_how_each_way_went_and_nothing_the_proxy_wrote() {
     let (url, heard) = stand_in(|sent| {
