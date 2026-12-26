@@ -5,7 +5,7 @@ client, built from the source of the same release, rebranded, and served by dumm
 what ties them to one release. `node t3/update.mjs [<version>]` moves them all to another (see "On an update").
 
 **The one rule: T3's files stay as upstream.** Every vendored file is byte for byte the one at the pinned commit.
-Ours lives beside it: settings, build overrides, slots, and 15 patches at most.
+Ours lives beside it: settings, build overrides, slots, and patches, each small and with its why.
 
 ## Files
 
@@ -71,7 +71,7 @@ repository:
    `manifest.json` `patches` as `{ "upstreamBlob", "why", "edits": [[find, replace], ...] }` and applied as the build
    reads the module (`patchesPlugin`, first of all the build's transforms: T3's message compiler reprints a module, so
    a find is matched on the upstream file as it is), so the vendored file stays as upstream. A `find` that is not there
-   exactly once stops the build; the same rule (`t3/edits.mjs`) re-applies them on an update. 15 at most.
+   exactly once stops the build; the same rule (`t3/edits.mjs`) re-applies them on an update. Few and small: most hide what would be refused.
 
 ## The proxy and the gate (`src-tauri/src/chat_client/`)
 
@@ -84,7 +84,9 @@ repository:
   calls, images, fonts and frames, no plugin, no `<base>`. A thread's text can neither load nor send anything away.
 - The page never holds the engine's token: the proxy calls the engine with its own session, issued with
   `t3 auth session issue --scope ...` (`chat_client::SCOPES`: no terminal, no relay, no access writes, no provider
-  logins, no server upkeep, no settings or source-control writes).
+  logins, no server upkeep, no source-control or file writes). `settings:write` is held for three methods alone, each judged by
+  name in the gate: `server.updateSettings` with the settings `gate.json` lists (snooze, auto-settle, usage prices), and
+  a shortcut added or removed, never one that runs a project's script.
 - HTTP routes the page may reach are listed in `proxy::route`; any other is refused, and so is any path with a dot
   segment or an encoded `.`, `/` or `\`.
 - The RPC socket: only text frames (and close, ping, pong) from the page; any other closes it (1003): the engine reads a
@@ -117,6 +119,15 @@ repository:
 - How the person set the page up (T3's own settings, and what it keeps open or shut) is carried over a start the same way, each by
   name (`src/chat/client/pageSettings.ts`): never a draft, a history, a consent, a theme or a sign-in. The address stays new at each
   start: whatever else a page left in its storage is gone with it. A paired browser's page has an address that stays, and keeps its own.
+
+- Nothing is drawn that is then refused: which of T3's settings, pages and shortcuts show is `t3/shown.ts`, read by the
+  patches through the bridge. What dummyPlane sets itself leads to its own Settings, in the window alone. Not offered
+  either: New worktree, a switch of branch, Save plan to workspace, commit and push, dictation (the frame has no
+  microphone). Pull requests and issues are read here and written on their own page.
+- Usage is read once the person said so: T3's question in the window's page is answered to the app, which writes it on
+  its own instances (`src/engine/usageRead.ts`), as the page has no right to change one. A browser is not asked.
+- A request of the chat (an approval, a question, a secret) is asked by T3's card alone; the slot says only what
+  dummyPlane itself asks (`agentsMessage`, `src/chat/client/bridge.ts`).
 
 ## On an update: `node t3/update.mjs [<version>]`
 

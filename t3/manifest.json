@@ -4475,11 +4475,23 @@
     },
     "apps/web/src/components/settings/settingsSearch.ts": {
       "upstreamBlob": "f0605f10dbdab288d760502ffee50ec20c82ed1d",
-      "why": "the privacy policy's row is gone (SettingsPanels.tsx), so the search does not name it",
+      "why": "the privacy policy's row is gone (SettingsPanels.tsx), so the search does not name it; neither the menu nor the search names a setting or a page that is not drawn (t3/shown.ts)",
       "edits": [
         [
           "    id: \"privacy-policy\",\n",
           "    id: \"privacy-policy\",\n    releaseChannelOnly: true,\n"
+        ],
+        [
+          "    paths: group.paths.filter((path) => !hidden.has(path)),\n  }));\n",
+          "    paths: group.paths.filter((path) => !hidden.has(path) && !dpHides.pageHidden(path)),\n  })).filter((group) => group.paths.length > 0);\n"
+        ],
+        [
+          "const navGroupsWithout = (hidden: ReadonlySet<string>) =>\n",
+          "// dummyPlane: what does nothing here is neither listed nor found (t3/shown.ts).\nconst dpHides = (globalThis as { __dpBridge?: { settingHidden: (id: string) => boolean; pageHidden: (path: string) => boolean } }).__dpBridge ?? {\n  settingHidden: () => false,\n  pageHidden: () => false,\n};\n\nconst navGroupsWithout = (hidden: ReadonlySet<string>) =>\n"
+        ],
+        [
+          "      (!item.cloudOnly || availability.hasCloudPublicConfig) &&\n",
+          "      !dpHides.settingHidden(item.id) &&\n      !dpHides.pageHidden(item.to) &&\n      (!item.cloudOnly || availability.hasCloudPublicConfig) &&\n"
         ]
       ]
     },
@@ -4494,6 +4506,206 @@
         [
           "{\" \"}\n              <a\n                href={WORKFLOWS_GUIDE_URL}\n                target=\"_blank\"\n                rel=\"noreferrer\"\n                className=\"underline underline-offset-2 hover:text-foreground\"\n              >\n                Read the guide\n              </a>",
           ""
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/settingsLayout.tsx": {
+      "upstreamBlob": "fd56571dbaf254845e5c9a20c269c16a86dca654",
+      "why": "a row, a section or a search target whose setting does nothing here is not drawn (t3/shown.ts), and nothing is set for one project or machine alone",
+      "edits": [
+        [
+          "export function SettingsRow({",
+          "export function SettingsRow(props: Parameters<typeof ShownSettingsRow>[0]) {\n  // dummyPlane: only what does something here (t3/shown.ts).\n  return (window as { __dpBridge?: { settingHidden?: (id: string | undefined) => boolean } }).__dpBridge?.settingHidden?.(props.id) ? null : <ShownSettingsRow {...props} />;\n}\n\nfunction ShownSettingsRow({"
+        ],
+        [
+          "export function SettingsSection({",
+          "export function SettingsSection(props: Parameters<typeof ShownSettingsSection>[0]) {\n  // dummyPlane: only what does something here (t3/shown.ts).\n  return (window as { __dpBridge?: { settingHidden?: (id: string | undefined) => boolean } }).__dpBridge?.settingHidden?.(props.id) ? null : <ShownSettingsSection {...props} />;\n}\n\nfunction ShownSettingsSection({"
+        ],
+        [
+          "export function SettingsSearchTarget({",
+          "export function SettingsSearchTarget(props: Parameters<typeof ShownSettingsSearchTarget>[0]) {\n  // dummyPlane: only what does something here (t3/shown.ts).\n  return (window as { __dpBridge?: { settingHidden?: (id: string | undefined) => boolean } }).__dpBridge?.settingHidden?.(props.id) ? null : <ShownSettingsSearchTarget {...props} />;\n}\n\nfunction ShownSettingsSearchTarget({"
+        ],
+        [
+          "          <SettingsScopeSentence />\n",
+          ""
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/SettingsSidebarNav.tsx": {
+      "upstreamBlob": "40cdaab7f9ff47595674d6a55a7c2f7ffa53c317",
+      "why": "in the window, the menu ends on links to what dummyPlane sets itself",
+      "edits": [
+        [
+          "                    </div>\n                  ))}\n                </div>\n              </div>\n            )}\n",
+          "                    </div>\n                  ))}\n                  <DpPlaces compact={!compactSearchOpen} />\n                </div>\n              </div>\n            )}\n"
+        ],
+        [
+          "export function SettingsSidebarNav({ pathname }: { pathname: string }) {\n",
+          "const DP_PLACE_ICONS: Record<string, ComponentType<{ className?: string }>> = {\n  agents: BotIcon,\n  themes: PaletteIcon,\n  plugins: PlugIcon,\n  worktrees: FolderTreeIcon,\n  \"web-access\": GlobeIcon,\n};\n\n/** dummyPlane: what it sets itself, one press away in its own Settings (t3/shown.ts). Nothing in a browser. */\nfunction DpPlaces({ compact }: { compact: boolean }) {\n  const dp = (window as { __dpBridge?: { places?: () => readonly { place: string; label: string }[]; openSettings: (place: string) => void } }).__dpBridge;\n  const places = dp?.places?.() ?? [];\n  if (places.length === 0) return null;\n  return (\n    <div className=\"flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4\">\n      <h3 id=\"settings-nav-group-dp\" className={cn(\"px-2 text-xs font-medium text-sidebar-muted-foreground/80\", compact && \"max-md:sr-only\")}>\n        In dummyPlane\n      </h3>\n      <div role=\"group\" aria-labelledby=\"settings-nav-group-dp\">\n        <SidebarMenu>\n          {places.map(({ place, label }) => {\n            const Icon = DP_PLACE_ICONS[place] ?? Settings2Icon;\n            return (\n              <SidebarMenuItem key={place}>\n                <SidebarMenuButton data-dp-place={place} onClick={() => dp?.openSettings(place)}>\n                  <Icon />\n                  <span className={cn(\"truncate\", compact && \"max-md:sr-only\")}>{label}</span>\n                </SidebarMenuButton>\n              </SidebarMenuItem>\n            );\n          })}\n        </SidebarMenu>\n      </div>\n    </div>\n  );\n}\n\nexport function SettingsSidebarNav({ pathname }: { pathname: string }) {\n"
+        ]
+      ]
+    },
+    "apps/web/src/routes/_chat.settings.tsx": {
+      "upstreamBlob": "210ff1cc22d31cba13a0ded18fe5a0de4749dc6b",
+      "why": "a page dummyPlane sets itself leads there instead (t3/shown.ts)",
+      "edits": [
+        [
+          "            <SettingsScopeBoundary pathname={pathname}>\n              <Outlet />\n            </SettingsScopeBoundary>\n",
+          "            {dpHides(pathname) ? (\n              <DpElsewhere pathname={pathname} />\n            ) : (\n              <SettingsScopeBoundary pathname={pathname}>\n                <Outlet />\n              </SettingsScopeBoundary>\n            )}\n"
+        ],
+        [
+          "function SettingsContentLayout() {\n",
+          "type DpPlaces = {\n  pageHidden: (path: string) => boolean;\n  placeOf: (path: string) => { place: string; label: string } | undefined;\n  inWindow: boolean;\n  openSettings: (place: string) => void;\n};\nconst dpPlaces = () => (window as { __dpBridge?: DpPlaces }).__dpBridge;\nconst dpHides = (path: string) => dpPlaces()?.pageHidden(path) === true;\n\n/** dummyPlane: a page of T3's that does nothing here says where the same is set. */\nfunction DpElsewhere({ pathname }: { pathname: string }) {\n  const dp = dpPlaces();\n  const place = dp?.placeOf(pathname);\n  return (\n    <SettingsPageContainer>\n      <div className=\"flex flex-col items-start gap-3\">\n        <p className=\"text-sm text-muted-foreground\">\n          {!place ? \"dummyPlane does not use this.\" : dp?.inWindow ? \"This is set in dummyPlane.\" : `This is set on the PC, in dummyPlane's Settings, under ${place.label}.`}\n        </p>\n        {place && dp?.inWindow ? (\n          <Button size=\"sm\" variant=\"outline\" onClick={() => dp.openSettings(place.place)}>\n            Open {place.label}\n          </Button>\n        ) : null}\n      </div>\n    </SettingsPageContainer>\n  );\n}\n\nfunction SettingsContentLayout() {\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/KeybindingsSettings.tsx": {
+      "upstreamBlob": "d8cfe321d7e483037ad1f7ae60f92bf73aa7ef8f",
+      "why": "the shortcuts' file is not opened from the page",
+      "edits": [
+        [
+          "          <SharedTooltipTrigger\n            render={\n              <Button\n                type=\"button\"\n                variant=\"outline\"\n                size=\"icon\"\n                disabled={!keybindingsConfigPath || !canOpenKeybindingsFile}\n                onClick={openKeybindingsFile}\n                aria-label={gt`Open keybindings.json`}\n              >\n                <FileJsonIcon aria-hidden className=\"size-4\" />\n              </Button>\n            }\n            label={\n              <>\n                <T>Open keybindings.json</T>\n              </>\n            }\n          />\n",
+          ""
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/KeybindingsSettings.logic.ts": {
+      "upstreamBlob": "6e64495e4719ee187f87cf0af6738e281c3c43fa",
+      "why": "no shortcut for what is not here: T3's terminal, dictation, editors, themes (t3/shown.ts)",
+      "edits": [
+        [
+          "  for (const [index, binding] of keybindings.entries()) {\n    const defaultBinding = defaultBindingForBinding(binding, keybindings);\n",
+          "  for (const [index, binding] of keybindings.entries()) {\n    if ((globalThis as { __dpBridge?: { commandHidden?: (command: string) => boolean } }).__dpBridge?.commandHidden?.(binding.command)) continue;\n    const defaultBinding = defaultBindingForBinding(binding, keybindings);\n"
+        ],
+        [
+          "  return [...commands].toSorted((left, right) =>\n    compareCommands(left, right, (command) => commandLabel(command, resolve)),\n",
+          "  return [...commands].filter((command) => !(globalThis as { __dpBridge?: { commandHidden?: (command: string) => boolean } }).__dpBridge?.commandHidden?.(command)).toSorted((left, right) =>\n    compareCommands(left, right, (command) => commandLabel(command, resolve)),\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/ReadAloudSettingsSection.tsx": {
+      "upstreamBlob": "deac1a7556703ac4547265c9f7fdf4bd890506cf",
+      "why": "read aloud by the system's voices alone: another needs a model or a key the page may not add",
+      "edits": [
+        [
+          "                  {environments.length > 0 && (\n                    <SelectGroup>\n                      <SelectGroupLabel>\n                        <T>On an environment</T>\n                      </SelectGroupLabel>\n                      {environments.map((environment) => (\n                        <SelectItem\n                          key={environment.environmentId}\n                          value={`local:${environment.environmentId}`}\n                        >\n                          <span className=\"flex items-center gap-2\">\n                            <MonitorIcon aria-hidden className=\"size-4\" />\n                            {environment.label}\n                          </span>\n                        </SelectItem>\n                      ))}\n                    </SelectGroup>\n                  )}\n                  {environments.map((environment) => (\n                    <SelectGroup key={environment.environmentId}>\n                      <SelectGroupLabel>\n                        <T>\n                          Cloud via <Var>{environment.label}</Var>\n                        </T>\n                      </SelectGroupLabel>\n                      {CloudSpeechSynthesisProvider.literals.map((provider) => (\n                        <SelectItem\n                          key={provider}\n                          value={`${provider}:${environment.environmentId}`}\n                          aria-label={gt`${{ provider: READ_ALOUD_LABELS[provider] }} via ${{ environment: environment.label }}`}\n                        >\n                          <span className=\"flex items-center gap-2\">\n                            <SpeechProviderIcon provider={provider} />\n                            {READ_ALOUD_LABELS[provider]}\n                          </span>\n                        </SelectItem>\n                      ))}\n                    </SelectGroup>\n                  ))}\n",
+          ""
+        ],
+        [
+          "gt`Read completed replies with the play button beside Copy. Hosted providers receive the response text through the selected environment; a local model runs on it.`",
+          "gt`Read completed replies with the play button beside Copy, in this device's own voices.`"
+        ]
+      ]
+    },
+    "apps/web/src/state/usage.ts": {
+      "upstreamBlob": "c6dcbff4a0fa214ffb3b3f95968377219cd280c2",
+      "why": "in the window the person may answer whether usage is read: the app writes it",
+      "edits": [
+        [
+          "                canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope),\n",
+          "                canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope) || Boolean((window as { __dpBridge?: { allowUsage?: ((answer: \"allowed\" | \"denied\") => void) | null } }).__dpBridge?.allowUsage),\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ThreadDetailsUsage.tsx": {
+      "upstreamBlob": "661987ce51d3c934470eb1a1f125f32cde49bd1f",
+      "why": "in the window the person may answer whether usage is read: the app writes it",
+      "edits": [
+        [
+          "  const canAnswer = useEnvironmentScope(environmentId, AuthProvidersManageScope);\n",
+          "  const mayManage = useEnvironmentScope(environmentId, AuthProvidersManageScope);\n  const canAnswer = mayManage || Boolean((window as { __dpBridge?: { allowUsage?: ((answer: \"allowed\" | \"denied\") => void) | null } }).__dpBridge?.allowUsage);\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/usage/UsagePage.tsx": {
+      "upstreamBlob": "385f24a2067f686746e10b7ebff2b7f984f8f9df",
+      "why": "one question for all of dummyPlane's Claudes, not one for each",
+      "edits": [
+        [
+          "  const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>\n    environment.accessRequests.map((request) => ({\n",
+          "  const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>\n    // dummyPlane: its chats each have their own instance of one Claude.\n    environment.accessRequests.filter((request, index, all) => all.findIndex((one) => one.driver === request.driver) === index).map((request) => ({\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/usage/UsageAccessDialog.tsx": {
+      "upstreamBlob": "467ba3890d06fedd5f5e38e59c6ff46aba1429cf",
+      "why": "the answer goes to the app, which writes it on its instances: the page has no right to change one",
+      "edits": [
+        [
+          "  const answer = async (allowSelected: boolean) => {\n",
+          "  const answer = async (allowSelected: boolean) => {\n    // dummyPlane: written by the app (src/engine/usageRead.ts).\n    const allowUsage = (window as { __dpBridge?: { allowUsage?: ((answer: \"allowed\" | \"denied\") => void) | null } }).__dpBridge?.allowUsage;\n    if (allowUsage) {\n      allowUsage(allowSelected && prompts.some((prompt) => !declined.has(promptKey(prompt))) ? \"allowed\" : \"denied\");\n      return onAnswered();\n    }\n"
+        ],
+        [
+          "<T>T3 Code reads these from each agent, system-wide. Pick which agents to allow.</T>",
+          "<T>dummyPlane reads these from this PC. You can change it in Settings, under Agents.</T>"
+        ]
+      ]
+    },
+    "apps/web/src/components/GitActionsControl.tsx": {
+      "upstreamBlob": "db86f20b3e9d5a6577b634a3c41ce7d155698a0a",
+      "why": "no commit, push or publish button that is then refused: the changes stay, and dummyPlane's own Repository window commits",
+      "edits": [
+        [
+          "      {!showActions ? null : !isRepo ? (\n",
+          "      {!showActions || !canWriteSourceControl ? null : !isRepo ? (\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ThreadDetailsPanel.tsx": {
+      "upstreamBlob": "321a0fc2fb9e24cdddd74bc5b254264eaf08d0e9",
+      "why": "a project's actions run in T3's terminal, which is not served: not drawn",
+      "edits": [
+        [
+          "            show.scripts && props.activeProjectScripts ? (\n",
+          "            // dummyPlane: they run in T3's terminal, which is not served.\n            false && show.scripts && props.activeProjectScripts ? (\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/pullRequest/PullRequestDetailPanel.tsx": {
+      "upstreamBlob": "3b025e29202c86c75c1b993eada0e1ace01b0674",
+      "why": "no checkout of a pull request from the page, which is refused",
+      "edits": [
+        [
+          "  const checkoutControl =\n    context === \"page\" ? (\n",
+          "  const checkoutControl =\n    context === \"page\" && canWriteSourceControl ? (\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/issue/IssueDetailPanel.tsx": {
+      "upstreamBlob": "ad4d8f6f51498e0dbe9fabb1ec81aa05e49b7595",
+      "why": "an issue is read here and written on its own page: no field or picker that is refused",
+      "edits": [
+        [
+          "              {detail.capabilities.labels ? (\n                <IssueLabelPicker\n",
+          "              {detail.capabilities.labels && canWrite ? (\n                <IssueLabelPicker\n"
+        ],
+        [
+          "              {detail.capabilities.assignees ? (\n                <IssueAssigneePicker\n",
+          "              {detail.capabilities.assignees && canWrite ? (\n                <IssueAssigneePicker\n"
+        ],
+        [
+          "      {detail.capabilities.comment ? (\n        <IssueCommentComposer\n",
+          "      {detail.capabilities.comment && !canWrite ? (\n        <p className=\"px-4 py-3 text-xs text-muted-foreground\">\n          Read only here.{\" \"}\n          <a className=\"text-foreground underline underline-offset-2\" href={detail.url} target=\"_blank\" rel=\"noopener noreferrer\">\n            Write on its page\n          </a>\n        </p>\n      ) : detail.capabilities.comment ? (\n        <IssueCommentComposer\n"
+        ]
+      ]
+    },
+    "packages/client-runtime/src/issuePresentation.ts": {
+      "upstreamBlob": "49d42e2e20b62f61c6b2cb707dbdea5ea75e3cc2",
+      "why": "plain words: written on the tracker's own page",
+      "edits": [
+        [
+          "Writing to this tracker needs the source-control write scope.",
+          "Read only here. Open it on its own page to change it."
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/ResourceTelemetryDiagnostics.tsx": {
+      "upstreamBlob": "7b3ba36449cd02ab49b9d479bfba42882244743b",
+      "why": "the page measures dummyPlane's engine: not another product's name",
+      "edits": [
+        [
+          "<T>T3 system footprint</T>",
+          "<T>Engine footprint</T>"
         ]
       ]
     }

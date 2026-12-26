@@ -11,6 +11,8 @@
  *   only, and Show on canvas goes to the terminal;
  * - the app's colours (Calm, Expressive) are laid over the client's own variables, live.
  */
+import { SquareTerminal } from "lucide-react";
+import { createElement } from "react";
 import { createStore } from "zustand";
 import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
@@ -24,7 +26,7 @@ import { isEnginePayload } from "@/engine/nodes";
 import { messages } from "@/i18n";
 import { clientColours } from "./colours";
 import { agentMarks, whoSent, type AgentMark } from "@/engine/together/sender";
-import type { ChatMessage } from "@/engine/reducer";
+import type { ChatMessage, ChatState } from "@/engine/reducer";
 import { readAttached, type NamedFile } from "@/engine/together/attached";
 import { handedAs, type Handed } from "@/engine/together/handed";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -33,6 +35,10 @@ import { chatStore } from "@/engine/chatStore";
 import { waitingOn } from "@/engine/chatView";
 import { continueAsChat, whyNotConvertible } from "@/engine/continueAsChat";
 import { toastError } from "@/lib/errorToast";
+import { toast } from "sonner";
+import { waitingLine } from "@/engine/agentState";
+import type { SettingsSectionId } from "@/settings/sectionIds";
+import { openSettings } from "@/settings/settingsStore";
 import { terminalOfImport } from "@/engine/terminalImports";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
@@ -48,11 +54,12 @@ import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { backendStore } from "@/engine/browser/backend";
+import { takeUsageAnswer } from "../usageAnswer";
 import { answerAsk, askOf, onAsks } from "./asks";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -114,6 +121,12 @@ function marksOf(entries: readonly { kind: string }[]): Record<string, AgentMark
   return marks;
 }
 
+/** Whether what a chat waits on is a request of its own, which the page's own card shows. */
+const asksInPage = (chat: ChatState, message: string | undefined) => {
+  const line = waitingLine(chat);
+  return line !== null && (message === undefined || message === line);
+};
+
 /** Every chat of the open canvases, as the client's slot shows it. */
 export function agentsMessage() {
   const { nodes, isClosed } = nodesStore.getState();
@@ -135,8 +148,9 @@ export function agentsMessage() {
         ...(guarded.length > 0 ? { guarded } : {}),
         // Its agents' marks, as the card draws them: two agents of one chat differ (`agentMarks`).
         ...(chat ? { marks: marksOf(chat.entries) } : {}),
-        // What waits on the person in dummyPlane (an approval, the Library's question, the Decider's ask), as the card says.
-        ...(activity === "waiting" ? { waiting: activities[nodeId]?.message ?? words.waiting } : {}),
+        // What waits on the person in dummyPlane alone (the Library's question, a setup to approve, the Decider's ask), as the
+        // card says. What the chat itself asks, an approval, a question or a secret, T3's own card asks: never twice.
+        ...(activity === "waiting" && !(chat && asksInPage(chat, activities[nodeId]?.message)) ? { waiting: activities[nodeId]?.message ?? words.waiting } : {}),
         // The question its last reply ends on, as the card asks it.
         ...(asks ? { asks } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
@@ -266,6 +280,18 @@ function followDrawer({ threadId, open }: { threadId: string | null; open: boole
   toggleDock(nodeId, terminalsIn(folder, { nodes, isClosed, workspaces: workspacesStore.getState().workspaces }).length === 0);
 }
 
+/** The sections of Settings the page may lead to (`t3/shown.ts` PLACES). */
+const PLACES: readonly SettingsSectionId[] = ["agents", "themes", "plugins", "worktrees", "web-access"];
+
+/** An MCP server's Sign in in a chat: Claude signs in to its servers in its own terminal, one press away on the card. */
+export function signInOnCard(threadId: unknown) {
+  const nodeId = typeof threadId === "string" ? nodeOfThread(threadId) : undefined;
+  if (!nodeId) return;
+  showOnCanvas(nodeId);
+  const { title, next } = messages(chatMessages).client.signIn;
+  toast(title, { description: next, icon: createElement(SquareTerminal, { className: "size-4", "aria-hidden": true }) });
+}
+
 /** Ties the frame to the app; returns the unhooking. */
 export function connectClient(iframe: HTMLIFrameElement, url: string, environmentId: string): () => void {
   const origin = new URL(url).origin;
@@ -338,6 +364,10 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
     if (typeof message.back === "string") void goBack(message.back);
     if (message.who !== undefined) tellClient(handedMessage(message.who));
+    const place = PLACES.find((one) => one === message.settings);
+    if (place) void openSettings(place);
+    if (message.usage !== undefined) void takeUsageAnswer(message.usage);
+    if (message.signIn !== undefined) signInOnCard(message.signIn);
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (typeof message.canvas === "string") {
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas);

@@ -5,6 +5,10 @@ import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { markHanded, markSentFiles } from "@/engine/together/handed";
 import { agentsMessage, connectClient, handedMessage, nodeOnPage, pageThreadStore, wordsMessage } from "./bridge";
 import { keptSidebarHidden } from "./layout";
+import { agentActivityStore } from "@/store/agentActivity";
+import { chatStore } from "@/engine/chatStore";
+import { emptyChat } from "@/engine/reducer";
+import { waitingLine } from "@/engine/agentState";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
 const engine = vi.hoisted(() => ({ openThread: vi.fn(), chats: {} as Record<string, { inside: boolean }> }));
@@ -13,6 +17,11 @@ vi.mock("@/engine/manage/live", async (original) => {
   const live = await original<typeof import("@/engine/manage/live")>();
   return { ...live, chatChanges: { ...live.chatChanges, view: () => engine.chats } };
 });
+
+const asked = vi.hoisted(() => ({ openSettings: vi.fn(() => Promise.resolve()), takeUsageAnswer: vi.fn(() => Promise.resolve()), showOnCanvas: vi.fn() }));
+vi.mock("@/settings/settingsStore", async (original) => ({ ...(await original<object>()), openSettings: asked.openSettings }));
+vi.mock("../usageAnswer", () => ({ takeUsageAnswer: asked.takeUsageAnswer }));
+vi.mock("../chatViewStore", async (original) => ({ ...(await original<object>()), showOnCanvas: asked.showOnCanvas }));
 
 const PAGE = "http://dp-0123456789abcdef.localhost:5555/env/thread";
 const ORIGIN = new URL(PAGE).origin;
@@ -173,5 +182,62 @@ describe("the built-in browser's slot, as the page wishes it", () => {
     // Its route gone from under it: at once nothing, flood or not.
     from(iframe.contentWindow, ORIGIN, { dpClient: true, route: "/env/quill" });
     expect(framedBrowserStore.getState().wish).toBeNull();
+  });
+});
+
+describe("what the page's settings and sign-ins ask of the app", () => {
+  let off = () => {};
+  afterEach(() => {
+    off();
+    vi.clearAllMocks();
+  });
+  const chat = (threadId: string) => ({ workspaceId: "w", kind: "terminal", payload: { title: "", name: threadId, agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId, model: "m", launched: true } } }) as NodeRecord;
+
+  it("opens the sections of Settings the page leads to, and no other", () => {
+    const { iframe } = frame();
+    off = connectClient(iframe, PAGE, "env");
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, settings: "worktrees" });
+    for (const settings of ["library", "general", "../x", 1, { toString: () => "agents" }]) from(iframe.contentWindow, ORIGIN, { dpClient: true, settings });
+    from(iframe.contentWindow, "http://evil.localhost", { dpClient: true, settings: "agents" });
+    expect(asked.openSettings.mock.calls).toEqual([["worktrees"]]);
+  });
+
+  it("hears the answer on usage from the window's page alone", () => {
+    const { iframe } = frame();
+    off = connectClient(iframe, PAGE, "env");
+    from({ postMessage: vi.fn() }, ORIGIN, { dpClient: true, usage: "allowed" });
+    expect(asked.takeUsageAnswer).not.toHaveBeenCalled();
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, usage: "allowed" });
+    expect(asked.takeUsageAnswer).toHaveBeenCalledExactlyOnceWith("allowed");
+  });
+
+  it("shows the card of a chat whose server needs a sign-in", () => {
+    nodesStore.setState({ nodes: { a: chat("boss") } });
+    const { iframe } = frame();
+    off = connectClient(iframe, PAGE, "env");
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, signIn: "nobody" });
+    expect(asked.showOnCanvas).not.toHaveBeenCalled();
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, signIn: "boss" });
+    expect(asked.showOnCanvas).toHaveBeenCalledExactlyOnceWith("a");
+  });
+});
+
+describe("what a chat waits on, said once", () => {
+  const card = { workspaceId: "w", kind: "terminal", payload: { title: "", name: "boss", agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: "boss", model: "m", launched: true } } } as NodeRecord;
+  const asks = { ...emptyChat, records: { ...emptyChat.records, requests: { r1: { id: "r1", kind: "command", status: "pending", responseCapability: { type: "live" } } } } } as unknown as typeof emptyChat;
+  const waitingSaid = (message: string) => {
+    agentActivityStore.setState({ activities: { a: { activity: "waiting", message } } } as never);
+    return (agentsMessage().agents[0] as { waiting?: string }).waiting;
+  };
+
+  it("leaves an approval to T3's own card, and says what dummyPlane alone asks", () => {
+    nodesStore.setState({ nodes: { a: card } });
+    chatStore.setState({ chats: { a: asks } } as never);
+    const line = waitingLine(asks);
+    expect(line).not.toBeNull();
+    expect(waitingSaid(line!)).toBeUndefined();
+    expect(waitingSaid("Use the plugin?")).toBe("Use the plugin?");
+    chatStore.setState({ chats: { a: emptyChat } } as never);
+    expect(waitingSaid("Use the plugin?")).toBe("Use the plugin?");
   });
 });

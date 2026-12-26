@@ -29,14 +29,15 @@ use proxy::{AppDoor, Door, Judge, Proxy, Verdict};
 
 /// What the proxy's session may do on the engine: the scopes the engine itself then refuses beyond, a second wall
 /// behind the gate's default refusal. No terminal: a shell as the person, in any folder (dummyPlane's terminals are
-/// on its canvas).
+/// on its canvas). No file written either (`projects.writeFile` is refused, and is all that right is for). The settings,
+/// for the few the gate names one by one (`server.updateSettings`, the shortcuts): it refuses every other.
 pub const SCOPES: [&str; 7] = [
     "orchestration:read",
     "orchestration:operate",
     "preview:operate",
     "diagnostics:read",
     "filesystem:read",
-    "filesystem:write",
+    "settings:write",
     "access:read",
 ];
 

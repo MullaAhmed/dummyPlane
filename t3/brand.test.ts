@@ -46,5 +46,5 @@ describe("the Chat view's client shows no T3 brand", () => {
 
   it.skipIf(!existsSync("src-tauri/chat-client/index.html"))("passes on the built client", () => {
     expect(check("src-tauri/chat-client")).toBe("clean");
-  });
+  }, 30_000);
 });

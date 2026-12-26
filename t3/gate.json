@@ -200,7 +200,7 @@
     "server.reclaimDatabaseSpace": "refuse",
     "server.refreshProviders": "pass",
     "server.refreshUsageRates": "pass",
-    "server.removeKeybinding": "pass",
+    "server.removeKeybinding": "gate",
     "server.reportClientActivity": "pass",
     "server.retryResourceTelemetry": "pass",
     "server.runStorageCleanup": "refuse",
@@ -211,8 +211,8 @@
     "server.updateProvider": "refuse",
     "server.updateServer": "refuse",
     "server.updateServerWithProgress": "refuse",
-    "server.updateSettings": "refuse",
-    "server.upsertKeybinding": "pass",
+    "server.updateSettings": "gate",
+    "server.upsertKeybinding": "gate",
     "shell.openInEditor": "gate",
     "sourceControl.appAccess": "pass",
     "sourceControl.cloneRepository": "refuse",
@@ -639,6 +639,9 @@
     ]
   },
   "rpcFields": {
+    "server.updateSettings": ["patch"],
+    "server.upsertKeybinding": ["key", "command", "when", "replace", "overridesOnly", "keybindingsDefaultsDigest"],
+    "server.removeKeybinding": ["key", "command", "when", "overridesOnly", "keybindingsDefaultsDigest"],
     "orchestration.launchThread": [
       "commandId",
       "creationSource",
@@ -692,6 +695,8 @@
     ]
   },
   "nestedFields": {
+    "/patch": ["snoozePresets", "snoozeLimitedThreads", "sidebarAutoSettleOnMerge", "sidebarAutoSettleAfterDays", "sidebarAutoSettleKeepPullRequests", "usagePriceOverrides"],
+    "/replace": ["key", "command", "when"],
     "/modelSelection": [
       "instanceId",
       "model",
