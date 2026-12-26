@@ -1606,7 +1606,10 @@ it("keeps the keyboard in the panel once an answer takes its control away: the f
   // Land and Not now: the prompt goes with its answer, the keyboard goes to what is left in the foot, Stop.
   for (const answer of ["Land", "Not now"]) {
     await act(async () => setMission("chef", { landing: landQuestion }));
-    vi.mocked(answerLand).mockImplementationOnce(async () => setMission("chef", { landing: undefined }));
+    vi.mocked(answerLand).mockImplementationOnce(async () => {
+      setMission("chef", { landing: undefined });
+      return null;
+    });
     await press(button(answer));
     expect(host.querySelector("[data-mission-land]")).toBeNull();
     expect(document.activeElement).toBe(stopButton());

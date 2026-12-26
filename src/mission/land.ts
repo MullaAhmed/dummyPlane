@@ -115,6 +115,14 @@ export async function askToLand(fleetId: string, askedBy: string): Promise<{ tex
   return { text: t().asked(request.target, request.count, request.branch, request.fastForward) };
 }
 
+/** How an answer ended: `files`, those in the way. */
+export interface LandEnd {
+  kind: Landed["kind"] | "failed" | "notNow";
+  request: LandRequest;
+  files?: string;
+  error?: string;
+}
+
 /** The clicks under way, by fleet: a second one waits for nothing and lands nothing twice. */
 const answering = new Set<string>();
 
@@ -140,19 +148,20 @@ function sayTo({ to, asker }: { to: string; asker?: string }, line: string) {
 
 /**
  * The user's answer to the question `at`, from the Fleet's panel or the toast: with "Land again" (`landAgain`), the only
- * way a mission lands. An older question, or one the mission's cleanup took, does nothing.
+ * way a mission lands. An older question, or one the mission's cleanup took, does nothing. Answers how it ended, for one
+ * who is not at the PC (`@/leader/acts/fleets`); null when there was no such question to answer.
  */
-export async function answerLand(fleetId: string, at: number, land: boolean): Promise<void> {
+export async function answerLand(fleetId: string, at: number, land: boolean): Promise<LandEnd | null> {
   toast.dismiss(toastId(fleetId));
   const mission = missionOf(nodesStore.getState().nodes[fleetId]);
   const request = mission?.landing;
-  if (!landable(mission) || !request || request.at !== at || answering.has(fleetId)) return;
+  if (!landable(mission) || !request || request.at !== at || answering.has(fleetId)) return null;
   setMission(fleetId, { landing: undefined });
   if (!land) {
     sayTo(listener(fleetId, request), t().notNow(request.target));
-    return;
+    return { kind: "notNow", request };
   }
-  await bring(fleetId, mission, request);
+  return bring(fleetId, mission, request);
 }
 
 /** "Land again", the user's click on what stopped the last one, once they cleared it: the same commit, git asked anew. */
@@ -164,7 +173,7 @@ export async function landAgain(fleetId: string): Promise<void> {
 }
 
 /** Land itself. It runs in turn with the mission's merges while it runs (`oneMergeAtATime`): a moved branch is merged in its worktree. */
-async function bring(fleetId: string, mission: Mission & { project: string; worktree: string }, request: LandRequest): Promise<void> {
+async function bring(fleetId: string, mission: Mission & { project: string; worktree: string }, request: LandRequest): Promise<LandEnd> {
   const { project, worktree } = mission;
   const run = () => missionLand(project, worktree, request.target, request.tip);
   answering.add(fleetId);
@@ -175,11 +184,12 @@ async function bring(fleetId: string, mission: Mission & { project: string; work
   } catch (error) {
     refuse(fleetId, { kind: "failed", request, worktree, error: errorText(error) });
     sayTo(listener(fleetId, request), t().failed(oneLine(errorText(error))));
-    return;
+    return { kind: "failed", request, error: errorText(error) };
   } finally {
     answering.delete(fleetId);
   }
   tell(fleetId, request, landed, worktree);
+  return { kind: landed.kind, request, ...("files" in landed ? { files: few(landed.files) } : {}) };
 }
 
 /**

@@ -12,6 +12,7 @@ import { followerMessages } from "../messages";
 import { mirrorStore } from "../mirror";
 import { openChat, StandMark, StateRow, useStand } from "../state";
 import { AgentActs } from "./AgentActs";
+import { FleetAsks, PlanFacts } from "./FleetAsks";
 import { Card, Missing } from "./NodeCard";
 import { Scroller } from "./Scroller";
 import { ActLine, Asks, Compose } from "./Talk";
@@ -72,6 +73,7 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
           )}
         </Scroller>
         {chat?.asks && <Asks nodeId={nodeId} asks={chat.asks} />}
+        {fleet?.mission && <FleetAsks nodeId={nodeId} mission={fleet.mission} />}
         <ActLine nodeId={nodeId} />
       </div>
       <footer data-node-chrome="" className="flex min-h-11 shrink-0 items-end gap-2 border-t border-dp-line px-3 py-2 dp-chrome-text text-dp-text-2">
@@ -108,7 +110,8 @@ function ChatWords({ chat }: { chat: ChatEnd }) {
 /** A Fleet's mission: its goal, who works on it and what waits its turn. */
 function MissionFacts({ mission }: { mission: Mission }) {
   const t = followerMessages.agent;
-  const queued = mission.queue?.length ?? 0;
+  const planned = mission.state === "plan" || mission.state === "lancement";
+  const queued = planned ? 0 : (mission.queue?.length ?? 0);
   return (
     <section className="flex flex-col gap-2">
       {mission.task && (
@@ -117,6 +120,7 @@ function MissionFacts({ mission }: { mission: Mission }) {
           <p className="mt-1 line-clamp-4 break-words whitespace-pre-line">{mission.task}</p>
         </div>
       )}
+      {planned && <PlanFacts mission={mission} />}
       {mission.members.length > 0 && (
         <div>
           <h4 className="mb-1 text-xs font-medium text-dp-text-2">{t.team}</h4>

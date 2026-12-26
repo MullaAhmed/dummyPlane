@@ -133,6 +133,17 @@ pub enum Act {
         canvas_id: Name,
         agent: Cli,
     },
+    GoAhead {
+        node_id: Name,
+        /// The mark of the plan the person read.
+        plan: Name,
+    },
+    Land {
+        node_id: Name,
+        /// When the question was asked, which names it.
+        at: u64,
+        yes: bool,
+    },
 }
 
 /// The act `act` with `args`, when it is one and this browser may.
@@ -186,6 +197,11 @@ mod tests {
                 json!({ "nodeId": "n", "also": ["k"], "working": false }),
             ),
             ("launch", json!({ "canvasId": "c", "agent": "claude" })),
+            ("goAhead", json!({ "nodeId": "n", "plan": "12-a-b" })),
+            (
+                "land",
+                json!({ "nodeId": "n", "at": 1_766_700_000_000_u64, "yes": true }),
+            ),
         ]
     }
 

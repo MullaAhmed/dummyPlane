@@ -8,6 +8,7 @@
  * of it (`became`) and is told, or told that it will never run.
  */
 import type { AgentId } from "@/ipc/pty";
+import type { Mission } from "@/mission/mission";
 
 /** The CLIs a browser may start: agents alone, never a shell or a command. */
 export type Cli = Exclude<AgentId, "ollama" | "shell" | "custom">;
@@ -32,7 +33,22 @@ export interface ActArgs {
    * model and mode are the ones the window gives an agent started there.
    */
   launch: { canvasId: string; agent: Cli };
+  /** The go-ahead of a Fleet's plan. `plan`: the one the person read (`planMark`), as another may stand there by now. */
+  goAhead: { nodeId: string; plan: string };
+  /** The answer to a Fleet's question to land, which `at` names: work on the person's own branch, never pushed. */
+  land: { nodeId: string; at: number; yes: boolean };
 }
+/** What a go-ahead says yes to, in a few characters: the same for the same plan, wherever it is read. */
+export function planMark({ name, task, plan, queue, flow, maxAgents, permission, overnight }: Mission): string {
+  const text = JSON.stringify([name, task, plan, queue, flow, maxAgents, permission, overnight]);
+  let [a, b] = [5381, 52711];
+  for (let i = 0; i < text.length; i++) {
+    a = (a * 33) ^ text.charCodeAt(i);
+    b = (b * 31 + text.charCodeAt(i)) | 0;
+  }
+  return `${text.length}-${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`;
+}
+
 export type ActName = keyof ActArgs;
 
 /** What a page asks: an act, or what became of those it had no answer to. */
