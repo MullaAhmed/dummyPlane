@@ -1,6 +1,6 @@
 # The whole app in a browser
 
-Design only (2026-12-26, on 518a068e); nothing here is built. The user: "whole app on web but on smaller screens just the
+Design (2026-12-26, on 518a068e). Built so far: stage 4a, which no browser reaches yet. The user: "whole app on web but on smaller screens just the
 chat app". Today's browser access is in [web-access.md](web-access.md). How a device reaches the PC (Wi-Fi, Tailscale) is
 another piece of work: this is what is served behind that door.
 
@@ -11,8 +11,9 @@ another piece of work: this is what is served behind that door.
    canvas, answers an agent's tool or runs a mission itself.
 2. **One new socket, `/dp/app`, on the server that exists**, with an allowlist written in Rust: a command it does not name
    does not exist for a browser. Each call is checked against the rights of the paired browser it comes from.
-3. **Rights are per browser and given in dummyPlane's window**: *Chats* (today's, the default), *Whole app*, and
-   *Type in terminals* on top of it. Nothing a browser sends can raise them.
+3. **A newly paired browser gets the whole app at once, typing in terminals included**, as T3 Code's standard client
+   does (`AuthStandardClientScopes`). A browser paired before this keeps *Chats only* until it pairs again. The right is
+   kept per browser on the PC, and nothing a browser sends can raise it.
 4. **The whole app from 960 px wide and 500 px high; under that, today's chat page.** The check runs before any code of
    the canvas is asked for, so a phone never downloads it.
 5. **Look first, act later.** Seeing everything (stages 1 to 3) is useful alone and cannot damage a canvas. Editing and
@@ -33,7 +34,7 @@ The window is not a view of a server. It is where the app's work is done:
   agents opened since.
 - A canvas is read from the database once per session, then kept in memory (`src/canvas/sceneCache.ts:23`), so a second
   page would never see the first one's changes.
-- A terminal has one viewer: attaching a second replaces the first (`src-tauri/src/pty/session.rs:30`, `:243`), and the
+- A terminal had one viewer before stage 4a: `pty_attach` still replaces the desktop's, and the
   desktop's terminal would go still.
 
 ### The three ways to share state
@@ -92,7 +93,7 @@ One WebSocket per page, on the paired cookie:
 - **Events**: Rust listens to the 15 allowed names (`listen_any`) and passes them on. Emitters do not change.
 - **Settings**: `get_setting` takes a list of allowed keys. Any other is refused, not answered empty.
 - **Every call**: this origin, a paired browser still on the list, its right for this command, valid arguments, a path
-  inside a project dummyPlane knows. Removing a browser or lowering its rights cuts its sockets at once, as Remove does
+  inside a project dummyPlane knows. Removing a browser cuts its sockets at once, as Remove does
   today (`remote.rs`, `forget`).
 - **Acts** are logged with the browser's name, and the window says who did it in its usual notice, with its Undo.
 
@@ -143,10 +144,10 @@ questions** stay in the app's window, as today (`src/engine/clientGate.ts:184`).
 
 ## Terminals
 
-- **Several viewers**: a session keeps a list of outputs instead of one.
-- **A slow browser must not slow an agent.** Output is sent on the thread that reads the terminal, under its lock
-  (`session.rs:284-288`): a stalled Wi-Fi link would stop the agent. Each browser gets its own queue, 1 MB at most. When it
-  is full it is dropped, and the browser gets a fresh replay.
+- **Several viewers** (built, `src-tauri/src/pty/output.rs`): beside the desktop's own, a session keeps a list of them.
+- **A slow browser must not slow an agent.** Output is sent on the thread that reads the terminal, under its lock:
+  a stalled Wi-Fi link there would stop the agent. So each browser takes its output from its own queue, 1 MB at most. When
+  it is full it is emptied, and the browser gets a fresh replay when it next reads.
 - **One size**: the window's. The browser draws those columns and rows and scales them; it never resizes.
 - **One answer**: xterm replies by itself to a program's questions, and two viewers would reply twice, as typed text. The
   follower drops those replies; `isTerminalReport` (`src/nodes/terminal/boot.ts`) already tells them from keys.
@@ -163,7 +164,7 @@ questions** stay in the app's window, as today (`src/engine/clientGate.ts:184`).
   returns to the canvas as it was. A height change while a field has the focus is the keyboard, and is ignored.
 - **Getting larger** from the chat page: a button, "Open the whole app". Never by itself: it would reload under someone
   who is writing.
-- A browser with only *Chats* stays on the chat page at any size.
+- A browser with *Chats only* stays on the chat page at any size.
 
 T3 Code (v0.1.16, its public source) keeps all state on its server, in events with stored projections; web and desktop
 are the same thin client, and its phone app is a separate program. Its web page is one responsive client: the sidebar turns
@@ -197,8 +198,10 @@ Production builds, measured:
    canvas is damaged. Held by: editing comes only in stage 5; the window alone runs the rules; a browser cannot save; a
    test drives two pages with random edits and compares both with the database.
 2. **A paired browser with the whole app is close to a person at the PC.** Typing in a terminal is running commands, and
-   dummyPlane's delete guard reads agents' commands, not what a person types. Held by the separate right, the log, and
-   removal that cuts at once.
+   dummyPlane's delete guard reads agents' commands, not what a person types. The user accepted this for every newly
+   paired browser, so pairing is the one door: a borrowed laptop once paired is a keyboard on the PC. Held by the pairing
+   code (one use, 5 minutes), a pairing page and Settings that say in plain words what pairing gives, the log, removal
+   that cuts at once, the guard's questions kept at the PC, and browsers paired before that gain nothing unasked.
 3. **Agents' text is drawn in the page.** An injection there would have that browser's rights. Held by the strict page
    policy that exists (`proxy.rs`, `page_policy`), widened for nothing but what the canvas needs.
 4. **An act that does not come back** (lost link): it carries an id, the window runs each id once, and the browser asks
@@ -214,10 +217,10 @@ Small, medium and large compare the stages with each other. Each ends with somet
 |---|---|---|---|---|---|
 | 1 | Lighter server | The chat page starts with a third of the data | `chat_client/proxy.rs`, new `chat_client/bundle.rs` | Small | – |
 | 2 | One door to Tauri | No visible change. The app runs outside Tauri, for tests too; a test forbids new direct imports | new `src/host/`, the 55 files | Medium | – |
-| 3a | Rights and the bridge | *Whole app* per browser in Settings; reads and events over `/dp/app`; the 272 commands grouped, with their test | `chat_client/remote.rs`, `web_access.rs`, new `chat_client/app_bridge/`, `src/webAccess/` | Medium | 1, paired links merged |
+| 3a | Rights and the bridge | The whole app for browsers paired from here on, *Chats only* for those before, said in Settings; reads and events over `/dp/app`; the 272 commands grouped, with their test | `chat_client/remote.rs`, `web_access.rs`, new `chat_client/app_bridge/`, `src/webAccess/` | Medium | 1, paired links merged |
 | 3b | Look at everything | Canvas, boards, fleets, outputs, memory, code and changes, live and read only; chats work; the small-screen rule | new `src/follower/`, `src/app/boot.ts`, `src/canvas/Canvas.tsx`, `sceneCache.ts`, `src/store/nodes.ts`, `vite.config.ts`, `src/app/assetPath.ts`, `t3/remote.ts` | Large | 2, 3a |
-| 4a | Several viewers | Rust only: a list of outputs with queues, tested with a stalled reader | `src-tauri/src/pty/`, `commands/pty.rs` | Medium | – |
-| 4b | Terminals in the browser | Watch them; type with the right | `app_bridge/pty.rs`, `src/nodes/terminal/{registry,session}.ts`, `src/ipc/pty.ts` | Medium | 3b, 4a |
+| 4a | Several viewers (**built**) | Rust only: a queue for each viewer, tested with a stalled reader; how 4b uses it is at the top of `output.rs` | `src-tauri/src/pty/{output,session,mod}.rs` | Medium | – |
+| 4b | Terminals in the browser | Watch them and type in them | `app_bridge/pty.rs`, `src/nodes/terminal/{registry,session}.ts`, `src/ipc/pty.ts` | Medium | 3b, 4a |
 | 5 | Edit canvas and boards | Move, draw, write notes, move cards | `src/follower/`, new `src/leader/docs.ts`, `src/canvas/`, `src/store/nodes.ts`, `src/kanban/` | Large | 3b |
 | 6 | Acts | Launch, stop, restart, close, message; go ahead and land for fleets | new `src/leader/acts/`, `app_bridge/acts.rs`, the buttons that call them | Large | 3b |
 | 7 | Settings, memory, files | Change ordinary settings; edit memory, notes and code | `src/settings/`, `src/memory/`, `src/studio/`, `app_bridge/` | Medium | 3b |
@@ -235,15 +238,22 @@ that never reads, and the agent's speed unchanged. 4b, a full-screen program in 
 
 **A good first stop is 3b**: everything seen from the sofa, chats that work, and no way to damage a canvas.
 
-## The user's choices
+## Decisions (2026-12-26)
 
-| Choice | Recommended | Otherwise |
-|---|---|---|
-| Does a newly paired browser get the whole app? | **No**: chats only, and a switch per browser in dummyPlane's window | The whole app at once: simpler, but every paired phone or borrowed laptop gets it |
-| Can a browser type in terminals? | **A separate switch, off at first**: it is the same as a keyboard on the PC, and the delete guard does not read it | Together with the whole app |
-| Can the delete guard's questions be answered from a browser? | **No, only at the PC**, as today. An agent that asks waits until you are back | Yes, for browsers you mark: agents wait less, but a stolen session could approve a delete |
-| Can a browser open another project than the PC? | **Not at first**: it follows the project open on the PC, and opening another there changes both | Its own project: needs the window to hold several at once, a large stage of its own |
-| Must the window stay open? | **Yes for now**, then stage 8 if you miss it | Stage 8 straight after 6 |
+**By the user**, who said "check T3 Code and do what it does", then approved these two:
+
+| Question | Decision |
+|---|---|
+| Does a newly paired browser get the whole app? | **Yes, at once**, as in T3 Code. Browsers paired before keep chats only until they pair again |
+| Can a browser type in terminals? | **Yes, with the whole app**: no switch of its own |
+
+**By the Manager**, open to change:
+
+| Question | Decision |
+|---|---|
+| Can the delete guard's questions be answered from a browser? | **No, only at the PC**, as today. An agent that asks waits until someone is back |
+| Can a browser open another project than the PC? | **No**: it follows the project open on the PC, and opening another there changes both |
+| Must the window stay open? | **Yes for now**; stage 8 removes that |
 
 Decided here, and easy to change: the 960 by 500 limit, the button rather than a jump when the screen grows, the PC's
 terminal size for all, one address for both pages, and no built-in browser in the page.
