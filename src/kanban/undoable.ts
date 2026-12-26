@@ -1,5 +1,7 @@
+import { missionFleetOn } from "@/agents/boardLinks";
 import type { KanbanCard, KanbanColumn, KanbanPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
+import { missionColumnsMoved } from "./missionLink";
 import { columnOf, removeCard, removeColumn, restoreCard, restoreColumn } from "./board";
 
 /**
@@ -9,8 +11,8 @@ import { columnOf, removeCard, removeColumn, restoreCard, restoreColumn } from "
  * was removed and a `restore`; telling the user, with its toast, stays the caller's.
  */
 
-/** What a restore did: the card or column is back; it was back already; its column is gone; the board is gone. */
-export type Restored = "back" | "already" | "no-column" | "no-board";
+/** What a restore did: the card or column is back; it was back already; its column is gone; the board is gone; a mission under way would find one of its columns elsewhere. */
+export type Restored = "back" | "already" | "no-column" | "no-board" | "mission";
 
 /**
  * The cards deleted here, this run, whether put back since or not: none is a sync's newcomer, so no Undo removes one
@@ -91,7 +93,7 @@ export interface RemovedColumn {
   /** The cards that stood in it. */
   cards: Record<string, KanbanCard>;
   before: KanbanPayload;
-  /** Puts the column back at its place, with its cards; a column already there stays as it is. */
+  /** Puts the column back at its place, with its cards; a column already there stays as it is. Not under a mission that would then work with another column. */
   restore: () => Restored;
 }
 
@@ -111,7 +113,10 @@ export function removeColumnUndoable(nodeId: string, columnId: string): RemovedC
     restore: () => {
       const now = currentBoard(nodeId);
       if (!now) return "no-board";
-      return commit(nodeId, (b) => restoreColumn(b, column, cards, index, knownCards(before))) ? "back" : "already";
+      const fleetId = missionFleetOn(nodeId);
+      const next = restoreColumn(now, column, cards, index, knownCards(before));
+      if (fleetId && missionColumnsMoved(now, next, fleetId)) return "mission";
+      return commit(nodeId, () => next) ? "back" : "already";
     },
   };
 }

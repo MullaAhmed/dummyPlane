@@ -101,9 +101,10 @@ export function createEdits({ say, run, epoch, leader, isPaired, dropped }: Edit
       },
       takeBack: (which) => {
         const all = of(undos, browser);
-        const back = all.get(which);
+        // One refused for now, by a mission under way, may be asked again.
+        const back = all.get(which)?.() ?? false;
         all.delete(which);
-        return back?.() ?? false;
+        return back;
       },
       late: (why) => say(one.page, { edited: id, run: epoch, state: "late", why }),
     };

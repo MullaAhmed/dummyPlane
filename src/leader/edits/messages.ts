@@ -18,6 +18,7 @@ export const editMessages = defineMessages({
   columnFuller: "Cards came into this column meanwhile. Look at them, then delete it again.",
   lastColumn: "A board keeps one column",
   mission: "A mission works with this column: it is changed on the PC, once the mission is over",
+  missionUndo: "The mission on this board would then work with another column: it stays deleted while the mission runs",
   noRepo: "This board has no repository on GitHub, or the card has its issue already",
   notOnGithub: "GitHub did not take it. The PC says why.",
   notUndone: "It cannot be taken back any more",

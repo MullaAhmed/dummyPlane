@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { KanbanPayload } from "@/nodes/types";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { removeCardUndoable, removeColumnUndoable } from "./undoable";
+
+vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" }, newElementWith: (e: object, patch: object) => ({ ...e, ...patch }) }));
 
 const fresh = (): KanbanPayload => ({
   columns: [
@@ -70,5 +72,29 @@ describe("removeColumnUndoable", () => {
   it("does nothing for a column that is not there", () => {
     expect(removeColumnUndoable("b1", "nope")).toBeNull();
     expect(boardOf()).toEqual(fresh());
+  });
+});
+
+describe("a column's Undo under a mission", () => {
+  const mission = (state: string) => ({ workspaceId: "w1", kind: "fleet", payload: { name: "F", mission: { board: "b1", state, members: [], tasks: [] } } }) as unknown as NodeRecord;
+  const fleet = (state: string) => nodesStore.setState((s) => ({ nodes: { ...s.nodes, fleet: mission(state) } }));
+  afterEach(() => nodesStore.setState((s) => ({ nodes: Object.fromEntries(Object.entries(s.nodes).filter(([id]) => id !== "fleet")) })));
+
+  it("does not move the columns it works with, and can be asked again once it is over", () => {
+    const removed = removeColumnUndoable("b1", "todo")!;
+    const standing = boardOf();
+    fleet("en_cours");
+    expect(removed.restore()).toBe("mission");
+    expect(boardOf()).toEqual(standing);
+    fleet("termine");
+    expect(removed.restore()).toBe("back");
+    expect(boardOf()).toEqual(fresh());
+  });
+
+  it("puts back a column that is none of its own", () => {
+    nodesStore.getState().update("b1", { columns: [fresh().columns[0], { id: "later", title: "Later", cardIds: [] }, fresh().columns[1]] });
+    const removed = removeColumnUndoable("b1", "later")!;
+    fleet("en_cours");
+    expect(removed.restore()).toBe("back");
   });
 });

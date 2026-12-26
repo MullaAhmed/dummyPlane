@@ -592,6 +592,9 @@ function undoDelete(removed: RemovedCard): Undid {
       return { outcome: { done: true }, touched: false };
     case "no-column":
       return { outcome: { done: false, why: m.columnGoneDeleted }, touched: false };
+    // Of a column alone.
+    case "mission":
+      return { outcome: { done: false, why: m.missionHasColumns }, touched: false };
     case "no-board":
       return { outcome: { done: false, why: m.boardGone }, touched: false };
   }
@@ -854,6 +857,7 @@ function undoDeleteColumn(callerId: string, boardId: string, removed: RemovedCol
   const m = messages(editMessages).undo;
   const restored = removed.restore();
   if (restored === "no-board") return { outcome: { done: false, why: m.boardGone }, touched: false };
+  if (restored === "mission") return { outcome: { done: false, why: m.missionHasColumns }, touched: false };
   if (restored !== "back") return { outcome: { done: true }, touched: false };
   if (!moved) return { outcome: { done: true }, touched: true };
   const standing = new Set(boardNow(boardId)?.columns.find((c) => c.id === moved.to.id)?.cardIds ?? []);

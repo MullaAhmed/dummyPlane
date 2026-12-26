@@ -115,7 +115,10 @@ function removeColumnUndoable(nodeId: string, columnId: string, t: Messages) {
   const removed = removeColumnWithUndo(nodeId, columnId);
   if (!removed) return;
   const cards = Object.keys(removed.cards).length;
-  toast.success(t.columnRemoved(removed.column.title), { description: cards > 0 ? t.columnRemovedNext(cards) : undefined, action: { label: t.undo, onClick: () => void removed.restore() } });
+  const undo = () => {
+    if (removed.restore() === "mission") toast.warning(t.columnStaysRemoved(removed.column.title), { description: t.missionHasColumns });
+  };
+  toast.success(t.columnRemoved(removed.column.title), { description: cards > 0 ? t.columnRemovedNext(cards) : undefined, action: { label: t.undo, onClick: undo } });
 }
 
 function removeCardUndoable(nodeId: string, cardId: string, t: Messages) {

@@ -340,6 +340,8 @@ export const editMessages = defineMessages({
     columnGone: "Its column is gone",
     boardGone: "The board is gone",
     columnItselfGone: "The column is gone",
+    /** The Undo of a delete, a mission running on the board since. */
+    missionHasColumns: "The mission would then work with another column",
     columnHasCards: "It holds cards now",
     columnRenamedSince: "Renamed since, or its name is taken",
     columnMovedSince: "Moved again since",

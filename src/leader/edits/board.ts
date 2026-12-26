@@ -168,9 +168,16 @@ export function columnGone({ nodeId, columnId, cardIds }: EditArgs["columnGone"]
   keepMission(nodeId, board, removeColumn(board, columnId));
   const removed = removeColumnUndoable(nodeId, columnId);
   if (!removed) throw new Refused(t.columnGone);
-  const back = () => removed.restore() === "back";
-  undo(back);
-  tellGone(browser, { workspaceId: nodesStore.getState().nodes[nodeId].workspaceId, nodeId, what: column.title, did: t.told.column(column.cardIds.length), undo: () => outcome(back()) });
+  undo(() => {
+    const restored = removed.restore();
+    if (restored === "mission") throw new Refused(t.missionUndo);
+    return restored === "back";
+  });
+  const atThePc = (): UndoOutcome => {
+    const restored = removed.restore();
+    return restored === "mission" ? { done: false, why: t.missionUndo } : outcome(restored === "back");
+  };
+  tellGone(browser, { workspaceId: nodesStore.getState().nodes[nodeId].workspaceId, nodeId, what: column.title, did: t.told.column(column.cardIds.length), undo: atThePc });
   return { topic: topicOf(nodeId) };
 }
 

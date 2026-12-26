@@ -20,6 +20,8 @@ export const kanbanNodeMessages = defineMessages<{
   removeColumn: string;
   columnRemoved: (title: string) => string;
   columnRemovedNext: (cards: number) => string;
+  columnStaysRemoved: (title: string) => string;
+  missionHasColumns: string;
   cardRemoved: (title: string) => string;
   boardRemoved: (count: number) => string;
   undo: string;
@@ -106,6 +108,9 @@ export const kanbanNodeMessages = defineMessages<{
     // Said by the toast that can take the delete back.
     columnRemoved: (title) => `Column “${clip(title, 24)}” deleted`,
     columnRemovedNext: (cards) => `With its ${cards} card${cards === 1 ? "" : "s"}`,
+    // Its Undo, once a mission runs on the board.
+    columnStaysRemoved: (title) => `Column “${clip(title, 24)}” stays deleted`,
+    missionHasColumns: "The mission on this board would then work with another column",
     cardRemoved: (title) => `Card “${clip(title, 32)}” deleted`,
     boardRemoved: (count) => (count === 1 ? "Board deleted" : `${count} boards deleted`),
     undo: "Undo",
