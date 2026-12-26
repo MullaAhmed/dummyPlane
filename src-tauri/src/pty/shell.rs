@@ -404,6 +404,8 @@ pub struct SpawnPlan {
     pub interrupt: Option<&'static [u8]>,
     /// A plain Shell: an agent the user starts in it is looked for (`pty::watch`).
     pub watch_agents: bool,
+    /// Whether a paired browser may type into it.
+    pub browsers: super::browsers::Kind,
 }
 
 /// What dummyPlane passes to agents so they report their state.
@@ -1315,6 +1317,7 @@ pub fn build_plan(
         initial_input,
         interrupt: interrupt_sequence(spec.agent),
         watch_agents: spec.agent == Agent::Shell,
+        browsers: super::browsers::Kind::of(spec.agent),
     })
 }
 

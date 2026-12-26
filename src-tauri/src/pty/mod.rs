@@ -1,7 +1,6 @@
+pub mod browsers;
 pub mod env_path;
 pub mod modes;
-// The reading side of a viewer beside the desktop's waits for its caller (docs/design/web-whole-app.md, stage 4b).
-#[cfg_attr(not(test), allow(dead_code))]
 pub mod output;
 pub mod paste;
 // What lists a terminal's processes does on Windows alone (`process::ProcessTree::processes`).
@@ -13,6 +12,7 @@ pub mod shell;
 pub mod watch;
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -22,8 +22,9 @@ pub use portable_pty::PtySize;
 use crate::error::{AppError, AppResult};
 #[cfg(windows)]
 use crate::process::Look;
-use crate::process::{ProcessTree, ProcessUse};
+use crate::process::{Alive, ProcessTree, ProcessUse};
 use crate::sync::lock;
+use browsers::{Gate, Standing};
 use output::Viewer;
 use paste::{ENTER_DELAY, paste_payload};
 use session::{OnOutput, OutputSink, Session, Started};
@@ -57,6 +58,22 @@ pub struct PtyManager {
     /// The setting "Run agents at low priority", read and changed with `sessions` held: a terminal that starts while
     /// it changes gets the new one.
     normal_priority: AtomicBool,
+}
+
+/// Where the Claude of process `pid` keeps its record of its session.
+fn record_file(config: &Path, pid: u32) -> PathBuf {
+    config.join("sessions").join(format!("{pid}.json"))
+}
+
+/// What a browser typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Typed<'a> {
+    /// Keys, as xterm gives them.
+    Keys(&'a [u8]),
+    /// A message: pasted, then Enter.
+    Text(&'a str),
+    /// The agent's interrupt key.
+    Interrupt,
 }
 
 /// The right to start one terminal; released when dropped.
@@ -155,7 +172,6 @@ impl PtyManager {
     }
 
     /// One more viewer of a terminal that runs, beside the desktop's and without its size to set (`output`).
-    #[cfg_attr(not(test), allow(dead_code))] // Stage 4b of docs/design/web-whole-app.md calls it.
     pub fn view(&self, node_id: &str) -> Option<Viewer> {
         self.get(node_id).map(|session| session.view())
     }
@@ -190,6 +206,70 @@ impl PtyManager {
                 Ok(())
             },
         )
+    }
+
+    /// How many viewers it has beside the desktop's.
+    #[cfg(test)]
+    pub fn viewers(&self, node_id: &str) -> usize {
+        self.get(node_id).map_or(0, |session| session.viewers())
+    }
+
+    /// What stands between a paired browser and this terminal (`browsers`).
+    pub fn gate(&self, node_id: &str) -> Option<Arc<Gate>> {
+        self.get(node_id).map(|session| session.gate.clone())
+    }
+
+    /// The agent of this terminal says its session is open (`browsers::Gate::opened`). `config`: a Claude's folder, where it
+    /// keeps its record of the session; without that record its dialogs cannot be told.
+    pub fn agent_opened(&self, node_id: &str, agent: shell::Agent, config: Option<&Path>) {
+        let Some(session) = self.get(node_id) else {
+            return;
+        };
+        let under = session
+            .pid
+            .map(|root| browsers::agent_under(&watch::processes(), root, agent))
+            .unwrap_or_default();
+        // One that cannot be held cannot be told to have left: none is.
+        let record = config.and_then(|config| {
+            let records = under.iter().map(|pid| record_file(config, *pid));
+            records.into_iter().find(|record| record.is_file())
+        });
+        let held: Option<Vec<Alive>> = under.into_iter().map(Alive::of).collect();
+        let held = held.filter(|_| agent != shell::Agent::Claude || record.is_some());
+        session.gate.opened(held.unwrap_or_default(), record);
+    }
+
+    /// The one way a paired browser types: each part of it through the terminal's gate, under the `turn` it was typed in.
+    /// The last bytes written, or why nothing more was. It may wait for `ENTER_DELAY`.
+    pub fn type_from_browser(
+        &self,
+        node_id: &str,
+        turn: u32,
+        may: &dyn Fn() -> bool,
+        typed: Typed,
+    ) -> AppResult<Result<Vec<u8>, Standing>> {
+        let session = self.require(node_id)?;
+        let through = |bytes: &[u8]| {
+            let written = session.gate.write(turn, may, || session.write(bytes))?;
+            Ok::<_, AppError>(written.map(|()| bytes.to_vec()))
+        };
+        match typed {
+            Typed::Keys(bytes) => through(bytes),
+            Typed::Interrupt => match session.interrupt_key() {
+                Some(key) => through(key),
+                None => Ok(Ok(Vec::new())),
+            },
+            Typed::Text(text) => {
+                if !text.is_empty() {
+                    let paste = paste_payload(text, session.pastes_bracketed());
+                    if let Err(held) = through(&paste)? {
+                        return Ok(Err(held));
+                    }
+                }
+                std::thread::sleep(ENTER_DELAY);
+                through(b"\r")
+            }
+        }
     }
 
     /// Stops the agent's turn with its own key; `None` for a plain
@@ -638,6 +718,7 @@ mod windows_tests {
             initial_input: initial_input.map(str::to_string),
             interrupt: None,
             watch_agents: false,
+            browsers: browsers::Kind::Free,
         }
     }
 
@@ -1683,6 +1764,7 @@ mod windows_tests {
                 initial_input: Some(line),
                 interrupt: None,
                 watch_agents: true,
+                browsers: browsers::Kind::Free,
             };
             let exited = spawn_answering(&mgr, "n", plan, VecSink::default());
             let root = mgr.watched_roots()[0].1;

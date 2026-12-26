@@ -95,6 +95,11 @@ impl Output {
         self.size = size;
     }
 
+    #[cfg(test)]
+    pub fn viewers(&self) -> usize {
+        self.others.len()
+    }
+
     /// No more output comes: the other viewers read what is left, then hear the end.
     pub fn end(&mut self) {
         self.ended = true;
