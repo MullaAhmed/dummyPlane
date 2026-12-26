@@ -98,6 +98,42 @@ it("says why a chat's last turn failed, once", async () => {
   expect(box.textContent!.split("The model is not there")).toHaveLength(2);
 });
 
+it("hands the canvas the wheel over what a board's cards take the pointer for, and keeps what a column scrolls with", async () => {
+  const canvas = document.createElement("canvas");
+  canvas.className = "interactive";
+  const excalidraw = document.body.appendChild(document.createElement("div"));
+  excalidraw.className = "excalidraw";
+  excalidraw.append(canvas);
+  const heard: number[] = [];
+  canvas.addEventListener("wheel", (event) => heard.push(event.deltaY));
+  const card = { id: "x", title: "First", notes: "", priority: "none" };
+  nodesStore.setState({ nodes: { b: { workspaceId: "c", kind: "kanban", payload: { title: "Plan", columns: [{ id: "todo", title: "To do", cardIds: ["x"] }], cards: { x: card } } } as unknown as NodeRecord } });
+  await act(async () =>
+    root.render(
+      <TooltipProvider>
+        <NodeCard nodeId="b" kind="kanban" />
+      </TooltipProvider>,
+    ),
+  );
+  const over = box.querySelector<HTMLElement>("[data-card-id]")!;
+  const wheel = (deltaY: number, ctrlKey = false) => {
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY });
+    // happy-dom's has no keys.
+    Object.defineProperty(event, "ctrlKey", { value: ctrlKey });
+    over.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(wheel(40)).toBe(true);
+  expect(wheel(-30, true)).toBe(true);
+  expect(heard).toEqual([40, -30]);
+  // A column with more to show scrolls; Ctrl still zooms the canvas.
+  Object.defineProperty(over.closest(".overflow-auto"), "scrollHeight", { value: 900 });
+  expect(wheel(50)).toBe(false);
+  wheel(-10, true);
+  expect(heard).toEqual([40, -30, -10]);
+  excalidraw.remove();
+});
+
 describe("an agent that asks", () => {
   const asked = vi.fn(async () => true);
   const show = async (asks: object) => {
