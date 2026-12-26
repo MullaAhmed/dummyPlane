@@ -15,10 +15,11 @@ const WENT: Record<Went, (status: number | null) => string> = {
 export const modelProxyMessages = defineMessages({
   group: "Model proxy",
   toggle: "Call models through your own proxy",
-  hint: "Every agent uses this address and key, never your own accounts",
+  hint: "Agents dummyPlane starts use this address and key",
   first: "Save an address and a key first",
   more: "What agents see, and what changes",
   about: [
+    "What you start yourself in a shell does not go through it. Nor does a command of your own, or a model on this PC.",
     "Agents never get your key. dummyPlane keeps it, and gives each agent a pass that works only through dummyPlane, for model calls, while it runs. An agent can spend through your proxy with it.",
     "Windows keeps the key in its Credential Manager. A program you run, and so an agent that runs commands as you, could ask Windows for it.",
     "A chat takes the proxy up, or leaves it, at its next message. An agent in a terminal does when you restart it.",

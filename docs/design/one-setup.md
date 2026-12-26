@@ -59,6 +59,9 @@ What this gives, and what it does not:
 
 - It binds 127.0.0.1, a port of the system's choice. `Host` must be that address (no DNS rebinding), and a request that carries an `Origin` is refused: no web page calls it.
 - A request without a known pass is refused, whatever else it carries. A person's own key, sent by a setting of theirs, is dropped and never passed on.
+- A connection has 10 seconds to send its whole head. Only one that showed a pass gets longer (2 minutes to send its body, 15 for a silent answer). Those with no pass are counted apart, 64 at most: one more closes the oldest, so that a program that opens many keeps no agent out.
+- An agent that leaves ends its call at the proxy, before the answer or in the middle of it.
+- An answer with a `content-encoding` nobody asked for is refused: the key could not be looked for in it.
 - Allowed: `POST /v1/messages`, `/v1/messages/count_tokens`, `/v1/responses`, `/v1/responses/compact`, `/v1/chat/completions`, `GET /v1/models`, for the way the proxy speaks.
 - It follows no redirect: the key would go to another address.
 - `https` is required, but for localhost. Localhost is reached directly, never through a system proxy, where the key would travel in clear.
@@ -76,6 +79,10 @@ What this gives, and what it does not:
 | Gemini, Cursor, Grok Build, Qwen Code, Aider | not served: Gemini speaks neither way, the others were not tried here |
 | Ollama | left alone: its models are on this PC |
 
+**A chat's pass.** The engine (t3 0.1.16) hands Claude the whole of its settings on the command line, which any program of the person's can read. So a chat's settings do not hold the pass: `apiKeyHelper` names dummyPlane's bridge (`--model-pass`), which reads it from a file beside them and adds the chat's id. The chats of one kit share that file, and the forwarder takes the pass only with the id of a chat that is open: closed, or gone to its terminal view, its calls stop. What the engine tells its clients of its settings (`server.getSettings`, `server.getConfig`, `subscribeServerConfig`, which a paired browser may read) names the file and holds neither pass nor key. What this does not stop: an agent that reads the file can pose as another open chat of the same kit, and gets no more by it than its own calls. A terminal's pass is in its settings file or its environment, on no command line, and ends with the terminal.
+
+**No network proxy in between.** `NO_PROXY` and `no_proxy` name 127.0.0.1, localhost and ::1 for every tool, after what dummyPlane's environment and, for Claude, the person's and the project's settings name there. Claude's are in the file that stands over a project's settings, and opencode takes no variable from a project's `.env` that it has already. Two things can still take them off, neither a project's: an organisation's managed Claude settings, and the person's own `~/.codex/.env`, which Codex lays over its environment (seen: with a dead proxy and another `NO_PROXY` there, Codex does not get through). A shell profile that sets them does the same for Codex and opencode. The network proxy then sees the pass, never the key.
+
 A chat's settings are read once, when its Claude starts. The proxy being on is part of what names a kit, so that a chat takes it up, or leaves it, at its next turn, as it does when its project's setup changes.
 
 ### Never the person's own account
@@ -87,6 +94,10 @@ Off, nothing is added: settings files, command lines and environments are as bef
 A level that sends a sub-agent to a tool the proxy does not serve is set aside, as for a tool that is not installed: the sub-agent opens on its spawner's tool.
 
 What a person starts by hand in a Shell is theirs, and is left alone.
+
+### What an agent opened by another may do
+
+Since every tool follows the shared levels, a Codex or Gemini agent's sub-agent opens on Claude as a rule, as a chat. With no permission set on its opener or its preset, what the opener may do unasked is in its own CLI's settings, which dummyPlane does not read: the chat asks (`modeUnder`), and so does a conversation it opens. A terminal opened on another CLI than its opener's asks too. One on the same CLI keeps that CLI's settings, as before.
 
 ### Tried
 

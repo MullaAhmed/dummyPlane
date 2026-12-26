@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { modelProxyMessages } from "./messages";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +80,12 @@ describe("Model proxy", () => {
     ipc.modelProxyTurn.mockResolvedValue({ ...kept, on: true, notServed: [...kept.notServed, { agent: "gemini", why: "" }] });
     await press(toggle());
     expect([...host.querySelectorAll("[data-proxy-not-served] li")].map((one) => one.textContent)).toEqual(["it speaks OpenAI's way"]);
+  });
+
+  it("claims the agents dummyPlane starts and no more, and says what is not covered", async () => {
+    await open({ ...kept, on: true });
+    expect(host.textContent).toContain("Agents dummyPlane starts use this address and key");
+    expect(modelProxyMessages.about[0]).toMatch(/shell does not go through it/);
   });
 
   it("says how each way of talking went", async () => {
