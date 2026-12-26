@@ -169,25 +169,33 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`, and ter
 ## Terminals
 `watch` names a terminal and gives it a number; its frames follow in binary (`app_bridge/pty.rs`, `src/host/wire.ts`).
 
-- **Watched** by a browser with the right `app`, up to 24 at once for a page. The whole screen first, then what follows, only
+- **Watched** by a browser with the right `app`, up to 24 at once for a page and 48 over all its pages. The whole screen first, then what follows, only
   as fast as the page takes it: one that falls behind gets the whole screen again, and holds up nobody. The size is the
   PC's; a page sets none. Remove cuts it at once.
 - **Typed into** by a browser with the right `terminals`, asked anew at each frame: keys, a message sent with Enter, the
-  agent's own interrupt key. All of it passes the terminal's one gate in Rust (`pty/browsers.rs`).
+  agent's own interrupt key. All of it passes the terminal's one gate in Rust (`pty/browsers.rs`). A browser is read at 64 KB
+  and 200 frames a second at most, with two seconds' worth at once: Claude goes on working, and no question waits for keys.
 
 **The gate is shut** for every browser, and the page says why:
 
 | While | Known by |
 |---|---|
 | The delete guard's question waits, or one about a change to the person's Claude setup, a sub-agent's too; then until what was allowed has run | Claude's hook, and our add-on, which holds the dialog back until the gate is shut |
-| The agent starts, or has left its shell | The add-on says that the session is open, once Claude's own first questions (the folder's trust, project servers, a login) are over; it counts for that process alone |
+| The agent starts, or has left its shell | The add-on says hello, once Claude's own first questions (the folder's trust, project servers, a login) are over; it counts for that process alone |
 | Another dialog of Claude's own is open | Claude's record of its session |
 
-- It is opened by certain signs only: the call's own `PostToolUse` (Yes), or its result in the session's transcript (No),
-  by the call's id. What gives no such sign stays shut until the agent is started again.
+- **Only Claude's own process opens it.** The add-on's hello comes over a local connection, and Windows says which process
+  is at its other end. The terminal's own Claude, and no other, is given a key, which stays in its memory and the app's. The
+  gate opens once the add-on has shown the key, so never before it knows that it was heard; a word lost or late leaves the
+  gate shut, and the add-on says hello again before its next question. Older add-ons know no key: browsers watch.
+- **A question is over** when the add-on says so with the key, as Claude keeps the call's result, Yes or No, and Claude's
+  record no longer has it waiting. A hook or a line of the transcript opens nothing: any program can write either. What
+  gives no such sign stays shut until the agent is started again.
 - What a browser typed just before a question is given 1.5 s to be read as text before the dialog shows.
-- Each key carries the state it was typed in, and is dropped under another: one held up on the way answers nothing.
-- A question that cannot be told of is refused instead of asked, where browsers may type at all.
+- Each key carries the turn it was typed in, and is dropped under another: one held up on the way answers nothing. No turn
+  is used twice, by any terminal, and an ordinary question starts a new one: a message's Enter is dropped if one came since
+  its text.
+- A question of the PC's that the app cannot be told of is refused instead of asked.
 
 | Terminal | A browser |
 |---|---|
@@ -198,6 +206,14 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`, and ter
 | A plain shell, and an agent started in it by hand | Types. dummyPlane asks nothing there, and who types there can run anything |
 
 What it cannot do:
+- **A program already running as the person can do anything the person can.** It can type into the console, change Claude's
+  memory, or change the files Claude and dummyPlane read. The gate keeps a browser from answering, not such a program: it
+  only makes sure that a word at an address, or a line in a file, is not enough.
+- Who is at the other end of a connection is asked of Windows. On macOS and Linux nobody is named, and a Claude's terminal
+  is only watched there. So it is where Claude's own requests to this PC go through a proxy.
+- While a question of the PC's was answered and another dialog of the same Claude is already open, the gate stays shut until
+  that one is closed too.
+- An ordinary question shows even when the app could not be told of it: a message sent at that very moment may answer it.
 - A dialog that Claude opens by itself in mid-session, other than for a call, is known about half a second after it shows.
 - An ordinary approval (a command, a file) is a browser's to answer, as in T3 Code. A command that changes the person's
   Claude setup without naming its folder looks like an ordinary one.

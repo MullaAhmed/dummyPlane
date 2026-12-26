@@ -31,7 +31,6 @@ use super::mode_gate::{self, Held};
 use super::subagents::SubagentHook;
 use super::workplace;
 use crate::pty::browsers::Question;
-use crate::pty::shell::Agent;
 
 /// A status line's body: larger ones are refused.
 pub const MAX_BODY: usize = 64 * 1024;
@@ -164,12 +163,23 @@ pub trait HookSink: Send + Sync + 'static {
     fn asks(&self, _node_id: &str, _question: Question) -> Duration {
         Duration::ZERO
     }
-    /// The call `id` has run: whatever was asked about it was allowed.
-    fn answered(&self, _node_id: &str, _id: &str) {}
-    /// The agent's session is open, past what it asks as it starts. `config`: a Claude's own folder.
-    fn opened(&self, _node_id: &str, _agent: Agent, _config: Option<&Path>) {}
-    /// A Claude session's hook names its transcript.
-    fn transcript(&self, _node_id: &str, _path: &Path) {}
+    /// An ordinary question, a paired browser's to answer too, is about to show: how long to hold it back, once.
+    fn asks_plainly(&self, _node_id: &str) -> Duration {
+        Duration::ZERO
+    }
+    /// A Claude's add-on says that its session is open, past what it asks as it starts: the key it is given for all it
+    /// says from here on, when the process `pid`, whose connection it is, is the terminal's agent. `config`: its folder.
+    fn hello(&self, _node_id: &str, _pid: Option<u32>, _config: &Path) -> Option<String> {
+        None
+    }
+    /// The add-on shows the key it was given. False for one that is nobody's.
+    fn heard_back(&self, _node_id: &str, _key: &str) -> bool {
+        false
+    }
+    /// The call `id` is over, Yes or No, as the add-on that holds `key` says.
+    fn over(&self, _node_id: &str, _id: &str, _key: &str) -> bool {
+        false
+    }
     /// A Gemini turn ended: the file its conversation is kept in (`transcript_path`), to read what it has used.
     fn gemini_turn(&self, _node_id: &str, _transcript: Option<&str>, _session: Option<&str>) {}
     /// A chat's hook handed it the letters `ids` other agents had left for it (`mailbox`).
@@ -302,7 +312,7 @@ pub fn start(sink: impl HookSink) -> std::io::Result<HookServer> {
                 let expected = Arc::clone(&expected);
                 let sessions = Arc::clone(&sessions);
                 dispatch(request, move |request| {
-                    answer_hook(request, &expected, &*sink, &sessions)
+                    answer_hook(request, port, &expected, &*sink, &sessions)
                 });
             }
         };
@@ -480,18 +490,24 @@ fn for_a_chat(mut decision: Value) -> Value {
 
 /// A hook or a status line. A panic in the sink is answered 500 rather than
 /// lost (backlog R1). A hook's decision travels as JSON in a 200.
-fn answer_hook(mut request: Request, token: &str, sink: &dyn HookSink, sessions: &ChatSessions) {
+fn answer_hook(
+    mut request: Request,
+    port: u16,
+    token: &str,
+    sink: &dyn HookSink,
+    sessions: &ChatSessions,
+) {
     let (status, body) = catch_unwind(AssertUnwindSafe(|| {
         if request.url().starts_with("/status/") {
             (status_line_of(&mut request, token, sink), None)
         } else if request.url().split('?').next() == Some(CHAT_GUARD_PATH) {
             chat_guard_of(&mut request, token, sink, sessions)
         } else if request.url().starts_with(QUESTION_PATH) {
-            question_of(&mut request, sink)
+            question_of(&mut request, port, sink)
         } else if request.url().starts_with(super::codex_guard::ROUTE) {
             codex_guard_of(&mut request)
         } else {
-            status_of(&mut request, token, sink)
+            status_of(&mut request, port, token, sink)
         }
     }))
     .unwrap_or((500, None));
@@ -1039,10 +1055,15 @@ fn of_no_chat(json: &Value) -> Value {
 /// What a chat is told where its question could not be kept the person's.
 const ADDON_MISSING: &str = "In dummyPlane, this call was refused: it needs the person's yes, and dummyPlane's add-on did not load in this chat, so it cannot be sure the question reaches them. Do not retry it; say so, and the person can start the chat again.";
 
-/// `/hook/codex-guard/<node>/<token>`: a call of a Codex terminal, judged by the guard
-/// (`delete_guard::codex::pre_tool_use_codex`). Only that node's own token for this route opens it, never the run's,
-/// and it changes nothing but its answer: whoever reads the token can at most ask for a verdict.
-fn question_of(request: &mut Request, sink: &dyn HookSink) -> (u16, Option<Value>) {
+/// The process of this PC whose call `request` is: the system says so, never the call.
+fn caller(request: &Request, port: u16) -> Option<u32> {
+    crate::peer::owner_soon(*request.remote_addr()?, port)
+}
+
+/// `/question/<node>`: what the add-on of a Claude terminal says (`guard_addon/register.ts`), with the node's own token.
+/// The token is in a file any program of this PC can read. It is enough to shut browsers out; what lets them in needs the
+/// key that only the terminal's own Claude is given.
+fn question_of(request: &mut Request, port: u16, sink: &dyn HookSink) -> (u16, Option<Value>) {
     let path = request.url().split('?').next().unwrap_or_default();
     let node = path
         .strip_prefix(QUESTION_PATH)
@@ -1058,11 +1079,32 @@ fn question_of(request: &mut Request, sink: &dyn HookSink) -> (u16, Option<Value
         Ok(json) => json,
         Err(status) => return (status, None),
     };
-    if said["open"] == true {
-        sink.opened(&node, Agent::Claude, said["config"].as_str().map(Path::new));
-        return (200, Some(json!({ "wait": 0 })));
+    let taken = |is_so| {
+        if is_so {
+            (200, Some(json!({})))
+        } else {
+            (409, None)
+        }
+    };
+    if said["hello"] == true {
+        let config = Path::new(said["config"].as_str().unwrap_or_default());
+        let key = sink.hello(&node, caller(request, port), config);
+        return (200, Some(json!({ "key": key })));
     }
-    let wait = sink.asks(&node, Question::of_hook(&said));
+    if let Some(key) = said["heard"].as_str() {
+        return taken(sink.heard_back(&node, key));
+    }
+    if let Some(id) = said["over"].as_str() {
+        return taken(sink.over(&node, id, said["key"].as_str().unwrap_or_default()));
+    }
+    let wait = if said["open"] == true {
+        // An add-on of before the keys: it tells of its questions, and browsers only watch.
+        Duration::ZERO
+    } else if said["plain"] == true {
+        sink.asks_plainly(&node)
+    } else {
+        sink.asks(&node, Question::of(&said, caller(request, port)))
+    };
     // Rounded up: a wait of a part of a millisecond is still one.
     let wait = wait.as_micros().div_ceil(1000);
     (
@@ -1071,6 +1113,9 @@ fn question_of(request: &mut Request, sink: &dyn HookSink) -> (u16, Option<Value
     )
 }
 
+/// `/hook/codex-guard/<node>/<token>`: a call of a Codex terminal, judged by the guard
+/// (`delete_guard::codex::pre_tool_use_codex`). Only that node's own token for this route opens it, never the run's,
+/// and it changes nothing but its answer: whoever reads the token can at most ask for a verdict.
 fn codex_guard_of(request: &mut Request) -> (u16, Option<Value>) {
     let path = request
         .url()
@@ -1300,7 +1345,12 @@ fn of_call(mut answer: Value, json: &Value) -> Value {
 }
 
 /// The status of a hook's answer, and the decision it carries, if any.
-fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, Option<Value>) {
+fn status_of(
+    request: &mut Request,
+    port: u16,
+    token: &str,
+    sink: &dyn HookSink,
+) -> (u16, Option<Value>) {
     let header = token_header(request);
     let (source, node_id) = match parse_route(request.url(), token, header.as_deref()) {
         Ok(route) => route,
@@ -1334,9 +1384,6 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 return (204, None);
             }
             let event = json["hook_event_name"].as_str().unwrap_or_default();
-            if let Some(path) = json["transcript_path"].as_str() {
-                sink.transcript(&node_id, Path::new(path));
-            }
             let scope = delete_guard::scope_of(request.url());
             // A body cut short that names no event could be the question below as well.
             // A skill's own `!` command is judged as a Bash call (`PreSkillShellCommand`).
@@ -1383,7 +1430,8 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                         refuse_unattended(&mut decision, &json);
                         if decision["hookSpecificOutput"]["permissionDecision"] == "ask" {
                             // From here on nothing of a browser's reaches the terminal, and what did is read by now.
-                            let wait = sink.asks(&node_id, Question::of_hook(&json));
+                            let wait =
+                                sink.asks(&node_id, Question::of(&json, caller(request, port)));
                             std::thread::sleep(wait.min(HOLD_MOST));
                         }
                         if skill_command {
@@ -1401,9 +1449,6 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 };
             }
             if event == "PostToolUse" {
-                if let Some(id) = json["tool_use_id"].as_str() {
-                    sink.answered(&node_id, id);
-                }
                 tell_work(sink, &node_id, &json, scope.as_deref(), false);
                 // A skill that forked is refused from now on, a bundled one included.
                 forked_skills::learn_from(&json);
@@ -1424,8 +1469,6 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 .or_else(|| json["session_id"].as_str())
                 .and_then(super::codex_profile::thread_id)
             {
-                // A turn of its conversation: it is past its own first questions (the folder's trust, a login).
-                sink.opened(&node_id, Agent::Codex, None);
                 sink.codex_thread(&node_id, &thread);
             }
             let activity = match json["hook_event_name"].as_str() {
@@ -1437,7 +1480,6 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
         HookSource::Gemini => {
             let event = json["hook_event_name"].as_str().unwrap_or_default();
             if event == "AfterAgent" {
-                sink.opened(&node_id, Agent::Gemini, None);
                 sink.gemini_turn(
                     &node_id,
                     json["transcript_path"].as_str(),
@@ -1732,18 +1774,25 @@ mod tests {
             Err("none".into())
         }
         fn asks(&self, node_id: &str, question: Question) -> Duration {
-            let Question { id, agent, .. } = question;
-            self.say(format!("asks {node_id} {id:?} {agent:?}"));
+            let Question { id, by } = question;
+            self.say(format!("asks {node_id} {id:?} {by:?}"));
             Duration::from_micros(200_100)
         }
-        fn answered(&self, node_id: &str, id: &str) {
-            self.say(format!("answered {node_id} {id}"));
+        fn asks_plainly(&self, node_id: &str) -> Duration {
+            self.say(format!("asks plainly {node_id}"));
+            Duration::ZERO
         }
-        fn opened(&self, node_id: &str, agent: Agent, config: Option<&Path>) {
-            self.say(format!("opened {node_id} {agent:?} {config:?}"));
+        fn hello(&self, node_id: &str, pid: Option<u32>, config: &Path) -> Option<String> {
+            self.say(format!("hello {node_id} {pid:?} {}", config.display()));
+            Some("the key".into())
         }
-        fn transcript(&self, node_id: &str, path: &Path) {
-            self.say(format!("transcript {node_id} {}", path.display()));
+        fn heard_back(&self, node_id: &str, key: &str) -> bool {
+            self.say(format!("heard {node_id} {key}"));
+            key == "the key"
+        }
+        fn over(&self, node_id: &str, id: &str, key: &str) -> bool {
+            self.say(format!("over {node_id} {id} {key}"));
+            key == "the key"
         }
     }
 
@@ -1767,23 +1816,44 @@ mod tests {
         let from = Instant::now();
         let (_, answer) = post(&hook, &call("PreToolUse", "rm -rf /work/other"));
         assert!(answer.contains("\"ask\"") && from.elapsed() >= Duration::from_millis(200));
-        assert_eq!(told.recv().unwrap(), "transcript n1 /c/s.jsonl");
-        assert_eq!(told.recv().unwrap(), r#"asks n1 Some("t1") Some("a1")"#);
-        // Nothing is asked: nothing is told.
+        // Who asks is the system's to say. Elsewhere than on Windows nobody is named.
+        let me = cfg!(windows).then(std::process::id);
+        let asks = |id: &str| format!("asks n1 Some({id:?}) {me:?}");
+        assert_eq!(told.recv().unwrap(), asks("t1"));
+        // Nothing is asked: nothing is told. That the call has run, anyone could say.
         post(&hook, &call("PreToolUse", "ls"));
         post(&hook, &call("PostToolUse", "rm -rf /work/other"));
-        told.recv().unwrap();
-        told.recv().unwrap();
-        assert_eq!(told.recv().unwrap(), "answered n1 t1");
+        assert!(told.try_recv().is_err());
 
         // The add-on's way in: with its node's own token, and no other.
         let url = server.question_url("n1");
         let path = url.split_once(&server.port.to_string()).unwrap().1;
         let ask = r#"{"tool_use_id":"t2"}"#;
         assert_eq!(post(path, ask), (200, r#"{"wait":201}"#.to_string()));
-        assert_eq!(told.recv().unwrap(), r#"asks n1 Some("t2") None"#);
-        post(path, r#"{"open":true,"config":"/c"}"#);
-        assert_eq!(told.recv().unwrap(), r#"opened n1 Claude Some("/c")"#);
+        assert_eq!(told.recv().unwrap(), asks("t2"));
+        assert_eq!(
+            post(path, r#"{"hello":true,"config":"/c","pid":4}"#),
+            (200, r#"{"key":"the key"}"#.to_string())
+        );
+        assert_eq!(told.recv().unwrap(), format!("hello n1 {me:?} /c"));
+        for (body, answer, wanted) in [
+            (r#"{"heard":"the key"}"#, 200, "heard n1 the key"),
+            (r#"{"heard":"another"}"#, 409, "heard n1 another"),
+            (
+                r#"{"over":"t2","key":"the key"}"#,
+                200,
+                "over n1 t2 the key",
+            ),
+            (r#"{"over":"t2"}"#, 409, "over n1 t2 "),
+            (r#"{"plain":true}"#, 200, "asks plainly n1"),
+        ] {
+            assert_eq!(post(path, body).0, answer, "{body}");
+            assert_eq!(told.recv().unwrap(), wanted);
+        }
+        // An add-on of before the keys opens nothing.
+        let old = post(path, r#"{"open":true,"config":"/c"}"#);
+        assert_eq!(old, (200, r#"{"wait":0}"#.to_string()));
+        assert!(told.try_recv().is_err());
         for shut in [
             path.replace("n1", "n2"),
             format!("/question/n1?t={}", server.token),

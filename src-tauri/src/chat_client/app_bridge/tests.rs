@@ -554,12 +554,12 @@ fn a_browser_s_calls_count_until_their_work_ends() {
 fn a_browser_s_words_are_passed_on_at_a_measured_rate() {
     let start = Instant::now();
     let after = |seconds: f64| start + Duration::from_secs_f64(seconds);
-    let mut few = Allowance::new(start);
-    let burst = (DOCS_A_SECOND * DOCS_AT_ONCE) as usize;
+    let mut few = Allowance::new(DOCS, start);
+    let burst = (DOCS.words * DOCS.at_once) as usize;
     assert!((0..burst).all(|_| few.take(10, start).is_zero()));
     assert!(few.take(10, start) > Duration::ZERO);
     assert!(few.take(10, after(1.0)).is_zero());
-    let mut long = Allowance::new(start);
+    let mut long = Allowance::new(DOCS, start);
     let waits: Vec<Duration> = (0..64).map(|_| long.take(DOC_FROM_PAGE, start)).collect();
     // 4 MB at once, of which 2 are given: the last waits for the other two.
     assert!(waits[0].is_zero() && (3.9..4.1).contains(&waits[63].as_secs_f64()));
