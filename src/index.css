@@ -566,22 +566,36 @@
   }
 }
 
-/* The radial menu's dial, after Open Tangerine's wheel, in glass (the user's choice): one disc blurs what lies behind
-   the whole wheel (--dp-dial-glass), a plain circle; the wedges and the hub are translucent tints over it, with no blur
-   of their own. Eight wedges each blurring inside its own clip-path were painted by Chromium in rectangles, over one
-   another, wherever a rounded pane that clips held them (Settings > Menus). Nothing above the disc may carry a filter,
-   an opacity under 1, a mask or a clip: it would become the blur's backdrop root, and the disc would blur nothing. */
+/* The radial menu's dial, after Open Tangerine's wheel, in glass (the user's choice): one round layer blurs
+   what lies behind the wedges and the hub (--dp-dial-glass), masked to the wheel's outline (src/radial/wedge.ts,
+   glassMask); they are translucent tints over it, the gaps between them have none, with no blur of their own. Eight wedges each blurring inside its own clip-path were painted by Chromium in rectangles, over one
+   another, wherever a rounded pane that clips held them (Settings > Menus). Nothing above that layer may carry a filter,
+   an opacity under 1, a mask or a clip: it would become the blur's backdrop root, and it would blur nothing. */
 .dp-dial-glass {
   -webkit-backdrop-filter: var(--dp-dial-glass);
   backdrop-filter: var(--dp-dial-glass);
 }
 
-/* The disc's own tint, its rim and the dial's shadow (a box's shadow is never painted under the box). */
-.dp-dial-disc {
-  background: var(--dp-dial-disc);
-  box-shadow:
-    inset 0 0 0 1px var(--dp-dial-edge),
-    0 8px 24px var(--dp-dial-shadow);
+/* Each petal and the hub draw their own edge, and no rim runs round them all: it made one plate of the wheel. */
+.dp-dial-hub {
+  box-shadow: inset 0 0 0 1px var(--dp-dial-edge);
+}
+
+/* The wheel springs open from 0.84, as Tangerine's does: a scale alone, never a fade, which would stop the glass. */
+.dp-dial-in {
+  animation: dp-dial-open var(--dp-dial-dur) var(--dp-dial-spring);
+}
+
+@keyframes dp-dial-open {
+  from {
+    scale: 0.84;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dp-dial-in {
+    animation: none;
+  }
 }
 
 /* Its words take its own text roles (tokens.css): a chosen text colour is fitted further for a dial than for a pane. */

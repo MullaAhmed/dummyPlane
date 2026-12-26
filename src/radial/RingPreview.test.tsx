@@ -84,6 +84,7 @@ describe("a ring's preview", () => {
     // The Settings pane it stands in is glass already: nothing of the preview blurs, its disc is a tint alone.
     expect(box.querySelector("[data-radial-disc]")).not.toBeNull();
     expect(box.querySelector(".dp-dial-glass")).toBeNull();
+    expect(box.querySelector(".dp-dial-in")).toBeNull();
     // Every chip as it stands at rest: none lit, none greyed.
     for (const chip of host.querySelectorAll<HTMLElement>("[data-preview-chip]")) {
       expect(chip.getAttribute("aria-disabled")).toBe("false");

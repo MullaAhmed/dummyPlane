@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useId, useState, type MouseEvent, type PointerEvent } from "react";
 import { Check, X } from "lucide-react";
 import { ICONS } from "@/commands/icons";
 import { paletteStore } from "@/commands/paletteState";
@@ -14,7 +14,7 @@ import { radialMessages } from "./messages";
 import { aimAt, DIAL_RADIUS, DISC_RADIUS, HIT_RADIUS, HUB_RADIUS, LABEL_H, labelWidth, placeAt, popOffset, slotPosition } from "./gesture";
 import { closeRadial, radialStore, updateRadial, useRadial } from "./radialState";
 import type { RingLine } from "./rings";
-import { wedgePath } from "./wedge";
+import { dialPath, glassMask, wedgePath } from "./wedge";
 
 /** The ring closes when its context goes: another workspace or project, a dialog, the palette. */
 function closeOnLeave() {
@@ -75,7 +75,7 @@ interface WedgeProps {
  * over its short name. A real button, for the keyboard and assistive technology, but not for the mouse: the hit circle
  * takes the pointer, so the wedge pointed at may move out without its edge flickering. It covers the dial's box and
  * clips its fill to its wedge; an SVG draws its edge along the same path, half of a 2 px stroke left inside. It never
- * blurs by itself: the glass is the disc under it (DialDisc). States are tokens, in every palette: at rest a translucent
+ * blurs by itself: the glass is the layer under it (DialDisc). States are tokens, in every palette: at rest a translucent
  * tint (--dp-dial-wedge) over that glass, and its edge; pointed and able to run, the opaque
  * accent (the danger fill for a danger one) with the ink written on it, moved out and grown a little from the hub;
  * greyed, the quieter fill (--dp-dial-wedge-off) and the third text step, never opacity; greyed and pointed, the
@@ -103,7 +103,7 @@ function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, 
       aria-description={line.reason ?? line.note ?? undefined}
       aria-expanded={expanded}
       className={cn(
-        "group pointer-events-none absolute outline-none transition-[translate,scale,background-color,color] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-[background-color,color] [[data-keyboard]_&]:transition-none",
+        "group pointer-events-none absolute outline-none transition-[translate,scale,background-color,color] duration-(--dp-dial-dur) ease-(--dp-dial-spring) motion-reduce:transition-[background-color,color] [[data-keyboard]_&]:transition-none",
         // Resting: the wedge fill; greyed, the quieter one, the ink the third text step.
         !pointed && (line.enabled ? "bg-dp-dial-wedge text-dp-text" : "bg-dp-dial-wedge-off text-dp-text-3"),
         // Pointed and able to run: the accent (the danger fill), moved out along its direction and grown from the hub.
@@ -149,7 +149,7 @@ function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, 
       >
         <span>
           {/* An agent's mark is the vendor's own, in its colour where that reads: never on the accent fill, where it is drawn in the ink. */}
-          <line.Icon className={cn("size-4", !lit && line.enabled && (line.danger ? "text-dp-danger" : "text-dp-text-2"))} {...(lit && line.Icon.displayName?.startsWith("AgentMark") ? { tone: "ink" } : {})} />
+          <line.Icon className={cn("size-5", !lit && line.enabled && line.danger && "text-dp-danger")} {...(lit && line.Icon.displayName?.startsWith("AgentMark") ? { tone: "ink" } : {})} />
         </span>
         {/* One line, never wrapped: a name that outgrows the wedge ends in an ellipsis, and the hub tells it whole. */}
         <span className="block max-w-full truncate text-center text-xs leading-4 font-semibold">{line.short}</span>
@@ -165,18 +165,51 @@ function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, 
 }
 
 /**
- * The disc the wedges and the hub lie on: the wheel's one glass layer (index.css, .dp-dial-disc), a plain circle, with
- * the dial's shadow and its rim. In the preview it blurs nothing: the Settings pane under it is glass already, and glass
- * inside a rounded, clipped pane is what Chromium paints in rectangles.
+ * The glass of the wedges and the hub: the wheel's one blurring layer (index.css, .dp-dial-glass), a plain round box masked
+ * to the wheel's outline (glassMask). It has no tint of its own: the tint is the petals' (DialShape), so that the gaps between
+ * them stay clear and each reads apart. One layer, and never a clip-path: a wedge that blurred inside its own was painted by Chromium as a rectangle. In the preview it blurs
+ * nothing: the Settings pane under it is glass already.
  */
-function DialDisc({ glass }: { glass: boolean }) {
+function DialDisc({ glass, count }: { glass: boolean; count: number }) {
   return (
     <div
       aria-hidden
       data-radial-disc
-      className={cn("dp-dial-disc pointer-events-none absolute rounded-full", glass && "dp-dial-glass")}
-      style={{ left: -DISC_RADIUS, top: -DISC_RADIUS, width: 2 * DISC_RADIUS, height: 2 * DISC_RADIUS }}
+      className={cn("pointer-events-none absolute rounded-full", glass && "dp-dial-glass")}
+      style={{ left: -DISC_RADIUS, top: -DISC_RADIUS, width: 2 * DISC_RADIUS, height: 2 * DISC_RADIUS, maskImage: glassMask(count) }}
     />
+  );
+}
+
+/** How far the dial's shadow reaches past its box: its blur and its drop. */
+const SHADOW_PAD = 28;
+
+/**
+ * The petals and the hub under their fills: the glass's tint (--dp-dial-disc), and the shadow they cast (--dp-dial-shadow). A layer beside the glass, never a filter above it (it would
+ * stop the blur), and drawn outside their outlines only: under a translucent petal, a shadow would darken the glass.
+ */
+function DialShape({ places, count, lit }: { places: readonly number[]; count: number; lit: number | null }) {
+  const id = `dp-dial-shadow-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const size = 2 * (DIAL_RADIUS + SHADOW_PAD);
+  return (
+    <svg
+      aria-hidden
+      data-radial-shadow
+      className="pointer-events-none absolute"
+      style={{ left: -DIAL_RADIUS - SHADOW_PAD, top: -DIAL_RADIUS - SHADOW_PAD, width: size, height: size }}
+      viewBox={`${-SHADOW_PAD} ${-SHADOW_PAD} ${size} ${size}`}
+    >
+      <filter id={id} filterUnits="userSpaceOnUse" x={-SHADOW_PAD} y={-SHADOW_PAD} width={size} height={size}>
+        <feGaussianBlur in="SourceAlpha" stdDeviation="7" />
+        <feOffset dy="4" result="drop" />
+        <feFlood style={{ floodColor: "var(--dp-dial-shadow)" }} />
+        <feComposite in2="drop" operator="in" result="shadow" />
+        <feComposite in="shadow" in2="SourceAlpha" operator="out" />
+      </filter>
+      <path filter={`url(#${id})`} fillRule="evenodd" d={dialPath(places, count)} />
+      {/* None under the lit petal: moved out, it would leave a sliver of it at its foot. */}
+      <path data-radial-tint fillRule="evenodd" d={dialPath(places.filter((place) => place !== lit), count)} className="fill-(--dp-dial-disc)" />
+    </svg>
   );
 }
 
@@ -202,7 +235,7 @@ export interface RingDrawingProps {
 /**
  * The dial's wedges, from the center (inside a level, in a group of its own that grows from the center). An empty place
  * of a paged level keeps its wedge, a faint outline, so the ring stays whole. The live ring draws it, and Settings >
- * Menus draws the same one, static, as the preview of a ring: what it holds is the only difference.
+ * Menus draws the same one, static, as the preview of a ring: what it holds, and the live one's spring as it opens (dp-dial-in), are the only differences.
  */
 export function RingDrawing({ lines, pointed, pressed = null, level = null, chipData, onFocus, onBlur, onClick, preview = false }: RingDrawingProps) {
   const count = lines.length;
@@ -234,10 +267,12 @@ export function RingDrawing({ lines, pointed, pressed = null, level = null, chip
       </svg>
     ),
   );
-  // The dial: a box of no size at the ring's center, every wedge drawn from it, its disc of glass under them.
+  const filled = lines.flatMap((line, at) => (line ? [at] : []));
+  // The dial: a box of no size at the ring's center, every wedge drawn from it, their glass, then their tint and shadow under them.
   return (
-    <div data-radial-dial className="dp-dial absolute top-0 left-0">
-      <DialDisc glass={!preview} />
+    <div data-radial-dial className={cn("dp-dial absolute top-0 left-0", !preview && "dp-dial-in")}>
+      <DialDisc glass={!preview} count={count} />
+      <DialShape places={filled} count={count} lit={pointed !== null && lines[pointed]?.enabled ? pointed : null} />
       {level ? (
         // A level takes the ring's place: its entries grow and fade in from the ring's center (a fade alone when
         // motion is reduced), at once from the keyboard. The disc stands beside the group and stays: no fade reaches its glass.
@@ -295,8 +330,8 @@ export function RadialMenu() {
   };
   const release = () => setPressed(null);
   return (
-    // It opens at once, where the right click was: opened tens of times a day, and the wedge under a
-    // sliding pointer must not move while the wheel grows.
+    // It stands at once where the right click was, and points at once: what is under the pointer is read from the ring's
+    // geometry, never from what is drawn, so the petals and the hub may spring open (dp-dial-in) under a sliding pointer.
     <div
       data-radial
       data-keyboard={ring.keyboard || undefined}
@@ -343,7 +378,7 @@ export function RadialMenu() {
           if (event.detail > 1 && !radialStore.getState().ring?.arc) return;
           backOrClose();
         }}
-        className="dp-dial-hub pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-dp-dial-hub text-dp-text-2 transition-[color,background-color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-dial-wedge hover:text-dp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset active:scale-[0.97] motion-reduce:transition-[color,background-color] motion-reduce:active:scale-100"
+        className="dp-dial-hub dp-dial-in pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-dp-dial-hub text-dp-text-2 transition-[color,background-color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-dial-wedge hover:text-dp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset active:scale-[0.97] motion-reduce:transition-[color,background-color] motion-reduce:active:scale-100"
         style={{ left: 0, top: 0, width: 2 * HUB_RADIUS, height: 2 * HUB_RADIUS }}
       >
         <HubText pointed={pointed} level={arc?.label ?? null} />
