@@ -745,3 +745,12 @@ fn the_page_is_told_the_app_s_origins_by_its_own_server() {
     .unwrap();
     assert!(!odd.contains("<script>"), "{odd}");
 }
+
+#[test]
+fn a_script_is_allowed_whatever_the_page_s_line_ends() {
+    let unix = "<head><script>\nlet a = 1;\nlet b;\n</script></head>";
+    let windows = unix.replace('\n', "\r\n");
+    let policy = page_policy(unix.as_bytes(), "'none'");
+    assert!(policy.contains("'sha256-"));
+    assert_eq!(page_policy(windows.as_bytes(), "'none'"), policy);
+}

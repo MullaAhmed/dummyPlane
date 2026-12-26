@@ -21,7 +21,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::gate::{self, Decision};
-use super::remote::{Admitted, Remote};
+use super::remote::{Admitted, Entrance, Right, Way};
 use super::ws;
 use crate::sync::lock;
 
@@ -34,6 +34,9 @@ const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
 pub const HELD_LIMIT: usize = 8;
 /// Connections served at once.
 const CONNECTION_LIMIT: usize = 64;
+/// How often the server of the local network looks whether it was stopped. An address the PC lost cannot be called to
+/// wake its loop, as loopback is.
+const ACCEPT_EVERY: Duration = Duration::from_millis(100);
 
 /// Where the engine answers and the session the proxy calls it with; none while it does not run.
 pub trait Engine: Send + Sync {
@@ -65,7 +68,7 @@ pub enum Door {
     /// The app's own window, which frames the page.
     App(AppDoor),
     /// The person's browsers, each paired (`super::remote`).
-    Remote(Arc<Remote>),
+    Remote(Arc<Entrance>),
 }
 
 pub struct AppDoor {
@@ -81,6 +84,8 @@ pub struct Proxy {
     /// Empty for a server of the person's browsers, whose address is its door's.
     host: String,
     stopped: Arc<AtomicBool>,
+    /// The accept loop of a server that looks up from its wait by itself (`ACCEPT_EVERY`).
+    polled: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
 impl Proxy {
@@ -90,6 +95,11 @@ impl Proxy {
 
     pub fn stop(&self) {
         self.stopped.store(true, Ordering::SeqCst);
+        // Waited for: its port is free again once this returns.
+        if let Some(polled) = lock(&self.polled).take() {
+            let _ = polled.join();
+            return;
+        }
         // Wakes the accept loop.
         let _ = TcpStream::connect_timeout(
             &SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)),
@@ -118,7 +128,7 @@ pub fn start(
     )
 }
 
-/// As `start`, on a port already taken: a loopback one.
+/// As `start`, on a port already taken: a loopback one, or the local network's for its own door.
 pub fn start_on(
     listener: TcpListener,
     settings: Settings,
@@ -137,16 +147,28 @@ pub fn start_on(
         engine,
         judge,
     });
+    let polls = matches!(&shared.settings.door, Door::Remote(e) if e.way() == Way::Wifi);
+    listener.set_nonblocking(polls)?;
     let stop = stopped.clone();
     let open = Arc::new(AtomicUsize::new(0));
-    std::thread::Builder::new()
+    let accepting = std::thread::Builder::new()
         .name("chat-client-proxy".into())
         .spawn(move || {
             for conn in listener.incoming() {
                 if stop.load(Ordering::SeqCst) {
                     break;
                 }
-                let Ok(conn) = conn else { continue };
+                let conn = match conn {
+                    // An accepted socket is as its listener is on Windows.
+                    Ok(conn) if polls && conn.set_nonblocking(false).is_err() => continue,
+                    Ok(conn) => conn,
+                    Err(_) => {
+                        if polls {
+                            std::thread::sleep(ACCEPT_EVERY);
+                        }
+                        continue;
+                    }
+                };
                 if open.load(Ordering::SeqCst) >= CONNECTION_LIMIT {
                     drop(conn);
                     continue;
@@ -171,6 +193,7 @@ pub fn start_on(
         port,
         host,
         stopped,
+        polled: Mutex::new(polls.then_some(accepting)),
     })
 }
 
@@ -401,11 +424,14 @@ fn serve(shared: &Shared, mut conn: TcpStream) -> io::Result<()> {
     };
     let door = match &shared.settings.door {
         Door::App(door) => door,
-        Door::Remote(remote) => {
-            // `_live` is held for as long as the call is served: a browser taken off the list has it cut.
-            return match remote.admit(&mut conn, &head, &rest)? {
+        Door::Remote(entrance) => {
+            // `live` is held for as long as the call is served: a browser taken off the list has it cut.
+            return match entrance.admit(&mut conn, &head, &rest)? {
                 Admitted::Done => Ok(()),
                 Admitted::File => serve_file(&shared.settings, &mut conn, &head),
+                Admitted::Api(live) if !live.may(Right::Chats) => {
+                    refuse(&mut conn, "403 Forbidden", "not allowed")
+                }
                 Admitted::Api(_live) => api(shared, conn, &head, &rest),
             };
         }
@@ -627,9 +653,10 @@ fn in_head(document: &[u8], meta: &str) -> Vec<u8> {
 /// call to anywhere else: a thread's text cannot send the page's data away nor load what attacks it), no plugin, no
 /// base, framed only by the app.
 pub fn page_policy(document: &[u8], frame_ancestors: &str) -> String {
-    let html = String::from_utf8_lossy(document);
+    // A browser reads a page's line ends as `\n` before it hashes a script: one of a Windows checkout has `\r\n`.
+    let html = String::from_utf8_lossy(document).replace("\r\n", "\n");
     let mut hashes = String::new();
-    let mut rest = html.as_ref();
+    let mut rest = html.as_str();
     while let Some(start) = rest.find("<script") {
         let after = &rest[start..];
         let Some(open_end) = after.find('>') else {

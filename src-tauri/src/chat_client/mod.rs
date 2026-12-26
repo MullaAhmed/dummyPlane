@@ -7,8 +7,10 @@
 //! answered with `chat_client_gate_answer`. Without a built client the app keeps its own Chat view.
 
 pub mod gate;
+mod lan;
 pub mod proxy;
 pub mod remote;
+mod tailscale;
 pub mod web_access;
 pub mod ws;
 

@@ -16,6 +16,7 @@ main { width: 100%; max-width: 340px; }
 img { width: 40px; height: 40px; border-radius: 10px; display: block; }
 h1 { margin: 20px 0 4px; font-size: 22px; line-height: 1.3; font-weight: 600; }
 p { margin: 0; color: var(--quiet); text-wrap: pretty; }
+.how { margin-top: 12px; }
 form { margin-top: 24px; display: grid; gap: 16px; }
 label { display: grid; gap: 6px; font-size: 14px; }
 input { width: 100%; height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
@@ -31,7 +32,8 @@ button[aria-busy=true] { opacity: .6; }
 <main>
 <img src="/icon-192x192.png" alt="">
 <h1>Pair this browser</h1>
-<p>In dummyPlane, open Settings, then Web access, and choose Open in browser. For another browser, copy the link and open it there.</p>
+<p>Once paired, it can control your agents and run commands on the PC dummyPlane is on. Pair only a browser of your own.</p>
+<p class="how">The code is in dummyPlane: Settings, then Web access.</p>
 <form id="form">
 <label>Code<input id="code" name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14"></label>
 <label>Name of this browser<input id="name" name="name" required maxlength="60" autocomplete="off"></label>
@@ -42,7 +44,9 @@ button[aria-busy=true] { opacity: .6; }
 <script>
 const at = (id) => document.getElementById(id);
 const agent = navigator.userAgent;
-at("name").value = /Edg\//.test(agent) ? "Edge" : /Firefox\//.test(agent) ? "Firefox" : /Chrome\//.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "Browser";
+const browser = /Edg(A|iOS)?\//.test(agent) ? "Edge" : /Firefox\/|FxiOS\//.test(agent) ? "Firefox" : /Chrome\/|CriOS\//.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "Browser";
+const device = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : "";
+at("name").value = device ? `${browser} on ${device}` : browser;
 // The code comes after the #, which no browser sends to a server; it leaves the address at once.
 const given = location.hash.slice(1);
 if (given) {
