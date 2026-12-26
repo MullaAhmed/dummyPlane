@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createStore, useStore } from "zustand";
 import { answerClientGate } from "@/engine/clientGate";
+import { keepOpenProject } from "@/engine/openProject";
 import { connected } from "@/engine/sessions";
 import { chatClientOpen } from "@/ipc/chatClient";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -118,6 +119,8 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const t = useMessages(chatMessages);
   const side = useSide(useWindowWidth() - DOCK_RIGHT, PAGE_LEAST);
   useEffect(() => void openChatClient(), []);
+  // The page lists the engine's projects: the open one is among them before its first chat.
+  useEffect(keepOpenProject, []);
   // The client lists the cards of every canvas of the project, as the own list does: those not opened yet are read too.
   // Of the other projects, their agents' rows alone.
   useEffect(() => void readEveryProject().catch((error: unknown) => console.warn("a project could not be read", error)), []);
