@@ -26,6 +26,7 @@ the gate.
 | On, off, each way opened and closed, the QR code | `src-tauri/src/chat_client/web_access.rs` |
 | This PC's address on the local network, and which network it is | `src-tauri/src/chat_client/lan.rs` |
 | `tailscale status` and `tailscale serve` | `src-tauri/src/chat_client/tailscale.rs` |
+| The whole app's socket: which command is what to a browser, the reads, the places and settings open to it | `src-tauri/src/chat_client/app_bridge/` |
 | The page's side | `t3/remote.ts`, used by `t3/bridge.ts` |
 | What the app tells the pages | `src/webAccess/feed.ts`, `store.ts` |
 | Settings | `src/webAccess/WebAccessSection.tsx` |
@@ -39,6 +40,7 @@ Any program and any web page that reaches a port can call it, so being there is 
 - It then holds a secret in an `HttpOnly` cookie; the PC keeps its SHA-256 only (`web-access.json` in the app's data).
 - A secret is good for the way it was paired by, and no other. On the Wi-Fi it is good for the address and the network it was
   paired at alone: another network can have the same address, and a browser would send its cookie there.
+- One not used for 30 days pairs again, as with T3 Code.
 - At most 20 browsers. One dropped to make room, or for not being used, loses what it has open, as with Remove.
 - On the Wi-Fi an address may hold 16 connections that no paired browser is behind, of the door's 64, and a request's
   head or a pairing's body has 10 seconds in all. Several machines together can still fill the door for a while: they get
@@ -53,11 +55,11 @@ Any program and any web page that reaches a port can call it, so being there is 
 | | This PC, Tailscale | Wi-Fi |
 |---|---|---|
 | Cookie | `__Host-dp_device`, `Secure` | `dp_wifi_device`, not `Secure`: a browser takes no other over plain HTTP |
-| Not used for | 90 days, it pairs again | 30 days |
 
 **A paired browser can control agents, which run commands on this PC.** The pairing page and Settings say so. It is given
-every right there is (the user: do what T3 does): `chats`, `app` and `terminals`, kept with the browser. Only the chats
-are served today. A browser paired before rights were kept has the chats alone until it pairs again.
+every right there is (the user: do what T3 does): `chats`, `app` and `terminals`, kept with the browser. A browser paired
+before rights were kept has the chats alone until it pairs again; Settings says *Chats only* beside it. `GET /dp/me`
+answers a page what its browser may do: `{"rights": [...]}`, or 401 once it was removed.
 
 ## Wi-Fi
 - **Not encrypted.** Someone who can listen on the network can read the chats, and can take the cookie and use it there.
@@ -136,9 +138,15 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`. Binary 
   their order.
 - **Sizes**: a page's frame 1 MB, its `doc` 64 KB. To a page, 16 MB a frame, and 32 MB waiting: a page too slow for that is
   closed, and starts again from a snapshot.
+- **Judged at each call**, in this order: the command's group (`groups.rs`; a test fails when a registered command is in
+  none), the browser's rights as the list has them now, the arguments, typed for each command (`reads.rs`). A folder or a
+  file must be on a drive of this PC and, its links followed, inside a known project or its worktrees (`places.rs`); a
+  path of another machine is refused by its text alone, as looking at it would send that machine the Windows login. A
+  canvas that works in a folder of its own outside its project is so not read. A setting is read only when its key is on
+  the list there: not the agent presets, whose servers may hold secrets, nor what was typed, nor web access's own.
 - **An end says little**, as a browser tells a page nothing of a refused or cut socket (code 1006). The page asks `/dp/me`:
-  401, it was removed, so it goes to pair; 403, it may no longer use the whole app; 204, it tries again; no answer, the PC is
-  gone, and it tries again: after 250 ms, then from 1 s doubling up to 5 minutes, and at once when it is shown again or the
+  401, it was removed, so it goes to pair; 200, with its rights, it tries again; no answer, the PC is gone, and it tries
+  again: after 250 ms, then from 1 s doubling up to 5 minutes, and at once when it is shown again or the
   network is back. The door's own codes: 1003 a binary frame, 1007 not one of these frames, 1009 too long, 1013 too slow.
 
 ## How T3 Code does it
@@ -160,8 +168,9 @@ Later versions pass over more virtual adapters, repair a Serve route that went s
 strictly.
 
 ## Limits
-- Chats only: no canvas, boards, fleets or terminals.
+- Chats only, until the whole app's page is served (stage 3b): no canvas, boards, fleets or terminals.
 - dummyPlane's own guard questions (a recursive delete outside the agent's folder) are answered in the app's window alone.
+- T3's voice input opens a socket (`/ws/voice`) that the route table refuses, here and in the app's own Chat view.
 - The built-in browser is a window of the app's and does not show in the page.
 - No IPv6 and no `<name>.local` on the Wi-Fi. When the router gives this PC another address, its devices pair again: a
   cookie belongs to an address.

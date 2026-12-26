@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use super::app_bridge::Pages;
 use super::proxy::{self, Conn, Head};
 use crate::sync::lock;
 
@@ -37,6 +38,10 @@ const CODE_TRIES_ALL: u32 = 1000;
 /// its files over 6.
 const WAITING_MOST: usize = 16;
 const DAY_MS: u64 = 24 * 3600 * 1000;
+/// A browser not used for so long pairs again, as with T3.
+const LIFE_MS: u64 = 30 * DAY_MS;
+/// The cookie outlives it, by as much as a browser keeps one: how long ago it was used is counted here.
+const COOKIE_MS: u64 = 400 * DAY_MS;
 /// `seen` is written to disk at most this often.
 const SEEN_EVERY_MS: u64 = 60_000;
 const DEVICES_MOST: usize = 20;
@@ -77,24 +82,16 @@ impl Way {
             Way::Wifi => "",
         }
     }
-
-    /// A device not seen for so long pairs again.
-    fn life_ms(self) -> u64 {
-        match self {
-            Way::Pc | Way::Tailscale => 90 * DAY_MS,
-            Way::Wifi => 30 * DAY_MS,
-        }
-    }
 }
 
-/// What a paired browser may use. One paired now gets all of them, those not served yet too: pairing is the person's yes
+/// What a paired browser may use. One paired now gets all of them, what is not served yet too: pairing is the person's yes
 /// to a device that directs their agents and runs commands on this PC, and the pages that ask for it say so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Right {
     /// The Chat view and the engine behind it.
     Chats,
-    /// The whole app's page. Nothing serves it yet.
+    /// The whole app: its page, and its socket (`app_bridge`).
     App,
     /// Typing in terminals. Nothing serves it yet.
     Terminals,
@@ -159,6 +156,7 @@ pub struct DeviceInfo {
     pub id: String,
     pub name: String,
     pub way: Way,
+    pub rights: Vec<Right>,
     pub paired: u64,
     pub seen: u64,
     pub connected: bool,
@@ -187,6 +185,8 @@ pub struct Remote {
     said: Mutex<BTreeMap<String, String>>,
     next: AtomicU64,
     heard: Heard,
+    /// The pages of the whole app.
+    pub app: Arc<Pages>,
 }
 
 /// One way in while it is open: the one address it answers to.
@@ -237,6 +237,7 @@ pub enum Admitted {
 pub struct Live {
     remote: Arc<Remote>,
     id: u64,
+    device: String,
     rights: Vec<Right>,
 }
 
@@ -244,6 +245,14 @@ impl Live {
     /// Whether the device may use what the call is for: asked by whoever serves it.
     pub fn may(&self, right: Right) -> bool {
         self.rights.contains(&right)
+    }
+
+    /// As `may`, by the list as it stands now: for a connection that outlives the look it was let in by.
+    fn may_now(&self, right: Right) -> bool {
+        let now = now_ms();
+        lock(&self.remote.devices)
+            .iter()
+            .any(|d| d.id == self.device && d.rights.contains(&right) && fresh(d, now))
     }
 }
 
@@ -254,7 +263,7 @@ impl Drop for Live {
 }
 
 impl Remote {
-    pub fn new(file: PathBuf, heard: Heard) -> Self {
+    pub fn new(file: PathBuf, heard: Heard, app: Arc<Pages>) -> Self {
         let devices = std::fs::read(&file)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -268,6 +277,7 @@ impl Remote {
             said: Mutex::default(),
             next: AtomicU64::new(1),
             heard,
+            app,
         }
     }
 
@@ -628,18 +638,29 @@ impl Entrance {
         if !own {
             return Ok(Admitted::Api(live));
         }
-        // The door's own calls are the chats' (`t3/remote.ts`).
+        // Asked by each page of ours, to know whether it is still let in and to what.
+        if (head.method.as_str(), path) == ("GET", "/dp/me") {
+            proxy::respond(
+                conn,
+                "200 OK",
+                &[
+                    ("Content-Type", "application/json".into()),
+                    ("Cache-Control", "no-store".into()),
+                ],
+                json!({ "rights": live.rights }).to_string().as_bytes(),
+            )?;
+            return Ok(Admitted::Done(Some(live)));
+        }
+        if path == "/dp/app" {
+            self.app_socket(conn, head, rest, &live)?;
+            return Ok(Admitted::Done(Some(live)));
+        }
+        // The door's other calls are the chats' (`t3/remote.ts`).
         if !live.may(Right::Chats) {
             refuse(conn, "403 Forbidden", "not allowed")?;
             return Ok(Admitted::Done(None));
         }
         match (head.method.as_str(), path) {
-            ("GET", "/dp/me") => proxy::respond(
-                conn,
-                "204 No Content",
-                &[("Cache-Control", "no-store".into())],
-                b"",
-            )?,
             ("GET", "/dp/events") => self.remote.events(conn)?,
             ("POST", "/dp/tell") => {
                 let page = proxy::query_value(head.query(), "page").and_then(|p| p.parse().ok());
@@ -658,6 +679,27 @@ impl Entrance {
         Ok(Admitted::Done(Some(live)))
     }
 
+    /// The whole app's socket, until it ends.
+    fn app_socket(&self, conn: &mut Conn, head: &Head, rest: &[u8], live: &Live) -> io::Result<()> {
+        if !live.may(Right::App) {
+            return refuse(conn, "403 Forbidden", "not allowed");
+        }
+        let key = head
+            .header("sec-websocket-key")
+            .filter(|_| head.method == "GET" && head.upgrade())
+            .filter(|_| head.header("sec-websocket-version") == Some("13"))
+            .filter(|_| proxy::body_length(head) == Some(0));
+        let Some(key) = key else {
+            return refuse(conn, "400 Bad Request", "not a WebSocket");
+        };
+        let stream = conn.taken()?;
+        self.remote
+            .app
+            .serve(stream, key, rest, &live.rights, &|right| {
+                live.may_now(right)
+            })
+    }
+
     fn track(&self, device: &str, rights: Vec<Right>, conn: &Conn) -> io::Result<Live> {
         let id = self.remote.next.fetch_add(1, Ordering::SeqCst);
         lock(&self.remote.live).insert(
@@ -667,6 +709,7 @@ impl Entrance {
         Ok(Live {
             remote: self.remote.clone(),
             id,
+            device: device.to_string(),
             rights,
         })
     }
@@ -731,7 +774,7 @@ impl Entrance {
                     "{}={secret}; Path=/; HttpOnly;{} SameSite=Lax; Max-Age={}",
                     self.way.cookie(),
                     self.way.secure(),
-                    self.way.life_ms() / 1000
+                    COOKIE_MS / 1000
                 );
                 proxy::respond(
                     conn,
@@ -746,7 +789,7 @@ impl Entrance {
 }
 
 fn fresh(device: &Device, now: u64) -> bool {
-    now.saturating_sub(device.seen) < device.way.life_ms()
+    now.saturating_sub(device.seen) < LIFE_MS
 }
 
 fn info(device: &Device, connected: bool) -> DeviceInfo {
@@ -754,6 +797,7 @@ fn info(device: &Device, connected: bool) -> DeviceInfo {
         id: device.id.clone(),
         name: device.name.clone(),
         way: device.way,
+        rights: device.rights.clone(),
         paired: device.paired,
         seen: device.seen,
         connected,

@@ -37,9 +37,9 @@ describe("removing the engine", () => {
 
   it("has its commands named in one file only, and by no tool the Rust side serves", () => {
     expect([...files].filter((file) => /["'`](engine_remove_downloads|engine_running|engine_on_this_pc)["'`]/.test(textOf(file)))).toEqual(["ipc/removeEngine.ts"]);
-    // Nothing of the Rust side calls the removal but the command and the uninstaller's program.
+    // Nothing of the Rust side calls the removal but the command and the uninstaller's program; `groups.rs` names it to refuse it to a browser.
     const rust = resolve(SRC, "../src-tauri/src");
     const naming = all(rust, /\.rs$/).filter((file) => /remove_downloads/.test(readFileSync(join(rust, file), "utf8")));
-    expect(naming.sort()).toEqual(["agents/engine_remove.rs", "agents/engine_remove/tests.rs", "bin/dummyplane-engine-remove.rs", "commands/engine_remove.rs", "lib.rs"]);
+    expect(naming.sort()).toEqual(["agents/engine_remove.rs", "agents/engine_remove/tests.rs", "bin/dummyplane-engine-remove.rs", "chat_client/app_bridge/groups.rs", "commands/engine_remove.rs", "lib.rs"]);
   });
 });

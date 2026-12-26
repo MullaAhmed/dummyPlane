@@ -54,8 +54,8 @@ export const Paired: Story = {
       ...pc,
       wifi,
       devices: [
-        { id: "1", name: "Chrome", way: "pc", paired: 0, seen: Date.now(), connected: true },
-        { id: "2", name: "Safari on iPhone", way: "wifi", paired: 0, seen: Date.now() - 26 * 3_600_000, connected: false },
+        { id: "1", name: "Chrome", way: "pc", rights: ["chats", "app", "terminals"], paired: 0, seen: Date.now(), connected: true },
+        { id: "2", name: "Safari on iPhone", way: "wifi", rights: ["chats"], paired: 0, seen: Date.now() - 26 * 3_600_000, connected: false },
       ],
     },
   },

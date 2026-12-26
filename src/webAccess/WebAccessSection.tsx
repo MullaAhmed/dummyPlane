@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { messages, useMessages } from "@/i18n";
 import { formatClock } from "@/i18n/format";
-import { webAccessLink, type PairingLink, type WebAccess, type Way } from "@/ipc/webAccess";
+import { webAccessLink, type PairedBrowser, type PairingLink, type WebAccess, type Way } from "@/ipc/webAccess";
 import { toastError } from "@/lib/errorToast";
 import { ButtonRow, GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
 import { webAccessMessages } from "./messages";
@@ -101,6 +101,8 @@ export interface WebAccessViewProps {
   onRemove: (id: string) => void;
 }
 
+const chatsOnly = (browser: PairedBrowser) => !browser.rights.includes("app");
+
 function Address({ url }: { url: string }) {
   const t = useMessages(webAccessMessages);
   return (
@@ -159,7 +161,7 @@ export function WebAccessView(props: WebAccessViewProps) {
               key={browser.id}
               data-paired-browser={browser.id}
               label={browser.name}
-              hint={`${t.ways[browser.way]} · ${browser.connected ? t.connected : t.seen(formatClock(browser.seen, now))}`}
+              hint={[t.ways[browser.way], browser.connected ? t.connected : t.seen(formatClock(browser.seen, now)), ...(chatsOnly(browser) ? [t.chatsOnly] : [])].join(" · ")}
               labels={false}
               control={({ describedBy }) => (
                 <Button variant="outline" size="sm" aria-label={t.removeNamed(browser.name)} aria-describedby={describedBy} onClick={() => onRemove(browser.id)}>
@@ -168,6 +170,11 @@ export function WebAccessView(props: WebAccessViewProps) {
               )}
             />
           ))}
+          {browsers.some(chatsOnly) && (
+            <GroupBlock>
+              <p className={SETTING_HINT}>{t.chatsOnlyWhy}</p>
+            </GroupBlock>
+          )}
         </SettingsGroup>
       )}
     </>

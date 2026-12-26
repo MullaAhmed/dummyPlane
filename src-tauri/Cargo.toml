@@ -33,7 +33,14 @@ name = "browser-check"
 test = false
 required-features = ["browser-check"]
 
+# The check of the bridge to a browser (`chat_client::app_bridge::check`): a minimised window still answers. A dev tool too.
+[[bin]]
+name = "bridge-check"
+test = false
+required-features = ["bridge-check"]
+
 [features]
+bridge-check = []
 browser-check = [
   "windows/Graphics",
   "windows/Graphics_Capture",

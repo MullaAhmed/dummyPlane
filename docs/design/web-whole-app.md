@@ -1,6 +1,6 @@
 # The whole app in a browser
 
-Design (2026-12-26, on 518a068e). Built so far: stage 4a, which no browser reaches yet. The user:
+Design (2026-12-26, on 518a068e). Built so far: stages 1, 2, 3a, 3c and 4a. The user:
 "whole app on web but on smaller screens just the chat app", then "check T3 Code and do what it does".
 Today's browser access is in [web-access.md](web-access.md). How a device reaches the PC (Wi-Fi, Tailscale) is another
 piece of work: this is what is served behind that door.
@@ -124,7 +124,7 @@ One WebSocket per page, on the paired cookie:
 - Text frames: `call` / `answer`, `event`, `doc` (changes both ways), `act`. Binary frames: terminal bytes with a stream
   number.
 - **Allowlist**: a `match` in Rust, one arm per command, with typed arguments. Tauri does offer a way to run any command
-  by name (`Webview::on_message`), but it would run them as the main window, all 272 of them. We do not use it.
+  by name (`Webview::on_message`), but it would run them as the main window, all of them. We do not use it.
 - **Events**: Rust listens to the 15 allowed names (`listen_any`) and passes them on. Emitters do not change.
 - **Settings**: `get_setting` takes a list of allowed keys. Any other is refused, not answered empty.
 - **Every call**: this origin, a paired browser still on the list, its right for this command, valid arguments, a path
@@ -136,19 +136,21 @@ One WebSocket per page, on the paired cookie:
 
 Counted on 518a068e, tests and stories left out.
 
-### Commands: 272 registered (`src-tauri/src/lib.rs:158`)
+### Commands: 274 registered (`src-tauri/src/lib.rs`)
+
+As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted: `web_access_reach` and `app_bridge_say`.
 
 | Group | Count | What happens |
 |---|---|---|
-| Read only | 95 | Over the socket as they are; `get_setting` by key, files only inside known projects |
-| Changes the window does not hold in memory | 21 | Over the socket, with *Whole app*: commit, push, switch branch, save a file, a note, a fact or a skill, turn Full auto **off** |
+| Read only | 71 | Over the socket as they are; `get_setting` by key, files only inside known projects |
+| Changes the window does not hold in memory | 22 | Over the socket, with *Whole app*: commit, push, switch branch, save a file, a note, a fact or a skill, turn Full auto **off** |
 | Needs adapting | 8 | `pty_attach`, `pty_write`, `pty_send_text`, `pty_interrupt`, `pty_resize`, `save_pasted_image`, and the two that open the chat page |
-| The window's own | 71 | Never called by a browser: saves, projects and tabs, missions, engine kits, tool replies, `pty_spawn`, `pty_kill`. What a person may want of them is an act |
-| Never remotely | 35 | Below |
+| The window's own | 93 | Never called by a browser: saves, projects and tabs, missions, engine kits, tool replies and the reads that answer agents' tools or need what the window knows (what is at work), those of the Library, `pty_spawn`, `pty_kill`. What a person may want of them is an act |
+| Never remotely | 38 | Below |
 | Makes no sense in a browser | 42 | Built-in browser (23), corner widget (6), Windows toasts (5), links from Windows (4), opening a folder (2), background picture (2) |
 
 **Never remotely**, whatever the rights: turning Full auto on (it asks in a native dialog, `full_auto.rs:167`); web
-access itself (5); approving, taking back or running what the Library holds (7), and its export and import (2); installing
+access itself (6); approving, taking back or running what the Library holds (7), and its export and import (4); installing
 plugins; accounts and logins (5); the link to a T3 home (5); Codex's guard; removing the engine; approving a worktree's
 setup commands; removing worktrees or scratch files and changing those rules (5); updating the app. **The delete guard's
 questions** stay in the app's window, as today (`src/engine/clientGate.ts:184`). An agent's ordinary approvals and
@@ -219,7 +221,7 @@ Read in the public source of v0.1.16, the version of our engine.
 | Point | T3 Code | Here |
 |---|---|---|
 | Project on screen | Each client its own: the thread is in the address (`apps/web/src/routes/_chat.$environmentId.$threadId.tsx`), read by its id (`apps/server/src/ws.ts:1399`); the list has every project (`ws.ts:1662`) | The same (stage 3c) |
-| Window minimized | Goes on: the server is a program of its own, and the window is not slowed either (`apps/desktop/src/window/DesktopWindow.ts:526`) | Must go on: our brain is in the window. Measured in 3a, after 10 minutes minimized |
+| Window minimized | Goes on: the server is a program of its own, and the window is not slowed either (`apps/desktop/src/window/DesktopWindow.ts:526`) | The same: a small window of ours, minimized for 10 minutes, answered as fast as before (reads 0 to 2 ms, a word to the window and back 2 to 8 ms, its timers on time): `bridge-check` (`app_bridge/check.rs`) |
 | Window closed | Windows and Linux: the app quits (`apps/desktop/src/app/DesktopLifecycle.ts:296`) and stops its server (`DesktopApp.ts:471`), so browsers lose it. macOS: goes on | The same: agents and connection end |
 | Without a window | A background service the person sets up, started at sign-in (`docs/user/background-service.md`). The desktop app refuses to start on the same data (`DesktopHomeOwner.ts:228`) | Stage 8, off until turned on. Opening dummyPlane then shows its window: it is one program |
 | What a paired client may do | Everything, terminals included (`packages/contracts/src/auth.ts:156`), checked on every call (`apps/server/src/auth/RpcAuthorization.ts:45`) | The same, but for "Never remotely" |
@@ -289,7 +291,7 @@ Small, medium and large compare the stages with each other. Each ends with somet
 |---|---|---|---|---|---|
 | 1 | Lighter server | The chat page starts with a third of the data | `chat_client/proxy.rs`, new `chat_client/bundle.rs` | Small | – |
 | 2 | One door to Tauri | No visible change. The app runs outside Tauri, for tests too; a test forbids new direct imports | new `src/host/`, the 55 files | Medium | – |
-| 3a | Rights and the bridge | The whole app for browsers paired from here on, *Chats only* for those before, said in Settings; reads and events over `/dp/app`; the 272 commands grouped, with their test | `chat_client/remote.rs`, `web_access.rs`, new `chat_client/app_bridge/`, `src/webAccess/` | Medium | 1, paired links merged |
+| 3a | Rights and the bridge | The whole app for browsers paired from here on, *Chats only* for those before, said in Settings; reads and events over `/dp/app`; the commands grouped, with their test | `chat_client/remote.rs`, `web_access.rs`, new `chat_client/app_bridge/`, `src/webAccess/` | Medium | 1, paired links merged |
 | 3c | Several projects in the window | On the PC too: act on an agent of another project without going there. The chat page lists and starts chats in every project | `src/store/{workspaces,projects,workspaceProjects}.ts`, `src/agents/`, `src/nodes/terminal/`, `src/engine/clientGate.ts`, `src/chat/client/bridge.ts`, the 64 files | Large | 2 |
 | 3b | Look at everything | Any project, each browser its own: canvas, boards, fleets, outputs, memory, code and changes, live and read only; chats work; the small-screen rule | new `src/follower/`, `src/app/boot.ts`, `src/canvas/Canvas.tsx`, `sceneCache.ts`, `src/store/nodes.ts`, `vite.config.ts`, `src/app/assetPath.ts`, `t3/remote.ts` | Large | 2, 3a, 3c |
 | 4a | Several viewers (**built**) | Rust only: a queue for each viewer, tested with a stalled reader; how 4b uses it is at the top of `output.rs` | `src-tauri/src/pty/{output,session,mod}.rs` | Medium | – |

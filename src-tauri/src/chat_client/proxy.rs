@@ -38,6 +38,9 @@ const HEAD_LIMIT: usize = 64 * 1024;
 pub(super) const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a connection waits for its next request. A page asks for its files at once, then for little.
 const KEEP_IDLE: Duration = Duration::from_secs(15);
+/// What is still read of a client once its last answer is written, so that it gets the whole of it (`let_go`).
+const LET_GO_WITHIN: Duration = Duration::from_secs(2);
+const LET_GO_MOST: usize = 4 * 1024 * 1024;
 /// A client that takes nothing for so long is gone.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 /// An answer is written in pieces of this size, each within `WRITE_TIMEOUT`.
@@ -170,6 +173,7 @@ impl Drop for Place {
 
 struct Shared {
     settings: Settings,
+    files: bundle::Files,
     stopped: Arc<AtomicBool>,
     open: Arc<Connections>,
     port: u16,
@@ -205,6 +209,7 @@ pub fn start_on(
     };
     let open: Arc<Connections> = Arc::default();
     let shared = Arc::new(Shared {
+        files: bundle::Files::of(&settings.bundle),
         settings,
         stopped: stopped.clone(),
         open: open.clone(),
@@ -333,6 +338,24 @@ impl Conn {
             }
         }
         Ok(())
+    }
+}
+
+/// Ends a connection. Closed at once, Windows may reset it (it does with something of the client's unread, as after a
+/// refusal), and the answer may be lost on its way: the client is told that no more comes and is left to close, and what
+/// it still sends is read and thrown away for a moment.
+pub(super) fn let_go(stream: &mut TcpStream) {
+    let until = Instant::now() + LET_GO_WITHIN;
+    let mut chunk = [0u8; 16 * 1024];
+    let mut left = LET_GO_MOST;
+    if stream.shutdown(Shutdown::Write).is_err() {
+        return;
+    }
+    while left > 0 {
+        match read_by(stream, &mut chunk, until) {
+            Ok(n) if n > 0 => left = left.saturating_sub(n),
+            _ => return,
+        }
     }
 }
 
@@ -587,6 +610,13 @@ pub fn route(method: &str, path: &str) -> Route {
     }
 }
 
+/// The engine's sockets beside the RPC one: the browser's picture, a preview's tunnel.
+fn takes_socket(path: &str) -> bool {
+    ["/api/preview/tunnel", "/api/preview-stream"]
+        .iter()
+        .any(|p| path == *p || path.strip_prefix(p).is_some_and(|r| r.starts_with('/')))
+}
+
 /// A same-origin call of the page: another site's page sends its own Origin, or `Sec-Fetch-Site` other than ours.
 fn same_origin(head: &Head, host: &str, port: u16) -> bool {
     let own = format!("http://{host}:{port}");
@@ -657,10 +687,16 @@ fn serve(
         keep: false,
         waiting,
     };
+    let served = requests(shared, &mut conn);
+    let_go(&mut conn.stream);
+    served
+}
+
+/// Serves the requests of one connection, one after another.
+fn requests(shared: &Shared, conn: &mut Conn) -> io::Result<()> {
     let mut early = Vec::new();
     let mut wait = HEAD_TIMEOUT;
-    // The device the last request was of, so that Remove cuts the connection while it waits too. Until the next one
-    // only, which may be another's.
+    // The device the last request was of, so that Remove cuts the connection while it waits too: until the next one.
     let mut _last: Option<Live> = None;
     loop {
         // Stopped before this connection was among those to cut.
@@ -670,12 +706,14 @@ fn serve(
         let Some((text, rest)) = next_head(&mut conn.stream, early, wait, HEAD_TIMEOUT)? else {
             return Ok(());
         };
+        // This one may be another device's.
+        _last = None;
         conn.stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
         let Some((head, keeps)) = parse_request(&text) else {
-            return refuse(&mut conn, "400 Bad Request", "bad request");
+            return refuse(conn, "400 Bad Request", "bad request");
         };
         conn.keep = keeps && shared.open.count.load(Ordering::SeqCst) < KEEP_UNDER;
-        _last = one(shared, &mut conn, &head, &rest)?;
+        _last = one(shared, conn, &head, &rest)?;
         if !conn.keep {
             return Ok(());
         }
@@ -692,7 +730,7 @@ fn one(shared: &Shared, conn: &mut Conn, head: &Head, rest: &[u8]) -> io::Result
             return match entrance.admit(conn, head, rest)? {
                 Admitted::Done(live) => Ok(live),
                 Admitted::File(live) => {
-                    serve_file(&shared.settings, conn, head)?;
+                    serve_file(shared, conn, head)?;
                     Ok(live)
                 }
                 Admitted::Api(live) => {
@@ -748,7 +786,7 @@ fn app_page(
     // The bundle is the same for anyone (a manifest or a worker is fetched without cookies): only the engine's API
     // needs the secret, and only the app may frame the page.
     if !is_api(head.path()) {
-        return serve_file(&shared.settings, conn, head);
+        return serve_file(shared, conn, head);
     }
     if !has_secret(head, port, secret) {
         return refuse(conn, "403 Forbidden", "not allowed");
@@ -764,6 +802,11 @@ fn api(shared: &Shared, conn: &mut Conn, head: &Head, rest: &[u8]) -> io::Result
     match route(&head.method, head.path()) {
         Route::Refuse => refuse(conn, "403 Forbidden", &gate::words("route")),
         Route::Swallow => respond(conn, "204 No Content", &[], b""),
+        Route::Forward
+            if head.upgrade() && (!takes_socket(head.path()) || body_length(head) != Some(0)) =>
+        {
+            refuse(conn, "400 Bad Request", "bad request")
+        }
         Route::Forward => {
             let Some((engine_port, token)) = shared.engine.target() else {
                 return refuse(conn, "503 Service Unavailable", "the engine is not running");
@@ -835,7 +878,7 @@ fn percent_decode(text: &str) -> Option<String> {
 /// The file a path names in the bundle: none outside it. A path with no file and no extension is the app's own
 /// route, answered with `index.html`. A part with a colon (a brought-back chat's thread, `import:...`; on Windows a
 /// drive, or a file's hidden stream) is never looked for on disk: it can only be a route.
-pub fn file_for(bundle: &Path, path: &str) -> Option<PathBuf> {
+fn file_for(files: &bundle::Files, path: &str) -> Option<PathBuf> {
     let decoded = percent_decode(path)?;
     let parts: Vec<&str> = decoded.split('/').filter(|p| !p.is_empty()).collect();
     if parts
@@ -844,23 +887,21 @@ pub fn file_for(bundle: &Path, path: &str) -> Option<PathBuf> {
     {
         return None;
     }
-    if !parts.iter().any(|p| p.contains(':')) {
-        let file = parts
-            .iter()
-            .fold(bundle.to_path_buf(), |acc, p| acc.join(p));
-        if file.is_file() {
-            return Some(file);
-        }
+    if !parts.iter().any(|p| p.contains(':'))
+        && let Some(file) = files.file(&parts)
+    {
+        return Some(file);
     }
     let last = parts.last().copied().unwrap_or("");
-    (!last.contains('.')).then(|| bundle.join("index.html"))
+    (!last.contains('.')).then(|| files.page())
 }
 
-fn serve_file(settings: &Settings, to: &mut Conn, head: &Head) -> io::Result<()> {
+fn serve_file(shared: &Shared, to: &mut Conn, head: &Head) -> io::Result<()> {
+    let settings = &shared.settings;
     if head.method != "GET" && head.method != "HEAD" {
         return refuse(to, "405 Method Not Allowed", "not allowed");
     }
-    let Some(file) = file_for(&settings.bundle, head.path()) else {
+    let Some(file) = file_for(&shared.files, head.path()) else {
         return refuse(to, "404 Not Found", "not found");
     };
     let small = bundle::takes_gzip(head.header("accept-encoding"))
@@ -1093,6 +1134,22 @@ fn filtered_answer(text: &str) -> String {
     out
 }
 
+/// Passes on what the client sends, `left` bytes of it at most, then waits until it leaves.
+fn pump(
+    client: &TcpStream,
+    engine: &TcpStream,
+    left: u64,
+) -> io::Result<std::thread::JoinHandle<()>> {
+    let (mut from, mut to) = (client.try_clone()?, engine.try_clone()?);
+    Ok(std::thread::spawn(move || {
+        let _ = io::copy(&mut (&mut from).take(left), &mut to);
+        let _ = io::copy(&mut from, &mut io::sink());
+        let _ = to.shutdown(Shutdown::Write);
+    }))
+}
+
+/// One request passed on, and no byte that is no part of it: what follows was looked at by nobody. A socket's own bytes
+/// (`takes_socket`) go once the engine has said it is one.
 fn forward(
     mut client: TcpStream,
     head: &Head,
@@ -1101,33 +1158,28 @@ fn forward(
     token: &str,
 ) -> io::Result<()> {
     let upgrade = head.upgrade();
+    let whole = body_length(head).unwrap_or(0);
     let mut engine = connect_engine(engine_port)?;
     engine.write_all(engine_head(head, &head.target, engine_port, token, upgrade).as_bytes())?;
-    // The body it said, and no byte after: what follows is no part of a request that was let in. An upgraded one has no
-    // end.
-    let whole = if upgrade {
-        u64::MAX
-    } else {
-        body_length(head).unwrap_or(0)
-    };
-    let now = rest.len().min(usize::try_from(whole).unwrap_or(usize::MAX));
-    engine.write_all(&rest[..now])?;
-    let left = whole - now as u64;
-    let mut from_client = client.try_clone()?;
-    let mut to_engine = engine.try_clone()?;
-    let pump = std::thread::spawn(move || {
-        let _ = io::copy(&mut (&mut from_client).take(left), &mut to_engine);
-        // Until the client leaves.
-        let _ = io::copy(&mut from_client, &mut io::sink());
-        let _ = to_engine.shutdown(Shutdown::Write);
-    });
+    let mut pumping = None;
+    if !upgrade {
+        let now = rest.len().min(usize::try_from(whole).unwrap_or(usize::MAX));
+        engine.write_all(&rest[..now])?;
+        pumping = Some(pump(&client, &engine, whole - now as u64)?);
+    }
     let (answer, body_start) = read_head(&mut engine)?;
     client.write_all(filtered_answer(&answer).as_bytes())?;
     client.write_all(&body_start)?;
+    if upgrade && answer.starts_with("HTTP/1.1 101 ") {
+        engine.write_all(rest)?;
+        pumping = Some(pump(&client, &engine, u64::MAX)?);
+    }
     let _ = io::copy(&mut engine, &mut client);
     let _ = client.shutdown(Shutdown::Both);
     let _ = engine.shutdown(Shutdown::Both);
-    let _ = pump.join();
+    if let Some(pumping) = pumping {
+        let _ = pumping.join();
+    }
     Ok(())
 }
 
