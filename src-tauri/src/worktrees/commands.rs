@@ -14,12 +14,13 @@ use super::setup::{self, ProjectFile, Ran, SetupCommand};
 use super::sweep;
 use crate::db::{self, Db};
 use crate::error::{AppError, AppResult};
+use crate::git::judged;
 
 /// Git can take seconds on a large repository: off the async runtime.
 async fn blocking<T: Send + 'static>(
     job: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> AppResult<T> {
-    tauri::async_runtime::spawn_blocking(job)
+    judged::blocking(job)
         .await
         .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
         .map_err(|err| {

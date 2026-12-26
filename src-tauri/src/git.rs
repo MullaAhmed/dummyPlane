@@ -8,6 +8,8 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
+pub(crate) mod judged;
+
 use crate::process::{hide_window, output_within};
 use crate::sync::lock;
 
@@ -18,13 +20,38 @@ const NO_FSMONITOR: [&str; 2] = ["-c", "core.fsmonitor=false"];
 const NO_HOOKS: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
 /// A repository's own config may name the program that fetches an object it lacks (a partial clone's
-/// `remote.<name>.uploadpack`, or its address), which a mere diff would run. None of dummyPlane's own calls needs the
-/// network: nothing is fetched on the way, and for a git too old for the first of these, no protocol is allowed.
+/// `remote.<name>.uploadpack`, or its address), which a mere diff would run. So nothing is fetched on the way, and for a
+/// git too old for the first of these, no protocol is allowed. In a partial clone a new worktree, a merge or a review may
+/// need such an object: it then fails, and says what the person can do (`said`).
 const NO_FETCH: [(&str, &str); 2] = [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
+
+/// What a person runs, in the repository, to have all of a partial clone's files.
+const FETCH_ALL: &str = "git fetch --refetch --no-filter";
+
+/// What git said of a failure, on its `stderr`; in plain words when it lacks an object it may not fetch.
+pub(crate) fn said(stderr: &[u8]) -> String {
+    lacks(stderr).unwrap_or_else(|| String::from_utf8_lossy(stderr).trim().to_string())
+}
+
+/// Whether git failed for an object it may not fetch (`NO_FETCH`): what that is, and what to do.
+pub(crate) fn lacks(stderr: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(stderr);
+    let text = text.trim();
+    let lacks = ["lazy fetching disabled", "promisor remote"];
+    lacks.iter().any(|words| text.contains(words)).then(|| {
+        format!(
+            "This repository is a partial clone, and files needed here were never downloaded. dummyPlane does not download them on its own. In a terminal, in this repository, run `{FETCH_ALL}`, then try again.\n{text}"
+        )
+    })
+}
 
 /// A submodule's state is read from its commit, not from its files: git would read those in a git of the
 /// submodule's own, with its own config's filters, which `command` never sees. Its uncommitted changes go unseen.
 const NO_SUBMODULE_STATUS: [&str; 2] = ["-c", "diff.ignoreSubmodules=dirty"];
+
+/// A submodule's diff is the two commits it stood at. The repository's own config may ask for the files' instead
+/// (`diff.submodule=diff`): git would then run a git in the submodule, with the programs the submodule's config names.
+const NO_SUBMODULE_DIFF: [&str; 2] = ["-c", "diff.submodule=short"];
 
 /// The keys of a config whose values git runs, or that point to what it runs: a filter's commands (and whether it
 /// must run), a merge driver's, the folder of the hooks, the signing programs, the SSH command and the credential
@@ -95,7 +122,10 @@ pub(crate) enum Asked {
     Clicked,
 }
 
-static DRIVERS_READ: LazyLock<Mutex<HashMap<PathBuf, Drivers>>> = LazyLock::new(Default::default);
+/// By folder, and by the git folder said to git there (`judged`): the one it finds itself may be another.
+type DriversOf = (PathBuf, Option<PathBuf>);
+
+static DRIVERS_READ: LazyLock<Mutex<HashMap<DriversOf, Drivers>>> = LazyLock::new(Default::default);
 
 /// The oldest git that reads config from the environment (`GIT_CONFIG_COUNT`) and gives `rev-parse`'s paths
 /// absolute: an older one would take none of `command`'s overrides, and run the repository's drivers.
@@ -160,8 +190,10 @@ fn command_with(dir: &Path, asked: Asked, env: &[(&str, &OsStr)]) -> Result<Comm
     hide_window(&mut command);
     command
         .envs(env.iter().copied())
+        .envs(judged::places(dir)?)
         .args(NO_FSMONITOR)
         .args(NO_SUBMODULE_STATUS)
+        .args(NO_SUBMODULE_DIFF)
         .arg("-C")
         .arg(dir);
     if asked == Asked::Unasked {
@@ -243,7 +275,9 @@ fn local_entries(dir: &Path, env: &[(&str, &OsStr)]) -> Result<Vec<ConfigEntry>,
     if !env.is_empty() {
         return Ok(read_drivers(dir, env)?.entries);
     }
-    if let Some(read) = lock(&DRIVERS_READ).get(dir)
+    let said = judged::places(dir)?.into_iter().next();
+    let of = (dir.to_path_buf(), said.map(|(_, git)| git));
+    if let Some(read) = lock(&DRIVERS_READ).get(&of)
         && read.watched.iter().all(|(path, at)| modified(path) == *at)
     {
         return Ok(read.entries.clone());
@@ -252,7 +286,7 @@ fn local_entries(dir: &Path, env: &[(&str, &OsStr)]) -> Result<Vec<ConfigEntry>,
     let entries = read.entries.clone();
     // A folder that is no repository yet is read again next time: it may become one.
     if !read.watched.is_empty() {
-        lock(&DRIVERS_READ).insert(dir.to_path_buf(), read);
+        lock(&DRIVERS_READ).insert(of, read);
     }
     Ok(entries)
 }
@@ -267,6 +301,7 @@ fn read_git(
     hide_window(&mut command);
     command
         .envs(env.iter().copied())
+        .envs(judged::places(dir)?)
         .envs(NO_FETCH)
         .arg("-C")
         .arg(dir)
@@ -858,6 +893,135 @@ mod tests {
         let mut clicked = command(&root, Asked::Clicked).unwrap();
         clicked.args(["diff", "HEAD", "--"]).output().unwrap();
         assert!(ran.exists());
+    }
+
+    /// A submodule's config is no more the person's than the repository's: its diff runs no program it names.
+    #[test]
+    fn a_submodule_s_diff_runs_no_program_of_its_own() {
+        use super::test_repos::git;
+        if Command::new("git").arg("--version").output().is_err() {
+            return; // git is not installed on this machine
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app");
+        let sub = app.join("sub");
+        let commit = |at: &Path| {
+            let name = ["-c", "user.name=t", "-c", "user.email=t@t"];
+            let args = ["-c", "commit.gpgsign=false", "commit", "-q", "-am", "x"];
+            git(at, &[&name[..], &args[..]].concat());
+        };
+        for at in [&app, &sub] {
+            std::fs::create_dir_all(at).unwrap();
+            git(at, &["init", "-q"]);
+            std::fs::write(at.join("a.txt"), "one\n").unwrap();
+            git(at, &["add", "a.txt"]);
+            commit(at);
+        }
+        git(&app, &["add", "sub"]);
+        commit(&app);
+        std::fs::write(sub.join("a.txt"), "two\n").unwrap();
+        commit(&sub);
+        let ran = dir.path().join("ran");
+        let program = ran.to_string_lossy().replace('\\', "/");
+        let program = format!("echo ran > '{program}'; true");
+        git(&sub, &["config", "diff.external", &program]);
+        git(&app, &["config", "diff.submodule", "diff"]);
+        // The trap works: the person's own git runs it, though asked for no such program.
+        git(&app, &["diff", "--no-ext-diff", "HEAD"]);
+        assert!(ran.exists());
+        std::fs::remove_file(&ran).unwrap();
+
+        status(&app);
+        let changes = crate::review::changes(&app, None).unwrap();
+        assert_eq!(changes.files.len(), 1);
+        let shown = crate::review::file_diff(&app, &changes.files[0], None).unwrap();
+        assert!(shown.contains("+Subproject commit"), "{shown}");
+        for asked in [Asked::Unasked, Asked::Clicked] {
+            let mut diff = command(&app, asked).unwrap();
+            diff.args(["diff", "--no-ext-diff", "HEAD"]);
+            assert!(diff.output().unwrap().status.success());
+        }
+        assert!(
+            !ran.exists(),
+            "git ran the program the submodule's config names"
+        );
+    }
+
+    /// A worktree, a merge and a review in a partial clone say what is missing and how to have it, and work after that.
+    #[test]
+    fn a_partial_clone_says_what_to_do_for_the_files_it_lacks() {
+        use super::test_repos::git;
+        use crate::worktrees::safe;
+        if Command::new("git").arg("--version").output().is_err() {
+            return; // git is not installed on this machine
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (from, part) = (dir.path().join("from"), dir.path().join("part"));
+        std::fs::create_dir_all(&from).unwrap();
+        git(&from, &["init", "-q", "-b", "main"]);
+        let name = |at: &Path| {
+            for (key, value) in [
+                ("user.name", "t"),
+                ("user.email", "t@t"),
+                ("commit.gpgsign", "false"),
+                ("uploadpack.allowFilter", "true"),
+                ("uploadpack.allowAnySHA1InWant", "true"),
+            ] {
+                git(at, &["config", key, value]);
+            }
+        };
+        name(&from);
+        let commit = |branch: &str, text: &str| {
+            git(&from, &["checkout", "-q", "-B", branch]);
+            std::fs::write(from.join("a.txt"), text).unwrap();
+            git(&from, &["add", "a.txt"]);
+            git(&from, &["commit", "-q", "-m", branch]);
+        };
+        commit("main", "1\n2\n3\n4\n5\n");
+        commit("side", "1\n2\n3\n4\nside\n");
+        git(&from, &["checkout", "-q", "main"]);
+        commit("main", "main\n2\n3\n4\n5\n");
+        let slashed = |path: &Path| path.to_string_lossy().replace('\\', "/");
+        let url = format!("file:///{}", slashed(&from).trim_start_matches('/'));
+        git(
+            dir.path(),
+            &["clone", "-q", "--filter=blob:none", &url, &slashed(&part)],
+        );
+        name(&part);
+
+        let tree = slashed(&dir.path().join("tree"));
+        let tries = || {
+            let file = crate::review::ChangedFile {
+                path: "a.txt".into(),
+                old_path: None,
+                status: "modified".into(),
+                added: None,
+                removed: None,
+            };
+            [
+                safe::git(
+                    &part,
+                    &["worktree", "add", "-q", "--detach", &tree, "origin/side"],
+                ),
+                safe::git(&part, &["merge", "--no-edit", "origin/side"]),
+                crate::review::file_diff(&part, &file, Some("origin/side")),
+            ]
+        };
+        for failed in tries() {
+            let why = failed.unwrap_err();
+            assert!(
+                why.contains(FETCH_ALL) && why.contains("partial clone"),
+                "{why}"
+            );
+        }
+        // The command it names is all it takes.
+        let words: Vec<&str> = FETCH_ALL.split(' ').skip(1).collect();
+        git(&part, &words);
+        for done in tries() {
+            done.unwrap();
+        }
+        assert_eq!(said(b" fatal: other\n"), "fatal: other");
+        assert_eq!(lacks(b"fatal: other"), None);
     }
 
     fn status_with(dir: &Path, env: &[(&str, &OsStr)]) {

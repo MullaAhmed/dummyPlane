@@ -77,13 +77,12 @@ fn command(root: &Path, args: &[&str], asked: Asked) -> Result<Command, String> 
 
 /// What git says went wrong: on stderr, but "nothing to commit" comes on stdout.
 fn failure(output: &std::process::Output) -> String {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let text = if stderr.trim().is_empty() {
-        String::from_utf8_lossy(&output.stdout)
+    let stderr = crate::git::said(&output.stderr);
+    if stderr.is_empty() {
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
     } else {
         stderr
-    };
-    text.trim().to_string()
+    }
 }
 
 /// A git the window runs on its own, to show the repository: no hook runs.
