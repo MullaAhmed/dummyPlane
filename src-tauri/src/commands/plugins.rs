@@ -1,4 +1,4 @@
-//! Settings › Plugins (`agents::plugins`): the list, the search and one change at a time, each the CLI's own command
+//! Library › Plugins (`agents::plugins`): the list, the search and one change at a time, each the CLI's own command
 //! run in the open project's folder. Only the page calls them: no agent has a tool that reaches here.
 
 use std::io;

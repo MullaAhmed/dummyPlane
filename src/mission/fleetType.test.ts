@@ -494,7 +494,7 @@ describe("the block a typed fleet's prompts carry", () => {
     it("says why the scratch folder will be refused, when Rust refuses it", async () => {
       vi.mocked(fleetScratchFolder).mockRejectedValue(new Error("It is inside the repo."));
       const text = await block();
-      expect(text).toContain("Scratch folder: {tmp}/x/{mission} cannot be used. It is inside the repo. The go-ahead is refused until the user fixes it in Settings › Fleet types.");
+      expect(text).toContain("Scratch folder: {tmp}/x/{mission} cannot be used. It is inside the repo. The go-ahead is refused until the user fixes it in Library › Fleet types.");
       expect(text).not.toContain("Scratch folder, outside the repo");
     });
 

@@ -1,4 +1,4 @@
-//! Settings › Plugins (docs/design/plugins.md): the plugins of Claude Code and of Codex, what each brings, the
+//! Library › Plugins (docs/design/plugins.md): the plugins of Claude Code and of Codex, what each brings, the
 //! catalogue of their marketplaces, and the changes. Every change is the CLI's own command, run on the user's click:
 //! dummyPlane writes nothing in a CLI's folder, it only reads there. The commands run through a runner the caller
 //! gives (`commands::plugins`), so tests fake the CLIs, and every folder read is one the caller names. Names,

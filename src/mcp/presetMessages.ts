@@ -2,7 +2,7 @@ import { defineMessages, plural } from "@/i18n";
 
 /**
  * What the agents read of their repo's presets (`./presetTools.ts`): the tools' descriptions, their answers and their
- * refusals. create_preset and update_preset only propose: the user applies or declines in Settings › Agent presets
+ * refusals. create_preset and update_preset only propose: the user applies or declines in Library › Presets
  * (`@/agentPresets/proposals`), and the agent hears the answer typed in its terminal (`@/agentPresets/proposalNews`).
  */
 export const presetMessages = defineMessages({
@@ -12,10 +12,10 @@ export const presetMessages = defineMessages({
       "With preset, that one alone, its instructions whole. spawn_agent's preset takes only presets whose agent is claude.",
     listPreset: "Optional: a preset's name: that one alone, with its whole instructions.",
     createPreset:
-      "Propose a new preset for this repo. Nothing is saved: the user sees your proposal in Settings › Agent presets, with your reason and sources, and applies or declines it; you hear the answer typed into your terminal. " +
+      "Propose a new preset for this repo. Nothing is saved: the user sees your proposal in Library › Presets, with your reason and sources, and applies or declines it; you hear the answer typed into your terminal. " +
       "Propose one for a kind of sub-task the repo keeps needing that no preset fits; read preset_guide first (topic research before proposing extras found on the web). Never install anything to make it work: a name this folder lacks is saved and shown missing, for the user to install.",
     updatePreset:
-      "Propose changes to one of this repo's presets. Nothing is saved: the user sees the change field by field in Settings › Agent presets, with your reason and sources, and applies or declines it; you hear the answer typed into your terminal. " +
+      "Propose changes to one of this repo's presets. Nothing is saved: the user sees the change field by field in Library › Presets, with your reason and sources, and applies or declines it; you hear the answer typed into your terminal. " +
       "Only the fields you give change. A list you give replaces the preset's whole list: send it whole, as list_presets shows it, with your additions and without your removals. \"\" clears model, effort or permission. A new proposal for the same preset replaces your earlier one.",
     presetGuide:
       "dummyPlane's guides to presets. topic choose (the default): which preset to name in spawn_agent for a sub-task, when the Sub-agent default applies, and when to give skills, mcp_servers and plugins instead; read it before your first spawn_agent in a repo with presets. " +
@@ -69,8 +69,8 @@ export const presetMessages = defineMessages({
     more: (n: number) => `… and ${plural(n, "more preset", "more presets")}: list_presets with preset reads one.`,
   },
   proposed: {
-    create: (name: string) => `Proposed: a new preset "${name}". Nothing is saved until the user applies it in Settings › Agent presets.`,
-    update: (name: string) => `Proposed: changes to the preset "${name}". Nothing is saved until the user applies them in Settings › Agent presets.`,
+    create: (name: string) => `Proposed: a new preset "${name}". Nothing is saved until the user applies it in Library › Presets.`,
+    update: (name: string) => `Proposed: changes to the preset "${name}". Nothing is saved until the user applies them in Library › Presets.`,
     replaced: "It replaces your earlier proposal for it.",
     next: (name: string) =>
       `The user's answer is typed into your terminal as "[dummyPlane] The user applied your proposal…" or "…declined…": do not wait or poll, carry on. Once applied, spawn_agent with preset "${name}" opens from it at once, this session included (presets whose agent is claude only).`,

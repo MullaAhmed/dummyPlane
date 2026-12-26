@@ -47,9 +47,9 @@ spawn_agent's preset takes Claude presets only, and only while your sub-agents r
 
 ## When no preset fits, again and again
 
-You may keep giving the same lists for the same kind of sub-task. If so, propose a preset for it with create_preset: a name, a reason and the kit. Nothing is saved until the user applies it in Settings › Agent presets. To improve a preset that is close but falls short, use update_preset. preset_guide with topic research says how to find and vet better extras on the web first.
+You may keep giving the same lists for the same kind of sub-task. If so, propose a preset for it with create_preset: a name, a reason and the kit. Nothing is saved until the user applies it in Library › Presets. To improve a preset that is close but falls short, use update_preset. preset_guide with topic research says how to find and vet better extras on the web first.
 
-The Default and the Sub-agent default are the user's to pick, in Settings or the Presets panel. Never set them, and never ask an agent to.
+The Default and the Sub-agent default are the user's to pick, in the Library or the Presets panel. Never set them, and never ask an agent to.
 
 ## Examples
 

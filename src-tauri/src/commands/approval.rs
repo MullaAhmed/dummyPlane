@@ -243,7 +243,7 @@ pub async fn library_save_file(
     .await
 }
 
-/// `skills_write`, by the user's own hand in Settings › Skills.
+/// `skills_write`, by the user's own hand in Library › Skills.
 #[tauri::command]
 pub async fn library_save_skill(
     app: AppHandle,
@@ -259,7 +259,7 @@ pub async fn library_save_skill(
     .await
 }
 
-/// `skills_copy`, by the user's own hand in Settings › Skills.
+/// `skills_copy`, by the user's own hand in Library › Skills.
 #[tauri::command]
 pub async fn library_copy_skill(
     app: AppHandle,
@@ -276,7 +276,7 @@ pub async fn library_copy_skill(
     .await
 }
 
-/// `plugins_run`, by the user's own hand in Settings › Plugins, in an open project.
+/// `plugins_run`, by the user's own hand in Library › Plugins, in an open project.
 #[tauri::command]
 pub async fn library_run_plugin(
     app: AppHandle,

@@ -52,7 +52,7 @@ export const missionMessages = defineMessages({
     hideBriefs: "Hide briefs",
     // A lane whose tasks go to an agent linked before the mission, which gave the lane its name.
     linkedAgent: "linked agent",
-    // The mission's lanes, in the words of Settings > Fleet types: each with its agents, what waits in it and what is in.
+    // The mission's lanes, in the words of Library > Fleet types: each with its agents, what waits in it and what is in.
     lanes: {
       label: "Lanes",
       // The tasks with no lane, last: a new agent for each, which closes once its work is merged.

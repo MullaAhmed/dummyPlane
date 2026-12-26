@@ -1010,7 +1010,7 @@ pub fn hooks_for(
     };
     if !told && hooks.refused.is_none() {
         hooks.waits = Some(
-            "something in this project waits for your approval, and dummyPlane could not write what leaves it out of this start: approve it in Settings > Library, or restart dummyPlane"
+            "something in this project waits for your approval, and dummyPlane could not write what leaves it out of this start: approve it in Library > Shared, or restart dummyPlane"
                 .into(),
         );
     }
