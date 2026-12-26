@@ -1,11 +1,12 @@
 //! The socket a page of the whole app in a browser speaks over (`/dp/app`; its frames are in `src/host/wire.ts`): it reads
-//! what the commands of `reads` answer, hears the events of `EVENTS`, and talks with the app's window, whose words are
-//! carried unread (`doc`).
+//! what the commands of `reads` answer, hears the events of `EVENTS`, asks the app's window for the acts of `acts`, and
+//! talks with it in words that are carried unread (`doc`).
 //!
 //! The door (`remote`) lets the page in, and cuts the socket when its browser is taken off. Each call is judged anew: its
 //! command's group (`groups`), then what the browser may do as it stands on the list now, then its arguments. Nothing a
 //! page sends reaches the app but through `App::run`, with a `Call` that names what it is.
 
+pub mod acts;
 #[cfg(all(windows, feature = "bridge-check"))]
 pub mod check;
 pub mod files;
@@ -31,6 +32,7 @@ use super::remote::Right;
 use super::ws;
 use crate::error::AppError;
 use crate::sync::lock;
+use acts::{Act, ActId};
 use groups::{Group, group_of, right_for};
 pub use reads::{Answer, Call};
 
@@ -121,9 +123,31 @@ impl From<AppError> for CallError {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Told {
-    Arrived { page: u64 },
-    Left { page: u64 },
-    Doc { page: u64, body: Value },
+    Arrived {
+        page: u64,
+    },
+    Left {
+        page: u64,
+    },
+    Doc {
+        page: u64,
+        body: Value,
+    },
+    /// `browser` is the paired one the page is in, by its cookie: a page cannot say which it is.
+    Act {
+        page: u64,
+        browser: Named,
+        id: ActId,
+        #[serde(flatten)]
+        act: Act,
+    },
+}
+
+/// A paired browser, as the list has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
 }
 
 /// The app behind the socket.
@@ -387,6 +411,12 @@ enum FromPage {
     Doc {
         body: Value,
     },
+    Act {
+        id: String,
+        act: String,
+        #[serde(default)]
+        args: Value,
+    },
 }
 
 /// Whether `command` may be called by a browser with these rights, and what it is then.
@@ -440,12 +470,12 @@ impl Pages {
         new
     }
 
-    /// Serves one page's socket until it ends. `browser`: the paired browser it is of, by its id on the list; `key`: its `Sec-WebSocket-Key`; `early`: what it sent already; `may`:
-    /// what its browser may do, asked at each call.
+    /// Serves one page's socket until it ends. `browser`: the paired browser it is of; `key`: its `Sec-WebSocket-Key`;
+    /// `early`: what it sent already; `may`: what its browser may do, asked at each call.
     pub fn serve(
         &self,
         stream: TcpStream,
-        browser: &str,
+        browser: &Named,
         key: &str,
         early: &[u8],
         rights: &[Right],
@@ -462,7 +492,7 @@ impl Pages {
         let page = Arc::new(Page {
             out: Mutex::default(),
             more: Condvar::new(),
-            browser: self.browser(browser),
+            browser: self.browser(&browser.id),
         });
         page.send(
             json!({ "t": "hello", "wire": WIRE, "page": id, "version": self.app.version(), "rights": rights })
@@ -489,7 +519,7 @@ impl Pages {
             early,
             stream: BufReader::new(stream),
         };
-        let code = self.read(id, &page, from, may);
+        let code = self.read(id, browser, &page, from, may);
         lock(&self.open).remove(&id);
         self.app.told(Told::Left { page: id });
         read_ended.store(true, Ordering::SeqCst);
@@ -503,6 +533,7 @@ impl Pages {
     fn read(
         &self,
         id: u64,
+        browser: &Named,
         page: &Arc<Page>,
         mut from: Incoming,
         may: &dyn Fn(Right) -> bool,
@@ -543,7 +574,9 @@ impl Pages {
                         Err(error) => asked.answer(Err(error)),
                     }
                 }
-                Ok(FromPage::Doc { .. }) if message.payload.len() > DOC_FROM_PAGE => {
+                Ok(FromPage::Doc { .. } | FromPage::Act { .. })
+                    if message.payload.len() > DOC_FROM_PAGE =>
+                {
                     return Some(TOO_LONG);
                 }
                 Ok(FromPage::Doc { body }) => {
@@ -551,6 +584,39 @@ impl Pages {
                     let wait = lock(&page.browser.docs).take(size, Instant::now());
                     page.pause(wait);
                     self.app.told(Told::Doc { page: id, body });
+                }
+                Ok(FromPage::Act {
+                    id: act_id,
+                    act,
+                    args,
+                }) => {
+                    // Counted as a word: the window has as much to do for one.
+                    let size = message.payload.len();
+                    let wait = lock(&page.browser.docs).take(size, Instant::now());
+                    page.pause(wait);
+                    let Some(asked) = ActId::of(&act_id) else {
+                        return Some(NOT_A_FRAME);
+                    };
+                    // Never its words: a message is between the person and their agent.
+                    match acts::judge(&act, args, may) {
+                        Ok(read) => {
+                            if !matches!(read, Act::Became { .. }) {
+                                log::info!("the app in a browser: {} asks: {act}", browser.name);
+                            }
+                            self.app.told(Told::Act {
+                                page: id,
+                                browser: browser.clone(),
+                                id: asked,
+                                act: read,
+                            });
+                        }
+                        Err(error) => {
+                            log::info!("the app in a browser: {} refused an act", browser.name);
+                            page.send(
+                                json!({ "t": "acted", "id": act_id, "error": error }).to_string(),
+                            );
+                        }
+                    }
                 }
                 Err(_) => return Some(NOT_A_FRAME),
             }

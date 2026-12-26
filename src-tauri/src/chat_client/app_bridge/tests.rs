@@ -100,7 +100,11 @@ fn page_of(pages: &Arc<Pages>, browser: &'static str, rights: &'static [Right]) 
     let pages = pages.clone();
     std::thread::spawn(move || {
         let key = "dGhlIHNhbXBsZSBub25jZQ==";
-        pages.serve(server, browser, key, b"", rights, &|right| {
+        let browser = Named {
+            id: browser.into(),
+            name: format!("The {browser}"),
+        };
+        pages.serve(server, &browser, key, b"", rights, &|right| {
             rights.contains(&right)
         })
     });
@@ -572,4 +576,44 @@ fn a_page_that_reads_too_slowly_is_let_go_and_holds_up_no_other() {
         .find(|told| matches!(told, Told::Left { .. }))
         .unwrap();
     assert!(matches!(left, Told::Left { .. }));
+}
+
+#[test]
+fn an_act_goes_to_the_window_with_the_browser_it_is_from() {
+    let (pages, _ran, told) = stub();
+    let mut page = page(&pages, ALL);
+    page.hear();
+    told.recv().unwrap();
+    let id = "0b9a5c1e-3f61-4c0e-9d51-6b7a0e2f4c11";
+    let args = json!({ "nodeId": "n", "text": "Go on" });
+    page.say(&json!({ "t": "act", "id": id, "act": "message", "args": args }));
+    let heard = serde_json::to_value(told.recv().unwrap()).unwrap();
+    assert_eq!(
+        heard,
+        json!({ "kind": "act", "page": 1, "browser": { "id": "phone", "name": "The phone" }, "id": id, "act": "message", "args": args })
+    );
+    // One that is none is answered at once, and the window hears nothing of it.
+    page.say(&json!({ "t": "act", "id": id, "act": "turnFullAutoOn", "args": {} }));
+    let refused = page.hear();
+    assert_eq!(
+        (&refused["t"], &refused["id"], &refused["error"]["kind"]),
+        (&json!("acted"), &json!(id), &json!("arguments"))
+    );
+    assert!(told.try_recv().is_err());
+    // What is no frame of ours ends the page.
+    page.say(&json!({ "t": "act", "id": "1", "act": "message", "args": args }));
+    assert_eq!(page.closed(), NOT_A_FRAME);
+}
+
+#[test]
+fn a_browser_that_lost_the_app_asks_for_nothing_more() {
+    let (pages, _ran, told) = stub();
+    let mut page = page(&pages, &[Right::Chats]);
+    page.hear();
+    told.recv().unwrap();
+    let id = "0b9a5c1e-3f61-4c0e-9d51-6b7a0e2f4c11";
+    let args = json!({ "nodeId": "n", "text": "Go on" });
+    page.say(&json!({ "t": "act", "id": id, "act": "message", "args": args }));
+    assert_eq!(page.hear()["error"]["kind"], "right");
+    assert!(told.try_recv().is_err());
 }

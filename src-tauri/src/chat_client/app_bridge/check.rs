@@ -24,7 +24,10 @@ impl Client {
         std::thread::spawn(move || {
             pages.serve(
                 server,
-                "check",
+                &Named {
+                    id: "check".into(),
+                    name: "check".into(),
+                },
                 "dGhlIHNhbXBsZSBub25jZQ==",
                 b"",
                 &[Right::App],

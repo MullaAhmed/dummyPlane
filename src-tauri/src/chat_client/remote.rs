@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::app_bridge::Pages;
+use super::app_bridge::{Named, Pages};
 use super::proxy::{self, Conn, Head};
 use crate::sync::lock;
 
@@ -245,6 +245,19 @@ impl Live {
     /// Whether the device may use what the call is for: asked by whoever serves it.
     pub fn may(&self, right: Right) -> bool {
         self.rights.contains(&right)
+    }
+
+    /// The browser, by its name on the list.
+    fn named(&self) -> Named {
+        let name = lock(&self.remote.devices)
+            .iter()
+            .find(|d| d.id == self.device)
+            .map(|d| d.name.clone())
+            .unwrap_or_default();
+        Named {
+            id: self.device.clone(),
+            name,
+        }
     }
 
     /// As `may`, by the list as it stands now: for a connection that outlives the look it was let in by.
@@ -707,7 +720,7 @@ impl Entrance {
         let stream = conn.taken()?;
         self.remote
             .app
-            .serve(stream, &live.device, key, rest, &live.rights, &|right| {
+            .serve(stream, &live.named(), key, rest, &live.rights, &|right| {
                 live.may_now(right)
             })
     }
