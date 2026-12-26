@@ -1,0 +1,47 @@
+// dummyPlane override of apps/web/src/components/chat/ChatRightPanel.tsx: T3's right panel as it is, with what its
+// "Open a surface" menu offers in a started thread opened up. T3 greys an entry that has nothing to show yet:
+// - Terminal: the page's session has no terminal scope and the proxy refuses `terminal.*`, so T3's own never opens. The
+//   entry opens dummyPlane's terminals under the page, as the drawer's button does (`ChatTerminalDrawers.tsx`), where the
+//   app frames the page and the thread is a chat with a card; elsewhere (web access) it stays off;
+// - Pull request: with none on the thread or its branch, it asks for one (T3's own Link pull request dialog);
+// - Linked items and Subagents: they open on T3's own empty panels, which say so (the first with its Link button).
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { useSyncExternalStore, type ComponentProps } from "react";
+import { ChatRightPanel as Upstream } from "t3-upstream:apps/web/src/components/chat/ChatRightPanel.tsx";
+import { openLinkPullRequestDialog } from "~/components/pullRequest/LinkPullRequestDialog";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { useTerminalUiStateStore } from "~/terminalUiStateStore";
+
+type Bridge = {
+  subscribe: (listener: () => void) => () => void;
+  terminalHere: (threadId: string) => boolean;
+  terminal: (threadId: string, open: boolean) => void;
+};
+const bridge = () => (window as unknown as { __dpBridge?: Bridge }).__dpBridge;
+const never = () => () => undefined;
+
+export function ChatRightPanel(props: ComponentProps<typeof Upstream>) {
+  const threadRef = props.selectionScope ? parseScopedThreadKey(props.selectionScope) : null;
+  const threadId = threadRef?.threadId ?? null;
+  const terminalHere = useSyncExternalStore(bridge()?.subscribe ?? never, () => threadId !== null && bridge()?.terminalHere(threadId) === true);
+  // T3 hands `onAddSubagents` to a started thread alone: a new chat has nothing to link to yet.
+  if (!threadRef || !props.onAddSubagents) return <Upstream {...props} />;
+  const panels = useRightPanelStore.getState;
+  return (
+    <Upstream
+      {...props}
+      terminalAvailable={terminalHere}
+      onAddTerminal={() => {
+        // T3's drawer counts as open, so its own button then hides them; said to the app too, for a dock hidden there.
+        useTerminalUiStateStore.getState().setTerminalOpen(threadRef, true);
+        bridge()?.terminal(threadRef.threadId, true);
+      }}
+      pullRequestAvailable
+      onAddPullRequest={props.pullRequestAvailable ? props.onAddPullRequest : () => openLinkPullRequestDialog(threadRef)}
+      pullRequestsAvailable
+      onAddPullRequests={() => panels().open(threadRef, "pull-requests")}
+      subagentsAvailable
+      onAddSubagents={() => panels().open(threadRef, "subagents")}
+    />
+  );
+}

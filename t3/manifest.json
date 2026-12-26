@@ -4048,6 +4048,10 @@
     "apps/web/src/components/preview/PreviewPanel.tsx": {
       "upstreamBlob": "c1c69d941cceea8fe0a40c62a5d00dddac0f00ea",
       "why": "while dummyPlane's own browser is on (Windows), the right panel keeps T3's place, width, edge and close button and holds an empty slot the app lays its own browser over (t3/panelSlot.ts, src/chat/client/FramedBrowser.tsx): one browser, no engine tab behind it"
+    },
+    "apps/web/src/components/chat/ChatRightPanel.tsx": {
+      "upstreamBlob": "69da3a9ddccd157083f7df8d123d438f65054d62",
+      "why": "the panel's 'Open a surface' menu greys nothing in a started thread: Terminal opens dummyPlane's own terminals under the page (never the engine's; off in web access), Pull request asks for one when there is none, Linked items and Subagents open on T3's own empty panels"
     }
   },
   "patches": {
@@ -4243,7 +4247,7 @@
     },
     "apps/web/src/state/entities.ts": {
       "upstreamBlob": "12e84f1a8486cde0375960f57f4b9312036083ed",
-      "why": "the lists show the canvas's agents alone: a thread with no card (a closed sub-agent, a closed chat) is hidden as T3 hides a task under its parent (t3/listed.ts; the app tells which threads have a card over the bridge); nothing hidden while the page is not framed by the app",
+      "why": "the lists show the canvas's agents alone: a thread with no card (a closed sub-agent, a closed chat) is hidden as T3 hides a task under its parent (t3/listed.ts; the app tells which threads have a card over the bridge); nothing hidden while the page is not framed by the app; the sub-agents dummyPlane opened (chats of their own to the engine) count among a thread's subagents, so T3's Subagents panel lists them (t3/families.ts)",
       "edits": [
         [
           "import { msg } from \"gt-react\";",
@@ -4251,7 +4255,11 @@
         ],
         [
           "export function useDelegatedUnderParent(): ReadonlySet<string> {\n  return useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n}",
-          "type DpListed = { subscribeListed: (listener: () => void) => () => void; listed: () => unknown; hiddenFrom: (delegated: ReadonlySet<string>, listed: unknown) => ReadonlySet<string> };\nconst dpBridge = () => (window as { __dpBridge?: DpListed }).__dpBridge;\nconst dpNever = () => () => {};\nexport function useDelegatedUnderParent(): ReadonlySet<string> {\n  const delegated = useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n  // dummyPlane: and every thread the canvas has no card for (t3/listed.ts). What was read is handed on: the compiler\n  // keeps the set until a value it sees change does.\n  const listed = useSyncExternalStore(dpBridge()?.subscribeListed ?? dpNever, () => dpBridge()?.listed() ?? null);\n  return dpBridge()?.hiddenFrom(delegated, listed) ?? delegated;\n}"
+          "type DpListed = { subagentsOf: (threadId: string) => string; subscribeListed: (listener: () => void) => () => void; listed: () => unknown; hiddenFrom: (delegated: ReadonlySet<string>, listed: unknown) => ReadonlySet<string> };\nconst dpBridge = () => (window as { __dpBridge?: DpListed }).__dpBridge;\nconst dpNever = () => () => {};\nexport function useDelegatedUnderParent(): ReadonlySet<string> {\n  const delegated = useAtomValue(environmentThreadShells.delegatedUnderParentAtom);\n  // dummyPlane: and every thread the canvas has no card for (t3/listed.ts). What was read is handed on: the compiler\n  // keeps the set until a value it sees change does.\n  const listed = useSyncExternalStore(dpBridge()?.subscribeListed ?? dpNever, () => dpBridge()?.listed() ?? null);\n  return dpBridge()?.hiddenFrom(delegated, listed) ?? delegated;\n}"
+        ],
+        [
+          "export function useDescendantSubagentShells(\n  ref: ScopedThreadRef | null,\n): ReadonlyArray<OrchestrationV2ThreadShell> {\n  return useAtomValue(\n    ref === null\n      ? EMPTY_SUBAGENT_SHELLS_ATOM\n      : environmentThreadShells.descendantSubagentsAtom(ref),\n  );\n}",
+          "// dummyPlane: a sub-agent it opened is a chat of its own to the engine; the app says who spawned it (t3/families.ts).\nconst dpChildren = new WeakMap<OrchestrationV2ThreadShell, OrchestrationV2ThreadShell>();\nconst dpChildOf = (shell: OrchestrationV2ThreadShell, parentThreadId: ThreadId): OrchestrationV2ThreadShell => {\n  const kept = dpChildren.get(shell);\n  if (kept?.lineage.parentThreadId === parentThreadId) return kept;\n  const child = { ...shell, lineage: { ...shell.lineage, parentThreadId, relationshipToParent: \"subagent\" as const } };\n  dpChildren.set(shell, child);\n  return child;\n};\nconst dpSubagentShellsAtomFamily = Atom.family((key: string) => {\n  const [environmentId, threadId, family] = JSON.parse(key) as [EnvironmentId, ThreadId, string];\n  const spawned = JSON.parse(family) as [ThreadId, ThreadId][];\n  let previous = EMPTY_SUBAGENT_SHELLS;\n  return Atom.make((get) => {\n    const shells = new Map<ThreadId, OrchestrationV2ThreadShell>();\n    for (const [id, parentId] of spawned) {\n      const shell = get(environmentThreadShells.quietThreadShellAtom({ environmentId, threadId: id }))?.source;\n      if (shell) shells.set(id, dpChildOf(shell, parentId));\n    }\n    for (const id of [threadId, ...spawned.map(([child]) => child)])\n      for (const shell of get(environmentThreadShells.descendantSubagentsAtom({ environmentId, threadId: id })))\n        if (!shells.has(shell.id)) shells.set(shell.id, shell);\n    const next = [...shells.values()];\n    if (arrayElementsEqual(previous, next)) return previous;\n    previous = next;\n    return next;\n  }).pipe(Atom.withLabel(`dp-subagent-shells:${key}`));\n});\n\nexport function useDescendantSubagentShells(\n  ref: ScopedThreadRef | null,\n): ReadonlyArray<OrchestrationV2ThreadShell> {\n  const threadId = ref?.threadId ?? null;\n  const family = useSyncExternalStore(dpBridge()?.subscribeListed ?? dpNever, () =>\n    threadId === null ? \"[]\" : (dpBridge()?.subagentsOf(threadId) ?? \"[]\"),\n  );\n  return useAtomValue(\n    ref === null\n      ? EMPTY_SUBAGENT_SHELLS_ATOM\n      : family === \"[]\"\n        ? environmentThreadShells.descendantSubagentsAtom(ref)\n        : dpSubagentShellsAtomFamily(JSON.stringify([ref.environmentId, ref.threadId, family])),\n  );\n}"
         ]
       ]
     },

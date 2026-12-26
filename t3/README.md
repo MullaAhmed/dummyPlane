@@ -104,6 +104,11 @@ repository:
   engine-made worktree).
 - T3's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle opens dummyPlane's own terminal
   dock under the page.
+- The right panel's "Open a surface" menu greys nothing in a started thread (`ChatRightPanel.tsx` override). Terminal opens
+  that same dock, only where the app frames the page and the chat is not read only: never in web access, and the engine's
+  terminals stay refused. Pull request asks for one when there is none; Linked items and Subagents open on T3's own empty
+  panels. Subagents lists the agents dummyPlane opened too (`entities.ts` patch, `t3/families.ts`): each is a chat of its
+  own to the engine, and the app says who spawned it.
 - The columns of the client are the person's to resize, and stay so. The page's storage is a new origin at every start, so the app
   keeps the widths of T3's columns (`src/chat/client/layout.ts`): the page says each it saves, and opens with them in
   its address (`#dp-layout=`), written into its storage before T3 reads it (`t3/columns.ts`). A drag that began in the page and is let go over the app,
