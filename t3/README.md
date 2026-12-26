@@ -88,6 +88,8 @@ repository:
   logins, no server upkeep, no source-control or file writes). `settings:write` is held for three methods alone, each judged by
   name in the gate: `server.updateSettings` with the settings `gate.json` lists (snooze, auto-settle, usage prices), and
   a shortcut added or removed, never one that runs a project's script.
+- The engine's traces (`server.getTraceDiagnostics`) are refused: they hold the text of failures. The page draws no
+  section for them.
 - HTTP routes the page may reach are listed in `proxy::route`; any other is refused, and so is any path with a dot
   segment or an encoded `.`, `/` or `\`.
 - The RPC socket: only text frames (and close, ping, pong) from the page; any other closes it (1003): the engine reads a

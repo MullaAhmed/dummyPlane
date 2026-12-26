@@ -891,6 +891,14 @@ mod tests {
     }
 
     #[test]
+    fn the_engine_s_traces_are_not_read_from_the_page() {
+        // The words of a failure can quote what a program was started with.
+        let tag = "server.getTraceDiagnostics";
+        assert_eq!(decide(tag, &json!({}), &NONE), Decision::Refuse(words(tag)));
+        assert_eq!(decide("server.getProcessDiagnostics", &json!({}), &NONE), Decision::Pass);
+    }
+
+    #[test]
     fn cloud_settings_logins_and_handoffs_are_refused() {
         for tag in [
             "provider.auth.start",
@@ -948,7 +956,9 @@ mod tests {
             json!({ "sidebarAutoSettleAfterDays": null, "sidebarAutoSettleKeepPullRequests": true }),
             json!({ "usagePriceOverrides": { "claude-x": null } }),
         ] {
-            assert_eq!(write(json!({ "patch": patch })), Decision::Pass, "{patch}");
+            // As the client sends it: with what it has of the settings already, which only shortens the answer.
+            let sent = json!({ "patch": patch, "sparseResult": true, "settingsDefaultsDigest": "c2cc" });
+            assert_eq!(write(sent), Decision::Pass, "{patch}");
         }
         for patch in [
             json!({}),

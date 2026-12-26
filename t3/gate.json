@@ -187,7 +187,7 @@
     "server.getResourceTelemetryHistory": "pass",
     "server.getSettings": "pass",
     "server.getStorageCleanupReport": "pass",
-    "server.getTraceDiagnostics": "pass",
+    "server.getTraceDiagnostics": "refuse",
     "server.getUsageSummary": "pass",
     "server.importAcpRegistrySession": "refuse",
     "server.listAcpRegistryProviders": "pass",
@@ -639,7 +639,7 @@
     ]
   },
   "rpcFields": {
-    "server.updateSettings": ["patch"],
+    "server.updateSettings": ["patch", "sparseResult", "settingsDefaultsDigest"],
     "server.upsertKeybinding": ["key", "command", "when", "replace", "overridesOnly", "keybindingsDefaultsDigest"],
     "server.removeKeybinding": ["key", "command", "when", "overridesOnly", "keybindingsDefaultsDigest"],
     "orchestration.launchThread": [
