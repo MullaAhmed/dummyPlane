@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { STORED_FLEET_KIND } from "@/canvas/nodeElement";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { shellStore } from "@/engine/roster";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { agentPresetsStore, type AgentPreset } from "@/agentPresets";
 import { effectiveLaunch, presetApplies } from "@/agentPresets/fingerprint";
@@ -283,7 +284,10 @@ describe("the model router", () => {
   });
 
   it("gives a linked chat its own mode back after the mission: asking when its card names none, or takes it next", async () => {
-    for (const own of [{}, { mode: "auto", next: "asks" }] as const) {
+    const records = shellStore.getState().shell.records;
+    // The last: picked in the Chat view, which the engine knows and the card does not.
+    for (const own of [{}, { mode: "auto", next: "asks" }, { mode: "auto", launched: true }] as const) {
+      shellStore.setState({ shell: { ...shellStore.getState().shell, records: { "t-own": { runtimeMode: "approval-required", interactionMode: "default" } } } });
       await setup({ permission: "work", plan: [{ ...plan[0], level: "eleve" }, { ...plan[1], level: "faible" }] });
       nodesStore.getState().update("batman", { engine: { threadId: "t-own", model: "claude-opus-5-6", ...own } });
       const mode = () => terminalOf(nodesStore.getState().nodes.batman)?.engine?.mode;
@@ -292,6 +296,7 @@ describe("the model router", () => {
       endMission("chef", "Fini.");
       expect(mode()).toBe("asks");
     }
+    shellStore.setState({ shell: { ...shellStore.getState().shell, records } });
   });
 
   it("never lets an agent whose own router is off veto the Fleet's: the mission's router still starts it on its level", async () => {

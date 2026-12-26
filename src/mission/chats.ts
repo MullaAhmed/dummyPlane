@@ -3,13 +3,12 @@
  * to its agents, for a chat and for a terminal alike. A mission saved or running before the update keeps its terminal
  * members, and they keep the terminal's path: every caller asks `isChat` of the node, never of the mission.
  */
-import { stricter } from "@/engine/chatMode";
 import { closeChat, restartChat, stopChat } from "@/engine/chatSession";
 import { launchesChat, launchModel, MODE_OF_PERMISSION } from "@/engine/launchChat";
 import { isEngineNode } from "@/engine/nodes";
 import type { Permission } from "@/ipc/pty";
 import { stopTerminal } from "@/nodes/terminal/registry";
-import type { ChatMode, EngineChat, TerminalPayload } from "@/nodes/types";
+import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { isRunning, waitForExit } from "@/store/terminalStatus";
 
@@ -18,9 +17,6 @@ export const isChat = (nodeId: string): boolean => isEngineNode(nodeId);
 
 /** A mission's permission as its chats' mode: none is auto, as the person's chats start. Never full access. */
 export const missionMode = (permission: Permission | undefined): ChatMode => (permission ? MODE_OF_PERMISSION[permission] : "auto");
-
-/** The mode a linked chat has of its own, to go on in and to come back to: the stricter one it takes next counts, none asks. */
-export const ownMode = ({ mode = "asks", next }: EngineChat): ChatMode => (next ? stricter(mode, next) : mode);
 
 /** Whether a mission's new agent of `payload` opens as a chat: Claude, on its account, as the person's launches. */
 export const opensChat = (payload: TerminalPayload): boolean => launchesChat(payload.agent, payload);
