@@ -46,6 +46,7 @@ import { Undecided, personSendsOn } from "./undecided";
 import { isKnownFolder } from "./clientRoots";
 import { asideNodeOf, refusedAside } from "./chatAside";
 import { respondable } from "./clientGateRequests";
+import { isNo } from "./requests";
 
 /** What the proxy asks (`gate::Ask`, with the request's payload). */
 export interface GateAsk {
@@ -180,18 +181,22 @@ async function browser(ask: GateAsk): Promise<GateAnswer> {
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
 /**
- * An answer from the client's approval bar: to an ordinary approval or a question, read fresh from the engine; never to
- * dummyPlane's guard's question, nor to a request that does not wait (`./clientGateRequests.ts`).
+ * An answer from the client's approval bar: to an ordinary approval or a question, read fresh from the engine; never a
+ * Yes to dummyPlane's guard's question, to one whose words are not here yet, nor to one that does not wait
+ * (`./clientGateRequests.ts`). A No goes at once.
  */
 async function respond(ask: GateAsk): Promise<GateAnswer> {
+  const { decision } = ask.payload;
+  if (isNo(decision)) return pass;
   const threadId = ask.threadId ?? "";
   const requestId = text(ask.payload.requestId);
   if (!threadId || !requestId) return refuse(words().inDummyPlane);
   const connection = await connected();
   const answered = (await connection.call("orchestration.getThreadProjection", { threadId, fields: ["runtimeRequests", "turnItems"] })) as Raw;
   const held = (answered.projection as Raw | undefined) ?? answered;
-  const found = respondable({ threadId, runtimeRequests: list(held.runtimeRequests), turnItems: list(held.turnItems) }, requestId);
-  return found === "ok" ? pass : refuse(words().inDummyPlane);
+  const found = respondable({ threadId, runtimeRequests: list(held.runtimeRequests), turnItems: list(held.turnItems) }, requestId, decision);
+  if (found === "ok") return pass;
+  return refuse(found === "wordless" ? words().wordless : words().inDummyPlane);
 }
 
 /** One name: a chat renamed in the client is its card renamed, which renames its thread (`@/chat/chatNames`). */
