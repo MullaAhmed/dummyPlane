@@ -1145,6 +1145,17 @@ mod tests {
         }
     }
 
+    /// T3's `record` sends nothing with these: no usage data, and no feedback report.
+    #[test]
+    fn the_engine_runs_with_its_telemetry_off() {
+        let mut command = Command::new("engine");
+        clean_env(&mut command);
+        for (name, value) in [("T3CODE_TELEMETRY_ENABLED", "false"), ("DO_NOT_TRACK", "1")] {
+            let set = command.get_envs().find(|(key, _)| *key == OsStr::new(name));
+            assert_eq!(set.and_then(|(_, v)| v), Some(OsStr::new(value)), "{name}");
+        }
+    }
+
     #[test]
     fn the_engine_is_named_dummyplane_never_after_the_pc() {
         let mut command = Command::new("t3");
