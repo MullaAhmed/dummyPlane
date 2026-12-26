@@ -4,7 +4,7 @@ import { sendWords } from "@/engine/chatSession";
 import { chatOf } from "@/engine/chatStore";
 import { waitingOn } from "@/engine/chatView";
 import { answerApproval, answerAsked, asksNow, dismissAsked } from "@/engine/together/asks";
-import type { Question } from "@/engine/requests";
+import { fromOutside, type Question } from "@/engine/requests";
 import { agentAt } from "./agent";
 import { actMessages } from "./messages";
 import { Refused, type Asking } from "./run";
@@ -57,9 +57,9 @@ export async function approve({ nodeId, threadId, requestId, decision }: ActArgs
     const { asked } = await asksNow(nodeId);
     const approval = asked.approvals.find((one) => one.requestId === requestId && one.threadId === threadId);
     if (!approval) throw new Refused(t.answered);
-    if (approval.guarded) throw new Refused(t.guarded);
-    // It may be the guard's: only its words say so.
-    if (approval.wordless && decision !== "decline") throw new Refused(t.wordless);
+    // The one rule for every answer from outside this window: no yes to the guard, nor to what may be the guard's.
+    const may = fromOutside(approval, decision);
+    if (may !== "ok") throw new Refused(t[may]);
     await taken(answerApproval(approval, decision));
   });
   tellDone(asking.browser, { workspaceId: record.workspaceId, nodeId, what: name, did: t.told[decision === "decline" ? "denied" : "allowed"] });

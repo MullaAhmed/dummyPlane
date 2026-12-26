@@ -73,10 +73,12 @@ describe("an answer from a browser", () => {
     expect(await world.ask("approve", { ...allow, requestId: "g", decision: "decline" })).toMatchObject({ state: "done" });
   });
 
-  it("is never one to the delete guard, by a Yes, a No or for the chat", async () => {
+  it("is never a yes to the delete guard; a No goes, as nothing runs by it", async () => {
     world.projection = GUARDED;
-    for (const decision of ["accept", "acceptForSession", "decline"] as const) expect(await world.ask("approve", { ...allow, requestId: "g", decision })).toEqual(refused(t.guarded));
+    for (const decision of ["accept", "acceptForSession"] as const) expect(await world.ask("approve", { ...allow, requestId: "g", decision })).toEqual(refused(t.guarded));
     expect(world.sent).toEqual([]);
+    expect(await world.ask("approve", { ...allow, requestId: "g", decision: "decline" })).toMatchObject({ state: "done" });
+    expect(world.sent.map((one) => one.decision)).toEqual(["decline"]);
   });
 
   it("counts from the first of two browsers that press at once", async () => {

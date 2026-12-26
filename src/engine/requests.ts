@@ -181,6 +181,19 @@ function addThread(found: PendingRequests, { threadId, runtimeRequests, turnItem
   }
 }
 
+/** A No, in the engine's words: the call does not run. Anything else, an answer with no decision too, is judged as a Yes. */
+export const isNo = (decision: unknown): boolean => decision === "decline" || decision === "cancel";
+
+/**
+ * Whether `decision` on `approval` may come from outside dummyPlane's own window (the Chat view's client, a paired
+ * browser): a No always, as nothing runs by it; a Yes, for the chat too, only once its words are here and are not the
+ * guard's. The one rule for all of them.
+ */
+export function fromOutside(approval: Pick<Approval, "guarded" | "wordless">, decision: unknown): "ok" | "guarded" | "wordless" {
+  if (isNo(decision)) return "ok";
+  return approval.guarded ? "guarded" : approval.wordless ? "wordless" : "ok";
+}
+
 /** False for an answer the engine did not take, or never got. */
 async function declined(respond: Respond, approval: Approval, feedback?: string): Promise<boolean> {
   try {

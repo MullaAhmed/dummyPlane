@@ -103,8 +103,8 @@ project someone has open; and the limit on agents running at once stays one for 
 As built in 3b: a page of its own (`app.html`, `src/follower/`), not the window's `App` with its buttons hidden. It shares
 what draws (outputs, diffs, notes, the groups, wires and timelines, the look of every state) and has its own small shell
 and cards, which hold no control that would do nothing. A test reads every file the page can load and finds none that
-starts, answers, launches or repairs; another tries every command Rust registers and sees none but nine reads leave the page.
-From stage 4 on, acts are added to those cards one by one. The plan it was built from:
+starts, answers, launches or repairs by itself; another tries every command Rust registers and sees none but nine reads leave the page.
+Stage 6 added its acts to those cards. The plan it was built from:
 
 - Its own short `boot`: listeners and reads, none of the starters that act.
 - The watchers that repair the layout (`src/canvas/Canvas.tsx:331-342`) run in the window alone. In both, each would
@@ -131,6 +131,31 @@ One WebSocket per page, on the paired cookie:
   inside a project dummyPlane knows. Removing a browser cuts its sockets at once, as Remove does
   today (`remote.rs`, `forget`).
 - **Acts** are logged with the browser's name, and the window says who did it in its usual notice, with its Undo.
+
+### Acts, as built in stage 6
+
+A page sends `{t:"act", id, act, args}`. The list is closed and the same on three sides, which a test compares: Rust reads
+it (`app_bridge/acts.rs`), the window does it (`src/leader/acts/`), the page asks (`src/follower/actWire.ts`).
+
+| Act | What it says | What the window looks at again |
+|---|---|---|
+| `message` | The agent, the words | It is a chat, and its question is not the delete guard's |
+| `approve`, `reply` | The request, the answer | It still waits; no Yes to the guard, nor before the words of what is asked are here (`fromOutside`) |
+| `stop`, `pause`, `resume` | The agent | It works, or is paused. Pause and resume are a chat's alone: a terminal's are keys |
+| `restart` | The agent | It is at rest. The project's setup is asked about on the PC |
+| `close` | The agent, the sub-agents that go too, whether one was said to work | None began to work since |
+| `launch` | The canvas, which CLI. Nothing on how it runs: one field more is refused | The CLI is installed, the folder is there. The project's setup is asked about on the PC |
+| `goAhead` | The Fleet, a mark of the plan the person read | The plan is still that one |
+| `land` | The Fleet, which question, yes or no | It is still that question; git checks the branch as for the window's own Land, and nothing is pushed |
+
+- **Once.** The page makes the id, and the window runs an id once for each browser. After a cut the page asks what became
+  of it (`became`): done, refused and why, under way, waiting for the PC, or lost. A lost one is never run later. When
+  dummyPlane started again meanwhile, the page says to look before trying again.
+- **No act for** Full auto, a Yes to the delete guard, the Library's approvals, a worktree's setup, accounts, pairing,
+  installs and worktrees: they stay on the PC. A mode is no field of any act, so a browser starts nothing above what the
+  PC would.
+- **Not yet from a browser**: a change to the plan of a running mission, *Land again* after a refusal, stopping a mission,
+  choosing an agent preset (the project's default one is used), and words to a terminal, which wait for its screens (4b).
 
 ## Inventory
 
@@ -298,7 +323,7 @@ Small, medium and large compare the stages with each other. Each ends with somet
 | 4a | Several viewers (**built**) | Rust only: a queue for each viewer, tested with a stalled reader; how 4b uses it is at the top of `output.rs` | `src-tauri/src/pty/{output,session,mod}.rs` | Medium | – |
 | 4b | Terminals in the browser (**Rust built**, its screens not) | Watch them and type in them, but never answer the delete guard | `pty/browsers.rs`, `app_bridge/pty.rs`, `src/nodes/terminal/{registry,session}.ts`, `src/ipc/pty.ts` | Medium | 3b, 4a |
 | 5 | Edit canvas and boards | Move, draw, write notes, move cards | `src/follower/`, new `src/leader/docs.ts`, `src/canvas/`, `src/store/nodes.ts`, `src/kanban/` | Large | 3b |
-| 6 | Acts | Launch, stop, restart, close, message; go ahead and land for fleets | new `src/leader/acts/`, `app_bridge/acts.rs`, the buttons that call them | Large | 3b |
+| 6 | Acts (**built**) | Launch, stop, restart, close, message; go ahead and land for fleets | new `src/leader/acts/`, `app_bridge/acts.rs`, the buttons that call them | Large | 3b |
 | 7 | Settings, memory, files | Change ordinary settings; edit memory, notes and code | `src/settings/`, `src/memory/`, `src/studio/`, `app_bridge/` | Medium | 3b |
 | 8 | In the background | A switch in Settings, off at first: closing hides the window and agents go on, and dummyPlane starts at sign-in without one | `src-tauri/src/lib.rs`, `widget.rs`, `src/app/`, `src/settings/` | Medium | 3c, 6 |
 

@@ -145,8 +145,12 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`, and ter
   the event `app-bridge-told`, with its `arrived` and `left`, and speaks by the command `app_bridge_say`. What is in it, the
   snapshots, the sequence numbers and what a page missed are the window's (`src/leader/docs.ts`). Those to one page keep
   their order.
-- **Sizes**: a page's frame 1 MB, its `doc` 64 KB. To a page, 16 MB a frame, and 32 MB waiting: a page too slow for that is
-  closed, and starts again from a snapshot. A browser's `doc`s are passed on at 40 a second and 512 KB a second at most,
+- **`act`** asks the window to do something. Rust reads it into a closed list with typed fields (`app_bridge/acts.rs`),
+  names the browser from its cookie, logs the browser and the act without its words, and hands it to the window, which
+  says how it went in a `doc`. One that Rust refuses is answered `acted`, with the error. The list, and what each is
+  judged by, is in docs/design/web-whole-app.md.
+- **Sizes**: a page's frame 1 MB, its `doc` or `act` 64 KB. To a page, 16 MB a frame, and 32 MB waiting: a page too slow for that is
+  closed, and starts again from a snapshot. A browser's `doc`s and `act`s are passed on at 40 a second and 512 KB a second at most,
   four seconds' worth at once; past that it is read more slowly, and none is lost.
 - **Judged at each call**, in this order: the command's group (`groups.rs`; a test fails when a registered command is in
   none), the browser's rights as the list has them now, the arguments, typed for each command (`reads.rs`). A folder or a
