@@ -11,6 +11,7 @@ use tauri::async_runtime::Mutex;
 use tauri::ipc::{InvokeResponseBody, IpcResponse, Response};
 use tauri::{AppHandle, Manager, State};
 
+use super::changes;
 use super::places::{self, Known, Place, Word, is_shut, outside};
 use super::repos::{Repo, names};
 use super::{Asked, CallError};
@@ -26,6 +27,7 @@ use crate::git::judged;
 use crate::pty::shell::Agent;
 use crate::repo::RepoState;
 use crate::review::ChangedFile;
+use crate::studio::OpenedFile;
 use crate::worktrees::commands as worktrees;
 
 /// A read as a browser asks it, its arguments by the names the app's own page gives them.
@@ -286,6 +288,16 @@ fn bytes(answer: Result<Response, AppError>) -> Answered {
     }
 }
 
+/// A project's file as a browser reads it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserFile {
+    #[serde(flatten)]
+    opened: OpenedFile,
+    /// It sets up the agents: it is changed at the PC alone (`changes`).
+    at_pc: bool,
+}
+
 /// `repo_state` as a browser has it.
 #[derive(Serialize)]
 struct BrowserState {
@@ -507,10 +519,11 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
             plain(tree)
         }
         Call::StudioRead { project_id, path } => {
-            if project_file(&known()?, &db(), &project_id, &path)?.is_none() {
-                return Err(outside());
-            }
-            of(studio::studio_read(db(), project_id, path).await)
+            let known = known()?;
+            let file = project_file(&known, &db(), &project_id, &path)?.ok_or_else(outside)?;
+            let at_pc = changes::sets_up(&changes::root_of(&known, &db(), &project_id)?, &file)?;
+            let opened = studio::studio_read(db(), project_id, path).await?;
+            plain(BrowserFile { opened, at_pc })
         }
         Call::StudioVersion { project_id, path } => {
             if project_file(&known()?, &db(), &project_id, &path)?.is_none() {

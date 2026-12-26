@@ -247,7 +247,7 @@ async fn run(app: &AppHandle, change: Change) -> Made {
 }
 
 /// The project's folder, when it is one of this PC's.
-fn root_of(known: &Known, db: &Db, project: &str) -> Result<PathBuf, CallError> {
+pub fn root_of(known: &Known, db: &Db, project: &str) -> Result<PathBuf, CallError> {
     known
         .open_path(&project_root(db, project)?)
         .map(PathBuf::from)
@@ -315,6 +315,14 @@ fn is_setup(names: &[String]) -> bool {
             .is_some_and(|name| SETUP_FILES.contains(&name.as_str()))
 }
 
+/// Whether `file` of the project at `top`, both as they really are, is its setup.
+pub fn sets_up(top: &Path, file: &Path) -> Result<bool, CallError> {
+    let (at, top) = (parts(file), parts(top));
+    at.strip_prefix(top.as_slice())
+        .map(is_setup)
+        .ok_or_else(outside)
+}
+
 fn only_at_the_pc() -> CallError {
     CallError::door(
         "outside",
@@ -336,9 +344,7 @@ async fn save_file(
     let Some(file) = project_file(&known, db, &project_id, &path)? else {
         return gone();
     };
-    let (at, top) = (parts(&file), parts(&root));
-    let inside = at.strip_prefix(top.as_slice()).ok_or_else(outside)?;
-    if is_setup(inside) {
+    if sets_up(&root, &file)? {
         return Err(only_at_the_pc());
     }
     let repo = {
@@ -347,7 +353,7 @@ async fn save_file(
     };
     let folder = root.clone();
     let hooks = repo.run(off(move || repo::hooks(&folder))).await?;
-    if hooks.is_some_and(|hooks| at.starts_with(&parts(&hooks))) {
+    if hooks.is_some_and(|hooks| parts(&file).starts_with(&parts(&hooks))) {
         return Err(only_at_the_pc());
     }
     let named = path.clone();
@@ -399,7 +405,7 @@ async fn make(known: Known, db: &Db, change: Change) -> Made {
                 .await?;
             let as_seen = |file: &ChangedFile| {
                 now.files.contains(file)
-                    && now.stamps.get(&file.path).is_some()
+                    && now.stamps.contains_key(&file.path)
                     && now.stamps.get(&file.path) == stamps.get(&file.path)
             };
             if now.branch != String::from(branch) || !files.iter().all(as_seen) {

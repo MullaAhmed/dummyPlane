@@ -728,6 +728,37 @@ fn an_act_goes_to_the_window_with_the_browser_it_is_from() {
 }
 
 #[test]
+fn a_change_goes_with_the_browser_it_is_from_and_none_without_the_right() {
+    let (pages, ran, _) = stub();
+    let mut one = page_of(&pages, "tablet", ALL);
+    one.hear();
+    let (command, args) = changes().remove(2);
+    assert_eq!(one.call(1, command, args.clone())["value"], "changed");
+    let wait = Duration::from_secs(5);
+    let made = ran.recv_timeout(wait).unwrap();
+    assert!(made.starts_with("tablet: RepoSwitch"), "{made}");
+    let mut chats = page(&pages, &[Right::Chats]);
+    chats.hear();
+    assert_eq!(chats.call(1, command, args)["error"]["kind"], "right");
+    assert!(ran.try_recv().is_err());
+    // As `BridgeTold` of `src/host/wire.ts`.
+    let told = Told::Changed {
+        browser: Named {
+            id: "d".into(),
+            name: "Safari".into(),
+        },
+        change: Done::Switched {
+            project_id: "p".into(),
+            branch: "fix".into(),
+        },
+    };
+    assert_eq!(
+        serde_json::to_value(told).unwrap(),
+        json!({ "kind": "changed", "browser": { "id": "d", "name": "Safari" }, "change": { "did": "switched", "projectId": "p", "branch": "fix" } })
+    );
+}
+
+#[test]
 fn a_browser_that_lost_the_app_asks_for_nothing_more() {
     let (pages, _ran, told) = stub();
     let mut page = page(&pages, &[Right::Chats]);
