@@ -1,40 +1,167 @@
 # Web access
 
-The Chat view in the person's own browser on this PC (2026-12-25; the user: "a similar web enabled UI like T3 Code",
-"get started on localhost first"). Settings › Web access turns it on; off by default. The address is
-`http://dummyplane.localhost:4680` (4681 to 4689 when that port is in use).
+The Chat view in the person's own browser: on this PC (2026-12-25; the user: "a similar web enabled UI like T3 Code",
+"get started on localhost first"), and on their other devices by a paired link (2026-12-26: "we need to support t3 like
+link based system where users can access the application using paired links", "wifi or tailscale, check how t3 does it").
+Settings › Web access turns it on; off by default. Wi-Fi and Tailscale are two more switches, off by default too.
+
+| Way | Address | Who can reach it |
+|---|---|---|
+| This PC | `http://dummyplane.localhost:4680` | Browsers of this PC (127.0.0.1) |
+| Wi-Fi | `http://<this PC's private address>:4680` | Devices on the network the person allowed, over plain HTTP |
+| Tailscale | `https://<this PC's name>.<tailnet>.ts.net:4680` | Devices signed in to their tailnet, over HTTPS |
+
+4681 to 4689 when a port is in use.
 
 ## What it is
-The same T3 client the app frames, served a second time by the same proxy (`src-tauri/src/chat_client/proxy.rs`), behind
+The same T3 client the app frames, served again by the same proxy (`src-tauri/src/chat_client/proxy.rs`), behind
 another door. The engine, the gate (`t3/gate.json`) and the app's judge (`src/engine/clientGate.ts`) are the same, so a
 browser can do what the app's own Chat view can, and no more. dummyPlane must be open: it holds the agents and answers
 the gate.
 
 | Piece | File |
 |---|---|
-| The door: pairing, the browsers' secrets, events to the page | `src-tauri/src/chat_client/remote.rs`, `pair.html` |
-| On, off, the address | `src-tauri/src/chat_client/web_access.rs` |
+| The door: ways, pairing, the browsers' secrets and rights, events to the page | `src-tauri/src/chat_client/remote.rs`, `pair.html` |
+| The client's files, compressed | `src-tauri/src/chat_client/bundle.rs` |
+| On, off, each way opened and closed, the QR code | `src-tauri/src/chat_client/web_access.rs` |
+| This PC's address on the local network, and which network it is | `src-tauri/src/chat_client/lan.rs` |
+| `tailscale status` and `tailscale serve` | `src-tauri/src/chat_client/tailscale.rs` |
 | The page's side | `t3/remote.ts`, used by `t3/bridge.ts` |
 | What the app tells the pages | `src/webAccess/feed.ts`, `store.ts` |
 | Settings | `src/webAccess/WebAccessSection.tsx` |
 
 ## Who gets in
-Any program and any web page of this PC can call a loopback port, so being there is not enough:
-- A browser is paired by a link that carries a code after its `#`: one use, 5 minutes, 5 wrong tries.
-- It then holds a secret in an `HttpOnly`, `Secure`, `__Host-` cookie; the PC keeps its SHA-256 only
-  (`web-access.json` in the app's data). Not used for 90 days, it pairs again.
-- The name is `dummyplane.localhost`, not `localhost`: cookies are kept by name, not by port, so every dev server on
-  `localhost` would be sent the secret.
-- The Host must be this one (no DNS rebinding). The API takes this origin's calls alone, and a socket or a call that
-  changes something must state its origin. The page is never framed.
-- Remove cuts what that browser has open at once.
+Any program and any web page that reaches a port can call it, so being there is not enough:
+- A browser is paired by a link that carries a code after its `#`: one use, 5 minutes. Each way has a code of its own.
+- 5 wrong codes and that device is refused, the right code too, until a new link is made; 1,000 from all addresses
+  together and the code is dead. One device can so neither guess a code nor, under a few addresses, use up the person's. Over Tailscale
+  the device is the last address in `X-Forwarded-For`, the one Tailscale adds.
+- It then holds a secret in an `HttpOnly` cookie; the PC keeps its SHA-256 only (`web-access.json` in the app's data).
+- A secret is good for the way it was paired by, and no other. On the Wi-Fi it is good for the address and the network it was
+  paired at alone: another network can have the same address, and a browser would send its cookie there.
+- At most 20 browsers. One dropped to make room, or for not being used, loses what it has open, as with Remove.
+- On the Wi-Fi an address may hold 16 connections that no paired browser is behind, of the door's 64, and a request's
+  head or a pairing's body has 10 seconds in all. Several machines together can still fill the door for a while: they get
+  nothing by it, and the other ways are not touched.
+- Each way answers to its one Host (no DNS rebinding). The API takes this origin's calls alone, and a socket or a call
+  that changes something must state its origin. The page is never framed.
+- Remove cuts what that browser has open at once; turning a way off cuts those who came by it and kills its code. They
+  stay on the list, and get in again when it is on again.
+- The name on this PC is `dummyplane.localhost`, not `localhost`: cookies are kept by name, not by port, so every dev
+  server on `localhost` would be sent the secret.
+
+| | This PC, Tailscale | Wi-Fi |
+|---|---|---|
+| Cookie | `__Host-dp_device`, `Secure` | `dp_wifi_device`, not `Secure`: a browser takes no other over plain HTTP |
+| Not used for | 90 days, it pairs again | 30 days |
+
+**A paired browser can control agents, which run commands on this PC.** The pairing page and Settings say so. It is given
+every right there is (the user: do what T3 does): `chats`, `app` and `terminals`, kept with the browser. Only the chats
+are served today. A browser paired before rights were kept has the chats alone until it pairs again.
+
+## Wi-Fi
+- **Not encrypted.** Someone who can listen on the network can read the chats, and can take the cookie and use it there.
+  A phone also sends its cookie to whatever has
+  this PC's address on another network it joins. Settings says both by the switch. T3 Code does the same, plain HTTP and a cookie that is not `Secure`; a certificate of our
+  own would only teach people to press through a browser's warning. What is taken there opens neither Tailscale nor this PC.
+- **One private address, never `0.0.0.0`.** The adapter must have a router and a private IPv4 (10, 172.16 to 31, 192.168),
+  and be a cable's or a Wi-Fi's of the PC's own hardware: no VPN (some say they are a cable), no virtual machine's switch,
+  no address the internet reaches.
+- **One network.** The switch allows the network it was pressed on, known by its router's hardware address. Every 5 seconds
+  the PC looks where it is: on another network it closes, and Settings offers *Allow on this network*. A router that
+  does not answer for three looks counts as gone. On macOS and Linux
+  the router is not read, so it is pressed again at each start and after each change of address.
+- The first time, Windows Firewall asks whether dummyPlane may be reached. That is the person's to answer.
+- Over plain HTTP a page has no clipboard: its Copy buttons and copy on select do nothing there.
+
+## Tailscale
+- `tailscale serve --https=<port> http://127.0.0.1:<port>` in the foreground: the route ends with web access and with the
+  app, and the person's own Serve settings are never written. A port Serve already uses is passed over. Never Funnel.
+- Asked once a minute how it is, and tried again when it was not ready. Settings says what is missing: not installed, not
+  connected, signed out, no HTTPS certificates, no right to share.
+- Every device of the tailnet, and of people it is shared with, reaches the pairing page. The code is what lets one in.
+- Cookies go by name: another service the person gives an address on the same PC name is sent this one's cookie by a
+  browser that opens both. The same holds for other servers on this PC's Wi-Fi address.
+
+## Kept connections and compressed files
+Both for every door, the app's own frame included.
+- **A kept connection gives its next request nothing.** Host, Origin, cookie, way, network and rights are looked at for each
+  request, as if it were the first: Tailscale sends the requests of several devices down one connection.
+- Only an answer whose length the proxy says itself keeps it. A refusal, a request with a body, an answer of the engine's
+  and a socket end it. It waits 15 seconds for the next request, and from 48 open connections of a door's 64 none is kept.
+- **Heads are read strictly**, since one request now follows another: a length said twice or as no plain number, a body in
+  chunks, a second Host or Origin, a line end alone, are refused with whatever follows them. The engine gets the body a
+  request said, and no byte after it.
+- Remove cuts the connections whose last request was that browser's, those that wait too. A door turned off cuts all of its
+  own.
+- **Only the client's files are compressed**, as they are on disk, once each, and kept in memory. We never compress a page,
+  nor anything the engine or the door answers (what the engine compressed itself is passed on as it came, as before): compressed together, a secret and a text someone else chose show the one through
+  the length of the other.
+- gzip and not brotli, which browsers take over a secure connection only: the Wi-Fi would never have it.
+
+Measured 2026-12-26: the chat page's cold start, in a fresh Chrome, a test build of the server and an empty project.
+
+| | Before | After |
+|---|---|---|
+| Sent | 9.9 to 12.2 MB | 3.3 MB |
+| Connections | 142 to 165 | 10 to 16 |
+| 10 Mbit/s, 40 ms round trip, 3 starts each | 12.4 to 17.6 s | 5.6 to 7.1 s |
+| This PC, not slowed, 4 starts each | 3.1 to 4.1 s | 0.7 s, 1.1 s the first time, when the files are compressed |
+
+## The interface, for what is served behind the door
+Pairing knows nothing of what is served. A new surface (docs/design/web-whole-app.md) needs none of it changed:
+- `Entrance::admit(conn, head, rest)` looks at each request and answers `Done` (answered or refused there), `File` (a file
+  of the bundle; a page only for a paired browser) or `Api(Live)` (a call of a paired browser, from this origin). It is asked
+  for every request of a kept connection.
+- `Live` is held for as long as the call is served: Remove, or the way closing, cuts its connection. `Live::may(Right)`
+  says whether the browser may use the surface: whoever serves it asks, as `proxy.rs` does for `Right::Chats`.
+- `Remote::say`, `answer` and `heard` are the words between the app and its pages (`/dp/events`, `/dp/tell`), the same by
+  every way.
+- A path of the page's own server that is neither under `/dp/` nor in `proxy::API_PREFIXES` is taken for a file, which needs
+  no pairing unless it is a page: a new API path must be added to one of the two.
+- `Right` holds what a browser may use. A right this version does not know is read as one that gives nothing.
+
+## The app's socket
+`/dp/app`, one WebSocket for each page of the whole app (stage 3a of docs/design/web-whole-app.md). The frames and their
+types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`. Binary frames are kept for terminals.
+
+- **Opened** by a paired browser with the right `app`, from this origin, through the door as any call.
+- **`hello`** is the first frame of each connection: the wire's version, the page's number, dummyPlane's version, the rights.
+- **`call`** names a command and gives its arguments, as the app's own calls do. **`answer`** carries its id and the value,
+  or an error `{kind, message}`: the command's own, or the door's for a call it did not run. In any order, 32 at once.
+- **`event`** passes on one of 15 events, from the hello on. None is kept: after a reconnection the page reads again.
+- **`doc`** carries a word between the page and the window, both ways, unread and unkept by Rust. The window gets a page's by
+  the event `app-bridge-told`, with its `arrived` and `left`, and speaks by the command `app_bridge_say`. What is in it, the
+  snapshots, the sequence numbers and what a page missed are the window's (`src/leader/docs.ts`). Those to one page keep
+  their order.
+- **Sizes**: a page's frame 1 MB, its `doc` 64 KB. To a page, 16 MB a frame, and 32 MB waiting: a page too slow for that is
+  closed, and starts again from a snapshot.
+- **An end says little**, as a browser tells a page nothing of a refused or cut socket (code 1006). The page asks `/dp/me`:
+  401, it was removed, so it goes to pair; 403, it may no longer use the whole app; 204, it tries again; no answer, the PC is
+  gone, and it tries again: after 250 ms, then from 1 s doubling up to 5 minutes, and at once when it is shown again or the
+  network is back. The door's own codes: 1003 a binary frame, 1007 not one of these frames, 1009 too long, 1013 too slow.
+
+## How T3 Code does it
+Read in its source at v0.1.16 (our engine) and on main of 2026-12-25.
+
+| | T3 Code 0.1.16 | dummyPlane |
+|---|---|---|
+| Local network | *Network access* binds `0.0.0.0` and shows one address (`DesktopServerExposure.ts`) | One private address, on the allowed network |
+| Tailscale | `serve --bg` on 443, undone at the end (`packages/tailscale`); also plain HTTP on the Tailscale IP | In the foreground, HTTPS alone |
+| Link | `<address>/pair#token=<12 characters>` | `<address>/pair#<10 characters>` |
+| Code | One use, 5 minutes, kept readable in its database; no limit on wrong tries found | One use, 5 minutes, in memory; limits above |
+| QR code | Yes, Project Nayuki's library | Yes, the same author's (`qrcodegen`, MIT) |
+| Session | 30 days, `HttpOnly`, `Lax`, `Secure` over HTTPS only | As above, and bound to its way |
+| Rights | Scopes; a new device gets the standard set | Rights; a new device gets them all |
+| List, remove | Yes | Yes |
+| Hosted page | `app.t3.codes/pair?host=…`, needs HTTPS; T3 Connect relays through their cloud | None: nothing leaves the person's networks |
+
+Later versions pass over more virtual adapters, repair a Serve route that went stale, and read forwarded addresses more
+strictly.
 
 ## Limits
-- This PC only: the server listens on 127.0.0.1.
 - Chats only: no canvas, boards, fleets or terminals.
 - dummyPlane's own guard questions (a recursive delete outside the agent's folder) are answered in the app's window alone.
 - The built-in browser is a window of the app's and does not show in the page.
-
-## Later: from another device
-The door takes any origin, so a phone needs an HTTPS way in and no change to who gets in. `tailscale serve` was
-drafted (in the foreground, so the address goes with the app) and left out until it is wanted.
+- No IPv6 and no `<name>.local` on the Wi-Fi. When the router gives this PC another address, its devices pair again: a
+  cookie belongs to an address.

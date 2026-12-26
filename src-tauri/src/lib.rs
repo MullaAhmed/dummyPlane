@@ -189,6 +189,7 @@ pub fn run() {
             chat_client::web_access::web_access_state,
             chat_client::web_access::web_access_start,
             chat_client::web_access::web_access_stop,
+            chat_client::web_access::web_access_reach,
             chat_client::web_access::web_access_link,
             chat_client::web_access::web_access_forget,
             chat_client::web_access::web_access_say,
@@ -438,6 +439,7 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             commands::pty::flush_scrollbacks(handle, true);
             handle.state::<PtyManager>().kill_all();
+            chat_client::web_access::end(handle);
             handle.state::<agents::engine::EngineState>().stop();
         }
     });

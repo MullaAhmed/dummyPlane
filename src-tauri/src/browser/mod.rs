@@ -36,6 +36,9 @@ pub enum AppPort {
     ChatClient,
     /// The same, for the person's browsers (`chat_client::web_access`).
     WebAccess,
+    /// The same on the local network, and the one Tailscale calls.
+    WebAccessWifi,
+    WebAccessTailscale,
     /// The engine (`agents::engine`).
     Engine,
 }
@@ -57,6 +60,12 @@ pub fn set_app_port(which: AppPort, port: u16) {
     known.insert(which, port);
     let all: HashSet<u16> = known.values().copied().collect();
     *app_ports().write().unwrap_or_else(|e| e.into_inner()) = all;
+}
+
+/// The port one of the app's servers listens on, or last did.
+pub fn app_port(which: AppPort) -> Option<u16> {
+    let known = KNOWN_PORTS.lock().unwrap_or_else(|e| e.into_inner());
+    known.as_ref()?.get(&which).copied()
 }
 
 /// What the guard (`agents::browser_guard`) may read of a tab from any thread: the host keeps it current at each tab event.

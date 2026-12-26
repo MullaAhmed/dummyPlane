@@ -117,6 +117,8 @@ fn serve_proxy(engine_port: u16, verdict: Verdict) -> (Proxy, Arc<Answers>, temp
 /// One HTTP exchange: the answer's head and body.
 fn get(port: u16, request: &str) -> (String, String) {
     let mut conn = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    // The last one of its connection, which ends with the answer.
+    let request = request.replacen("\r\n", "\r\nConnection: close\r\n", 1);
     conn.write_all(request.as_bytes()).unwrap();
     let mut all = String::new();
     BufReader::new(conn).read_to_string(&mut all).unwrap();
@@ -744,4 +746,289 @@ fn the_page_is_told_the_app_s_origins_by_its_own_server() {
     ))
     .unwrap();
     assert!(!odd.contains("<script>"), "{odd}");
+}
+
+#[test]
+fn a_script_is_allowed_whatever_the_page_s_line_ends() {
+    let unix = "<head><script>\nlet a = 1;\nlet b;\n</script></head>";
+    let windows = unix.replace('\n', "\r\n");
+    let policy = page_policy(unix.as_bytes(), "'none'");
+    assert!(policy.contains("'sha256-"));
+    assert_eq!(page_policy(windows.as_bytes(), "'none'"), policy);
+}
+
+/// The next answer of a connection that may be kept: its head and body; an empty head once it ended.
+fn answer_on(conn: &mut TcpStream) -> (String, Vec<u8>) {
+    conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut head = Vec::new();
+    let mut byte = [0u8];
+    while !head.ends_with(b"\r\n\r\n") {
+        if !matches!(conn.read(&mut byte), Ok(1)) {
+            return (String::new(), Vec::new());
+        }
+        head.push(byte[0]);
+    }
+    let head = String::from_utf8(head).unwrap();
+    let long = head
+        .lines()
+        .find_map(|l| l.strip_prefix("Content-Length: "))
+        .map_or(0, |n| n.parse().unwrap());
+    let mut body = vec![0; long];
+    conn.read_exact(&mut body).unwrap();
+    (head, body)
+}
+
+fn send(conn: &mut TcpStream, request: &str) {
+    let _ = conn.write_all(request.as_bytes());
+}
+
+fn connect(port: u16) -> TcpStream {
+    TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap()
+}
+
+#[test]
+fn a_connection_is_kept_and_each_request_shows_its_own_secret() {
+    let (engine_port, heard) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    let mut conn = connect(port);
+    // One after another, and two sent at once.
+    send(&mut conn, &request(port, "/", ""));
+    assert!(answer_on(&mut conn).0.contains("Connection: keep-alive"));
+    let two = request(port, "/assets/app.js", "") + &request(port, "/threads/a", "");
+    send(&mut conn, &two);
+    assert_eq!(answer_on(&mut conn).1, b"x");
+    assert!(answer_on(&mut conn).1.ends_with(b"chat</html>"));
+    // The app's own trade of the secret, then a call with no cookie.
+    send(&mut conn, &request(port, &format!("/?dpk={SECRET}"), ""));
+    assert!(answer_on(&mut conn).0.starts_with("HTTP/1.1 303"));
+    send(&mut conn, &request(port, "/api/auth/session", ""));
+    let (head, _) = answer_on(&mut conn);
+    assert!(head.starts_with("HTTP/1.1 403"), "{head}");
+    assert!(answer_on(&mut conn).0.is_empty(), "a refusal ends it");
+    assert!(heard.try_recv().is_err(), "nothing reached the engine");
+    // One that asks for its end gets it.
+    let mut conn = connect(port);
+    send(&mut conn, &request(port, "/", "Connection: close\r\n"));
+    assert!(answer_on(&mut conn).0.contains("Connection: close"));
+    assert!(answer_on(&mut conn).0.is_empty());
+}
+
+#[test]
+fn a_request_that_can_be_read_two_ways_is_refused_with_what_follows_it() {
+    let (engine_port, heard) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    let hidden = request(port, "/api/auth/session", &cookie(port));
+    for extra in [
+        "Content-Length: 5\r\nContent-Length: 0\r\n",
+        "Content-Length: 5\r\ncontent-length: 5\r\n",
+        "Content-Length: 5, 5\r\n",
+        "Content-Length: +5\r\n",
+        "Content-Length: -1\r\n",
+        "Content-Length: 0x5\r\n",
+        "Content-Length:\r\n",
+        "Content-Length: 99999999999999999999999\r\n",
+        "Content-Length : 5\r\n",
+        " Content-Length: 5\r\n",
+        "Transfer-Encoding: chunked\r\n",
+        "Transfer-Encoding: chunked\r\nContent-Length: 5\r\n",
+        "X: a\nContent-Length: 5\r\n",
+        "X: a\rContent-Length: 5\r\n",
+        "no colon\r\n",
+        ": no name\r\n",
+        "Host: evil.example\r\n",
+        "Origin: http://a\r\nOrigin: http://b\r\n",
+    ] {
+        let mut conn = connect(port);
+        let asked = request(port, "/api/auth/session", &(cookie(port) + extra));
+        send(&mut conn, &(asked + &hidden));
+        let (head, _) = answer_on(&mut conn);
+        assert!(head.starts_with("HTTP/1.1 400"), "{extra:?}: {head}");
+        assert!(answer_on(&mut conn).0.is_empty(), "{extra:?}");
+    }
+    for line in [
+        "GET / HTTP/1.1 x",
+        "GET  / HTTP/1.1",
+        "GET /",
+        "GET / HTTP/2.0",
+        "GET http://evil.example/ HTTP/1.1",
+        "G(T / HTTP/1.1",
+    ] {
+        let mut conn = connect(port);
+        send(&mut conn, &format!("{line}\r\nHost: {HOST}:{port}\r\n\r\n"));
+        let (head, _) = answer_on(&mut conn);
+        assert!(head.starts_with("HTTP/1.1 400"), "{line}: {head}");
+    }
+    assert!(heard.try_recv().is_err(), "nothing reached the engine");
+}
+
+#[test]
+fn the_engine_gets_the_body_a_request_said_and_no_byte_more() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let engine_port = listener.local_addr().unwrap().port();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    for (method, path, long, body) in [
+        (
+            "POST",
+            "/api/pull-requests/diff",
+            "Content-Length: 5\r\n",
+            "12345",
+        ),
+        ("GET", "/api/auth/session", "", ""),
+    ] {
+        let mut conn = connect(port);
+        let own = format!("Origin: http://{HOST}:{port}\r\n{}{long}", cookie(port));
+        send(
+            &mut conn,
+            &format!(
+                "{method} {path} HTTP/1.1\r\nHost: {HOST}:{port}\r\n{own}\r\n{body}GET /hidden HTTP/1.1\r\n\r\n"
+            ),
+        );
+        let (mut engine, _) = listener.accept().unwrap();
+        // More of it later, past the proxy's first look.
+        std::thread::sleep(Duration::from_millis(100));
+        send(&mut conn, "GET /later HTTP/1.1\r\n\r\n");
+        engine
+            .set_read_timeout(Some(Duration::from_millis(400)))
+            .unwrap();
+        let mut got = Vec::new();
+        let _ = engine.read_to_end(&mut got);
+        let got = String::from_utf8(got).unwrap();
+        assert!(got.ends_with(&format!("\r\n\r\n{body}")), "{got}");
+        assert!(!got.contains("/hidden") && !got.contains("/later"), "{got}");
+        engine
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            .unwrap();
+        drop(engine);
+        let (head, _) = answer_on(&mut conn);
+        assert!(head.contains("Connection: close"), "{head}");
+        assert!(
+            answer_on(&mut conn).0.is_empty(),
+            "the engine's answer ends it"
+        );
+    }
+}
+
+#[test]
+fn connections_are_capped_and_near_the_cap_none_is_kept() {
+    let (engine_port, _) = engine();
+    let (proxy, _, _bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    let mut held: Vec<TcpStream> = Vec::new();
+    for n in 1..=CONNECTION_LIMIT {
+        let mut conn = connect(port);
+        // Let in, and waiting: those past `KEEP_UNDER` say nothing yet, to stay.
+        if n < KEEP_UNDER {
+            send(&mut conn, &request(port, "/assets/app.js", ""));
+            assert!(answer_on(&mut conn).0.contains("keep-alive"), "{n}");
+        }
+        held.push(conn);
+    }
+    let until = Instant::now() + Duration::from_secs(5);
+    while proxy.open.count.load(Ordering::SeqCst) < CONNECTION_LIMIT && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut over = connect(port);
+    send(&mut over, &request(port, "/assets/app.js", ""));
+    assert!(answer_on(&mut over).0.is_empty(), "one too many");
+    let last = held.last_mut().unwrap();
+    send(last, &request(port, "/assets/app.js", ""));
+    let (head, body) = answer_on(last);
+    assert!(head.contains("Connection: close"), "{head}");
+    assert_eq!(body, b"x");
+    drop(held);
+    while proxy.open.count.load(Ordering::SeqCst) > 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(proxy.open.count.load(Ordering::SeqCst), 0, "given back");
+    assert!(lock(&proxy.open.all).is_empty());
+    send(&mut connect(port), "");
+    assert!(
+        get(port, &request(port, "/", ""))
+            .0
+            .starts_with("HTTP/1.1 200")
+    );
+}
+
+#[test]
+fn one_that_waits_or_sends_a_byte_at_a_time_is_let_go() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let short = Duration::from_millis(300);
+    let pair = || {
+        let client = connect(port);
+        (client, listener.accept().unwrap().0)
+    };
+    let (_client, mut server) = pair();
+    let from = Instant::now();
+    assert!(next_head(&mut server, Vec::new(), short, HEAD_TIMEOUT).is_err());
+    assert!(from.elapsed() < Duration::from_secs(5));
+    let (mut client, mut server) = pair();
+    std::thread::spawn(move || {
+        for byte in b"GET / HTTP/1.1\r\nX: ".iter().chain([b'a'; 500].iter()) {
+            if client.write_all(&[*byte]).is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let from = Instant::now();
+    assert!(next_head(&mut server, Vec::new(), HEAD_TIMEOUT, short).is_err());
+    assert!(from.elapsed() < Duration::from_secs(5));
+    // One that leaves is no fault.
+    let (client, mut server) = pair();
+    drop(client);
+    assert!(
+        next_head(&mut server, Vec::new(), short, short)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn the_client_s_files_are_compressed_and_no_other_answer_is() {
+    let (engine_port, _) = engine();
+    let (proxy, _, bundle) = serve_proxy(engine_port, Verdict::Pass);
+    let port = proxy.port;
+    let code = "export const answer = 42;\n".repeat(300);
+    std::fs::write(bundle.path().join("assets").join("big.js"), &code).unwrap();
+    std::fs::write(
+        bundle.path().join("index.html"),
+        format!("<html>{}</html>", "chat ".repeat(1000)),
+    )
+    .unwrap();
+    let ask = |path: &str, extra: &str| {
+        let mut conn = connect(port);
+        send(&mut conn, &request(port, path, extra));
+        answer_on(&mut conn)
+    };
+    let gzip = "Accept-Encoding: gzip, deflate, br\r\n";
+    let (head, body) = ask("/assets/big.js", gzip);
+    assert!(head.contains("Content-Encoding: gzip"), "{head}");
+    assert!(head.contains("Vary: Accept-Encoding"), "{head}");
+    assert!(head.contains("Content-Type: text/javascript"), "{head}");
+    assert!(body.len() < code.len() / 10);
+    let mut plain = String::new();
+    flate2::read::GzDecoder::new(&body[..])
+        .read_to_string(&mut plain)
+        .unwrap();
+    assert_eq!(plain, code);
+    // To one that does not take it, as it is; a cache between the two is told they differ.
+    let (head, body) = ask("/assets/big.js", "");
+    assert!(!head.contains("Content-Encoding") && head.contains("Vary: Accept-Encoding"));
+    assert_eq!(body, code.as_bytes());
+    // The page, the trade of the secret, a refusal, and the engine's.
+    let secret = format!("/?dpk={SECRET}");
+    let with = format!("{}{gzip}", cookie(port));
+    for (path, extra) in [
+        ("/", gzip),
+        (secret.as_str(), gzip),
+        ("/api/auth/session", gzip),
+        ("/api/auth/session", with.as_str()),
+    ] {
+        let (head, _) = ask(path, extra);
+        assert!(!head.contains("Content-Encoding"), "{path}: {head}");
+    }
 }

@@ -3,6 +3,7 @@
 use super::*;
 use crate::chat_client::gate;
 use crate::chat_client::proxy::{Door, Engine, Judge, Proxy, Settings, Verdict, start_on};
+use std::io::Read;
 use std::net::{Ipv4Addr, TcpListener};
 
 struct Fixed(u16);
@@ -44,13 +45,28 @@ fn engine() -> u16 {
 struct Rig {
     proxy: Proxy,
     remote: Arc<Remote>,
+    entrance: Arc<Entrance>,
+    host: String,
     port: u16,
     heard: Receiver<(u64, Value)>,
     dir: tempfile::TempDir,
 }
 
 fn rig() -> Rig {
+    rig_of(Way::Pc)
+}
+
+/// Every way is served on loopback here, under the name it goes by: no port of this PC is opened to a network.
+fn rig_of(way: Way) -> Rig {
     let dir = tempfile::tempdir().unwrap();
+    rig_in(way, dir)
+}
+
+fn rig_in(way: Way, dir: tempfile::TempDir) -> Rig {
+    rig_with(way, dir, engine())
+}
+
+fn rig_with(way: Way, dir: tempfile::TempDir, engine: u16) -> Rig {
     std::fs::write(
         dir.path().join("index.html"),
         "<html><head></head>chat</html>",
@@ -61,27 +77,33 @@ fn rig() -> Rig {
     let port = listener.local_addr().unwrap().port();
     let (tx, heard) = channel();
     let tx = Mutex::new(tx);
+    let origin = match way {
+        Way::Pc => format!("http://dp.localhost:{port}"),
+        Way::Wifi => format!("http://192.168.7.9:{port}"),
+        Way::Tailscale => format!("https://pc.tail1.ts.net:{port}"),
+    };
     let remote = Arc::new(Remote::new(
-        &format!("http://dp.localhost:{port}"),
         dir.path().join("devices.json"),
         Box::new(move |page, message| {
             let _ = lock(&tx).send((page, message));
         }),
     ));
+    let entrance = Arc::new(Entrance::new(
+        remote.clone(),
+        way,
+        &origin,
+        (way == Way::Wifi).then(|| "home".to_string()),
+    ));
     let settings = Settings {
         bundle: dir.path().to_path_buf(),
-        door: Door::Remote(remote.clone()),
+        door: Door::Remote(entrance.clone()),
     };
-    let proxy = start_on(
-        listener,
-        settings,
-        Arc::new(Fixed(engine())),
-        Arc::new(Never),
-    )
-    .unwrap();
+    let proxy = start_on(listener, settings, Arc::new(Fixed(engine)), Arc::new(Never)).unwrap();
     Rig {
         proxy,
         remote,
+        host: entrance.host.clone(),
+        entrance,
         port,
         heard,
         dir,
@@ -95,13 +117,19 @@ impl Drop for Rig {
 }
 
 impl Rig {
-    fn open(&self, method: &str, path: &str, extra: &str, body: &str) -> TcpStream {
-        let mut conn = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap();
+    fn connect(&self) -> TcpStream {
+        let conn = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap();
         conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        conn
+    }
+
+    fn open(&self, method: &str, path: &str, extra: &str, body: &str) -> TcpStream {
+        let extra = &format!("Connection: close\r\n{extra}");
+        let mut conn = self.connect();
         write!(
             conn,
-            "{method} {path} HTTP/1.1\r\nHost: dp.localhost:{}\r\nContent-Length: {}\r\n{extra}\r\n{body}",
-            self.port,
+            "{method} {path} HTTP/1.1\r\nHost: {}\r\nContent-Length: {}\r\n{extra}\r\n{body}",
+            self.host,
             body.len()
         )
         .unwrap();
@@ -117,11 +145,15 @@ impl Rig {
     }
 
     fn origin(&self) -> String {
-        format!("Origin: http://dp.localhost:{}\r\n", self.port)
+        format!("Origin: {}\r\n", self.entrance.origin())
     }
 
     fn try_code(&self, code: &str) -> String {
-        let extra = format!("{}Content-Type: application/json\r\n", self.origin());
+        self.try_code_as(code, "")
+    }
+
+    fn try_code_as(&self, code: &str, who: &str) -> String {
+        let extra = format!("{}Content-Type: application/json\r\n{who}", self.origin());
         self.ask(
             "POST",
             "/pair",
@@ -130,16 +162,164 @@ impl Rig {
         )
     }
 
+    fn new_code(&self) -> String {
+        self.remote.new_code(self.entrance.way)
+    }
+
     /// Pairs a browser: its cookie header.
     fn pair(&self) -> String {
-        let answer = self.try_code(&self.remote.new_code());
+        let answer = self.try_code(&self.new_code());
         assert!(answer.starts_with("HTTP/1.1 204"), "{answer}");
         let set = answer
             .lines()
             .find_map(|l| l.strip_prefix("Set-Cookie: "))
             .unwrap();
-        assert!(set.contains("HttpOnly; Secure; SameSite=Lax"), "{set}");
+        let strict = set.starts_with("__Host-dp_device=")
+            && set.contains("; Path=/; HttpOnly; Secure; SameSite=Lax");
+        let plain = set.starts_with("dp_wifi_device=")
+            && set.contains("; Path=/; HttpOnly; SameSite=Lax")
+            && !set.contains("Secure");
+        assert!(
+            if self.entrance.way == Way::Wifi {
+                plain
+            } else {
+                strict
+            },
+            "{set}"
+        );
         format!("Cookie: {}\r\n", set.split(';').next().unwrap())
+    }
+}
+
+/// The next answer of a kept connection: its head, once its body was read too.
+fn answer_on(conn: &mut TcpStream) -> String {
+    let mut head = Vec::new();
+    let mut byte = [0u8];
+    while !head.ends_with(b"\r\n\r\n") {
+        if !matches!(conn.read(&mut byte), Ok(1)) {
+            return "ended".into();
+        }
+        head.push(byte[0]);
+    }
+    let head = String::from_utf8(head).unwrap();
+    let long = head
+        .lines()
+        .find_map(|l| l.strip_prefix("Content-Length: "))
+        .map_or(0, |n| n.parse().unwrap());
+    conn.read_exact(&mut vec![0; long]).unwrap();
+    head
+}
+
+/// One more request on a connection that is kept.
+fn ask_on(rig: &Rig, conn: &mut TcpStream, path: &str, extra: &str) -> String {
+    let _ = write!(
+        conn,
+        "GET {path} HTTP/1.1\r\nHost: {}\r\n{extra}\r\n",
+        rig.host
+    );
+    answer_on(conn)
+}
+
+/// Whether a connection nothing was asked on was ended by the other side, soon.
+fn is_cut(conn: &mut TcpStream) -> bool {
+    conn.set_read_timeout(Some(Duration::from_millis(800)))
+        .unwrap();
+    match conn.read(&mut [0u8]) {
+        Ok(n) => n == 0,
+        Err(err) => !matches!(
+            err.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+        ),
+    }
+}
+
+#[test]
+fn a_kept_connection_lets_nobody_in_for_the_request_before() {
+    // Tailscale sends several devices' requests down one connection: each way is held to it.
+    for way in [Way::Pc, Way::Wifi, Way::Tailscale] {
+        let rig = rig_of(way);
+        let (one, two) = (rig.pair(), rig.pair());
+        let mut conn = rig.connect();
+        for cookie in [&one, &two, &one] {
+            let answer = ask_on(&rig, &mut conn, "/dp/me", cookie);
+            assert!(answer.starts_with("HTTP/1.1 204"), "{way:?}: {answer}");
+            assert!(answer.contains("Connection: keep-alive"), "{answer}");
+        }
+        // Then with no cookie, from another site, by another name: as if it were the first.
+        for (extra, status) in [
+            (String::new(), "401"),
+            (format!("{one}Origin: http://evil.example\r\n"), "403"),
+            (format!("{one}Sec-Fetch-Site: cross-site\r\n"), "403"),
+        ] {
+            let mut conn = rig.connect();
+            let before = ask_on(&rig, &mut conn, "/dp/me", &one);
+            assert!(before.starts_with("HTTP/1.1 204"), "{before}");
+            let answer = ask_on(&rig, &mut conn, "/dp/me", &extra);
+            assert!(
+                answer.starts_with(&format!("HTTP/1.1 {status}")),
+                "{way:?} {extra}: {answer}"
+            );
+            assert_eq!(answer_on(&mut conn), "ended", "a refusal ends it");
+        }
+        let mut conn = rig.connect();
+        ask_on(&rig, &mut conn, "/dp/me", &one);
+        write!(
+            conn,
+            "GET /dp/me HTTP/1.1\r\nHost: evil.example:{}\r\n{one}\r\n",
+            rig.port
+        )
+        .unwrap();
+        assert!(answer_on(&mut conn).starts_with("HTTP/1.1 421"));
+    }
+}
+
+#[test]
+fn a_right_taken_back_counts_from_the_next_request_on() {
+    let rig = rig();
+    let cookie = rig.pair();
+    let mut conn = rig.connect();
+    assert!(ask_on(&rig, &mut conn, "/dp/me", &cookie).starts_with("HTTP/1.1 204"));
+    lock(&rig.remote.devices)[0].rights = vec![Right::App];
+    assert!(ask_on(&rig, &mut conn, "/dp/me", &cookie).starts_with("HTTP/1.1 403"));
+    let mut conn = rig.connect();
+    ask_on(&rig, &mut conn, "/app.js", "");
+    assert!(ask_on(&rig, &mut conn, "/api/auth/session", &cookie).starts_with("HTTP/1.1 403"));
+}
+
+#[test]
+fn remove_cuts_a_connection_that_waits_and_not_one_another_device_uses() {
+    let rig = rig();
+    let one = rig.pair();
+    let first = rig.remote.devices()[0].id.clone();
+    let two = rig.pair();
+    let (mut its, mut its_page, mut shared) = (rig.connect(), rig.connect(), rig.connect());
+    ask_on(&rig, &mut its, "/dp/me", &one);
+    ask_on(&rig, &mut its_page, "/", &one);
+    ask_on(&rig, &mut shared, "/dp/me", &one);
+    ask_on(&rig, &mut shared, "/dp/me", &two);
+    rig.remote.forget(&first).unwrap();
+    assert!(is_cut(&mut its) && is_cut(&mut its_page));
+    assert!(ask_on(&rig, &mut shared, "/dp/me", &two).starts_with("HTTP/1.1 204"));
+    assert!(ask_on(&rig, &mut shared, "/dp/me", &one).starts_with("HTTP/1.1 401"));
+}
+
+#[test]
+fn a_door_that_closes_ends_every_connection() {
+    for way in [Way::Pc, Way::Wifi, Way::Tailscale] {
+        let rig = rig_of(way);
+        let cookie = rig.pair();
+        // Of a device, of nobody, and one that never asked.
+        let (mut its, mut nobody, mut silent) = (rig.connect(), rig.connect(), rig.connect());
+        ask_on(&rig, &mut its, "/dp/me", &cookie);
+        ask_on(&rig, &mut nobody, "/app.js", "");
+        rig.entrance.close();
+        assert!(is_cut(&mut its), "{way:?}");
+        // Closed, not yet stopped: it gives nothing more.
+        assert!(ask_on(&rig, &mut nobody, "/app.js", "").starts_with("HTTP/1.1 403"));
+        let mut nobody = rig.connect();
+        std::thread::sleep(Duration::from_millis(200));
+        rig.proxy.stop();
+        assert!(is_cut(&mut nobody) && is_cut(&mut silent), "{way:?}");
     }
 }
 
@@ -198,12 +378,12 @@ fn a_paired_browser_reaches_the_page_and_the_engine() {
 #[test]
 fn a_code_is_used_once_and_few_tries_are_given() {
     let rig = rig();
-    let code = rig.remote.new_code();
+    let code = rig.new_code();
     // Typed as shown on a screen: any case, with a dash.
     let typed = format!("{}-{}", &code[..5], &code[5..]).to_ascii_lowercase();
     assert!(rig.try_code(&typed).starts_with("HTTP/1.1 204"));
     assert!(rig.try_code(&code).starts_with("HTTP/1.1 403"), "spent");
-    let code = rig.remote.new_code();
+    let code = rig.new_code();
     for _ in 0..CODE_TRIES {
         assert!(rig.try_code("0000000000").starts_with("HTTP/1.1 403"));
     }
@@ -211,8 +391,8 @@ fn a_code_is_used_once_and_few_tries_are_given() {
         rig.try_code(&code).starts_with("HTTP/1.1 403"),
         "too many tries"
     );
-    let old = rig.remote.new_code();
-    let new = rig.remote.new_code();
+    let old = rig.new_code();
+    let new = rig.new_code();
     assert!(rig.try_code(&old).starts_with("HTTP/1.1 403"), "replaced");
     assert!(rig.try_code(&new).starts_with("HTTP/1.1 204"));
 }
@@ -221,8 +401,8 @@ fn a_code_is_used_once_and_few_tries_are_given() {
 fn a_late_code_and_no_code_open_nothing() {
     let rig = rig();
     assert!(rig.try_code("").starts_with("HTTP/1.1 403"));
-    let code = rig.remote.new_code();
-    lock(&rig.remote.code).as_mut().unwrap().until = Instant::now();
+    let code = rig.new_code();
+    lock(&rig.remote.codes).get_mut(&Way::Pc).unwrap().until = Instant::now();
     assert!(rig.try_code(&code).starts_with("HTTP/1.1 403"));
 }
 
@@ -244,7 +424,7 @@ fn another_site_s_page_and_another_host_are_refused() {
     let post = rig.ask("POST", "/api/pull-requests/diff", &cookie, "{}");
     assert!(post.starts_with("HTTP/1.1 403"), "{post}");
     // A form of another site's cannot pair, nor use up the tries.
-    let code = rig.remote.new_code();
+    let code = rig.new_code();
     for _ in 0..CODE_TRIES {
         assert!(
             rig.ask(
@@ -346,7 +526,7 @@ fn a_browser_taken_off_loses_what_it_has_open_and_the_others_do_not() {
     // The list outlives the run.
     let file = rig.dir.path().join("devices.json");
     assert_eq!(Remote::listed(&file).len(), 1);
-    let again = Remote::new("http://dp.localhost:1", file.clone(), Box::new(|_, _| {}));
+    let again = Remote::new(file.clone(), Box::new(|_, _| {}));
     assert_eq!(again.devices().len(), 1);
     Remote::forget_in(&file, &again.devices()[0].id).unwrap();
     assert!(Remote::listed(&file).is_empty());
@@ -356,11 +536,287 @@ fn a_browser_taken_off_loses_what_it_has_open_and_the_others_do_not() {
 fn a_browser_not_seen_for_long_pairs_again() {
     let rig = rig();
     let cookie = rig.pair();
-    lock(&rig.remote.devices)[0].seen -= DEVICE_LIFE_MS + 1;
+    lock(&rig.remote.devices)[0].seen -= Way::Pc.life_ms() + 1;
     assert!(
         rig.ask("GET", "/dp/me", &cookie, "")
             .starts_with("HTTP/1.1 401")
     );
+}
+
+#[test]
+fn over_wifi_and_tailscale_a_browser_pairs_and_only_the_address_answers() {
+    for way in [Way::Wifi, Way::Tailscale] {
+        let rig = rig_of(way);
+        let cookie = rig.pair();
+        let api = rig.ask("GET", "/api/auth/session", &cookie, "");
+        assert!(api.starts_with("HTTP/1.1 200"), "{way:?}: {api}");
+        assert!(!api.contains("dp_"), "the secret stays here: {api}");
+        for host in ["dummyplane.localhost", "127.0.0.1", "evil.example"] {
+            let mut conn = TcpStream::connect((Ipv4Addr::LOCALHOST, rig.port)).unwrap();
+            let port = rig.port;
+            write!(conn, "GET /pair HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n").unwrap();
+            let mut answer = String::new();
+            conn.read_to_string(&mut answer).unwrap();
+            assert!(
+                answer.starts_with("HTTP/1.1 421"),
+                "{way:?} {host}: {answer}"
+            );
+        }
+        // The right name over the wrong scheme is another origin.
+        let origin = rig.entrance.origin();
+        let other = match origin.strip_prefix("https") {
+            Some(rest) => format!("http{rest}"),
+            None => origin.replacen("http", "https", 1),
+        };
+        let socket = rig.ask(
+            "GET",
+            "/ws",
+            &format!("{cookie}Upgrade: websocket\r\nOrigin: {other}\r\n"),
+            "",
+        );
+        assert!(socket.starts_with("HTTP/1.1 403"), "{way:?}: {socket}");
+    }
+}
+
+#[test]
+fn a_secret_is_good_for_the_way_it_was_paired_by_alone() {
+    let wifi = rig_of(Way::Wifi);
+    let cookie = wifi.pair();
+    let secret = cookie.trim().split_once('=').unwrap().1.to_string();
+    // The same list of devices behind the other doors.
+    for way in [Way::Pc, Way::Tailscale] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::copy(
+            wifi.dir.path().join("devices.json"),
+            dir.path().join("devices.json"),
+        )
+        .unwrap();
+        let other = rig_in(way, dir);
+        for name in ["__Host-dp_device", "dp_wifi_device"] {
+            let answer = other.ask("GET", "/dp/me", &format!("Cookie: {name}={secret}\r\n"), "");
+            assert!(
+                answer.starts_with("HTTP/1.1 401"),
+                "{way:?} {name}: {answer}"
+            );
+        }
+    }
+    // Nor does a link made for one way open another.
+    wifi.remote.new_code(Way::Wifi);
+    let code = wifi.remote.new_code(Way::Pc);
+    assert!(wifi.try_code(&code).starts_with("HTTP/1.1 403"));
+}
+
+#[test]
+fn one_device_s_wrong_codes_stop_it_alone_and_all_together_kill_the_code() {
+    let rig = rig_of(Way::Tailscale);
+    let from = |n: u8| format!("X-Forwarded-For: 100.64.0.{n}\r\n");
+    let code = rig.new_code();
+    for _ in 0..CODE_TRIES {
+        rig.try_code_as("0000000000", &from(1));
+    }
+    // It may not find it any more, and the person's phone still pairs.
+    assert!(rig.try_code_as(&code, &from(1)).starts_with("HTTP/1.1 403"));
+    // A name written before the one Tailscale adds is not believed.
+    let made_up = "X-Forwarded-For: 100.64.0.99, 100.64.0.1\r\n";
+    assert!(rig.try_code_as(&code, made_up).starts_with("HTTP/1.1 403"));
+    assert!(rig.try_code_as(&code, &from(2)).starts_with("HTTP/1.1 204"));
+
+    let code = rig.new_code();
+    // One device under a few addresses does not get there.
+    for n in 0..30 {
+        rig.try_code_as("0000000000", &from(n % 6));
+    }
+    assert!(lock(&rig.remote.codes).contains_key(&Way::Tailscale));
+    for n in 0..CODE_TRIES_ALL {
+        let ip = IpAddr::from([100, 65, (n / 200) as u8, (n % 200) as u8]);
+        rig.remote.take_code(Way::Tailscale, "0000000000", ip);
+    }
+    let late = rig.try_code_as(&code, &from(200));
+    assert!(late.starts_with("HTTP/1.1 403"), "{late}");
+
+    // On the Wi-Fi nobody stands between: what a device says of itself is not read.
+    let rig = rig_of(Way::Wifi);
+    let code = rig.new_code();
+    for n in 0..CODE_TRIES {
+        rig.try_code_as("0000000000", &from(n));
+    }
+    assert!(rig.try_code_as(&code, &from(9)).starts_with("HTTP/1.1 403"));
+}
+
+#[test]
+fn a_way_that_closes_cuts_its_own_and_frees_its_port() {
+    let rig = rig_of(Way::Wifi);
+    let cookie = rig.pair();
+    let code = rig.new_code();
+    let mut events = io::BufReader::new(rig.open("GET", "/dp/events", &cookie, ""));
+    next_event(&mut events);
+    // Another way's code outlives it.
+    rig.remote.new_code(Way::Pc);
+    rig.entrance.close();
+    let mut rest = String::new();
+    if let Err(err) = events.read_to_string(&mut rest) {
+        assert!(
+            !matches!(
+                err.kind(),
+                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+            ),
+            "{err}"
+        );
+    }
+    let late = rig.ask("GET", "/dp/me", &cookie, "");
+    assert!(late.starts_with("HTTP/1.1 403"), "{late}");
+    assert!(rig.try_code(&code).starts_with("HTTP/1.1 403"));
+    assert!(lock(&rig.remote.codes).contains_key(&Way::Pc));
+    assert_eq!(rig.remote.devices().len(), 1, "it stays on the list");
+    rig.proxy.stop();
+    TcpListener::bind((Ipv4Addr::LOCALHOST, rig.port)).unwrap();
+}
+
+#[test]
+fn a_browser_of_before_the_other_ways_is_this_pc_s() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = json!([{ "id": "1", "name": "Edge", "hash": hash("s"), "paired": now_ms(), "seen": now_ms() }]);
+    std::fs::write(dir.path().join("devices.json"), old.to_string()).unwrap();
+    let rig = rig_in(Way::Pc, dir);
+    let answer = rig.ask("GET", "/dp/me", "Cookie: __Host-dp_device=s\r\n", "");
+    assert!(answer.starts_with("HTTP/1.1 204"), "{answer}");
+    assert_eq!(lock(&rig.remote.devices)[0].rights, [Right::Chats]);
+}
+
+#[test]
+fn a_browser_is_given_every_right_and_one_without_the_chats_gets_none_of_them() {
+    let rig = rig();
+    let cookie = rig.pair();
+    let rights = rig.remote.devices.lock().unwrap()[0].rights.clone();
+    assert_eq!(rights, [Right::Chats, Right::App, Right::Terminals]);
+    // A right this version does not know does not lose the list.
+    let read: Vec<Right> = serde_json::from_str("[\"chats\",\"later\"]").unwrap();
+    assert_eq!(read, [Right::Chats, Right::Unknown]);
+    lock(&rig.remote.devices)[0].rights = vec![Right::App];
+    for path in ["/api/auth/session", "/dp/me"] {
+        let answer = rig.ask("GET", path, &cookie, "");
+        assert!(answer.starts_with("HTTP/1.1 403"), "{path}: {answer}");
+    }
+}
+
+/// The proofs of the review of 66516317, S1 to S3.
+#[test]
+fn a_browser_dropped_to_make_room_loses_what_it_has_open() {
+    let engine = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let rig = rig_with(
+        Way::Wifi,
+        tempfile::tempdir().unwrap(),
+        engine.local_addr().unwrap().port(),
+    );
+    let first = rig.pair();
+    let mut events = io::BufReader::new(rig.open("GET", "/dp/events", &first, ""));
+    next_event(&mut events);
+    let socket = format!(
+        "{first}{}Upgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n",
+        rig.origin()
+    );
+    let mut ws = io::BufReader::new(rig.open("GET", "/ws", &socket, ""));
+    let (mut engine, _) = engine.accept().unwrap();
+    let _ = engine.read(&mut [0u8; 4096]).unwrap();
+    engine
+        .write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n")
+        .unwrap();
+    let mut line = String::new();
+    io::BufRead::read_line(&mut ws, &mut line).unwrap();
+    assert!(line.contains(" 101 "), "{line}");
+    // It is the one seen longest ago.
+    lock(&rig.remote.devices)[0].seen -= 1000;
+    for _ in 0..DEVICES_MOST {
+        rig.pair();
+    }
+    assert_eq!(rig.remote.devices().len(), DEVICES_MOST);
+    for mut open in [events, ws] {
+        let mut rest = String::new();
+        if let Err(err) = open.read_to_string(&mut rest) {
+            assert!(
+                !matches!(
+                    err.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ),
+                "still open: {err}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_wifi_secret_opens_its_own_address_on_its_own_network_alone() {
+    let rig = rig_of(Way::Wifi);
+    let cookie = rig.pair();
+    let own = rig.entrance.origin();
+    let me = |origin: &str, network: Option<&str>| {
+        let door = Entrance::new(
+            rig.remote.clone(),
+            Way::Wifi,
+            origin,
+            network.map(str::to_string),
+        );
+        let head = proxy::parse_head(&format!("GET /dp/me HTTP/1.1\r\n{cookie}\r\n")).unwrap();
+        door.remote
+            .device_of(Way::Wifi, door.at.as_ref(), &head)
+            .is_some()
+    };
+    assert!(me(own, Some("home")));
+    assert!(!me("http://10.0.0.5:4680", Some("home")), "another address");
+    assert!(!me(own, Some("cafe")), "the same address elsewhere");
+    assert!(!me(own, None), "nobody knows where");
+    // One written before it said where opens no Wi-Fi door.
+    lock(&rig.remote.devices)[0].at = None;
+    assert!(!me(own, Some("home")) && !me(own, None));
+}
+
+#[test]
+fn one_address_cannot_fill_the_wifi_door() {
+    let rig = rig_of(Way::Wifi);
+    let cookie = rig.pair();
+    // Paired browsers' connections do not count.
+    let pages: Vec<_> = (0..WAITING_MOST + 4)
+        .map(|_| {
+            let mut page = io::BufReader::new(rig.open("GET", "/dp/events", &cookie, ""));
+            next_event(&mut page);
+            page
+        })
+        .collect();
+    let here = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let count = || lock(&rig.entrance.waiting).get(&here).copied().unwrap_or(0);
+    let until = Instant::now() + Duration::from_secs(5);
+    let silent: Vec<_> = (0..WAITING_MOST)
+        .map(|_| TcpStream::connect((Ipv4Addr::LOCALHOST, rig.port)).unwrap())
+        .collect();
+    while count() < WAITING_MOST && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(count(), WAITING_MOST);
+    assert_eq!(rig.ask("GET", "/pair", "", ""), "", "one too many of it");
+    // Another address has room.
+    let other = rig.entrance.arrives(IpAddr::from([192, 168, 7, 30]));
+    assert!(matches!(other, Ok(Some(_))));
+    drop(other);
+    drop(silent);
+    while count() > 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // One that is kept counts while it waits, until a paired browser asks something over it.
+    let mut kept = rig.connect();
+    ask_on(&rig, &mut kept, "/app.js", "");
+    assert_eq!(count(), 1);
+    ask_on(&rig, &mut kept, "/dp/me", &cookie);
+    assert_eq!(count(), 0);
+    while count() > 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(lock(&rig.entrance.waiting).is_empty(), "given back");
+    assert!(rig.ask("GET", "/pair", "", "").starts_with("HTTP/1.1 200"));
+    drop(pages);
+    // The other ways' connections all come from this PC.
+    let rig = rig_of(Way::Tailscale);
+    let held: Vec<_> = (0..40).map(|_| rig.entrance.arrives(here)).collect();
+    assert!(held.iter().all(|h| matches!(h, Ok(None))));
 }
 
 /// Not a test: serves a built client to a browser against a running engine, for a live check by hand. DP_LIVE_ENGINE_PORT,
@@ -396,14 +852,29 @@ fn live() {
     let dir = PathBuf::from(var("DP_LIVE_DIR"));
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
+    // DP_LIVE_WIFI: a name to serve as the local network's, over plain HTTP. Still on loopback.
+    let entrance_of = |remote: &Arc<Remote>| match std::env::var("DP_LIVE_WIFI") {
+        Ok(name) => Entrance::new(
+            remote.clone(),
+            Way::Wifi,
+            &format!("http://{name}:{port}"),
+            None,
+        ),
+        Err(_) => Entrance::new(
+            remote.clone(),
+            Way::Pc,
+            &format!("http://dummyplane.localhost:{port}"),
+            None,
+        ),
+    };
     let remote = Arc::new(Remote::new(
-        &format!("http://dummyplane.localhost:{port}"),
         dir.join("devices.json"),
         Box::new(|page, message| eprintln!("told by {page}: {message}")),
     ));
+    let entrance = Arc::new(entrance_of(&remote));
     let settings = Settings {
         bundle: PathBuf::from(var("DP_LIVE_BUNDLE")),
-        door: Door::Remote(remote.clone()),
+        door: Door::Remote(entrance.clone()),
     };
     let engine = Env(
         var("DP_LIVE_ENGINE_PORT").parse().unwrap(),
@@ -422,11 +893,7 @@ fn live() {
     {
         remote.say(&serde_json::from_str(line).unwrap());
     }
-    std::fs::write(
-        dir.join("link.txt"),
-        format!("{}/pair#{}", remote.origin(), remote.new_code()),
-    )
-    .unwrap();
+    std::fs::write(dir.join("link.txt"), entrance.link()).unwrap();
     let until = Instant::now() + Duration::from_secs(var("DP_LIVE_SECONDS").parse().unwrap());
     while Instant::now() < until {
         // A file named `forget` takes every browser off, as Remove does.
