@@ -21,6 +21,8 @@ export const editMessages = defineMessages({
   noRepo: "This board has no repository on GitHub, or the card has its issue already",
   notOnGithub: "GitHub did not take it. The PC says why.",
   notUndone: "It cannot be taken back any more",
+  /** What a browser asked for, where nothing came of it. */
+  asked: "Changes to a canvas or a board",
   told: {
     card: "deleted this card",
     column: (cards: number) => (cards > 0 ? `deleted this column and ${plural(cards, "card", "cards")}` : "deleted this column"),

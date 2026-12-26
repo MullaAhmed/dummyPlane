@@ -16,7 +16,8 @@ import { workspacesStore } from "@/store/workspaces";
 import { createLeader, EVERY_MS } from "../docs";
 import { runEdit } from "./all";
 import { editMessages as t } from "./messages";
-import { createEdits } from "./run";
+import { createEdits, type Done } from "./run";
+import { actMessages } from "../acts/messages";
 
 vi.mock("@excalidraw/excalidraw", () => ({
   CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" },
@@ -31,7 +32,7 @@ function open() {
   const answers: { page: number; edited: Edited }[] = [];
   const said: { page: number; told: Told }[] = [];
   const leader = createLeader({ say: (page, one: Said) => "piece" in one || said.push({ page, told: one }), epoch: "run" });
-  const edits = createEdits({ say: (page, edited) => answers.push({ page, edited }), epoch: "run", leader, run: runEdit });
+  const edits = createEdits({ say: (page, edited) => answers.push({ page, edited }), epoch: "run", leader, run: runEdit, isPaired: () => Promise.resolve(true), dropped: () => undefined });
   const off = leader.listen();
   let count = 0;
   return {
@@ -244,3 +245,43 @@ it("its page is told of the change before it is told that it was made", async ()
   expect(world.said.slice(seen)).toHaveLength(2);
 });
 
+describe("a browser removed while its changes wait", () => {
+  const LAPTOP = { id: "b1", name: "Laptop" };
+  const edit = { edit: "note", args: { hostId: "h", text: "x" } } as Edit;
+
+  it("has the one under way made and none behind it, and the PC says so once", async () => {
+    let paired = true;
+    let finish = (_: Done) => undefined as void;
+    const run = vi.fn(() => new Promise<Done>((resolve) => (finish = resolve)));
+    const isPaired = vi.fn(async () => paired);
+    const dropped = vi.fn();
+    const answers: Edited[] = [];
+    const edits = createEdits({ say: (_, edited) => answers.push(edited), epoch: "run", leader: { unchanged: () => true, tellNow: () => undefined }, run, isPaired, dropped });
+
+    const all = ["one", "two", "three"].map((id) => edits.heard(1, LAPTOP, id, edit));
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+    paired = false;
+    finish({ topic: null });
+    await Promise.all(all);
+
+    expect(run).toHaveBeenCalledOnce();
+    expect(answers.map(({ edited, state }) => [edited, state])).toEqual([["one", "done"], ["two", "refused"], ["three", "refused"]]);
+    expect(answers[1]).toMatchObject({ why: actMessages.removed });
+    expect(dropped).toHaveBeenCalledExactlyOnceWith(LAPTOP);
+  });
+
+  it("is asked about for a change that waited alone, which is made while it is paired", async () => {
+    const isPaired = vi.fn(() => Promise.resolve(true));
+    const dropped = vi.fn();
+    const run = vi.fn(async (): Promise<Done> => ({ topic: null }));
+    const edits = createEdits({ say: () => undefined, epoch: "run", leader: { unchanged: () => true, tellNow: () => undefined }, run, isPaired, dropped });
+
+    await edits.heard(1, LAPTOP, "one", edit);
+    await edits.heard(1, LAPTOP, "two", edit);
+    expect(isPaired).not.toHaveBeenCalled();
+    await Promise.all([edits.heard(1, LAPTOP, "three", edit), edits.heard(1, LAPTOP, "four", edit)]);
+    expect(isPaired).toHaveBeenCalledExactlyOnceWith("b1");
+    expect(run).toHaveBeenCalledTimes(4);
+    expect(dropped).not.toHaveBeenCalled();
+  });
+});

@@ -11,6 +11,7 @@ import { createActs } from "./acts/run";
 import { tellDone } from "./acts/tell";
 import { createLeader } from "./docs";
 import { runEdit } from "./edits/all";
+import { editMessages } from "./edits/messages";
 import { createEdits } from "./edits/run";
 import type { Edit } from "@/follower/editWire";
 
@@ -39,7 +40,14 @@ export async function installLeader(): Promise<() => void> {
     isPaired,
     dropped: (browser, act) => act !== "became" && tellDone(browser, { workspaceId: "", what: actMessages.asked[act], did: actMessages.told.dropped }),
   });
-  const edits = createEdits({ say, epoch, leader, run: runEdit });
+  const edits = createEdits({
+    say,
+    epoch,
+    leader,
+    run: runEdit,
+    isPaired,
+    dropped: (browser) => tellDone(browser, { workspaceId: "", what: editMessages.asked, did: actMessages.told.dropped }),
+  });
   const unlisten = await onAppBridgeTold((told) => {
     if (told.kind === "changed") browserChanged(told.browser, told.change);
     else if (told.kind === "left") {

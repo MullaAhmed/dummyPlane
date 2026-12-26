@@ -219,6 +219,8 @@ async function run(seed: number, steps: number) {
     },
     epoch: "run-1",
     leader,
+    isPaired: () => Promise.resolve(true),
+    dropped: () => undefined,
     run: async (edit, editing) => {
       still("something before an edit");
       const answer = await runEdit(edit, editing);

@@ -7,6 +7,7 @@ import type { Edit, EditArgs, Edited, Point } from "@/follower/editWire";
 import { PIECES_MOST } from "@/follower/editWire";
 import type { Topic } from "@/follower/doc";
 import { errorDetail } from "@/lib/errorToast";
+import { actMessages } from "../acts/messages";
 import { Refused, type Browser } from "../acts/run";
 import type { Leader } from "../docs";
 import { editMessages } from "./messages";
@@ -52,15 +53,21 @@ export interface EditsDeps {
   run: EditDone;
   epoch: string;
   leader: Pick<Leader, "unchanged" | "tellNow">;
+  /** Whether a browser is still on the list, with the whole app. */
+  isPaired: (browserId: string) => Promise<boolean>;
+  /** Changes that waited were not made, as their browser was removed: said once for a page, which is not there to hear it. */
+  dropped: (browser: Browser) => void;
 }
 
-export function createEdits({ say, run, epoch, leader }: EditsDeps) {
+export function createEdits({ say, run, epoch, leader, isPaired, dropped }: EditsDeps) {
   const kept = new Map<string, Map<string, Kept>>();
   const undos = new Map<string, Map<string, () => boolean>>();
   /** The pieces of a page's long drawings, until the edit that names them. */
   const pieces = new Map<number, Map<string, Pick<EditArgs["points"], "points" | "pressures">[]>>();
-  /** One after the other for each page: a second one may rest on the first. */
+  /** One after the other for each page: a second one may rest on the first. None while nothing is under way. */
   const turns = new Map<number, Promise<void>>();
+  /** The pages whose changes were dropped, as was said. */
+  const told = new Set<number>();
 
   const of = <T>(all: Map<string, Map<string, T>>, { id }: Browser) => all.get(id) ?? all.set(id, new Map()).get(id)!;
   const trim = <T>(map: Map<string, T>, most: number) => {
@@ -70,7 +77,7 @@ export function createEdits({ say, run, epoch, leader }: EditsDeps) {
     }
   };
 
-  async function begin(page: number, browser: Browser, id: string, edit: EditRun, one: Kept) {
+  async function begin(page: number, browser: Browser, id: string, edit: EditRun, one: Kept, waited: boolean) {
     const settle = (now: Edited) => {
       one.now = now;
       say(one.page, now);
@@ -101,6 +108,12 @@ export function createEdits({ say, run, epoch, leader }: EditsDeps) {
       late: (why) => say(one.page, { edited: id, run: epoch, state: "late", why }),
     };
     try {
+      // It may have been removed while the one before was made.
+      if (waited && !(await isPaired(browser.id))) {
+        if (!told.has(page)) dropped(browser);
+        told.add(page);
+        throw new Refused(actMessages.removed);
+      }
       const { topic, named, made } = await run(edit, editing);
       if (topic) leader.tellNow(topic, page, named);
       settle({ edited: id, run: epoch, state: "done", ...(made ? { made } : {}) });
@@ -131,7 +144,12 @@ export function createEdits({ say, run, epoch, leader }: EditsDeps) {
       const one: Kept = { now: null, page };
       all.set(id, one);
       trim(all, KEPT);
-      const turn = (turns.get(page) ?? Promise.resolve()).then(() => begin(page, browser, id, edit, one));
+      const before = turns.get(page);
+      const turn = (before ?? Promise.resolve())
+        .then(() => begin(page, browser, id, edit, one, before !== undefined))
+        .finally(() => {
+          if (turns.get(page) === turn) turns.delete(page);
+        });
       turns.set(page, turn);
       return turn;
     },
