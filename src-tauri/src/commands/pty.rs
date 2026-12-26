@@ -379,9 +379,21 @@ pub async fn pty_spawn(
     }
     let role = spec.role();
     agents::give_scratch(&app, &node_id, &mut spec);
+    // The person's model proxy: through it, or not at all.
+    let proxy = match app
+        .state::<crate::agents::model_proxy::ModelProxy>()
+        .grant(&node_id, spec.agent)
+    {
+        Ok(proxy) => proxy,
+        Err(cause) => {
+            agents::ended(&app, &node_id);
+            log::warn!("agent {node_id} not started: {cause}");
+            return Err(AppError::ToolsUnavailable(format!("{cause}.")));
+        }
+    };
     // Off the async runtime: a Codex sub-agent's pick is listed by running Codex, which can take a minute.
     let hooks = {
-        let (app, node_id) = (app.clone(), node_id.clone());
+        let (app, node_id, proxy) = (app.clone(), node_id.clone(), proxy.clone());
         let (agent, claude, codex) = (spec.agent, spec.claude.clone(), spec.codex.clone());
         let launch = spec.launch.clone();
         let (cwd, profile) = (std::path::PathBuf::from(&spec.cwd), profile_dir.clone());
@@ -395,6 +407,7 @@ pub async fn pty_spawn(
                 launch.as_ref(),
                 &cwd,
                 profile.as_deref(),
+                proxy.as_ref(),
             )
         })
         .await?
@@ -425,6 +438,15 @@ pub async fn pty_spawn(
         return Err(AppError::ToolsUnavailable(format!(
             "the skills, MCP servers and plugins {what} could not be set: {cause}."
         )));
+    }
+    // The proxy's address is among the arguments that go with Codex's profile: without it, it would call its own account.
+    if proxy.is_some() && spec.agent == Agent::Codex && hooks.codex_profile.is_none() {
+        agents::ended(&app, &node_id);
+        log::warn!("agent {node_id} not started: no profile to name the model proxy in");
+        return Err(AppError::ToolsUnavailable(
+            "Codex's settings could not be written, so it cannot be sent through your model proxy."
+                .into(),
+        ));
     }
     // A Claude without its settings file has no delete question, and nothing would say so.
     if let Err(cause) = guard_ready(spec.agent, &hooks, agents::server_running(&app)) {

@@ -2,15 +2,15 @@ import { toastError } from "@/lib/errorToast";
 import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { getSetting, keepSettingAside, setSetting } from "@/ipc/db";
-import { readLadders, readModelFor, withRung, writtenLadders, type Ladders, type LadderCli, type Level, type MappedCli, type Rung } from "@/mission/router";
+import { LEVEL_KEYS, readLadders, readModelFor, withRung, writtenLadders, type Ladders, type LadderCli, type Level, type MappedCli, type Rung } from "@/mission/router";
 import { appMessages } from "./messages";
 
 const ON_KEY = "agents.modelRouter";
 const LEVELS_KEY = "agents.modelRouterLevels";
 
 /**
- * The ladders until the user sets a rung: Claude's levels are LEVELS' (`@/mission/router` ladderDefault), another CLI's
- * its own model. Empty: the only Codex id this codebase names (`gpt-5.6-luna`, in tests) is what Codex showed on its own
+ * The ladders until the user sets a rung: Claude's levels are LEVELS' (`@/mission/router` ladderDefault), and every
+ * other CLI follows them (`effectiveRung`). Empty: the only Codex id this codebase names (`gpt-5.6-luna`, in tests) is what Codex showed on its own
  * screen, its default, never a level's choice; prefilling it would pin every Codex sub-agent to it and route nothing.
  */
 export const DEFAULT_CLI_LEVELS: Ladders = {};
@@ -76,7 +76,7 @@ async function saveLadders(levels: Ladders) {
 
 /**
  * The rung of `level` on `ladder`: the agent the level sends work to and its model (none: that agent's default). None,
- * or a rung that only says the default, clears it. A model the agent's command line would refuse is not kept: false,
+ * or a rung that only says Claude's default, clears it. A model the agent's command line would refuse is not kept: false,
  * and nothing changes.
  */
 export async function setRung(ladder: LadderCli, level: Level, rung: Rung | undefined): Promise<boolean> {
@@ -87,9 +87,26 @@ export async function setRung(ladder: LadderCli, level: Level, rung: Rung | unde
 }
 
 /**
- * The model `level` picks on `cli`, as typed for that CLI on its own ladder: empty clears it (that level is not routed on
- * that CLI). A model its command line would refuse is not kept: false, and nothing changes.
+ * The model `level` picks on `cli`, as typed for that CLI on its own ladder: empty is that CLI's own default. A model its command line would refuse is not kept: false, and nothing changes.
  */
 export async function setCliLevel(cli: MappedCli, level: Level, raw: string): Promise<boolean> {
   return setRung(cli, level, { agent: cli, model: raw });
+}
+
+/**
+ * `cli`'s own models in place of the shared ones (on: each level its own default, to be changed), or the shared ones
+ * again (off). Off answers the ladder it took away, for an Undo (`restoreLadder`).
+ */
+export async function setOwnLadder(cli: MappedCli, on: boolean): Promise<Ladders[MappedCli]> {
+  const levels = { ...modelRouterStore.getState().levels };
+  const old = levels[cli];
+  if (on) levels[cli] = Object.fromEntries(LEVEL_KEYS.map((level) => [level, { agent: cli }]));
+  else delete levels[cli];
+  await saveLadders(levels);
+  return old;
+}
+
+/** The Undo of `setOwnLadder(cli, false)`. */
+export async function restoreLadder(cli: MappedCli, ladder: Ladders[MappedCli]) {
+  if (ladder) await saveLadders({ ...modelRouterStore.getState().levels, [cli]: ladder });
 }

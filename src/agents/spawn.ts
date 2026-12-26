@@ -17,13 +17,14 @@ import { outLevel } from "@/mcp/protocol";
 import { duplicateWork } from "@/mission/activeWork";
 import { ceilingOf } from "@/engine/chatMode";
 import { accountsKnown, launchesChat, launchModel, MODE_OF_PERMISSION } from "@/engine/launchChat";
-import { chatChild, deliverChat, holdUnderChat, mostUnderChat } from "@/engine/together/spawnChat";
+import { chatChild, deliverChat, holdUnderChat, mostAcross, mostUnderChat } from "@/engine/together/spawnChat";
 import { notify } from "@/mission/events";
 import { oneLine } from "@/mission/mission";
 import { missionFolder } from "@/mission/folder";
 import { memberOf } from "@/mission/store";
 import { whenReady } from "@/mission/ready";
 import { MODEL_ID, modelLabel, readLevel } from "@/mission/router";
+import { modelProxyStore, servesTool } from "@/modelProxy/store";
 import { newTerminalPayload } from "@/nodes/terminal/launch";
 import { freshText, quietFor } from "@/nodes/terminal/registry";
 import { cutWhole } from "@/lib/cut";
@@ -378,11 +379,18 @@ export function underMission(parentId: string): boolean {
   return false;
 }
 
-/** A terminal parent's permission as the mode of its chat sub-agents: what it runs under, never above auto; none is auto, as the person's chats start. */
-const modeUnder = (permission: Permission | undefined): ChatMode => (permission ? MODE_OF_PERMISSION[permission] : "auto");
+/**
+ * The mode of a chat an agent on `agent` opens, from what that agent runs under (`permission`), never above auto. With no
+ * permission, a Claude's is auto, as the person's chats start; another CLI's is its own settings', which nothing here
+ * reads: the chat asks, so that it never does more unasked than the agent that opened it.
+ */
+export const modeUnder = (permission: Permission | undefined, agent: AgentId): ChatMode => (permission ? MODE_OF_PERMISSION[permission] : agent === "claude" ? "auto" : "asks");
 
-/** Whether a sub-agent a level sends to `agent` can run there: the CLI is installed and has dummyPlane's tools (`runsSubAgents`). */
-const canRunHere = (agent: AgentId) => isAvailable(agentsStore.getState().agents, agent) && runsSubAgents(agent, true);
+/**
+ * Whether a sub-agent a level sends to `agent` can run there: the CLI is installed, has dummyPlane's tools (`runsSubAgents`)
+ * and, while the person's model proxy is on, is one it serves (another does not start).
+ */
+const canRunHere = (agent: AgentId) => isAvailable(agentsStore.getState().agents, agent) && runsSubAgents(agent, true) && servesTool(modelProxyStore.getState().proxy, agent) !== false;
 
 /** The sub-agent's payload with the kinds picked: each replaces what it inherited of that kind, its parent's pick and Edit panel's switches. */
 export function withExtras(payload: TerminalPayload, picked: SubagentExtras): TerminalPayload {
@@ -444,7 +452,7 @@ export async function listExtras(parentId: string): Promise<SpawnResult> {
     return [`${x.kinds[kind]}:`, ...(items.length ? items.map(line) : [x.none])].join("\n");
   });
   // Levels the user sends to another agent: a pick made from this list is checked against that agent's there.
-  const across = levelsAcross(parentId, agent);
+  const across = levelsAcross(parentId, agent, canRunHere);
   return { text: [x.head(AGENTS[agent].label, parent.cwd), ...sections, ...(across.length ? [x.across(across)] : [])].join("\n\n") };
 }
 
@@ -638,12 +646,15 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   const asChat = routed.agent === "claude" && (Boolean(boss) || launchesChat("claude", payload));
   // Under a terminal, a preset's own permission wins over its parent's, as for a terminal child (the user's decision);
   // under a chat, the child is never looser than the chat (`chatChild`).
-  const chat = asChat ? chatChild(payload, boss ? ceilingOf(parentId) : modeUnder(preset?.permission ?? inherited), routed.model ?? presetModel ?? ownModel, preset) : undefined;
+  const chat = asChat ? chatChild(payload, boss ? ceilingOf(parentId) : modeUnder(preset?.permission ?? inherited, parent.agent), routed.model ?? presetModel ?? ownModel, preset) : undefined;
   // Working for a mission, a chat keeps the permission a terminal would have run under: its kit then refuses git push.
   const missionPermission = chat ? (inherited ?? preset?.permission) : undefined;
   if (missionPermission && underMission(parentId)) payload.permission = missionPermission;
-  // A terminal opened under a chat does no more unasked than the chat may, whatever its preset or its parent's gives it.
-  const most = chat ? undefined : mostUnderChat(parent, ceilingOf(parentId));
+  // A terminal opened under a chat does no more unasked than the chat may, whatever its preset or its parent's gives it;
+  // nor does one on another CLI than its opener's, where the same word may stand for more. Every CLI a level can go to
+  // takes a permission (`isTeamAgent`): one that takes none is set aside before, and its spawner told (`canRunHere`).
+  const underChat = mostUnderChat(parent, ceilingOf(parentId));
+  const most = chat ? undefined : (mostAcross(parent.agent, payload.agent, underChat ?? preset?.permission ?? inherited) ?? underChat);
   const held = most && holdUnderChat(payload, most, preset?.permission ?? inherited);
   // One write, one undo step: a Ctrl+Z takes the sub-agent, its spawn wire and the group made for its family back
   // together, its parent loose again. The family's group is made from the scene as it is once the sub-agent's node

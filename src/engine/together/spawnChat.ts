@@ -6,7 +6,7 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { markLaunching } from "@/agents/spawnFamily";
 import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
-import type { Permission } from "@/ipc/pty";
+import type { AgentId, Permission } from "@/ipc/pty";
 import { agentMessages } from "@/mcp/messages";
 import { notify } from "@/mission/events";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
@@ -49,8 +49,21 @@ export function mostUnderChat(parent: TerminalPayload, own: ChatMode): Permissio
 }
 
 /**
- * Holds `payload`, a terminal opened under a chat, to `most`. Its permission is always said: none would be the user's own
- * settings of its CLI, which may ask nothing. `lowered`: it was asked to have more (a preset's, its parent's).
+ * The most a terminal on `child` may do unasked, opened by a terminal of another CLI, `opener`, that runs under
+ * `permission`; none when both are the same CLI, where a permission means the same. None said is the opener's own CLI's
+ * settings, which nothing here reads: its child asks. A Claude's `work` refuses what it was not given, where another
+ * CLI's is full access: `edits`, as under a chat in auto.
+ */
+export function mostAcross(opener: AgentId, child: AgentId, permission: Permission | undefined): Permission | undefined {
+  if (opener === child) return undefined;
+  if (!permission) return "ask";
+  return opener === "claude" ? MOST[MODE_OF[permission]] : permission;
+}
+
+/**
+ * Holds `payload`, a terminal opened under a chat or by another CLI's, to `most`. Its permission is always said: none
+ * would be the user's own settings of its CLI, which may ask nothing. `lowered`: it was asked to have more (a preset's,
+ * its parent's).
  */
 export function holdUnderChat(payload: TerminalPayload, most: Permission, asked: Permission | undefined): { permission: Permission; lowered: boolean } {
   const permission = asked && STRICTEST_FIRST.indexOf(asked) < STRICTEST_FIRST.indexOf(most) ? asked : most;

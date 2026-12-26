@@ -28,6 +28,7 @@ mod t3_home;
 mod tickets;
 mod toasts;
 mod tokens;
+mod vault;
 mod widget;
 mod worktrees;
 
@@ -157,6 +158,10 @@ pub fn run() {
             read_approvals(app.handle().clone());
             pty::env_path::refresh();
             spawn_scrollback_flusher(app.handle().clone());
+            app.manage(agents::model_proxy::ModelProxy::open(
+                &app.config().identifier,
+                &app.path().app_data_dir()?,
+            ));
             commands::agents::setup(app.handle())?;
             commands::pty::watch_shells(app.handle());
             commands::pty::watch_memory(app.handle());
@@ -188,6 +193,12 @@ pub fn run() {
             commands::background::import_background,
             commands::background::read_background,
             commands::background::remove_background,
+            commands::model_proxy::model_proxy_state,
+            commands::model_proxy::model_proxy_save,
+            commands::model_proxy::model_proxy_turn,
+            commands::model_proxy::model_proxy_forget,
+            commands::model_proxy::model_proxy_test,
+            commands::model_proxy::tools_signed_in,
             commands::engine::engine_start,
             chat_client::chat_client_open,
             chat_client::chat_client_gate_answer,

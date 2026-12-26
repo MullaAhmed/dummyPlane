@@ -11,7 +11,8 @@ import type { AgentInfo, Permission } from "@/ipc/pty";
 import type { InstalledExtras } from "@/ipc/subagentExtras";
 import { answer } from "@/mcp/router";
 import { NEW_MISSION } from "@/mission/mission";
-import { readLadders } from "@/mission/router";
+import { modelProxyStore } from "@/modelProxy/store";
+import { LADDER_CLIS, readLadders } from "@/mission/router";
 import { teamModel, teamRoute } from "@/mission/teamModel";
 import { buildSpawnSpec, fleetSession } from "@/nodes/terminal/launch";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
@@ -22,6 +23,7 @@ import { withWire } from "./wires";
 import { agentsStore } from "./agentsStore";
 import { geminiExtensionStore } from "./geminiExtension";
 import { noteModels } from "./modelEfforts";
+import { can } from "./capabilities";
 import { addTerminal } from "./terminals";
 
 /**
@@ -87,6 +89,7 @@ let created = 0;
 const OWN_LIST: InstalledExtras = { skills: [], mcpServers: [], plugins: [] };
 
 beforeEach(async () => {
+  modelProxyStore.setState({ proxy: null });
   codexModels = [{ id: "gpt-x", label: "X", efforts: [], defaultEffort: null }];
   installed = {};
   checks = [];
@@ -164,7 +167,7 @@ describe("a chat's sub-agent a level sends to Codex", () => {
     expect(result.isError, textOf(result)).toBeFalsy();
     expect(opened()).toMatchObject({ agent: "codex", permission, underChat: true });
     expect(buildSpawnSpec(opened(), "new").launch).toMatchObject({ permission, underChat: true });
-    expect(textOf(result).includes("never looser than the chat")).toBe(given === "work");
+    expect(textOf(result).includes("never looser than the agent that opened it")).toBe(given === "work");
   });
 
   it("is held to the stricter mode the chat takes next", async () => {
@@ -202,13 +205,71 @@ describe("a chat's sub-agent a level sends to Codex", () => {
     // Its own sub-agent, a chat too, is never looser than it, whatever its preset asks.
     expect(last).toMatchObject({ presetId: KIT.id, engine: { mode: "asks" } });
   });
+});
 
-  it("leaves a terminal's own sub-agents as they were", async () => {
-    useLadders(EXTREME_TO_CODEX);
-    await addAgent("thor", { permission: "work" });
-    await spawn({ level: "extreme" }, "thor");
-    expect(opened()).toMatchObject({ agent: "codex", permission: "work" });
-    expect(opened()).not.toHaveProperty("underChat");
+describe("what the sub-agent of another tool's agent may do unasked", () => {
+  const openedBy = async (agent: AgentInfo["id"], extra: Partial<TerminalPayload> = {}) => {
+    agentsStore.setState({ loaded: true, agents: available("claude", "codex", "gemini") });
+    geminiExtensionStore.setState({ linked: true });
+    await addAgent("ada", { agent, ...extra });
+    const result = await spawn({ level: "medium" }, "ada");
+    expect(result.isError, textOf(result)).toBeFalsy();
+    return opened();
+  };
+
+  it.each([
+    // Its own CLI's settings, which may ask for everything: the chat asks too, never auto.
+    ["codex", undefined, "asks"],
+    ["gemini", undefined, "asks"],
+    ["codex", "ask", "asks"],
+    ["codex", "edits", "edits"],
+    ["codex", "work", "auto"],
+    // As before: a Claude terminal's chats start as the person's do.
+    ["claude", undefined, "auto"],
+  ] as const)("a %s terminal with permission %s opens a chat that is in %s", async (agent, permission, mode) => {
+    expect(await openedBy(agent, permission ? { permission } : {})).toMatchObject({ agent: "claude", engine: { mode } });
+  });
+
+  // Every pair of CLIs a level can join, with each permission: what the child is held to. Never a bare Ask on Codex, which is
+  // the person's own settings there (`shell.rs`), full access perhaps: `underChat` has it written in full.
+  const LIMITS = { none: "ask", ask: "ask", edits: "edits", work: "work" } as const;
+  const PAIRS = (["claude", "codex", "gemini"] as const).flatMap((opener) =>
+    (["codex", "gemini"] as const).filter((child) => child !== opener).flatMap((child) =>
+      // A Claude's work refuses what it was not given; theirs is full access.
+      (["none", "ask", "edits", "work"] as const).map((given) => [opener, given, child, opener === "claude" && given === "work" ? "edits" : LIMITS[given]] as const),
+    ),
+  );
+  it.each(PAIRS)("a %s terminal in %s opens a %s one held to %s", async (opener, given, child, most) => {
+    useLadders({ [opener]: { moyen: { agent: child }, medium: { agent: child } } });
+    const payload = await openedBy(opener, given === "none" ? {} : { permission: given });
+    expect(payload).toMatchObject({ agent: child, permission: most, underChat: true });
+    expect(buildSpawnSpec(payload, "new").launch).toMatchObject({ permission: most, underChat: true });
+  });
+
+  it("a Claude terminal under a chat, given work by the user since, opens no Codex in full access", async () => {
+    useLadders({ claude: { moyen: { agent: "codex" }, medium: { agent: "codex" } } });
+    expect(await openedBy("claude", { underChat: true, permission: "work" })).toMatchObject({ agent: "codex", permission: "edits", underChat: true });
+  });
+
+  it("every CLI a level can go to takes a permission", () => {
+    expect(LADDER_CLIS.filter((cli) => !can(cli, "permission"))).toEqual([]);
+  });
+
+  it("one of its own CLI keeps that CLI's settings, as its opener does", async () => {
+    useLadders({ codex: { moyen: { agent: "codex", model: "gpt-x" }, medium: { agent: "codex", model: "gpt-x" } } });
+    const payload = await openedBy("codex");
+    expect(payload.agent).toBe("codex");
+    expect(payload.permission).toBeUndefined();
+  });
+
+  it("a Codex Fleet's own sub-agent asks", async () => {
+    const session = fleetSession("Fleet", { cwd: CWD, shell: "pwsh" } as never, "codex");
+    await nodesStore.getState().create("f1", { workspaceId: "w1", kind: "fleet", payload: { name: "Fleet", session } });
+    scene.push({ ...createNodeElement("fleet", { x: 0, y: 900 }), id: "f1" } as unknown as ExcalidrawElement);
+    running("f1");
+    const result = await spawn({ level: "medium" }, "f1");
+    expect(result.isError, textOf(result)).toBeFalsy();
+    expect(opened()).toMatchObject({ agent: "claude", engine: { mode: "asks" } });
   });
 });
 
@@ -274,6 +335,13 @@ describe("a level that sends the sub-agent to Codex", () => {
   it.each([
     ["Codex is not installed", () => available("claude")],
     ["Codex is found but unavailable", () => [{ id: "claude" as const, available: true }, { id: "codex" as const, available: false }]],
+    [
+      "the user's model proxy does not serve Codex",
+      () => {
+        modelProxyStore.setState({ proxy: { on: true, url: "https://gw.example", speaks: "anthropic", keySet: true, supported: true, fault: null, notServed: [{ agent: "codex", why: "" }] } });
+        return available("claude", "codex");
+      },
+    ],
   ])("3. falls back to Claude on Fable and says Codex cannot take it here when %s", async (_why, agents) => {
     useLadders(EXTREME_TO_CODEX);
     agentsStore.setState({ agents: agents() });
@@ -283,7 +351,7 @@ describe("a level that sends the sub-agent to Codex", () => {
     expect(modelOf(opened())).toBe("claude-fable-5-2");
     const text = textOf(result);
     expect(text).toContain("on Fable 5.2 (the model router's extreme level)");
-    expect(text).toContain("Its level (extreme) sends work to Codex in Settings, which cannot take it here (not installed, or without dummyPlane's tools): it opened on Claude instead, Fable 5.2.");
+    expect(text).toContain("Its level (extreme) sends work to Codex in Settings, which cannot take it here (not installed, without dummyPlane's tools, or not served by the user's model proxy): it opened on Claude instead, Fable 5.2.");
     expect(text).not.toContain("which the user sends to Codex");
     // On Claude, a chat: it has the task at once.
     expect(text).toContain("a chat on Fable 5.2");
@@ -545,8 +613,8 @@ describe("a mission's team agent keeps its CLI", () => {
     expect(teamRoute("claude", "moyen")).toEqual({ agent: "claude", model: "claude-sonnet-5-6" });
     const mission = { ...NEW_MISSION, state: "en_cours" as const };
     expect(teamModel("chef", mission, { level: "eleve" })).toBe("claude-opus-5-6");
-    // A linked Codex agent keeps Codex: Claude's ladder is not its ladder.
-    expect(teamRoute("codex", "eleve")).toEqual({ agent: "codex", model: undefined });
+    // A linked Codex agent keeps Codex, and follows Claude's ladder where the model named is Codex's own.
+    expect(teamRoute("codex", "eleve")).toEqual({ agent: "codex", model: "gpt-x" });
   });
 
   it("13b. hand_off into the running mission says its agent starts on Opus 5.6 and that a team agent keeps its CLI", async () => {

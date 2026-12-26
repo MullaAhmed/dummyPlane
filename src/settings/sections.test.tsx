@@ -24,8 +24,9 @@ import { workspacesStore } from "@/store/workspaces";
 import { LANE_TOP } from "@/shell/layout";
 import { messages } from "@/i18n";
 import { settingsMessages } from "./messages";
+import { toast } from "sonner";
 import { SettingsHost } from "./SettingsPage";
-import { openSettings, settingsPageStore } from "./settingsStore";
+import { openSettings, openSettingsAt, settingsPageStore } from "./settingsStore";
 import type { SettingsSectionId } from "./sections";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -99,7 +100,7 @@ it("holds every setting the gear menu offered, each in its section", async () =>
       "Troubleshooting…",
       "Open the logs folder",
     ],
-    agents: ["Default agent", "Sub-agents as terminals", "Stop finished agents", "Model router"],
+    agents: ["New agents run on", "Fleets run on", "Sub-agents as terminals", "Stop finished agents", "Model router"],
     // Themes: the palettes, the text's colours, then the background and the glass every palette shares.
     themes: ["Calm and Playful", "Dark and Expressive", "App text", "Terminal text", "Background", "Glass"],
   };
@@ -320,16 +321,11 @@ describe("Themes", () => {
 });
 
 describe("Agents", () => {
-  it("leaves the Fleet's agent to Settings > Fleet types, where it is a list as the Default agent's is (DS-03, NAV-06, STATE-01)", async () => {
-    expect((await show("agents")).querySelector("[data-fleet-agent]")).toBeNull();
-    // No choice saved: the list still shows the CLI in use, never a value its own question would not tick.
-    await show("fleets");
-    const row = () => document.querySelector<HTMLElement>('[data-section-content="fleets"] [data-fleet-agent]')!;
-    // The Fleets section loads on demand: its first load, on a cold cache or a busy machine, takes more than waitFor's second.
-    await vi.waitFor(() => expect(row()).not.toBeNull(), { timeout: 15_000 });
-    // In one line beside the section's tabs, named for what it is.
-    expect(row().textContent).toContain("Fleets run on");
-    const trigger = row().querySelector<HTMLElement>('[role="combobox"]')!;
+  it("keeps the Fleets' tool under Advanced, a list that shows the one in use", async () => {
+    const content = await show("agents");
+    const row = content.querySelector<HTMLElement>("[data-advanced] [data-fleet-agent]")!;
+    expect(row.textContent).toContain("Fleets run on");
+    const trigger = row.querySelector<HTMLElement>('[role="combobox"]')!;
     expect(trigger.textContent).toBe("Claude");
     await act(async () => void trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
@@ -339,9 +335,50 @@ describe("Agents", () => {
     expect(fleetAgentStore.getState().agent).toBe("codex");
     expect(saved).toContainEqual({ key: "fleet.agent", value: "codex" });
     fleetAgentStore.setState({ agent: null });
-  }, 30_000);
+  });
 
-  it("points from the Default agent to the repo's default presets, in Agent presets (NAV-02)", async () => {
+  it("folds Advanced until it is asked for, and unfolds it for a link to a row in it", async () => {
+    const content = await show("agents");
+    const toggle = content.querySelector<HTMLButtonElement>("[data-advanced] button[aria-expanded]")!;
+    const body = () => document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(toggle.textContent).toBe("Advanced");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(body().hidden).toBe(true);
+    await act(async () => openSettingsAt("agents", "[data-fleet-agent]"));
+    await vi.waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
+    expect(body().hidden).toBe(false);
+  });
+
+  it("lists the tools on this PC, each with what is its alone", async () => {
+    const content = await show("agents");
+    const tool = (id: string) => content.querySelector<HTMLElement>(`[data-advanced] [data-tool="${id}"]`)!;
+    await vi.waitFor(() => expect(tool("claude").textContent).toContain("Installed"));
+    expect(tool("claude").textContent).toContain("Accounts…");
+    expect(tool("gemini").textContent).toContain("Not installed");
+    expect(tool("gemini").querySelector("[data-tool-models]")).toBeNull();
+    expect(tool("codex").querySelector("[data-tool-models]")!.textContent).toContain("Off: it follows the models above");
+    expect(content.querySelector('[data-tool="shell"]')).toBeNull();
+  });
+
+  it("gives a tool its own models with a switch, and follows again with an Undo", async () => {
+    const content = await show("agents");
+    const models = () => content.querySelector<HTMLElement>('[data-tool-models="codex"]')!;
+    const box = () => models().querySelector<HTMLElement>('[role="switch"]')!;
+    await vi.waitFor(() => expect(models()).not.toBeNull());
+    await act(async () => box().click());
+    expect(models().textContent).toContain("Chosen below, for this tool alone");
+    expect(models().querySelectorAll("[data-level]")).toHaveLength(4);
+    const own = modelRouterStore.getState().levels.codex;
+    const done = vi.spyOn(toast, "success");
+    await act(async () => box().click());
+    expect(modelRouterStore.getState().levels).toEqual({});
+    expect(done.mock.calls[0][0]).toBe("Codex follows the models above");
+    await act(async () => (done.mock.calls[0][1] as unknown as { action: { onClick: () => void } }).action.onClick());
+    expect(modelRouterStore.getState().levels.codex).toEqual(own);
+    done.mockRestore();
+  });
+
+  it("points from New agents run on to the repo's default presets, in Agent presets (NAV-02)", async () => {
     const content = await show("agents");
     const pointer = content.querySelector<HTMLElement>('[data-setting="default-preset-pointer"]')!;
     expect(pointer.textContent).toBe("The preset new agents start from is set per project in Agent presets");
@@ -380,10 +417,10 @@ describe("Agents", () => {
     projectsStore.setState({ view, activeId });
   });
 
-  it("opens with the Default agent, \"the one you launched last\" until a CLI is fixed, and lists the CLIs with the missing ones greyed and saying why", async () => {
+  it("starts new agents on \"the one you launched last\" until a CLI is fixed, and lists the CLIs with the missing ones greyed and saying why", async () => {
     const content = await show("agents");
     const row = content.querySelector<HTMLElement>('[data-setting="default-agent"]')!;
-    expect(content.querySelector("section, [data-group]")?.textContent ?? content.textContent).toContain("Default agent");
+    expect(row.textContent).toContain("New agents run on");
     expect(row.querySelector('[role="combobox"]')!.textContent).toBe("The one you started last");
     await act(async () => void row.querySelector('[role="combobox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
@@ -427,10 +464,12 @@ describe("Agents", () => {
 });
 
 describe("Models by level, inline under the model router", () => {
-  const pickCli = (cli: string) => act(async () => document.querySelector<HTMLElement>(`[data-model-levels] [data-ladder-cli="${cli}"]`)!.click());
-  const field = (level: string) => document.querySelector<HTMLInputElement>(`[data-model-levels] [data-level="${level}"] input[data-cli="codex"]`)!;
-  const offered = () => [...document.querySelectorAll("[data-model-levels] [data-ladder-cli]")].map((item) => item.textContent);
+  const own = { agent: "codex" };
+  /** Codex with models of its own, its rows under Advanced. */
+  const codexOwn = () => act(async () => modelRouterStore.setState({ levels: { codex: { faible: own, moyen: own, eleve: own, extreme: own } } as never }));
+  const field = (level: string) => document.querySelector<HTMLInputElement>(`[data-tool-models="codex"] [data-level="${level}"] input[data-cli="codex"]`)!;
   const note = () => document.querySelector("[data-ladder-note]")?.textContent;
+  const NOTE = "Every tool follows these. The defaults are Haiku, Sonnet, Opus, Fable";
 
   /** Types `text` into a field as React reads it, then leaves the field: what saves it. */
   async function typeAndLeave(input: HTMLInputElement, text: string) {
@@ -444,7 +483,7 @@ describe("Models by level, inline under the model router", () => {
     });
   }
 
-  it("shows one agent's ladder at a time, a row per level saying what work it is: Claude's first, at its defaults", async () => {
+  it("shows one ladder, a row per level saying what work it is, at its defaults, and no tool to switch to", async () => {
     await show("agents");
     const rows = [...document.querySelectorAll<HTMLElement>("[data-model-levels] [data-level]")].map((row) => row.textContent);
     expect(rows).toEqual([
@@ -456,31 +495,23 @@ describe("Models by level, inline under the model router", () => {
     // No table, and nothing to type on Claude: its models are listed.
     expect(document.querySelector("[data-model-levels] table")).toBeNull();
     expect(document.querySelector("[data-model-levels] input")).toBeNull();
-    expect(note()).toBe("A level may open another agent; the defaults are Haiku, Sonnet, Opus, Fable");
-    await pickCli("codex");
-    expect(note()).toBe("The model used at each level. A level can also use another agent");
+    expect(document.querySelector("[data-model-levels] [data-ladder-cli]")).toBeNull();
+    expect(note()).toBe(NOTE);
+    await codexOwn();
     expect(field("faible").value).toBe("");
     expect(field("faible").placeholder).toBe("Its own");
     expect(field("faible").getAttribute("aria-label")).toBe("Codex model for the low level");
   });
 
-  it("offers a ladder for each installed CLI that takes a model, none for one that is not on this PC, and no switch for Claude alone (STATE-02)", async () => {
+  it("offers Claude's models only where Claude is the only tool", async () => {
     await show("agents");
-    expect(offered()).toEqual(["Claude", "Codex"]);
-    // Gemini found on the PATH: its ladder joins.
-    await act(async () => agentsStore.setState({ agents: AGENT_IDS.map((id) => ({ id, available: id !== "qwen" && id !== "cursor" && id !== "grok" && id !== "opencode" && id !== "aider" && id !== "ollama" })) as never, loaded: true }));
-    expect(offered()).toEqual(["Claude", "Codex", "Gemini"]);
-    // Claude alone: nothing to switch, nothing to type, and its rows list Claude's models only.
     await act(async () => agentsStore.setState({ agents: AGENT_IDS.map((id) => ({ id, available: id === "claude" })) as never, loaded: true }));
-    expect(offered()).toEqual([]);
-    expect(note()).toBe("A level may open another agent; the defaults are Haiku, Sonnet, Opus, Fable");
-    expect(document.querySelector("[data-model-levels] input")).toBeNull();
     const pick = document.querySelector<HTMLElement>('[data-model-levels] [data-level="faible"] [role="combobox"]')!;
     await act(async () => void pick.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     expect([...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.textContent)).toEqual(["Haiku 5.5", "Sonnet 5.6", "Opus 5.6", "Fable 5.2"]);
   });
 
-  it("lists a CLI's own models where it reads them, its own default first, and saves the one picked", async () => {
+  it("lists every tool's models in one list, and saves the one picked", async () => {
     mockIPC((cmd, args) => {
       if (cmd === "set_setting") saved.push(args as { key: string; value: unknown });
       if (cmd === "list_agents") return agentsFound;
@@ -491,20 +522,20 @@ describe("Models by level, inline under the model router", () => {
     projectsStore.setState({ projects: [{ id: "p1", name: "Repo", path: "D:/repo", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }], activeId: "p1" });
     try {
       await show("agents");
-      await pickCli("codex");
-      const pick = () => document.querySelector<HTMLElement>('[data-model-levels] [data-level="eleve"] [role="combobox"][data-cli="codex"]');
+      await codexOwn();
+      const pick = () => document.querySelector<HTMLElement>('[data-tool-models="codex"] [data-level="eleve"] [role="combobox"][data-cli="codex"]');
       await vi.waitFor(() => expect(pick()).not.toBeNull());
-      await vi.waitFor(() => expect(document.querySelector('[data-model-levels] [data-level="eleve"] input')).toBeNull());
-      expect(pick()!.textContent).toBe("Its own default");
-      expect(pick()!.getAttribute("aria-label")).toBe("Agent and model for Codex's high level");
+      await vi.waitFor(() => expect(document.querySelector('[data-tool-models="codex"] [data-level="eleve"] input')).toBeNull());
+      expect(pick()!.textContent).toBe("Codex's default");
+      expect(pick()!.getAttribute("aria-label")).toBe("Codex's model for the high level");
       await act(async () => void pick()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-      // Every installed agent's models, by agent: Claude's four, then Codex's own default and its list.
-      expect([...document.querySelectorAll<HTMLElement>('[data-slot="select-label"]')].map((label) => label.textContent)).toEqual(["Claude", "Codex"]);
+      // One flat list, no tool heading: Claude's four, then Codex's default and its list.
+      expect(document.querySelector('[data-slot="select-label"]')).toBeNull();
       const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-      expect(options.map((option) => option.textContent)).toEqual(["Haiku 5.5", "Sonnet 5.6", "Opus 5.6", "Fable 5.2", "Its own default", "GPT-6-Sol"]);
+      expect(options.map((option) => option.textContent)).toEqual(["Haiku 5.5", "Sonnet 5.6", "Opus 5.6", "Fable 5.2", "Codex's default", "GPT-6-Sol"]);
       await act(async () => options[5].click());
-      expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: { agent: "codex", model: "gpt-6-sol" } } });
-      expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { codex: { eleve: "gpt-6-sol" } } });
+      expect(modelRouterStore.getState().levels.codex?.eleve).toEqual({ agent: "codex", model: "gpt-6-sol" });
+      expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { codex: { faible: own, moyen: own, eleve: "gpt-6-sol", extreme: own } } });
       expect(pick()!.textContent).toBe("GPT-6-Sol");
     } finally {
       projectsStore.setState({ projects: [], activeId: null });
@@ -513,7 +544,7 @@ describe("Models by level, inline under the model router", () => {
 
   it("states the rule of a model name only once a field broke it", async () => {
     await show("agents");
-    await pickCli("codex");
+    await codexOwn();
     expect(document.querySelector("[data-model-rule]")).toBeNull();
     await typeAndLeave(field("moyen"), "gpt mid; rm");
     expect(document.querySelector("[data-model-rule]")?.textContent).toContain("never a Claude model");
@@ -524,32 +555,33 @@ describe("Models by level, inline under the model router", () => {
 
   it("saves a typed model when its field is left, and refuses one its command line would not take", async () => {
     await show("agents");
-    await pickCli("codex");
+    await codexOwn();
     // The rule of a name is said where it was broken, not under every ladder.
-    expect(document.querySelector("[data-model-levels]")!.textContent).not.toContain("Not a model name");
+    const rows = () => document.querySelector('[data-tool-models="codex"]')!;
+    expect(rows().textContent).not.toContain("Not a model name");
     expect(field("eleve").getAttribute("aria-describedby")).toBeNull();
     await typeAndLeave(field("eleve"), " gpt-big ");
-    expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: { agent: "codex", model: "gpt-big" } } });
+    expect(modelRouterStore.getState().levels.codex?.eleve).toEqual({ agent: "codex", model: "gpt-big" });
     expect(field("eleve").value).toBe("gpt-big");
-    expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { codex: { eleve: "gpt-big" } } });
+    expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { codex: { faible: own, moyen: own, eleve: "gpt-big", extreme: own } } });
     await typeAndLeave(field("moyen"), "gpt mid; rm");
     expect(field("moyen").getAttribute("aria-invalid")).toBe("true");
     // Not by its colour alone: the error's octagon stands in the field, and leaves with the refusal.
     expect(field("moyen").parentElement?.querySelector("[data-refused]")).not.toBeNull();
     expect(field("eleve").parentElement?.querySelector("[data-refused]")).toBeNull();
     // And in words, spoken: a line under the rows names the field.
-    expect([...document.querySelectorAll("[data-model-levels] [role='alert']")].map((line) => line.textContent)).toEqual([
+    expect([...rows().querySelectorAll("[role='alert']")].map((line) => line.textContent)).toEqual([
       "Could not keep Codex's model for the medium level",
     ]);
-    expect(document.querySelector("[data-model-levels]")!.textContent).toContain("Not a model name: letters, digits and - . _ [ ], 64 at most");
-    expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: { agent: "codex", model: "gpt-big" } } });
+    expect(rows().textContent).toContain("Not a model name: letters, digits and - . _ [ ], 64 at most");
+    expect(modelRouterStore.getState().levels.codex?.moyen).toEqual(own);
     await typeAndLeave(field("moyen"), "gpt-mid");
     expect(field("moyen").hasAttribute("aria-invalid")).toBe(false);
     expect(field("moyen").parentElement?.querySelector("[data-refused]")).toBeNull();
-    expect(document.querySelector("[data-model-levels] [role='alert']")).toBeNull();
+    expect(rows().querySelector("[role='alert']")).toBeNull();
     await typeAndLeave(field("moyen"), "");
     await typeAndLeave(field("eleve"), "");
-    expect(modelRouterStore.getState().levels).toEqual({});
+    expect(modelRouterStore.getState().levels).toEqual({ codex: { faible: own, moyen: own, eleve: own, extreme: own } });
   });
 
   /** Opens a level's list and clicks the option whose words are `text`, in the group of `agent` when given. */
@@ -592,16 +624,16 @@ describe("Models by level, inline under the model router", () => {
       await choose("extreme", "GPT-6-Sol", "codex");
       expect(modelRouterStore.getState().levels).toEqual({ claude: { extreme: { agent: "codex", model: "gpt-6-sol" } } });
       expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { claude: { extreme: { agent: "codex", model: "gpt-6-sol" } } } });
-      expect(shown("extreme")).toBe("Codex · GPT-6-Sol");
+      expect(shown("extreme")).toBe("GPT-6-Sol");
       // Gemini lists none: picked by its name, its model typed under the list.
-      await choose("extreme", "Its own default", "gemini");
+      await choose("extreme", "Gemini's default", "gemini");
       expect(modelRouterStore.getState().levels).toEqual({ claude: { extreme: { agent: "gemini" } } });
-      expect(shown("extreme")).toBe("Gemini · Its own default");
+      expect(shown("extreme")).toBe("Gemini's default");
       const gemini = document.querySelector<HTMLInputElement>('[data-model-levels] [data-level="extreme"] input[data-cli="gemini"]')!;
       expect(gemini.getAttribute("aria-label")).toBe("Gemini model for the extreme level");
       await typeAndLeave(gemini, "gemini-x");
       expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { claude: { extreme: { agent: "gemini", model: "gemini-x" } } } });
-      expect(shown("extreme")).toBe("Gemini · gemini-x");
+      expect(shown("extreme")).toBe("gemini-x");
       // A Claude name is never another CLI's model.
       await typeAndLeave(gemini, "opus");
       expect(gemini.getAttribute("aria-invalid")).toBe("true");
@@ -623,12 +655,14 @@ describe("Models by level, inline under the model router", () => {
     try {
       await show("agents");
       await act(async () => agentsStore.setState({ agents: agentsFound as never, loaded: true }));
-      // Gemini is not on this PC: its group stays while a level names it, marked.
-      expect(shown("eleve")).toBe("Gemini · gemini-x");
-      await vi.waitFor(() => expect(shown("extreme")).toBe("Codex · gpt-old"));
+      // Gemini is not on this PC: its model stays in the list while a level names it, marked.
+      expect(shown("eleve")).toBe("gemini-x");
+      await vi.waitFor(() => expect(shown("extreme")).toBe("gpt-old"));
       await act(async () => void document.querySelector<HTMLElement>('[data-model-levels] [data-level="extreme"] [role="combobox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
       await vi.waitFor(() => expect([...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.textContent)).toContain("gpt-old, no longer listed"));
-      expect([...document.querySelectorAll<HTMLElement>('[data-slot="select-label"]')].map((label) => label.textContent)).toEqual(["Claude", "Codex", "Gemini, not installed"]);
+      await act(async () => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+      await act(async () => void document.querySelector<HTMLElement>('[data-model-levels] [data-level="eleve"] [role="combobox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+      await vi.waitFor(() => expect([...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.textContent)).toContain("gemini-x, Gemini not installed"));
     } finally {
       projectsStore.setState({ projects: [], activeId: null });
     }

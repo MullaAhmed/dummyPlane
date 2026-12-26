@@ -58,14 +58,13 @@ export async function newFleetSession(name: string, workspaceId: string | null):
 }
 
 /**
- * A fleet runs on the CLI the user chose for it (asked before the first one, when there is a choice):
+ * A fleet runs on the CLI the user chose for it, else the first installed one that can (`ensureFleetAgent`):
  * without it installed, nothing is created. The toast names that CLI when another that can carry a Fleet is
  * installed; with none installed it says so, since `fleetAgent` then falls back to Claude, which would send a
  * machine that has only Gemini to install Claude as if nothing else could do.
  */
 export async function refusedWithoutItsCli(): Promise<boolean> {
   const agent = await ensureFleetAgent();
-  if (agent === null) return true;
   if (await agentInstalled(agent)) return false;
   const t = messages(fleetMessages).agent;
   const capable = await Promise.all(FLEET_CAPABLE.map((id) => agentInstalled(id)));

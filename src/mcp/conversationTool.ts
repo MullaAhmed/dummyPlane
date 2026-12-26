@@ -1,4 +1,4 @@
-import { effectivePermission } from "@/agents/spawn";
+import { effectivePermission, modeUnder } from "@/agents/spawn";
 import { ceilingOf } from "@/engine/chatMode";
 import { conversations, openConversation, type Conversation, type ConversationTarget } from "@/engine/conversations";
 import { connected } from "@/engine/sessions";
@@ -6,7 +6,6 @@ import { t3HomeState } from "@/ipc/links";
 import { showHomeThread } from "@/links/homeThread";
 import { ownerOf } from "@/links/resolve";
 import { parseLink } from "@/links/t3Link";
-import { MODE_OF_PERMISSION } from "@/engine/launchChat";
 import { messages } from "@/i18n";
 import type { ChatMode } from "@/nodes/types";
 import { sceneAccess } from "@/agents/sceneAccess";
@@ -55,7 +54,7 @@ async function ceilingOfAgent(nodeId: string): Promise<ChatMode> {
   if (!payload) return "asks";
   if (payload.engine) return ceilingOf(nodeId);
   const permission = await effectivePermission(nodeId, payload);
-  return permission ? MODE_OF_PERMISSION[permission] : "auto";
+  return modeUnder(permission, payload.agent);
 }
 
 /** Right of the agent, at its height: the card finds the free spot nearest it. */

@@ -13,9 +13,6 @@ type Story = StoryObj<typeof meta>;
 /** As a row of a form. */
 export const Row: Story = {};
 
-/** In one line, at the right of a section's tabs. */
-export const Inline: Story = { args: { inline: true } };
-
 /** The list open, with only Claude Code installed: the others are greyed and say why. */
 export const OnlyClaudeInstalled: Story = {
   parameters: withFixtures({ ipc: { list_agents: AGENT_IDS.map((id) => ({ id, available: id === "claude" })) } }),

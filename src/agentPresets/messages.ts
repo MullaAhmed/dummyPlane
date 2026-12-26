@@ -133,6 +133,7 @@ export const agentPresetsMessages = defineMessages({
   general: {
     name: "Name",
     nameHint: "Sub-agents can ask for it by this name",
+    advanced: "Advanced",
     agent: "Runs on",
     // Under the agent: a preset runs on one CLI, and the model and effort are that CLI's.
     agentHint: "Changing it clears the model and effort",

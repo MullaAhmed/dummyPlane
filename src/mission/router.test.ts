@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cliRouted, ladderDefault, LEVELS, MODEL_CHOICES, modelLabel, readCliModel, readLadders, readLevel, readModelFor, routeLevel, withRung, writtenLadders, type Ladders } from "./router";
+import { cliRouted, effectiveRung, hasOwnLadder, ladderDefault, LEVELS, MODEL_CHOICES, modelLabel, readCliModel, readLadders, readLevel, readModelFor, routeLevel, withRung, writtenLadders, type Ladders } from "./router";
 
 describe("the model router", () => {
   it("gives each level of difficulty its model", () => {
@@ -98,7 +98,6 @@ describe("the ladders the user sets", () => {
     ["a bad model id", { codex: { faible: "gpt 5", moyen: { agent: "codex", model: "gpt;rm" } } }],
     ["a Claude name sent to another agent", { claude: { extreme: { agent: "codex", model: "claude-opus-5-6" } } }],
     ["an unknown level", { codex: { huge: "gpt-x" }, claude: { autre: { agent: "codex", model: "gpt-x" } } }],
-    ["the bare agent on its own ladder (only the default)", { codex: { faible: { agent: "codex" } } }],
     ["Claude's own default model for its level", { claude: { eleve: "claude-opus-5-6" } }],
     ["Claude's own default model, as an object", { claude: { extreme: { agent: "claude", model: "claude-fable-5-2" }, faible: { agent: "claude" } } }],
     ["a ladder that is no map", { codex: "gpt", claude: ["claude-sonnet-5-6"] }],
@@ -107,6 +106,12 @@ describe("the ladders the user sets", () => {
     ["a text", "gpt-mini"],
   ])("drops %s", (_name, raw) => {
     expect(readLadders(raw)).toEqual({});
+  });
+
+  it("keeps the bare agent on another tool's own ladder, and writes it back", () => {
+    const ladders = readLadders({ codex: { faible: { agent: "codex" } } });
+    expect(ladders).toEqual({ codex: { faible: { agent: "codex" } } });
+    expect(writtenLadders(ladders)).toEqual({ codex: { faible: { agent: "codex" } } });
   });
 
   it("keeps what is readable beside what is dropped", () => {
@@ -124,20 +129,40 @@ describe("the ladders the user sets", () => {
     // A rung that says only the default, or none, clears it; the last rung of a ladder takes the ladder with it.
     expect(withRung(sent, "claude", "extreme", { agent: "claude", model: "claude-fable-5-2" })).toEqual(base);
     expect(withRung(sent, "claude", "extreme", undefined)).toEqual(base);
-    expect(withRung(base, "codex", "faible", { agent: "codex" })).toEqual({});
+    // On another ladder the bare agent says "its own default, not the shared model": kept.
+    expect(withRung(base, "codex", "faible", { agent: "codex" })).toEqual({ codex: { faible: { agent: "codex" } } });
   });
 });
 
 describe("routing a level", () => {
   const SEND_EXTREME: Ladders = { claude: { extreme: { agent: "codex", model: "gpt-x" } } };
 
-  it("gives Claude's work Claude's model for the level, and Codex's work none, by default", () => {
+  it("gives Claude's work Claude's model for the level, and has a tool with no rung stored follow it", () => {
     expect(routeLevel("claude", "faible", {})).toEqual({ agent: "claude", model: "claude-haiku-5-5" });
     expect(routeLevel("claude", "extreme", {})).toEqual({ agent: "claude", model: "claude-fable-5-2" });
-    const codex = routeLevel("codex", "extreme", {});
-    expect(codex.agent).toBe("codex");
-    expect(codex.model).toBeUndefined();
-    expect(codex.fell).toBeUndefined();
+    expect(routeLevel("codex", "extreme", {})).toEqual({ agent: "claude", model: "claude-fable-5-2" });
+    // The shared rung names a tool's model: that tool's work takes it.
+    expect(routeLevel("codex", "extreme", SEND_EXTREME, { fixed: true })).toEqual({ agent: "codex", model: "gpt-x" });
+    expect(routeLevel("gemini", "extreme", SEND_EXTREME)).toEqual({ agent: "codex", model: "gpt-x" });
+    expect(hasOwnLadder("codex", SEND_EXTREME)).toBe(false);
+    expect(effectiveRung("codex", "extreme", SEND_EXTREME)).toEqual({ agent: "codex", model: "gpt-x" });
+  });
+
+  it("keeps work that cannot change tool, or whose tool is missing, on its own default, saying so only for a level the person set", () => {
+    // A mere default set aside: nothing to tell.
+    expect(routeLevel("codex", "eleve", {}, { fixed: true })).toEqual({ agent: "codex", model: undefined });
+    expect(routeLevel("codex", "eleve", {}, { canRun: () => false })).toEqual({ agent: "codex", model: undefined });
+    const set: Ladders = { claude: { eleve: { agent: "claude", model: "claude-sonnet-5-6" } } };
+    expect(routeLevel("codex", "eleve", set, { fixed: true }).fell).toEqual({ rung: { agent: "claude", model: "claude-sonnet-5-6" }, why: "fixed" });
+    expect(routeLevel("codex", "eleve", set, { canRun: () => false }).fell?.why).toBe("missing");
+  });
+
+  it("leaves a tool with any rung stored its own ladder, as a saved setup had it", () => {
+    const old = readLadders({ codex: { faible: "gpt-mini" } });
+    expect(hasOwnLadder("codex", old)).toBe(true);
+    expect(routeLevel("codex", "faible", old)).toEqual({ agent: "codex", model: "gpt-mini" });
+    expect(routeLevel("codex", "extreme", old)).toEqual({ agent: "codex", model: undefined });
+    expect(routeLevel("gemini", "extreme", old)).toEqual({ agent: "claude", model: "claude-fable-5-2" });
   });
 
   it("takes a model of the work's own CLI the ladder names, and the default on the other levels", () => {

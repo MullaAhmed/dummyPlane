@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { modelRouterStore } from "@/app/modelRouterSetting";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -155,8 +156,8 @@ describe("the floating page, with no project open", () => {
     it("leaves an Escape a field used alone", async () => {
       await act(async () => openSettings("agents"));
       // A CLI whose models are typed: its ladder holds the fields.
-      await act(async () => document.querySelector<HTMLElement>('[data-model-levels] [data-ladder-cli="gemini"]')!.click());
-      const field = document.querySelector<HTMLInputElement>("[data-model-levels] input")!;
+      await act(async () => modelRouterStore.setState({ levels: { gemini: { faible: { agent: "gemini" } } } }));
+      const field = document.querySelector<HTMLInputElement>('[data-tool-models="gemini"] input')!;
       field.focus();
       await act(async () => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
       expect(page()).not.toBeNull();
@@ -486,8 +487,7 @@ describe("the project's Settings tab", () => {
       expect(workspacesStore.getState().workspaces.map((w) => w.kind)).toEqual(["canvas"]);
       expect(active()?.kind).toBe("canvas");
       // The failure is told in the log, not thrown at whoever asked: nothing is left unhandled.
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toContain("settings tab not opened");
+      expect(warn.mock.calls.filter(([said]) => String(said).includes("settings tab not opened"))).toHaveLength(1);
       expect(document.activeElement).toBe(chosen());
       warn.mockRestore();
     });

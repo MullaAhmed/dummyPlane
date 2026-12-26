@@ -188,9 +188,9 @@ it (`app_bridge/acts.rs`), the window does it (`src/leader/acts/`), the page ask
 
 Counted on 518a068e, tests and stories left out.
 
-### Commands: 274 registered (`src-tauri/src/lib.rs`)
+### Commands: 280 registered (`src-tauri/src/lib.rs`)
 
-As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted: `web_access_reach` and `app_bridge_say`; and 7 of stage 8, the window kept running. Four went with the T3 links' settings, three with the engine's removal.
+As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted: `web_access_reach` and `app_bridge_say`; and 7 of stage 8, the window kept running. Four went with the T3 links' settings, three with the engine's removal. Six came with the model proxy.
 
 | Group | Count | What happens |
 |---|---|---|
@@ -198,12 +198,12 @@ As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted:
 | Changes the window does not hold in memory | 22 | Over the socket, with *Whole app*: commit, push, switch branch, save a file, a note, a fact or a skill, turn Full auto **off**. 15 are built (`app_bridge/changes.rs`); boards kept with GitHub (3) and the Library's (4) wait |
 | Needs adapting | 8 | `pty_attach`, `pty_write`, `pty_send_text`, `pty_interrupt`, `pty_resize`, `save_pasted_image`, and the two that open the chat page |
 | The window's own | 92 | Never called by a browser: saves, projects and tabs, missions, engine kits, tool replies and the reads that answer agents' tools or need what the window knows (what is at work), those of the Library, `pty_spawn`, `pty_kill`. What a person may want of them is an act |
-| Never remotely | 36 | Below |
+| Never remotely | 42 | Below |
 | Makes no sense in a browser | 46 | Built-in browser (23), the window kept running and the start at sign-in (7), corner widget (6), Windows toasts (5), links from Windows (1), opening a folder (2), background picture (2) |
 
 **Never remotely**, whatever the rights: turning Full auto on (it asks in a native dialog, `full_auto.rs:167`); web
 access itself (6); approving, taking back or running what the Library holds (7), and its export and import (4); installing
-plugins; accounts and logins (5); the link to a T3 home (4); Codex's guard; approving a worktree's
+plugins; accounts and logins (5); the link to a T3 home (4); Codex's guard; the model proxy and which tools are signed in (6); approving a worktree's
 setup commands; removing worktrees or scratch files and changing those rules (5); updating the app. **The delete guard's
 questions** stay in the app's window, as today (`src/engine/clientGate.ts:184`). An agent's ordinary approvals and
 questions are answered from any browser, as in T3 Code: the first answer counts, a later one is told so.

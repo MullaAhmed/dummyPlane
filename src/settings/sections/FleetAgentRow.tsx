@@ -7,16 +7,13 @@ import { fleetMessages } from "@/fleet/messages";
 import { useMessages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { settingsMessages } from "../messages";
-import { InlinePick, SettingRow } from "../parts";
+import { SettingRow } from "../parts";
 
 /**
- * The CLI the Fleet runs on, in Settings > Fleet types: a list to choose from, as the Default agent's is (the Settings
- * audit of 2026-12-11, DS-03, NAV-06, STATE-01). It was a word beside a "Change…" button, in the Agents section, that
- * opened a dialog with nothing picked while the row said "Claude": the list shows the CLI in use as its value, and a
- * CLI that cannot carry a Fleet stays listed, greyed by its ink, saying why in a few words (the question asked before
- * a first Fleet, `FleetAgentDialog`, keeps the whole reason).
+ * The tool Fleets run on, under Agents › Advanced: the list shows the one in use, and a tool that cannot carry a Fleet
+ * stays listed, greyed by its ink, saying why in a few words.
  */
-export function FleetAgentRow({ inline = false }: { inline?: boolean }) {
+export function FleetAgentRow() {
   const s = useMessages(settingsMessages);
   const t = useMessages(fleetMessages).agent;
   const agents = useAgents((state) => state.agents);
@@ -28,16 +25,14 @@ export function FleetAgentRow({ inline = false }: { inline?: boolean }) {
     if (!agentsStore.getState().loaded) void agentsStore.getState().load().catch(() => undefined);
   }, []);
   const installed = (id: AgentId) => !known || agents.some((info) => info.id === id && info.available);
-  // `inline`: in one line beside the section's tabs, its name saying what it is, its hint for a screen reader.
-  const Row = inline ? InlinePick : SettingRow;
   return (
-    <Row
+    <SettingRow
       data-fleet-agent=""
-      label={inline ? s.fleetAgentInline : s.fleetAgent}
+      label={s.fleetAgent}
       hint={s.hints.fleetAgent}
       control={({ id, describedBy }) => (
         <Select value={current} onValueChange={(next) => void setFleetAgent(next as AgentId)}>
-          <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className={inline ? "w-40" : "w-56"}>
+          <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className="w-56">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -269,6 +269,13 @@ const NEVER: &[&str] = &[
     "t3_home_ticket",
     "t3_home_environment_id",
     "set_codex_guard",
+    // The person's model proxy: its address, its key, its test and its switch
+    "model_proxy_state",
+    "model_proxy_save",
+    "model_proxy_turn",
+    "model_proxy_forget",
+    "model_proxy_test",
+    "tools_signed_in",
     // A project's own commands, and what removes files
     "worktrees_approve_setup",
     "worktrees_remove",

@@ -5,12 +5,11 @@ import { isAvailable, useAgents } from "@/agents/agentsStore";
 import { listsModels, noteModels } from "@/agents/modelEfforts";
 import { setRung, useModelRouter } from "@/app/modelRouterSetting";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMessages } from "@/i18n";
 import { agentModels, type ModelChoice } from "@/ipc/agentModels";
 import { cn } from "@/lib/utils";
-import { ladderDefault, LADDER_CLIS, LEVEL_KEYS, MODEL_CHOICES, modelLabel, type LadderCli, type Level } from "@/mission/router";
+import { effectiveRung, ladderDefault, LADDER_CLIS, LEVEL_KEYS, MODEL_CHOICES, modelLabel, type LadderCli, type Level } from "@/mission/router";
 import { shellMessages } from "@/shell/messages";
 import { useActiveFolder } from "@/store/workspaceFolder";
 import { SETTING_HINT } from "./parts";
@@ -57,33 +56,52 @@ function useModelLists(agents: readonly LadderCli[], cwd: string): Lists {
 }
 
 /**
- * "Models by level", in the Settings page's Agents section: what each level of the router opens, one agent's ladder at
- * a time, a row per level saying what work the level is. The ladder is the CLI the work would run on (a sub-agent's
- * spawner's, a mission's team's), so each CLI keeps its own: a mission's team and a linked agent never change CLI. At
- * each row's right, one list of every installed agent's models, by agent: Claude's four, a CLI's own where it lists them
- * (its own default first), and a CLI that lists none by its name, its model typed in a field under the list. A level may
- * so open another agent than the ladder's (hard work to Codex, say): the list then says "Codex · GPT-6-Sol". The
- * defaults stay: Claude's ladder starts at LEVELS' four, another CLI's at its own model; picking a default stores
- * nothing. A choice whose agent is no longer installed, or whose model its CLI no longer lists, stays in the list,
- * marked, while the router falls back (`@/mission/router` routeLevel). A typed model its command line would refuse is
- * not kept, and says so as the Notes page's bad name does: its field outlined in danger and marked with the error's
- * octagon, never by its colour alone, and a line under the rows in danger, an alert a screen reader speaks.
+ * "Models by level", in the Settings page's Agents section: what each level of the router opens, a row per level saying
+ * what work the level is. One ladder, Claude's, which every tool follows (docs/design/one-setup.md); a tool given models
+ * of its own edits them under Advanced (`LadderRows`).
  */
 export function ModelLevels() {
   const t = useMessages(shellMessages).modelLevels;
   const on = useModelRouter((s) => s.on);
-  const ladders = useModelRouter((s) => s.levels);
   const title = useId();
+  return (
+    <section data-model-levels aria-labelledby={title} className="flex flex-col gap-2">
+      <h5 id={title} className="text-(length:--text-ui) leading-5 font-medium text-dp-text">
+        {t.title}
+      </h5>
+      <p data-ladder-note className={SETTING_HINT}>
+        {t.claudeNote}
+      </p>
+      {/* Off, the ladder still holds: a level picks under a node whose switch is on. Said apart, with the info mark. */}
+      {!on && (
+        <p data-router-off className={cn("flex items-start gap-1.5", SETTING_HINT)}>
+          <Info aria-hidden className="size-4 shrink-0 text-dp-accent-ink" />
+          {t.off}
+        </p>
+      )}
+      <LadderRows cli="claude" />
+    </section>
+  );
+}
+
+/**
+ * The rows of one ladder, edited in place. At each row's right, one list of every installed tool's models: Claude's
+ * four, another tool's own where it lists them (its default first), and a tool that lists none by its default, its model
+ * typed in a field under the list. A level may so open another tool. A choice whose tool is no longer installed, or
+ * whose model its tool no longer lists, stays in the list, marked, while the router falls back (`@/mission/router`
+ * routeLevel). A typed model its command line would refuse is not kept, and says so as the Notes page's bad name does:
+ * its field outlined in danger and marked with the error's octagon, never by its colour alone, and a line under the
+ * rows in danger, an alert a screen reader speaks.
+ */
+export function LadderRows({ cli }: { cli: LadderCli }) {
+  const t = useMessages(shellMessages).modelLevels;
+  const ladders = useModelRouter((s) => s.levels);
   const format = useId();
-  // Only the CLIs found on this PC: a ladder for one that is not there would route nothing. Not looked for yet, or
-  // none found: every one.
+  // Only the CLIs found on this PC. Not looked for yet, or none found: every one.
   const found = useAgents((s) => (s.loaded && s.agents.length > 0 ? s.agents : null));
-  const installed = (cli: LadderCli) => found === null || isAvailable(found, cli);
-  const clis = LADDER_CLIS.filter(installed);
-  const [picked, setPicked] = useState<LadderCli>("claude");
-  const cli = clis.includes(picked) ? picked : (clis[0] ?? "claude");
-  // The agents a level of this ladder can open: the installed ones, and one a level still names though it is gone.
-  const named = LEVEL_KEYS.map((level) => ladders[cli]?.[level]?.agent).filter((agent): agent is LadderCli => agent !== undefined);
+  const installed = (agent: LadderCli) => found === null || isAvailable(found, agent);
+  // The tools a level of this ladder can open: the installed ones, and one a level still names though it is gone.
+  const named = LEVEL_KEYS.map((level) => effectiveRung(cli, level, ladders).agent);
   const offered = LADDER_CLIS.filter((agent) => installed(agent) || named.includes(agent));
   // The lists are the CLIs' own, read where their terminals would start; no project open, no list: a field takes a name.
   const cwd = useActiveFolder().folder;
@@ -103,32 +121,7 @@ export function ModelLevels() {
     });
   }, []);
   return (
-    <section data-model-levels aria-labelledby={title} className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h5 id={title} className="min-w-0 flex-1 text-(length:--text-ui) leading-5 font-medium text-dp-text">
-          {t.title}
-        </h5>
-        {/* One agent's ladder at a time: with a single agent there is nothing to switch. */}
-        {clis.length > 1 && (
-          <ToggleGroup type="single" variant="choice" size="xs" aria-label={t.agent} value={cli} onValueChange={(next) => next && setPicked(next as LadderCli)}>
-            {clis.map((id) => (
-              <ToggleGroupItem key={id} value={id} data-ladder-cli={id}>
-                {AGENTS[id].label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        )}
-      </div>
-      <p data-ladder-note className={SETTING_HINT}>
-        {cli === "claude" ? t.claudeNote : t.description}
-      </p>
-      {/* Off, the ladder still holds: a level picks under a node whose switch is on. Said apart, with the info mark. */}
-      {!on && (
-        <p data-router-off className={cn("flex items-start gap-1.5", SETTING_HINT)}>
-          <Info aria-hidden className="size-4 shrink-0 text-dp-accent-ink" />
-          {t.off}
-        </p>
-      )}
+    <div data-ladder={cli} className="flex flex-col gap-2">
       <ul className="flex flex-col divide-y divide-dp-line">
         {LEVEL_KEYS.map((level) => (
           <li key={level} data-level={level} className="flex min-h-10 items-center gap-3 py-1.5">
@@ -143,7 +136,7 @@ export function ModelLevels() {
       {LEVEL_KEYS.filter((level) => refused.has(`${cli}:${level}`)).map((level) => (
         <p key={level} role="alert" data-not-kept className="flex items-start gap-1.5 text-(length:--text-ui) leading-5 text-pretty text-dp-danger">
           <OctagonAlert aria-hidden className="size-4 shrink-0" />
-          {t.notKept(AGENTS[ladders[cli]?.[level]?.agent ?? cli].label, t.levels[level].toLowerCase())}
+          {t.notKept(AGENTS[effectiveRung(cli, level, ladders).agent].label, t.levels[level].toLowerCase())}
         </p>
       ))}
       {/* The rule of a model name, said once a field has broken it: not before, a line nobody needed. */}
@@ -152,7 +145,7 @@ export function ModelLevels() {
           {t.format}
         </p>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -167,18 +160,19 @@ interface RungProps {
 }
 
 /**
- * One level of a ladder: a list of every offered agent's models, by agent, and, for an agent whose models are not listed
- * (Gemini; Codex with no project open), a field under it for the model typed. What Settings holds, edited in place.
+ * One level of a ladder: a list of every offered tool's models, and, for a tool whose models are not listed (Gemini;
+ * Codex with no project open), a field under it for the model typed.
  */
 function Rung({ ladder, level, offered, installed, lists, describedBy, onRefused }: RungProps) {
   const t = useMessages(shellMessages).modelLevels;
-  const rung = useModelRouter((s) => s.levels[ladder]?.[level]);
-  const target = rung?.agent ?? ladder;
-  const model = rung?.model ?? ladderDefault(target, level);
-  // A choice's words: a listed model by its list's label, Claude's by its own, else its name; none, the agent's own default.
-  const named = (agent: LadderCli, id: string | undefined) => (id === undefined ? t.ownDefault : (lists[agent]?.find((choice) => choice.id === id)?.label ?? modelLabel(id)));
-  const shown = target === ladder ? named(target, model) : t.across(AGENTS[target].label, named(target, model));
+  const ladders = useModelRouter((s) => s.levels);
+  const rung = effectiveRung(ladder, level, ladders);
+  const target = rung.agent;
+  const model = rung.model ?? ladderDefault(target, level);
+  // A choice's words: a listed model by its list's label, Claude's by its own, else its name; none, the tool's default.
+  const shown = model === undefined ? t.ownDefault(AGENTS[target].label) : (lists[target]?.find((choice) => choice.id === model)?.label ?? modelLabel(model));
   const typed = target !== "claude" && !lists[target];
+  const name = t.levels[level].toLowerCase();
   return (
     <span className="flex w-48 shrink-0 flex-col gap-1">
       <Select
@@ -188,16 +182,15 @@ function Rung({ ladder, level, offered, installed, lists, describedBy, onRefused
           if (chosen) void setRung(ladder, level, chosen);
         }}
       >
-        <SelectTrigger size="sm" data-cli={target} aria-label={t.levelPick(AGENTS[ladder].label, t.levels[level].toLowerCase())} className="w-full">
+        <SelectTrigger size="sm" data-cli={target} aria-label={ladder === "claude" ? t.levelPick(name) : t.levelPickOwn(AGENTS[ladder].label, name)} className="w-full">
           <SelectValue>{shown}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {offered.map((agent) => (
             <SelectGroup key={agent} data-agent={agent}>
-              <SelectLabel>{installed(agent) ? AGENTS[agent].label : t.notInstalled(AGENTS[agent].label)}</SelectLabel>
               {choicesOf(agent, agent === target ? model : undefined, lists[agent], t).map((choice) => (
                 <SelectItem key={choice.value} value={choice.value}>
-                  {choice.label}
+                  {installed(agent) ? choice.label : t.notInstalled(choice.label, AGENTS[agent].label)}
                 </SelectItem>
               ))}
             </SelectGroup>
@@ -210,17 +203,18 @@ function Rung({ ladder, level, offered, installed, lists, describedBy, onRefused
 }
 
 /**
- * The choices of one agent in a level's list: Claude's four models; a CLI's own default then its listed models; one that
- * lists none, a single choice (its model then typed in the field), named by what is typed. `held`: the model the level
- * holds on that agent, kept as a choice when it is no longer offered, so the list never shows blank.
+ * The choices of one tool in a level's list: Claude's four models; another tool's default then its listed models; one
+ * that lists none, a single choice (its model then typed in the field), named by what is typed. `held`: the model the
+ * level holds on that tool, kept as a choice when it is no longer offered, so the list never shows blank.
  */
 function choicesOf(agent: LadderCli, held: string | undefined, listed: readonly ModelChoice[] | undefined, t: (typeof shellMessages)["modelLevels"]): { value: string; label: string }[] {
   if (agent === "claude") {
     const known = MODEL_CHOICES.map((choice) => ({ value: valueOf(agent, choice.model), label: choice.modelLabel }));
     return held && !MODEL_CHOICES.some((choice) => choice.model === held) ? [...known, { value: valueOf(agent, held), label: modelLabel(held) }] : known;
   }
-  if (!listed) return [{ value: valueOf(agent, held), label: held ?? t.ownDefault }];
-  const choices = [{ value: valueOf(agent, undefined), label: t.ownDefault }, ...listed.map((choice) => ({ value: valueOf(agent, choice.id), label: choice.label }))];
+  const own = t.ownDefault(AGENTS[agent].label);
+  if (!listed) return [{ value: valueOf(agent, held), label: held ?? own }];
+  const choices = [{ value: valueOf(agent, undefined), label: own }, ...listed.map((choice) => ({ value: valueOf(agent, choice.id), label: choice.label }))];
   return held && !listed.some((choice) => choice.id === held) ? [...choices, { value: valueOf(agent, held), label: t.unlisted(held) }] : choices;
 }
 

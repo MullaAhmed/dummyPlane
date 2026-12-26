@@ -12,6 +12,7 @@ pub mod github;
 pub mod library;
 pub mod memory;
 pub mod mission;
+pub mod model_proxy;
 pub mod notes;
 pub mod output_image;
 pub mod paste;

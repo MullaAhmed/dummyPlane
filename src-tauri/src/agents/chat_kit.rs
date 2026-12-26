@@ -29,6 +29,7 @@ use super::full_auto;
 use super::guard_addon;
 use super::hooks_server::{ASKED_TOOLS, CHAT_HEADER, manager_hook_url};
 use super::mode_gate;
+use super::model_proxy::ChatWay;
 use super::presets::{self, Locate, MissingKind, PresetLaunch};
 use crate::library::hold::{ClaudeHold, Hold};
 use crate::pty::shell::{NO_PUSH_ENV, Role, usable_add_dir};
@@ -232,6 +233,8 @@ pub struct Composed {
     pub left_out: Vec<String>,
     /// What the Decider reads without being asked (`claude_settings::read_rules`); none for every other role.
     pub reads: Option<claude_settings::Reads>,
+    /// How its chats reach models, while the person's proxy is on (`model_proxy`).
+    pub proxy: Option<ChatWay>,
 }
 
 /// A chat's folder where something waits for the user: what it goes without is that folder's, so no other chat takes its kit.
@@ -319,6 +322,9 @@ pub struct KitSpec {
     /// A typed fleet's block, told a Fleet's session and its mission's Manager after their role
     /// (`prompts::with_fleet_type`). Words, but each type's own: it names the kit.
     pub fleet_type: Option<String>,
+    /// Its chats call models through the person's proxy. It names the kit: a running Claude keeps the address it started
+    /// with, so that a chat takes the proxy up, or leaves it, by going to another.
+    pub proxied: bool,
 }
 
 /// A kit's record. `manager` and the fields before it are the shape of the first kits, in their order; what came after
@@ -341,6 +347,8 @@ struct Wire {
     no_push: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fleet_type: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    proxied: bool,
 }
 
 impl From<Wire> for KitSpec {
@@ -358,6 +366,7 @@ impl From<Wire> for KitSpec {
             add_dirs: wire.add_dirs,
             no_push: wire.no_push,
             fleet_type: wire.fleet_type,
+            proxied: wire.proxied,
         }
     }
 }
@@ -373,6 +382,7 @@ impl From<KitSpec> for Wire {
             add_dirs: spec.add_dirs,
             no_push: spec.no_push,
             fleet_type: spec.fleet_type,
+            proxied: spec.proxied,
         }
     }
 }
@@ -636,7 +646,7 @@ fn slashes(path: &Path) -> String {
 
 /// Writes `file` whole or not at all: beside it, renamed over it, then read back. Unchanged, it is left alone: a chat
 /// of the kit may be reading it.
-fn put(file: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(super) fn put(file: &Path, bytes: &[u8]) -> io::Result<()> {
     let holds = || fs::read(file).is_ok_and(|held| held == bytes);
     if holds() {
         return Ok(());
@@ -911,6 +921,9 @@ pub fn write(
     if let Some(mark) = &composed.mark {
         name_mark(&mut made, mark);
     }
+    if let Some(proxy) = &composed.proxy {
+        proxy.write(&mut made, &file)?;
+    }
     let held = match composed.hold.claude() {
         None => made,
         Some(hold) => {
@@ -1036,6 +1049,12 @@ fn chosen_again(why: String) -> String {
     if why.starts_with("engine-choices:") {
         return why;
     }
+    let told = serde_json::to_string(&Refused::because(why)).unwrap_or_default();
+    format!("engine-choices: {told}")
+}
+
+/// Why a chat does not start, in words said in the chat.
+pub fn refused(why: String) -> String {
     let told = serde_json::to_string(&Refused::because(why)).unwrap_or_default();
     format!("engine-choices: {told}")
 }
@@ -1209,6 +1228,51 @@ mod tests {
             manager["hooks"]["PreToolUse"][0]["hooks"][0]["url"],
             json!(manager_hook_url(URL))
         );
+    }
+
+    #[test]
+    fn the_model_proxy_makes_another_kit_and_off_leaves_it_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = KitSpec {
+            project: Some("/one".into()),
+            ..KitSpec::default()
+        };
+        let through = KitSpec {
+            proxied: true,
+            ..own.clone()
+        };
+        assert_ne!(own.id(), through.id());
+        // Off, a kit's record says nothing of it: the kits of before keep their names.
+        assert!(!serde_json::to_string(&own).unwrap().contains("proxied"));
+        let url = "http://127.0.0.1:1/g?t=x";
+        let read = |kit: &KitFiles| -> Value {
+            serde_json::from_slice(&fs::read(&kit.settings).unwrap()).unwrap()
+        };
+        let kit = write(dir.path(), &own, url, &told("told")).unwrap();
+        assert!(read(&kit)["env"].get("ANTHROPIC_BASE_URL").is_none());
+        let composed = Composed {
+            proxy: Some(ChatWay {
+                grant: super::super::model_proxy::Grant::nowhere(),
+                apart: Vec::new(),
+                program: "C:\\an app\\bridge.exe".into(),
+            }),
+            ..told("told")
+        };
+        let kit = write(dir.path(), &through, url, &composed).unwrap();
+        assert_eq!(
+            read(&kit)["env"]["ANTHROPIC_BASE_URL"],
+            "http://127.0.0.1:9"
+        );
+        // The engine puts these settings on Claude's command line: they say where the pass is, and do not hold it.
+        let helper = read(&kit)["apiKeyHelper"].as_str().unwrap().to_string();
+        let pass = kit.settings.replace("settings.json", "model-pass");
+        assert_eq!(
+            helper,
+            format!("\"C:/an app/bridge.exe\" --model-pass \"{pass}\"")
+        );
+        assert_eq!(read(&kit)["env"]["ANTHROPIC_AUTH_TOKEN"], "");
+        assert_eq!(fs::read_to_string(pass).unwrap(), "off");
+        assert_eq!(spec_of(dir.path(), &kit.instance_id).unwrap(), through);
     }
 
     #[test]

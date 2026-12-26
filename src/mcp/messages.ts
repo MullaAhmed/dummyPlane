@@ -531,7 +531,7 @@ export const agentMessages = defineMessages({
       chatElsewhere: (cli: string) => `It is a ${cli} terminal, not a chat: the user sends that level to ${cli}.`,
       /** What a terminal opened under a chat may do: never full access (`holdUnderChat`). */
       heldUnderChat: (permission: Permission, lowered: boolean) =>
-        `It ${permission === "ask" ? "asks before it edits or runs anything" : permission === "edits" ? "edits files in its folder unasked, and asks for what goes further" : "edits files and runs commands unasked, as the user lets its parent"}${lowered ? ", less than it would have had: a sub-agent under a chat is never looser than the chat, nor in full access" : ""}. It cannot run git push.`,
+        `It ${permission === "ask" ? "asks before it edits or runs anything" : permission === "edits" ? "edits files in its folder unasked, and asks for what goes further" : "edits files and runs commands unasked, as the user lets its parent"}${lowered ? ", less than it would have had: a sub-agent is never looser than the agent that opened it" : ""}. It cannot run git push.`,
       chatPlanElsewhere: (cli: string) =>
         `Not opened: you are in plan mode, and the user sends that level to ${cli}, which has no plan mode to be held to. Nothing was started. Give a level that opens a chat, or go on once the user takes you out of plan mode.`,
       brief: (parent: string, task: string) =>
@@ -666,7 +666,8 @@ export const agentMessages = defineMessages({
     /** The model router's ladders, in the tools' texts (`@/agents/spawnModel` routerLevels, ladderText, fellText). */
     ladders: {
       ladder: (cli: string, levels: string) => `on ${cli} ${levels}`,
-      otherCli: "on another CLI, its own default model",
+      otherCli:
+        "any other CLI follows the first of these: a sub-agent opens on the CLI that has the level's model, while a mission's team or a preset's sub-agent keeps its CLI, on its own default model where the level's is another's",
       ownDefault: "its own default model",
       onAgent: (model: string, cli: string) => `${model} on ${cli}`,
       agentDefault: (cli: string) => `${cli}'s own default model`,
@@ -674,7 +675,7 @@ export const agentMessages = defineMessages({
       fixed: (level: string, to: string, from: string, runs: string, team: boolean) =>
         `Its level (${level}) sends work to ${to} in Settings, but ${team ? "a mission's team agent keeps its CLI" : "a preset's sub-agent keeps Claude"}: it runs on ${from}, ${runs}.`,
       missing: (level: string, to: string, from: string, runs: string) =>
-        `Its level (${level}) sends work to ${to} in Settings, which cannot take it here (not installed, or without dummyPlane's tools): it opened on ${from} instead, ${runs}.`,
+        `Its level (${level}) sends work to ${to} in Settings, which cannot take it here (not installed, without dummyPlane's tools, or not served by the user's model proxy): it opened on ${from} instead, ${runs}.`,
       unlisted: (level: string, model: string, to: string, from: string | undefined, runs: string) =>
         `Its level (${level}) picks ${model} on ${to} in Settings, which ${to} no longer lists: it ${from ? `opened on ${from} instead` : "runs"}, ${runs}.`,
     },

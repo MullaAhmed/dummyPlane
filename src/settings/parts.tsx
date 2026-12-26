@@ -1,10 +1,11 @@
-import { createContext, forwardRef, useContext, useId, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import type { LucideIcon } from "lucide-react";
+import { createContext, forwardRef, useContext, useEffect, useId, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { ChevronRight, type LucideIcon } from "lucide-react";
 import { PANEL_SWITCH } from "@/canvas/SwitchRow";
 import { PanelTabs, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { REVEAL } from "./reveal";
 
 /*
  * The parts the Settings page's sections are written with (`sections.tsx`). Every page is read from top to bottom, on one
@@ -312,6 +313,49 @@ export function SettingsGroup({ label, count, aside, children, ...data }: { labe
         </div>
       )}
       <Rows className="@3xl/form:col-start-2 @2xl/detail:col-start-2">{children}</Rows>
+    </section>
+  );
+}
+
+/**
+ * A group folded until asked for, laid out as `SettingsGroup`: its name is the button. What it holds stays drawn while
+ * folded, so a link to a row in it (`openSettingsAt`) finds the row, and unfolds the group.
+ */
+export function FoldedGroup({ label, children, ...data }: { label: string; children: ReactNode } & { [key: `data-${string}`]: string | undefined }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const body = useId();
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const group = ref.current;
+    // Open before the caller scrolls to the row.
+    const show = () => flushSync(() => setOpen(true));
+    group?.addEventListener(REVEAL, show);
+    return () => group?.removeEventListener(REVEAL, show);
+  }, []);
+  return (
+    <section
+      ref={ref}
+      data-settings-group
+      {...data}
+      aria-labelledby={id}
+      className="grid gap-y-2 @3xl/form:grid-cols-[14.5rem_minmax(0,1fr)] @3xl/form:gap-x-12 @2xl/detail:grid-cols-[9.5rem_minmax(0,1fr)] @2xl/detail:gap-x-8"
+    >
+      <h4 id={id} className={cn("self-start @3xl/form:pt-2.5 @2xl/detail:pt-2.5", GROUP_NAME)}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={body}
+          onClick={() => setOpen((was) => !was)}
+          className="-ml-1 flex items-center gap-1 rounded-sm pr-1 text-left focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none"
+        >
+          <ChevronRight aria-hidden className={cn("size-4 shrink-0 text-dp-text-2 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-90")} />
+          {label}
+        </button>
+      </h4>
+      <div id={body} hidden={!open} className="min-w-0 @3xl/form:col-start-2 @2xl/detail:col-start-2">
+        <Rows>{children}</Rows>
+      </div>
     </section>
   );
 }

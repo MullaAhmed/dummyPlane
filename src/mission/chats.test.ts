@@ -5,6 +5,7 @@
  * `./queue.test.ts` hold the terminal path alone; this suite the chats, and a team of both.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { shellStore } from "@/engine/roster";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { accountsStore } from "@/accounts/store";
 import { canvasStore } from "@/canvas/canvasStore";
@@ -320,6 +321,24 @@ describe("a linked chat", () => {
     await node("new", chat("Aquaman", { mode: "edits" }));
     await restartIn("new", "C:/w/aquaman", "claude-haiku-5-5");
     expect(payload("new").engine).toMatchObject({ model: "claude-haiku-5-5", mode: "edits" });
+  });
+
+  it("asks when its card names no mode, as the card says of it", async () => {
+    const own = chat("Aquaman");
+    delete own.engine!.mode;
+    await node("new", own);
+    await restartIn("new", "C:/w/aquaman");
+    expect(payload("new").engine).toMatchObject({ mode: "asks" });
+  });
+
+  it("goes on in the mode its thread has, not the one its card still says", async () => {
+    const card = chat("Aquaman", { mode: "auto" });
+    card.engine!.launched = true;
+    await node("new", card);
+    const { threadId } = payload("new").engine!;
+    shellStore.setState({ shell: { ...shellStore.getState().shell, records: { [threadId]: { runtimeMode: "approval-required", interactionMode: "plan" } } } });
+    await restartIn("new", "C:/w/aquaman");
+    expect(payload("new").engine).toMatchObject({ mode: "plan" });
   });
 
   it("goes back to its own model and mode at the mission's end", async () => {

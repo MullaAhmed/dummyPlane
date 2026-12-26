@@ -1,7 +1,6 @@
 import { showAbout } from "@/app/about";
 import { openLogDir } from "@/app/logs";
 import { checkForUpdate } from "@/app/updates";
-import { chooseFleetAgent } from "@/fleet/fleetAgent";
 import { addProject } from "@/home/addProject";
 import { closeWindow, minimizeWindow, toggleMaximizeWindow, windowStore } from "@/shell/windowState";
 import { showTroubleshooting } from "@/shell/troubleshoot";
@@ -67,7 +66,7 @@ export const APP: readonly Command[] = [
   command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-model-levels]") }),
   // Opens the choice itself, in its dialog, not Settings: a command opened it, so it shows at once. In Help with the other
   // settings, not in Agents, where "fleet" would rank it between Fleet and Fleet: <type>, the commands that make one.
-  command("app.settings.fleetAgent", { section: help, available: inProject, run: () => void chooseFleetAgent({ instant: true }) }),
+  command("app.settings.fleetAgent", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-fleet-agent]") }),
   command("app.shortcuts", { section: help, available: always, run: () => showShortcutsWindow({ instant: true }) }),
   command("app.about", { section: help, available: always, run: () => showAbout() }),
   command("app.updates", { section: help, available: always, run: () => checkForUpdate({ manual: true }) }),

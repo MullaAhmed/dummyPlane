@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { errorToasts } from "@/lib/errorToast.testkit";
-import { DEFAULT_CLI_LEVELS, levelsLeftOut, loadModelRouter, modelRouterStore, setCliLevel, setModelRouterOn, setRung } from "./modelRouterSetting";
+import { DEFAULT_CLI_LEVELS, levelsLeftOut, loadModelRouter, modelRouterStore, restoreLadder, setCliLevel, setOwnLadder, setModelRouterOn, setRung } from "./modelRouterSetting";
 
 /** The IPC calls made, in order. */
 let calls: [string, unknown][];
@@ -79,10 +79,10 @@ describe("changing it", () => {
     expect(await setCliLevel("codex", "eleve", "gpt-big")).toBe(true);
     expect(modelRouterStore.getState().levels).toEqual({ codex: { faible: { agent: "codex", model: "gpt-mini" }, eleve: { agent: "codex", model: "gpt-big" } } });
     expect(await setCliLevel("codex", "faible", "")).toBe(true);
-    expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: { agent: "codex", model: "gpt-big" } } });
     expect(await setCliLevel("codex", "eleve", "  ")).toBe(true);
-    expect(modelRouterStore.getState().levels).toEqual({});
-    expect(savedSettings()[savedSettings().length - 1]).toEqual({ key: "agents.modelRouterLevels", value: {} });
+    // Its own default, on a ladder that stays its own.
+    expect(modelRouterStore.getState().levels).toEqual({ codex: { faible: { agent: "codex" }, eleve: { agent: "codex" } } });
+    expect(savedSettings()[savedSettings().length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { codex: { faible: { agent: "codex" }, eleve: { agent: "codex" } } } });
   });
 
   it("keeps nothing a command line would refuse, nor a Claude model for Codex", async () => {
@@ -191,10 +191,12 @@ describe("the ladders: a rung on another agent", () => {
     expect(await setRung("claude", "faible", undefined)).toBe(true);
     expect(modelRouterStore.getState().levels).toEqual({});
     expect(lastSaved()).toEqual({ key: KEY, value: {} });
-    // The bare agent is the default too, on Claude and on Codex.
+    // The bare agent is the default too, on Claude; on Codex's own ladder it is kept.
+    await setRung("claude", "moyen", { agent: "claude" });
+    expect(modelRouterStore.getState().levels).toEqual({});
     await setRung("codex", "moyen", { agent: "codex", model: "gpt-mid" });
     expect(await setRung("codex", "moyen", { agent: "codex" })).toBe(true);
-    expect(modelRouterStore.getState().levels).toEqual({});
+    expect(modelRouterStore.getState().levels).toEqual({ codex: { moyen: { agent: "codex" } } });
   });
 
   it("refuses a Claude model on Codex, and a Codex model on Claude, and saves nothing", async () => {
@@ -216,5 +218,19 @@ describe("the ladders: a rung on another agent", () => {
     // A rung that cannot be read beside readable ones: some; only unreadable ones: all.
     expect(levelsLeftOut({ claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: "gpt-mini" } })).toBe("some");
     expect(levelsLeftOut({ claude: { extreme: { agent: "aider" } } })).toBe("all");
+  });
+});
+
+describe("a tool's own models", () => {
+  it("turns them on as its own defaults, off to follow again, and back with the Undo", async () => {
+    backend();
+    await setOwnLadder("codex", true);
+    const own = { agent: "codex" };
+    expect(modelRouterStore.getState().levels).toEqual({ codex: { faible: own, moyen: own, eleve: own, extreme: own } });
+    await setCliLevel("codex", "eleve", "gpt-big");
+    const old = await setOwnLadder("codex", false);
+    expect(modelRouterStore.getState().levels).toEqual({});
+    await restoreLadder("codex", old);
+    expect(modelRouterStore.getState().levels.codex?.eleve).toEqual({ agent: "codex", model: "gpt-big" });
   });
 });

@@ -3,7 +3,7 @@ import { userEvent, within } from "storybook/test";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { exampleProjects, withFixtures } from "@sb/fixtures";
 import { inCard } from "@sb/fixtures/settings";
-import { ModelLevels } from "./ModelLevels";
+import { LadderRows, ModelLevels } from "./ModelLevels";
 
 const CODEX_MODELS = [
   { id: "gpt-6-sol", label: "GPT-6-Sol", efforts: ["low", "medium", "high"] },
@@ -25,7 +25,7 @@ type Story = StoryObj<typeof meta>;
 /** Claude's ladder, each level on its default. */
 export const Defaults: Story = {};
 
-/** A level handed to another agent ("Codex · GPT-6-Sol") and one on a chosen Claude model. */
+/** A level handed to another tool's model and one on a chosen Claude model. */
 export const Overrides: Story = {
   parameters: base(() =>
     modelRouterStore.setState({
@@ -37,19 +37,12 @@ export const Overrides: Story = {
 /** The router off: the ladder still holds, and says so. */
 export const RouterOff: Story = { parameters: base(() => modelRouterStore.setState({ on: false })) };
 
-/** Codex's own ladder. */
-export const CodexLadder: Story = {
+/** A tool's own ladder, as Agents › Advanced shows it: a typed model its command line refuses is not kept, and said. */
+export const OwnLadderRefused: Story = {
+  parameters: base(() => modelRouterStore.setState({ levels: { gemini: { faible: { agent: "gemini" } } } })),
+  render: () => <LadderRows cli="gemini" />,
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("radio", { name: "Codex" }));
-  },
-};
-
-/** A typed model its command line refuses: not kept, and said. */
-export const TypedModelRefused: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("radio", { name: "Gemini" }));
-    const [field] = await canvas.findAllByRole("textbox");
+    const [field] = await within(canvasElement).findAllByRole("textbox");
     await userEvent.type(field, "not a model{Enter}");
   },
 };

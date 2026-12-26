@@ -3,7 +3,7 @@ import { messages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { agentMessages } from "@/mcp/messages";
 import { outLevel } from "@/mcp/protocol";
-import { ladderDefault, LADDER_CLIS, LEVEL_KEYS, modelLabel, routeLevel, type Ladders, type LadderCli, type Level, type Routed, type RouteOptions } from "@/mission/router";
+import { effectiveRung, hasOwnLadder, ladderDefault, LADDER_CLIS, LEVEL_KEYS, modelLabel, routeLevel, type Ladders, type LadderCli, type Level, type Routed, type RouteOptions } from "@/mission/router";
 import { routerAt } from "@/mission/routerState";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { AGENTS } from "./catalog";
@@ -116,8 +116,8 @@ export function spawnModel(parentId: string, child: AgentId, asked: { model?: st
  */
 export async function warmRoute(parentId: string, child: AgentId, level: Level | undefined, cwd: string, ms: number): Promise<void> {
   if (!routerAt(nodesStore.getState().nodes, parentId).on) return;
-  const rung = (modelRouterStore.getState().levels as Ladders)[child as LadderCli]?.[level ?? "moyen"];
-  if (rung) await warmModels(rung.agent, cwd, ms);
+  // A CLI with no ladder takes no model: its list, if any, is read for nothing and changes nothing.
+  await warmModels(effectiveRung(child as LadderCli, level ?? "moyen", modelRouterStore.getState().levels).agent, cwd, ms);
 }
 
 /** `routeLevel`'s `listed`, for work in `cwd`: from the lists read there (`listedNow`). */
@@ -137,20 +137,20 @@ const runsText = (agent: AgentId, model: string | undefined) => (model ? modelLa
  */
 export function ladderText(cli: LadderCli, ladders: Ladders = modelRouterStore.getState().levels): string {
   return LEVEL_KEYS.map((level) => {
-    const rung = ladders[cli]?.[level];
-    const agent = rung?.agent ?? cli;
-    const model = rung?.model ?? ladderDefault(agent, level);
+    const rung = effectiveRung(cli, level, ladders);
+    const agent = rung.agent;
+    const model = rung.model ?? ladderDefault(agent, level);
     if (agent === cli) return `${outLevel(level)} ${model ? modelLabel(model) : r().ownDefault}`;
     return `${outLevel(level)} ${model ? r().onAgent(modelLabel(model), AGENTS[agent].label) : r().agentDefault(AGENTS[agent].label)}`;
   }).join(", ");
 }
 
 /**
- * What the tools say a level does, from the live setting: Claude's ladder, every other ladder the user set, and the
- * other CLIs' own default. Read when the tools are listed and when a refusal is written.
+ * What the tools say a level does, from the live setting: Claude's ladder, every other ladder the user set, and how the
+ * other CLIs follow Claude's. Read when the tools are listed and when a refusal is written.
  */
 export function routerLevels(ladders: Ladders = modelRouterStore.getState().levels): string {
-  const set = LADDER_CLIS.filter((cli) => cli === "claude" || ladders[cli] !== undefined);
+  const set = LADDER_CLIS.filter((cli) => cli === "claude" || hasOwnLadder(cli, ladders));
   return [...set.map((cli) => r().ladder(AGENTS[cli].label, ladderText(cli, ladders))), r().otherCli].join("; ");
 }
 
@@ -171,8 +171,11 @@ export function fellText(fell: NonNullable<Routed["fell"]>, level: Level, from: 
  * The levels of `cli`'s ladder that open on another agent, live, as "extreme on Codex": what installed_extras says, since
  * a pick made for `cli` is checked against that agent's list instead. None with the router off at `parentId`.
  */
-export function levelsAcross(parentId: string, cli: AgentId): string[] {
+export function levelsAcross(parentId: string, cli: AgentId, canRun?: RouteOptions["canRun"]): string[] {
   if (!routerAt(nodesStore.getState().nodes, parentId).on) return [];
-  const rungs = (modelRouterStore.getState().levels as Ladders)[cli as LadderCli] ?? {};
-  return LEVEL_KEYS.filter((level) => rungs[level] && rungs[level]!.agent !== cli).map((level) => r().across(outLevel(level), AGENTS[rungs[level]!.agent].label));
+  const ladders = modelRouterStore.getState().levels;
+  return LEVEL_KEYS.flatMap((level) => {
+    const to = routeLevel(cli, level, ladders, { canRun }).agent;
+    return to === cli ? [] : [r().across(outLevel(level), AGENTS[to].label)];
+  });
 }

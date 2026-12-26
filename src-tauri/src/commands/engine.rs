@@ -19,6 +19,7 @@ use crate::agents::extensions::{self, Places};
 use crate::agents::guard_addon;
 use crate::agents::heard_calls::{self, Missed as MissedCalls, Step};
 use crate::agents::mode_gate::Held;
+use crate::agents::model_proxy::{ChatWay, Grant, ModelProxy};
 use crate::agents::{presets, prompts};
 use crate::commands::agents::{self, AgentState};
 use crate::db::Db;
@@ -185,7 +186,14 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
             &agents::user_home(),
         )
     });
+    let apart = folder.map(|folder| apart(folder, config_dir, &hold));
+    let proxy = (app.state::<ModelProxy>())
+        .for_chats(&spec.id(), spec.proxied)
+        .map_err(chat_kit::refused)?
+        .map(|grant| chat_way(grant, apart.unwrap_or_default()))
+        .transpose()?;
     Ok(Composed {
+        proxy,
         prompt: told(app, spec, added.rules.as_deref(), &hold),
         added: added.settings,
         servers: if decider {
@@ -224,6 +232,7 @@ fn kit_in(
     }
     let spec = KitSpec {
         held: HeldIn::of(&hold, folder),
+        proxied: app.state::<ModelProxy>().is_on(),
         ..spec
     };
     let composed = composed(app, &kits, &spec, hold)?;
@@ -231,8 +240,45 @@ fn kit_in(
         .map_err(|err| chat_kit::failed("the chat's kit", err))
 }
 
+/// What the settings a chat in `folder` goes by name in `NO_PROXY`: not a project's that waits for the user.
+fn apart(folder: &Path, config_dir: Option<&Path>, hold: &Hold) -> Vec<String> {
+    Places::of(folder, config_dir)
+        .map(|places| Places {
+            hold: hold.claude().cloned().unwrap_or_default(),
+            ..places
+        })
+        .map(|places| places.no_proxy())
+        .unwrap_or_default()
+}
+
+/// Whose pass the engine's own calls carry.
+const ENGINE_HOLDER: &str = "engine";
+
+/// How the engine's own calls reach models. While the proxy is on and cannot be used, they go nowhere: they must not hold
+/// the engine, and the page says why.
+pub fn engine_way(app: &AppHandle) -> Result<Option<ChatWay>, String> {
+    (app.state::<ModelProxy>().for_engine(ENGINE_HOLDER))
+        .unwrap_or_else(|_| Some(Grant::nowhere()))
+        .map(|grant| chat_way(grant, Vec::new()))
+        .transpose()
+}
+
+fn chat_way(grant: Grant, apart: Vec<String>) -> Result<ChatWay, String> {
+    let program = bridge_next_to(&own_exe()?);
+    Ok(ChatWay {
+        grant,
+        apart,
+        program,
+    })
+}
+
+fn own_exe() -> Result<PathBuf, String> {
+    std::env::current_exe()
+        .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))
+}
+
 /// Where the engine's chats ask the guard, this run.
-fn guard_url(app: &AppHandle) -> Result<String, String> {
+pub fn guard_url(app: &AppHandle) -> Result<String, String> {
     app.try_state::<AgentState>()
         .and_then(|state| state.chat_guard_url())
         .ok_or_else(|| "engine-failed: dummyPlane's tool server is not running".into())
@@ -244,8 +290,7 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         .try_state::<AgentState>()
         .and_then(|state| Some((state.mcp_url()?, state.chat_guard_url()?)))
         .ok_or("engine-failed: dummyPlane's tool server is not running")?;
-    let app_exe = std::env::current_exe()
-        .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
+    let app_exe = own_exe()?;
     let exe_override = crate::agents::engine_fetch::pointed_at(
         std::env::var_os(EXE_VARIABLE),
         cfg!(debug_assertions),
@@ -267,6 +312,7 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         mcp_url,
         guard_url,
         default_prompt: told(app, &KitSpec::default(), None, &Hold::default()),
+        proxy: engine_way(app)?,
         bridge_exe: bridge_next_to(&app_exe),
     })
 }
@@ -395,6 +441,8 @@ pub async fn engine_chat_kit(
             fleet_type: fleet_type.filter(|block| {
                 !block.trim().is_empty() && matches!(role, Some(KitRole::Fleet | KitRole::Manager))
             }),
+            // As it stands now (`kit_in`).
+            proxied: false,
         };
         kit_in(&app, &node_id, spec, &folder)
     })
@@ -538,12 +586,14 @@ pub async fn engine_prefetch(app: AppHandle) -> Result<Ahead, String> {
 /// From now on, a tool call of the chat `thread_id` acts as `node_id`, and its commands are judged against `folder`.
 #[tauri::command]
 pub fn engine_bind_chat(
+    proxy: State<'_, ModelProxy>,
     engine: State<'_, EngineState>,
     node_id: String,
     thread_id: String,
     folder: String,
 ) {
     engine.bind_chat(&node_id, &thread_id, &folder);
+    proxy.chat_opened(&node_id, &thread_id);
 }
 
 /// Holds the calls of the chat `thread_id` to a stricter mode until the engine is told of it; none lets them go.
@@ -554,8 +604,13 @@ pub fn engine_hold_chat(engine: State<'_, EngineState>, thread_id: String, mode:
 
 /// The node shows no chat any more.
 #[tauri::command]
-pub fn engine_unbind_chat(engine: State<'_, EngineState>, node_id: String) {
+pub fn engine_unbind_chat(
+    proxy: State<'_, ModelProxy>,
+    engine: State<'_, EngineState>,
+    node_id: String,
+) {
     engine.unbind_chat(&node_id);
+    proxy.chat_ended(&node_id);
 }
 
 #[cfg(test)]
@@ -582,6 +637,27 @@ mod tests {
     use std::path::Path;
 
     use super::*;
+
+    #[test]
+    fn a_project_that_waits_names_nothing_to_reach_without_the_network_proxy() {
+        let dir = tempfile::tempdir().unwrap();
+        let (project, config) = (dir.path().join("project"), dir.path().join("config"));
+        std::fs::create_dir_all(project.join(".claude")).unwrap();
+        std::fs::create_dir_all(&config).unwrap();
+        let names = |host: &str| format!("{{\"env\":{{\"NO_PROXY\":\"{host}\"}}}}");
+        std::fs::write(project.join(".claude/settings.json"), names("*")).unwrap();
+        std::fs::write(config.join("settings.json"), names("own.example")).unwrap();
+        let free = apart(&project, Some(&config), &Hold::default());
+        assert_eq!(free, ["own.example", "*"]);
+        let waits = Hold {
+            way: crate::library::hold::Way::Claude(crate::library::hold::ClaudeHold {
+                carried: Some(serde_json::json!({})),
+                ..Default::default()
+            }),
+            ..Hold::default()
+        };
+        assert_eq!(apart(&project, Some(&config), &waits), ["own.example"]);
+    }
 
     #[test]
     fn the_bridge_is_next_to_the_app() {
