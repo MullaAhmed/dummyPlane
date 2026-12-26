@@ -94,10 +94,19 @@ Both for every door, the app's own frame included.
   request said, and no byte after it.
 - Remove cuts the connections whose last request was that browser's, those that wait too. A door turned off cuts all of its
   own.
-- **Only the client's files are compressed**, as they are on disk, once each, and kept in memory. Never a page, nor
-  anything the engine or the door answers: compressed together, a secret and a text someone else chose show the one through
+- **Only the client's files are compressed**, as they are on disk, once each, and kept in memory. We never compress a page,
+  nor anything the engine or the door answers (what the engine compressed itself is passed on as it came, as before): compressed together, a secret and a text someone else chose show the one through
   the length of the other.
 - gzip and not brotli, which browsers take over a secure connection only: the Wi-Fi would never have it.
+
+Measured 2026-12-26: the chat page's cold start, in a fresh Chrome, a test build of the server and an empty project.
+
+| | Before | After |
+|---|---|---|
+| Sent | 9.9 to 12.2 MB | 3.3 MB |
+| Connections | 142 to 165 | 10 to 16 |
+| 10 Mbit/s, 40 ms round trip, 3 starts each | 12.4 to 17.6 s | 5.6 to 7.1 s |
+| This PC, not slowed, 4 starts each | 3.1 to 4.1 s | 0.7 s, 1.1 s the first time, when the files are compressed |
 
 ## The interface, for what is served behind the door
 Pairing knows nothing of what is served. A new surface (docs/design/web-whole-app.md) needs none of it changed:
