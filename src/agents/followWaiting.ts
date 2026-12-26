@@ -8,7 +8,7 @@ import { pendingUiRequest } from "@/commands/uiRequests";
 import { unsentChangedWithin } from "@/nodes/terminal/draft";
 import { agentActivityStore } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
-import { projectsStore } from "@/store/projects";
+import { screenView } from "@/store/screen";
 import { currentWaitingAgents } from "./waitingAgents";
 
 /** How often a jump that cannot happen yet looks again: nothing tells it that a menu closed or that the keyboard left a terminal. */
@@ -54,7 +54,7 @@ function overlayIsOpen(): boolean {
 
 /** The window has not the focus (the Windows notification covers it), or no project is open: nowhere to take the user. */
 function awayFromCanvas(): boolean {
-  return !document.hasFocus() || projectsStore.getState().view !== "project";
+  return !document.hasFocus() || screenView() !== "project";
 }
 
 const justPressed = () => Date.now() - lastPressTime() < TYPING_MS;

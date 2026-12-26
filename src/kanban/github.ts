@@ -13,7 +13,7 @@ import {
 } from "@/ipc/github";
 import type { KanbanBoardLink, KanbanPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
-import { projectsStore } from "@/store/projects";
+import { projectIdOf, projectPathOf } from "@/store/places";
 import { columnOf, moveCard, updateCard } from "./board";
 import { githubKey, mergeGithub, normalize, remoteActionsForMove, type MoveContext, type RemoteAction } from "./githubSync";
 import { kanbanMessages } from "./messages";
@@ -35,10 +35,9 @@ function save(nodeId: string, board: KanbanPayload) {
   nodesStore.getState().update(nodeId, board);
 }
 
-/** The folder of the open project, where `gh` and `git` run. */
-export function projectPath(): string | null {
-  const { projects, activeId } = projectsStore.getState();
-  return projects.find((p) => p.id === activeId)?.path ?? null;
+/** The folder of the project board `nodeId` is in, on screen or not, where `gh` and `git` run: another's would act on another repository. */
+export function projectPath(nodeId: string): string | null {
+  return projectPathOf(projectIdOf(nodesStore.getState().nodes[nodeId]?.workspaceId)) || null;
 }
 
 /** A failure told to the user: `gh` errors already say what to do (install, `gh auth login`, project scope). */
@@ -64,9 +63,9 @@ export function parseProject(text: string): KanbanBoardLink["project"] | null {
   return number > 0 ? { owner: match[1], number } : null;
 }
 
-/** The repository of the project's `origin` remote, null when it is not on GitHub. */
-export async function detectRepo(): Promise<string | null> {
-  const path = projectPath();
+/** The repository of the `origin` remote of board `nodeId`'s project, null when it is not on GitHub. */
+export async function detectRepo(nodeId: string): Promise<string | null> {
+  const path = projectPath(nodeId);
   return path ? githubDetectRepo(path) : null;
 }
 
@@ -95,7 +94,7 @@ async function loadProject(path: string, project: NonNullable<KanbanBoardLink["p
 /** "Sync": issues (and Project items) merged into the board. True when it went through; a list GitHub cut is told. */
 export async function syncBoard(nodeId: string): Promise<boolean> {
   const link = boardOf(nodeId)?.github;
-  const path = projectPath();
+  const path = projectPath(nodeId);
   if (!link) return false;
   if (!path) return noProject();
   try {
@@ -158,7 +157,7 @@ export async function moveCardWithGithub(nodeId: string, cardId: string, toColum
   const linked = before.cards[cardId]?.github !== undefined && columnOf(before, cardId)?.id !== toColumnId;
   if (!linked) return;
   // No folder for `gh`: the card stays moved, and the user is told its issue did not follow.
-  const path = folder ?? projectPath();
+  const path = folder ?? projectPath(nodeId);
   if (!path) return void noProject();
   const follow = () => followOnGithub(nodeId, cardId, toColumnId, before, path);
   const queued = (githubQueues.get(nodeId) ?? Promise.resolve()).then(follow, follow);
@@ -203,7 +202,7 @@ export async function createIssueForCard(nodeId: string, cardId: string): Promis
   const board = boardOf(nodeId);
   const card = board?.cards[cardId];
   const repo = board?.github?.repo;
-  const path = projectPath();
+  const path = projectPath(nodeId);
   if (!card || card.github || !repo) return false;
   if (!path) return noProject();
   try {

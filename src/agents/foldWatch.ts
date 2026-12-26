@@ -6,6 +6,7 @@ import { expandTerminal } from "@/nodes/terminal/minimize";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
+import { screenTabId } from "@/store/screen";
 import { workspacesStore } from "@/store/workspaces";
 import { familiesToFold, familyRoots, inFamilyGroup, isFinished, withFamilyLaidOut, withStraysOut, withStripMoved, withStripOpen } from "./families";
 import { reflowNow, setReflowSoon } from "./reflowPort";
@@ -104,7 +105,7 @@ export function installFoldWatch(): () => void {
 
   const run = (fold: boolean) => {
     const { api } = canvasStore.getState();
-    const workspaceId = workspacesStore.getState().activeId;
+    const workspaceId = screenTabId();
     if (!api || !workspaceId) return;
     const app = api.getAppState();
     if (stripDragged || app.selectedElementsAreBeingDragged || app.isResizing || app.isRotating || app.cursorButton === "down") {
@@ -145,7 +146,7 @@ export function installFoldWatch(): () => void {
 
   const look = () => {
     const { api } = canvasStore.getState();
-    const { activeId } = workspacesStore.getState();
+    const activeId = screenTabId();
     // A canvas left before its group closed up: nobody looks at it any more, it closes up now.
     for (const [id, workspaceId] of asked) {
       if (workspaceId === activeId) continue;
@@ -171,7 +172,7 @@ export function installFoldWatch(): () => void {
 
   setReflowSoon((workspaceId, nodeId) => {
     const { api } = canvasStore.getState();
-    if (!api || workspaceId !== workspacesStore.getState().activeId || !inFamilyGroup(api.getSceneElementsIncludingDeleted(), nodeId)) return false;
+    if (!api || workspaceId !== screenTabId() || !inFamilyGroup(api.getSceneElementsIncludingDeleted(), nodeId)) return false;
     asked.set(nodeId, workspaceId);
     // From its report: whatever was waiting waits for this one too.
     stop();
@@ -201,7 +202,7 @@ export function installFoldWatch(): () => void {
 /** The user's press on a strip: open, its agents shown as their cards, or folded again. One undo step. */
 export function setStripOpen(rootId: string, open: boolean) {
   const { api } = canvasStore.getState();
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   const next = api ? withStripOpen(api.getSceneElementsIncludingDeleted(), rootId, open) : null;
   if (workspaceId && next) writeLaidOut(workspaceId, next, true);
 }
@@ -214,7 +215,7 @@ export function holdFoldsForStrip(dragging: boolean) {
 /** The user's drag of a strip, `delta` in the scene's units: it stays where they put it, as a sub-agent dragged does. One undo step. */
 export function moveStrip(rootId: string, delta: { x: number; y: number }): boolean {
   const { api } = canvasStore.getState();
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   const next = api ? withStripMoved(api.getSceneElementsIncludingDeleted(), rootId, delta) : null;
   return workspaceId !== null && next !== null && writeLaidOut(workspaceId, next, true);
 }

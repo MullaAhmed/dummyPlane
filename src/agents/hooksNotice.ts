@@ -3,6 +3,7 @@ import { appMessages } from "@/app/messages";
 import { messages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
 import { call } from "@/ipc/invoke";
+import { openedProjectId } from "@/store/screen";
 import { projectsStore } from "@/store/projects";
 
 const SAID = "agents.hooksOnSaid";
@@ -25,7 +26,8 @@ async function tell(project: { id: string; path: string }) {
 export function installHooksNotice(): () => void {
   let last: string | null = null;
   const look = () => {
-    const { projects, activeId } = projectsStore.getState();
+    const activeId = openedProjectId();
+    const projects = projectsStore.getState().projects;
     if (activeId === last) return;
     const project = projects.find(({ id }) => id === activeId);
     if (activeId && !project) return;

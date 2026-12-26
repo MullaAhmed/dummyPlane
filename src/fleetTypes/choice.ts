@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { projectOfWorkspace } from "@/agentPresets/launch";
-import { useWorkspaces, workspacesStore } from "@/store/workspaces";
+import { screenProjectId, screenTabId, screenWorkspaces } from "@/store/screen";
+import { useWorkspaces } from "@/store/workspaces";
 import { fleetTypesStore, useFleetTypes } from "./store";
 import type { FleetType } from "./types";
 
@@ -38,7 +39,9 @@ export function useFleetTypeChoices(): readonly FleetType[] {
 
 /** The project of the shown workspace: the one `useFleetTypeChoices` reads, outside a component. */
 function shownProject(): string | null {
-  const { activeId, workspaces, projectId } = workspacesStore.getState();
+  const activeId = screenTabId();
+  const workspaces = screenWorkspaces();
+  const projectId = screenProjectId();
   return activeId ? (workspaces.find((w) => w.id === activeId)?.projectId ?? null) : projectId;
 }
 

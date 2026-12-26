@@ -2,7 +2,7 @@ import { canvasStore, type CanvasView } from "@/canvas/canvasStore";
 import type { Rect } from "@/canvas/groups";
 import { laneOccupied } from "@/shell/lane";
 import { LANE_ROOM } from "@/shell/layout";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { sceneOf } from "./placement";
 
 /**
@@ -22,7 +22,7 @@ export function laneCover(view: Pick<CanvasView, "scrollX" | "scrollY" | "zoom" 
  * it starts there all the same, and its arrival notice shows it. Nothing on another workspace's canvas.
  */
 export function laneCovers(workspaceId: string): Rect[] {
-  if (workspacesStore.getState().activeId !== workspaceId) return [];
+  if (screenTabId() !== workspaceId) return [];
   const cover = laneCover(canvasStore.getState().view, laneOccupied());
   return cover ? [cover] : [];
 }

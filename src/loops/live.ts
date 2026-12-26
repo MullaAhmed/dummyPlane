@@ -4,7 +4,7 @@ import { getSetting, keepSettingAside, projectsOfNodes, setSetting } from "@/ipc
 import { freshText, isLiveInRust } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { projectsStore } from "@/store/projects";
+import { openedProjectId } from "@/store/screen";
 import { isRestarting, statusOf } from "@/store/terminalStatus";
 import { acceptsInstruction } from "./engine";
 import { createLoopsStore, LOOPS_KEY, type LoopsState } from "./store";
@@ -31,7 +31,7 @@ export const loopsStore = createLoopsStore(
     write: (value) => setSetting(LOOPS_KEY, value),
     keepAside: (some) => keepSettingAside(LOOPS_KEY, some),
     projectsOf: projectsOfNodes,
-    activeProject: () => projectsStore.getState().activeId,
+    activeProject: () => openedProjectId(),
   },
 );
 

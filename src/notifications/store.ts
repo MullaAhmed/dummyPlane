@@ -3,6 +3,8 @@ import { knownNode } from "@/agents/canvasAgents";
 import { getSetting, setSetting } from "@/ipc/db";
 import { debounce } from "@/lib/debounce";
 import { onFlushAll } from "@/lib/flush";
+import { everyWorkspace, workspaceOf } from "@/store/places";
+import { screenTabId, screenView } from "@/store/screen";
 import { projectsStore } from "@/store/projects";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
@@ -184,11 +186,10 @@ function remember(workspaces: readonly Workspace[]) {
  * else the workspace on screen. Nothing on the home screen: no workspace is shown there.
  */
 export function planeOf(context: PlaneContext | null): Plane {
-  const workspaces = workspacesStore.getState();
   const record = context?.nodeId ? knownNode(context.nodeId) : undefined;
-  const onScreen = projectsStore.getState().view === "project" ? workspaces.activeId : null;
+  const onScreen = screenView() === "project" ? screenTabId() : null;
   const workspaceId = record?.workspaceId ?? context?.workspaceId ?? onScreen;
-  const live = workspaceId ? workspaces.workspaces.find((w) => w.id === workspaceId) : undefined;
+  const live = workspaceOf(workspaceId);
   const known = workspaceId ? knownWorkspaces.get(workspaceId) : undefined;
   // Rust names a workspace never read here (`lookUpProjects`): the map has it then.
   const projectId = live?.projectId ?? known?.projectId ?? (workspaceId ? workspaceProjectsStore.getState().projectOf[workspaceId] : undefined) ?? null;
@@ -282,7 +283,7 @@ let connected = false;
 export function connectNotifications() {
   if (connected) return;
   connected = true;
-  remember(workspacesStore.getState().workspaces);
+  remember(everyWorkspace());
   workspacesStore.subscribe((state, before) => {
     if (state.workspaces !== before.workspaces) remember(state.workspaces);
   });

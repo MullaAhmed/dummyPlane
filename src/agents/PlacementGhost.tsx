@@ -7,7 +7,7 @@ import { recentPress } from "@/lib/nearPress";
 import { currentWorkArea, useLaneOccupied } from "@/shell/lane";
 import { FLOAT_INSET, TOP_ROW_HEIGHT, workArea, type Insets } from "@/shell/layout";
 import { uiStore, useUi, type Placement } from "@/store/ui";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { agentsMessages } from "./messages";
 import { arriveLaunched } from "./arrivals";
 import { freeCellNear } from "./groupLayout";
@@ -33,7 +33,7 @@ function canvasMiddle(view: CanvasView, area: Insets): Point | null {
 function placeAt(placing: Placement, client: Point) {
   uiStore.getState().setPlacing(null);
   const center = sceneOf(client, canvasStore.getState().view);
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   const placed =
     "fleet" in placing
       ? workspaceId

@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useNodes } from "@/store/nodes";
+import { projectIdOf } from "@/store/places";
 import { useWorkspaces } from "@/store/workspaces";
 import { fleetTypesStore, useFleetTypes } from "./store";
 import type { FleetType } from "./types";
@@ -30,7 +31,7 @@ export function useFleetType(nodeId: string): FleetTypeOfNode {
     return record?.kind === "fleet" ? record.payload.fleetTypeId : undefined;
   });
   const workspaceId = useNodes((s) => s.nodes[nodeId]?.workspaceId ?? null);
-  const projectId = useWorkspaces((s) => (workspaceId ? (s.workspaces.find((w) => w.id === workspaceId)?.projectId ?? null) : null));
+  const projectId = useWorkspaces(() => projectIdOf(workspaceId));
   useEffect(() => {
     if (typeId && projectId) void fleetTypesStore.getState().load(projectId);
   }, [typeId, projectId]);

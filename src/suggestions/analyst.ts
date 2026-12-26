@@ -29,10 +29,10 @@ import { newTerminalPayload } from "@/nodes/terminal/launch";
 import { freshText, quietFor } from "@/nodes/terminal/registry";
 import { currentWorkArea } from "@/shell/lane";
 import { nodesStore, nodeNameOf, sessionOf } from "@/store/nodes";
+import { screenTabId } from "@/store/screen";
 import { projectsStore } from "@/store/projects";
 import { isRunning } from "@/store/terminalStatus";
 import { workspaceFolder } from "@/store/workspaceFolder";
-import { workspacesStore } from "@/store/workspaces";
 import { suggestionsMessages } from "./messages";
 
 /**
@@ -119,7 +119,7 @@ export async function startHarnessReview(projectId: string): Promise<void> {
     toastError(t.noCanvas);
     return;
   }
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   if (!workspaceId || projectOfWorkspace(workspaceId) !== projectId) {
     toastError(t.noCanvas);
     return;

@@ -128,7 +128,7 @@ describe("the memory at a glance", () => {
   it("reads again when the memory changes", async () => {
     await mount();
     facts = [...facts, fact("new", "2026-12-13T10:00:00.000Z", "tests", "Saved while the tab was open.")];
-    await act(async () => memoryChanged());
+    await act(async () => memoryChanged("p1"));
     await settle();
     expect(rowOf("learned").textContent).toContain("4 facts in 2 subjects");
   });

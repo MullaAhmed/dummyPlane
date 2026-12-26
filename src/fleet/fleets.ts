@@ -11,7 +11,7 @@ import { nodesMessages } from "@/nodes/messages";
 import { nodesStore } from "@/store/nodes";
 import { isAlive } from "@/store/terminalStatus";
 import { uiStore } from "@/store/ui";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { fleetTypeIdFor } from "@/fleetTypes/choice";
 import { personMayStart } from "@/agents/personStart";
 import { sceneAccess } from "@/agents/sceneAccess";
@@ -83,7 +83,7 @@ export async function fleetMayStart(workspaceId: string): Promise<boolean> {
 /** "Link a Fleet" of the group menu: a new fleet left of the group, wired to it, in one undo step. `fleetTypeId`: the type the user picked, none for Generic. */
 export async function addFleetToGroup(groupId: string, fleetTypeId?: string): Promise<string | null> {
   const api = canvasStore.getState().api;
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   const group = canvasStore.getState().frames.find((f) => f.id === groupId);
   if (!api || !workspaceId || !group || !isGroup(group) || !(await fleetMayStart(workspaceId))) return null;
   // A second fleet of the same group must not land on the first: moved past what it would cover.
@@ -120,7 +120,7 @@ export async function addFleet(workspaceId: string, center: Point, fleetTypeId?:
 
 /** One click of "Link". False when nothing was written: its canvas was never read, or no wire could be added (the caller says why). */
 export function linkFleet(fleetId: string, targetId: string): boolean {
-  const workspaceId = nodesStore.getState().nodes[fleetId]?.workspaceId ?? workspacesStore.getState().activeId;
+  const workspaceId = nodesStore.getState().nodes[fleetId]?.workspaceId;
   const scene = workspaceId ? sceneAccess(workspaceId) : null;
   if (!scene) return false;
   const before = scene.elements();

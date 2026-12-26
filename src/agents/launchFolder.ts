@@ -3,6 +3,8 @@ import { toastError } from "@/lib/errorToast";
 import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { getSetting, keepSettingAside, setSetting } from "@/ipc/db";
+import { projectPathOf, workspaceOf } from "@/store/places";
+import { openedProjectId, screenProjectId, screenReady, screenTab } from "@/store/screen";
 import { projectsStore, useProjects } from "@/store/projects";
 import { ownFolder, useActiveFolder } from "@/store/workspaceFolder";
 import { isCanvas, workspacesStore } from "@/store/workspaces";
@@ -61,12 +63,9 @@ export function savedLeftOut(raw: unknown): "none" | "some" | "all" {
   return droppedRecent || droppedFolder ? "some" : "none";
 }
 
-const projectPathOf = (projectId: string | null) => projectsStore.getState().projects.find((p) => p.id === projectId)?.path ?? "";
-
 /** The workspace a folder change applies to: the one named, else the active one; never the code or notes tab (they stay on the project). */
 function targetWorkspace(workspaceId?: string) {
-  const { workspaces, activeId } = workspacesStore.getState();
-  const workspace = workspaces.find((w) => w.id === (workspaceId ?? activeId));
+  const workspace = workspaceId ? workspaceOf(workspaceId) : screenTab();
   return isCanvas(workspace) ? workspace : null;
 }
 
@@ -119,7 +118,8 @@ export const launchFolderStore = createStore<LaunchFolderState>()((set, get) => 
       const workspace = targetWorkspace(workspaceId);
       if (!folder || !workspace) return;
       if (sameFolder(folder, projectPathOf(workspace.projectId))) return workspacesStore.getState().setFolder(workspace.id, null);
-      remember(folder);
+      // The list is the open project's: another's folder is none of it.
+      if (workspace.projectId === get().projectId) remember(folder);
       return workspacesStore.getState().setFolder(workspace.id, folder);
     },
 
@@ -158,7 +158,7 @@ export const launchFolderStore = createStore<LaunchFolderState>()((set, get) => 
 
 /** Settles once the workspaces of `projectId` are loaded; false when the project went away first. */
 function workspacesReady(projectId: string): Promise<boolean> {
-  const ready = () => workspacesStore.getState().projectId === projectId && workspacesStore.getState().status === "ready";
+  const ready = () => screenProjectId() === projectId && screenReady();
   if (ready()) return Promise.resolve(true);
   return new Promise((resolve) => {
     const off = workspacesStore.subscribe(() => {
@@ -177,8 +177,7 @@ function workspacesReady(projectId: string): Promise<boolean> {
  */
 async function adoptLegacyFolder(projectId: string, folder: string): Promise<boolean> {
   if (!(await workspacesReady(projectId))) return false;
-  const { workspaces, activeId } = workspacesStore.getState();
-  const active = workspaces.find((w) => w.id === activeId);
+  const active = screenTab();
   if (!isCanvas(active) || ownFolder(active) !== null || sameFolder(folder, projectPathOf(projectId))) return true;
   try {
     await workspacesStore.getState().setFolder(active.id, folder);
@@ -197,7 +196,7 @@ function followActiveProject(activeId: string | null) {
 projectsStore.subscribe((state, before) => {
   if (state.activeId !== before.activeId) followActiveProject(state.activeId);
 });
-followActiveProject(projectsStore.getState().activeId);
+followActiveProject(openedProjectId());
 
 export interface LaunchFolderView {
   /** Where the next launches of the active workspace start: its folder, else the project's. */

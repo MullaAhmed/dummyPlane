@@ -32,6 +32,7 @@ beforeEach(() => {
       return rows.filter((w) => w.projectId === args.projectId).map((w) => ({ ...w }));
     }
     if (cmd === "list_closed_workspaces") return (closed[args.projectId] ?? []).map((id) => ({ id, name: id, closedAt: 1, nodes: [] }));
+    if (cmd === "reopen_workspace") return { ...rows.find((w) => w.id === args.id)! };
     if (cmd === "get_setting") return null;
     return undefined;
   });
@@ -136,6 +137,18 @@ describe("a project the window does not show", () => {
     rebaseWorkspaceFolders("b", "C:/web", "F:/web");
     expect(workspaceOf("b1")?.folder).toBe("E:/other");
     expect(workspacesStore.getState().workspaces.map((w) => w.name)).toEqual(["a1", "a2"]);
+  });
+
+  it("opens a closed canvas of its own again in its own list, and the window stays where it is", async () => {
+    await load("b");
+    await load("a");
+    rows.push(row("b-shut", "b", { name: "b1" }));
+    const back = await workspacesStore.getState().reopen("b-shut");
+    // An open tab there has its name.
+    expect(back).toMatchObject({ id: "b-shut", projectId: "b", name: "b1 (2)" });
+    expect(workspacesOfProject("b").map((w) => w.id)).toEqual(["b1", "b2", "bs", "b-shut"]);
+    expect(everyClosedCanvas()).toEqual([]);
+    expect(workspacesStore.getState()).toMatchObject({ projectId: "a", activeId: "a1" });
   });
 
   it("does not have a pantheon written over one nobody read", async () => {

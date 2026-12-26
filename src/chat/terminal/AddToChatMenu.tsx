@@ -7,7 +7,7 @@ import { useUiRequest } from "@/commands/uiRequests";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { messages, useMessages } from "@/i18n";
 import { nodesStore } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId, screenWorkspaces } from "@/store/screen";
 import { openChatView } from "../chatViewStore";
 import { startChat } from "../list/useChatList";
 import { addToChat, chatsToAddTo, linesOf, type ChatChoice } from "./addToChat";
@@ -27,7 +27,8 @@ export function AddToChatMenu() {
   const t = useMessages(chatTerminalMessages);
   const [asked, setAsked] = useState<Asked | null>(null);
   useUiRequest("addToChat", ({ text, at }) => {
-    const { workspaces, activeId } = workspacesStore.getState();
+    const workspaces = screenWorkspaces();
+    const activeId = screenTabId();
     const { nodes, isClosed } = nodesStore.getState();
     setAsked({ text, at, chats: chatsToAddTo({ nodes, isClosed, workspaces, activeId }) });
     return true;

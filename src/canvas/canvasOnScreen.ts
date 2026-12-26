@@ -1,4 +1,5 @@
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { screenLastCanvasId, screenTab, screenTabId, screenWorkspaces } from "@/store/screen";
 import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { canvasStore } from "./canvasStore";
 
@@ -9,16 +10,16 @@ import { canvasStore } from "./canvasStore";
  * replaces. Null when the project has no canvas, or when its scene is not drawn within `timeoutMs`.
  */
 export function canvasOnScreen(timeoutMs = 5000, workspaceId?: string): Promise<ExcalidrawImperativeAPI | null> {
-  const workspaces = workspacesStore.getState();
-  const active = workspaces.workspaces.find((w) => w.id === workspaces.activeId);
+  const active = screenTab();
+  const activeId = screenTabId();
   let target = workspaceId;
   if (target === undefined && active && !isCanvas(active)) {
-    target = workspaces.lastCanvasId ?? workspaces.workspaces.find(isCanvas)?.id;
+    target = screenLastCanvasId() ?? screenWorkspaces().find(isCanvas)?.id;
     if (!target) return Promise.resolve(null);
   }
   // A canvas tab replacing another: the one going keeps the store's api until it unmounts, and is not the one asked for.
-  const before = target !== undefined && target !== workspaces.activeId ? canvasStore.getState().api : null;
-  if (target !== undefined && target !== workspaces.activeId) workspaces.select(target);
+  const before = target !== undefined && target !== activeId ? canvasStore.getState().api : null;
+  if (target !== undefined && target !== activeId) workspacesStore.getState().select(target);
   const now = canvasStore.getState().api;
   if (now && now !== before) return Promise.resolve(now);
   return new Promise((resolve) => {

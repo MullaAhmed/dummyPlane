@@ -4,9 +4,9 @@ import { arrive } from "@/canvas/arrive";
 import { canvasStore } from "@/canvas/canvasStore";
 import { messages } from "@/i18n";
 import { listOllamaModels, type AgentId, type ShellKind } from "@/ipc/pty";
-import { projectsStore } from "@/store/projects";
+import { screenTabId, screenView, screenWorkspaces } from "@/store/screen";
 import { statusOf } from "@/store/terminalStatus";
-import { isCanvas, workspacesStore } from "@/store/workspaces";
+import { isCanvas } from "@/store/workspaces";
 import { agentsStore } from "./agentsStore";
 import { AGENTS } from "./catalog";
 import { AGENT_INSTALLS, ollamaPullCommand, sameOllamaModel, validOllamaModel } from "./installCommands";
@@ -61,8 +61,9 @@ async function agentDetected(agent: AgentId): Promise<boolean> {
 
 /** A canvas is on screen: a project open on one of its canvas tabs, not Home, Code Studio or the notes. */
 function canvasOnScreen(): boolean {
-  const { workspaces, activeId } = workspacesStore.getState();
-  return projectsStore.getState().view === "project" && isCanvas(workspaces.find((w) => w.id === activeId));
+  const workspaces = screenWorkspaces();
+  const activeId = screenTabId();
+  return screenView() === "project" && isCanvas(workspaces.find((w) => w.id === activeId));
 }
 
 /** The agent just installed, in the middle of the view, with the keyboard: the install's next step. */

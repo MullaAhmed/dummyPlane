@@ -12,6 +12,7 @@ import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
+import { screenProjectId, screenWorkspaces } from "@/store/screen";
 import { workspacesStore } from "@/store/workspaces";
 import { buildWidgetSnapshot, readTarget, type WidgetSnapshot, type WidgetTarget } from "./snapshot";
 
@@ -22,12 +23,11 @@ const warn = (error: unknown) => console.warn("corner widget", error);
 
 /** The snapshot of this moment, from the main window's stores. */
 export function currentWidgetSnapshot(): WidgetSnapshot {
-  const workspaces = workspacesStore.getState();
   const choice = themeStore.getState().choice;
   return buildWidgetSnapshot({
     waiting: everyWaitingAgent().map((agent) => ({ ...agent, plane: planeOf({ nodeId: agent.id }) })),
     entries: notificationsStore.getState().entries,
-    sources: { workspaces: workspaces.workspaces, projectId: workspaces.projectId, projects: projectsStore.getState().projects },
+    sources: { workspaces: screenWorkspaces(), projectId: screenProjectId(), projects: projectsStore.getState().projects },
     palette: choice,
     scheme: PALETTES[choice].scheme,
   });

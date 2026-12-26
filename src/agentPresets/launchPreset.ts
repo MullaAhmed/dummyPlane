@@ -10,7 +10,8 @@ import { messages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { toastError } from "@/lib/errorToast";
 import { currentWorkArea } from "@/shell/lane";
-import { isCanvas, workspacesStore } from "@/store/workspaces";
+import { screenTabId, screenWorkspaces } from "@/store/screen";
+import { isCanvas } from "@/store/workspaces";
 import { agentPresetsMessages } from "./messages";
 import { findLoadedPreset } from "./store";
 
@@ -20,7 +21,8 @@ import { findLoadedPreset } from "./store";
  * project has no canvas.
  */
 export async function showCanvas(): Promise<boolean> {
-  const { workspaces, activeId } = workspacesStore.getState();
+  const workspaces = screenWorkspaces();
+  const activeId = screenTabId();
   const active = workspaces.find((w) => w.id === activeId);
   if (!active) return false;
   return isCanvas(active) || (await canvasOnScreen()) !== null;

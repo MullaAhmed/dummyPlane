@@ -5,6 +5,7 @@ import { useFleetType } from "@/fleetTypes/useFleetType";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useNodes } from "@/store/nodes";
+import { projectIdOf } from "@/store/places";
 import { useWorkspaces } from "@/store/workspaces";
 import { laneOf } from "./lanes";
 import { missionMessages } from "./messages";
@@ -29,7 +30,7 @@ export const HINTED_WORD = "rounded-sm focus-visible:ring-2 focus-visible:ring-d
  */
 function usePresetsOf(nodeId: string, wanted: boolean) {
   const workspaceId = useNodes((s) => s.nodes[nodeId]?.workspaceId ?? null);
-  const projectId = useWorkspaces((s) => (workspaceId ? (s.workspaces.find((w) => w.id === workspaceId)?.projectId ?? null) : s.projectId));
+  const projectId = useWorkspaces((s) => (workspaceId ? projectIdOf(workspaceId) : s.projectId));
   useEffect(() => {
     if (wanted && projectId) void agentPresetsStore.getState().load(projectId).catch(() => undefined);
   }, [wanted, projectId]);

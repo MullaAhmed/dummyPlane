@@ -28,6 +28,15 @@ export function screenCanvasId(): string | null {
 /** The project whose tabs are in the window; null before one is opened. */
 export const screenProjectId = (): string | null => workspacesStore.getState().projectId;
 
+/** The project opened last, shown or behind the home screen; null once it was closed. It is set when its canvases are read, a moment after `screenProjectId`. */
+export const openedProjectId = (): string | null => projectsStore.getState().activeId;
+
+/** Whether the tabs of the project in the window are read. */
+export const screenReady = (): boolean => workspacesStore.getState().status === "ready";
+
+/** The canvas last in front, while another kind of tab is; the one in front else. */
+export const screenLastCanvasId = (): string | null => workspacesStore.getState().lastCanvasId;
+
 /** Whether the window shows a project, the home screen, or neither yet. */
 export const screenView = (): ProjectsView => projectsStore.getState().view;
 

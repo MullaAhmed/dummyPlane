@@ -2,7 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore, type CanvasView } from "@/canvas/canvasStore";
 import type { Rect } from "@/canvas/groups";
 import { nodesStore } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 
 /** The scene box a canvas shows; null before it is measured. */
 export function viewBox({ scrollX, scrollY, width, height, zoom }: Pick<CanvasView, "scrollX" | "scrollY" | "width" | "height" | "zoom">): Rect | null {
@@ -21,5 +21,5 @@ export function viewOfScene(elements: readonly ExcalidrawElement[]): Rect | null
   if (!api) return null;
   const { nodes } = nodesStore.getState();
   const node = elements.find((e) => !e.isDeleted && nodes[e.id] !== undefined);
-  return node && nodes[node.id].workspaceId === workspacesStore.getState().activeId ? viewBox(view) : null;
+  return node && nodes[node.id].workspaceId === screenTabId() ? viewBox(view) : null;
 }

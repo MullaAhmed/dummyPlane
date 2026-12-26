@@ -8,9 +8,10 @@ import { NO_AGENT, worktreeMake } from "@/ipc/worktree";
 import { toastError } from "@/lib/errorToast";
 import { errorText } from "@/lib/format";
 import { currentWorkArea } from "@/shell/lane";
+import { projectIdOf } from "@/store/places";
+import { screenCanvasId, screenTabId } from "@/store/screen";
 import { projectsStore } from "@/store/projects";
 import { workspaceFolder } from "@/store/workspaceFolder";
-import { isCanvas, workspacesStore } from "@/store/workspaces";
 import { fileName } from "../folders";
 import { worktreeApproveSetup, worktreeRunSetup, worktreeSetupCommands } from "../ipc";
 import { ensureSetupApproved } from "../setupApproval";
@@ -23,9 +24,8 @@ const shown = () => freshStore.getState().shown;
 /** Makes the worktree on `branch` from `base`, runs the project's commands the person said yes to, then opens the chat in it. */
 export async function makeFresh({ words, branch, base }: { words: string; branch: string; base: string }): Promise<void> {
   // The window opens from Settings too: the chat's card goes on a canvas, the last one shown then.
-  const { workspaces, activeId } = workspacesStore.getState();
-  if (!isCanvas(workspaces.find((w) => w.id === activeId)) && !(await canvasOnScreen())) return;
-  const { activeId: workspaceId } = workspacesStore.getState();
+  if (screenCanvasId() === null && !(await canvasOnScreen())) return;
+  const workspaceId = screenTabId();
   if (workspaceId === null) return;
   const folder = workspaceFolder(workspaceId);
   set({ step: "making", words, branch });
@@ -39,15 +39,15 @@ export async function makeFresh({ words, branch, base }: { words: string; branch
     return;
   }
   set({ step: "asking", words, branch });
-  const left = await setUp(folder, cwd, () => set({ step: "running", words, branch }));
+  const left = await setUp(projectIdOf(workspaceId), folder, cwd, () => set({ step: "running", words, branch }));
   if (!left) return openIn({ workspaceId, words, branch, cwd });
   set({ step: "left", words, branch, cwd, workspaceId, left });
   if (!shown()) toast.warning(t.needsYou(branch), { duration: Infinity, action: { label: t.look, onClick: () => freshStore.setState({ shown: true }) } });
 }
 
 /** The project's commands in the new worktree, none of them before a yes to its exact text. Null: all ran, or there are none. */
-async function setUp(folder: string, cwd: string, running: () => void): Promise<SetupLeft | null> {
-  const project = projectsStore.getState().projects.find(({ id }) => id === projectsStore.getState().activeId)?.name ?? fileName(folder);
+async function setUp(projectId: string | null, folder: string, cwd: string, running: () => void): Promise<SetupLeft | null> {
+  const project = projectsStore.getState().projects.find(({ id }) => id === projectId)?.name ?? fileName(folder);
   const asked = await ensureSetupApproved({ project, read: () => worktreeSetupCommands(folder), approve: (commands) => worktreeApproveSetup(folder, commands) });
   if (asked.status === "cancelled") return { why: "declined" };
   if (asked.status === "blocked") return { why: "blocked", output: asked.message };

@@ -24,7 +24,7 @@ import { commandVisible, MenuRows } from "@/menus/MenuRows";
 import { useMenuEntries } from "@/menus/useMenuEntries";
 import { uiStore } from "@/store/ui";
 import { shellMessages } from "@/shell/messages";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { agentsStore, isAvailable, useAgents } from "./agentsStore";
 import { AGENTS, AGENTS_WITHOUT_OPTIONS, launchOrder } from "./catalog";
 import { noteLaunched } from "./defaultAgent";
@@ -41,7 +41,7 @@ import { SpecialityMenu } from "./SpecialityMenu";
 
 /** "Arrange" > a layout: the group's members inside its frame, in the shown workspace, in that layout this once; the setting stays. */
 function arrangeGroupAs(groupId: string, layout: ArrangeLayout) {
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   if (workspaceId) arrangeAs(workspaceId, { kind: "group", id: groupId }, layout);
 }
 
@@ -51,7 +51,7 @@ function arrangeGroupAs(groupId: string, layout: ArrangeLayout) {
  */
 function GroupLayouts({ groupId }: { groupId: string }) {
   const layouts = useMessages(shellMessages).settings.arrangeLayouts;
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   const ticked = workspaceId ? layoutShown(workspaceId, { kind: "group", id: groupId }, arrangeLayoutStore.getState().layout).layout : null;
   return (
     <DropdownMenuRadioGroup value={ticked ?? ""}>
@@ -93,7 +93,7 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
   const nest = open && isNest(groupId);
   // Its rows are commands of the registry for this group (src/commands/catalog/current.ts); a nest takes only its own.
   const ctx = useMemo<CommandContext>(
-    () => ({ project: true, workspaceId: workspacesStore.getState().activeId, terminalCount: 0, terminalId: null, groupId }),
+    () => ({ project: true, workspaceId: screenTabId(), terminalCount: 0, terminalId: null, groupId }),
     // Read again each time it opens: the shown workspace may have changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [groupId, open],

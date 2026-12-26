@@ -15,7 +15,7 @@ import { notesLeavingWith, remapCopiedNotes, withNotesLeft } from "@/nodes/note/
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
-import { workspacesStore } from "@/store/workspaces";
+import { workspaceOf } from "@/store/places";
 import { announceArrival, IN_VIEW, type Arrival } from "./arrivals";
 import { chatModeOf, nextChatModeOf } from "@/engine/chatMode";
 import { cloneTerminalPayload } from "./clone";
@@ -177,7 +177,7 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
   if (!api) return;
   const refused = new Set<string>();
   // A group copied whole takes a pantheon of its own: its agents are named from it.
-  const workspacePantheon = workspacesStore.getState().workspaces.find((w) => w.id === workspaceId)?.pantheon;
+  const workspacePantheon = workspaceOf(workspaceId)?.pantheon;
   const pantheons = pantheonsForCopiedGroups(api.getSceneElementsIncludingDeleted(), new Set(copies.map((copy) => copy.id)), workspacePantheon);
   for (const { id, sourceId } of copies) {
     const source = nodesStore.getState().nodes[sourceId];

@@ -1,7 +1,6 @@
 import type { KanbanPayload } from "@/nodes/types";
 import { isFleetClosed, missionOf } from "@/mission/store";
 import { isManagerNode, nodesStore } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
 import { linkableAgent, linkGroupOptions } from "./agentLinks";
 import { withBoardLinkGroup, type LinkOutcome } from "./linkGroup";
 import { tellBoardLinked } from "./linkNotices";
@@ -37,7 +36,7 @@ export function isMissionBoard(boardId: string): boolean {
 export function linkAgentToBoard(agentId: string, boardId: string): LinkOutcome | null {
   const nodes = nodesStore.getState().nodes;
   if (!boardLinkable(agentId) || nodes[boardId]?.kind !== "kanban") return null;
-  const workspaceId = nodes[agentId]?.workspaceId ?? workspacesStore.getState().activeId;
+  const workspaceId = nodes[agentId]?.workspaceId;
   const scene = workspaceId ? sceneAccess(workspaceId) : null;
   if (!scene || !workspaceId) return null;
   const before = scene.elements();

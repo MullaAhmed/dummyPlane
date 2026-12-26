@@ -4,10 +4,11 @@ import { wakeable, wakingUp } from "@/agents/finishedStop";
 import { hasReported, isCapped, isLaunching } from "@/agents/spawnFamily";
 import { agentActivityStore } from "@/store/agentActivity";
 import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
+import { everyClosedCanvas, workspaceOf } from "@/store/places";
+import { screenView } from "@/store/screen";
 import { projectsStore } from "@/store/projects";
 import { isRestarting, statusOf } from "@/store/terminalStatus";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
-import { workspacesStore } from "@/store/workspaces";
 import { elsewhereLinksStore, type LinkEnd } from "./links";
 
 /**
@@ -31,14 +32,15 @@ export const hearsMessages = (standing: Standing): boolean => standing === "live
 /** The project of an end: its canvas's as the app knows it now, else as the link keeps it. */
 export const projectIdOf = (end: LinkEnd): string | null => workspaceProjectsStore.getState().projectOf[end.workspaceId] ?? end.projectId;
 
-/** The closed canvas of the open project an end stands on. */
-const closedCanvasOf = (end: LinkEnd) => workspacesStore.getState().closed.find((canvas) => canvas.id === end.workspaceId);
+/** The closed canvas an end stands on, of a project read this run. */
+const closedCanvasOf = (end: LinkEnd) => everyClosedCanvas().find((canvas) => canvas.id === end.workspaceId);
 
 /** `peer`, seen from `own`. */
 export function standingOf(peer: LinkEnd, own: LinkEnd): Standing {
   const record = nodesStore.getState().nodes[peer.nodeId];
   if (!record) {
-    const { projects, view } = projectsStore.getState();
+    const view = screenView();
+    const projects = projectsStore.getState().projects;
     const projectId = projectIdOf(peer);
     // Before the list of projects is read, nothing is said to be gone.
     if (projectId && view !== "loading" && view !== "error" && !projects.some((p) => p.id === projectId)) return "projectGone";
@@ -84,7 +86,7 @@ export interface Place {
 export function placeOf(peer: LinkEnd, own: LinkEnd): Place {
   const projectId = projectIdOf(peer);
   if (projectId !== null && projectId === projectIdOf(own)) {
-    return { kind: "tab", name: workspacesStore.getState().workspaces.find((w) => w.id === peer.workspaceId)?.name ?? closedCanvasOf(peer)?.name ?? "" };
+    return { kind: "tab", name: workspaceOf(peer.workspaceId)?.name ?? closedCanvasOf(peer)?.name ?? "" };
   }
   return { kind: "project", name: projectsStore.getState().projects.find((p) => p.id === projectId)?.name ?? "" };
 }

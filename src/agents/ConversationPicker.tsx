@@ -16,7 +16,7 @@ import { toastError } from "@/lib/errorToast";
 import { linkMessages } from "@/links/messages";
 import { parseLink } from "@/links/t3Link";
 import { currentWorkArea } from "@/shell/lane";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 
 /** The engine's side, loaded when the picker is first opened: the app needs none of it before. */
 const engine = () => import("@/engine/conversations");
@@ -88,7 +88,7 @@ export function ConversationPicker() {
   };
 
   const pick = async (conversation: Conversation) => {
-    const workspaceId = workspacesStore.getState().activeId;
+    const workspaceId = screenTabId();
     if (!workspaceId) return;
     setBusy(conversation.id);
     const center = at ?? viewportCenter(canvasStore.getState().view, currentWorkArea());

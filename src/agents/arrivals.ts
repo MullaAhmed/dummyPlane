@@ -1,7 +1,7 @@
 import { arrive } from "@/canvas/arrive";
 import { messages } from "@/i18n";
 import { joinInSight } from "@/mission/missionToasts";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId, screenWorkspaces } from "@/store/screen";
 import { agentsMessages } from "./messages";
 import { toastNews } from "./newsToast";
 
@@ -52,7 +52,8 @@ function flush(key: string) {
   // A mission's panel in view already lists who joined it: a notice would stand on the words the person is reading.
   const agents = source === "mission" ? batch.agents.filter((a) => !joinInSight(a.nodeId)) : batch.agents;
   if (agents.length === 0) return;
-  const { activeId, workspaces } = workspacesStore.getState();
+  const activeId = screenTabId();
+  const workspaces = screenWorkspaces();
   const where = workspaceId === activeId ? undefined : workspaces.find((w) => w.id === workspaceId)?.name;
   const t = messages(agentsMessages).arrival;
   const first = agents[0];

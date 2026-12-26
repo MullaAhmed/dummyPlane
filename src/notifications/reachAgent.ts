@@ -1,7 +1,7 @@
 import { openAgent, type OpenAgent } from "@/agents/waitingAgents";
 import { goToAgent } from "@/commands/goToRun";
 import { projectsOfNodes } from "@/ipc/db";
-import { projectsStore } from "@/store/projects";
+import { screenView } from "@/store/screen";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { goToPlane } from "./go";
 
@@ -11,7 +11,7 @@ import { goToPlane } from "./go";
  * project opened first (`goToPlane`). Rust names the project the map does not know yet.
  */
 export async function reachAgent(agent: OpenAgent) {
-  if (projectsStore.getState().view === "project" && openAgent(agent.id)) return goToAgent(agent);
+  if (screenView() === "project" && openAgent(agent.id)) return goToAgent(agent);
   const projectId = workspaceProjectsStore.getState().projectOf[agent.workspaceId] ?? (await projectsOfNodes([agent.id]).catch(() => ({}) as Record<string, string>))[agent.id] ?? null;
   await goToPlane({ projectId, workspaceId: agent.workspaceId, nodeId: agent.id }, agent.name);
 }

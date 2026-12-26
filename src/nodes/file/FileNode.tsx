@@ -7,7 +7,7 @@ import { messages, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { IconButton } from "@/shell/buttons";
 import { useNodes } from "@/store/nodes";
-import { projectsStore } from "@/store/projects";
+import { projectIdOf } from "@/store/places";
 import { isMarkdown, renderMarkdown } from "@/studio/markdown";
 import { copyNodeLink } from "../copyLink";
 import { nodesMessages } from "../messages";
@@ -22,10 +22,11 @@ export function FileNode({ nodeId }: { nodeId: string }) {
   const t = useMessages(nodesMessages);
   const record = useNodes((s) => s.nodes[nodeId]);
   const path = record?.kind === "file" ? record.payload.path : null;
+  const workspaceId = record?.workspaceId;
   const [content, setContent] = useState<Content>({ state: "loading" });
 
   const load = useCallback(() => {
-    const project = projectsStore.getState().activeId;
+    const project = projectIdOf(workspaceId);
     if (!project || !path) return;
     setContent({ state: "loading" });
     studioRead(project, path).then(
@@ -35,7 +36,7 @@ export function FileNode({ nodeId }: { nodeId: string }) {
         setContent({ state: "error", error });
       },
     );
-  }, [path]);
+  }, [path, workspaceId]);
 
   useEffect(load, [load]);
 

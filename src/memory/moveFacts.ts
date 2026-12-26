@@ -27,7 +27,7 @@ export async function moveFacts(projectId: string, facts: readonly Fact[], to: s
   } catch (failure) {
     toastError(t.moveFailed, { error: failure });
   }
-  memoryChanged();
+  memoryChanged(projectId);
   if (moved.length === 0) {
     if (conflicts > 0) toast.info(t.moveNone(conflicts), { description: t.moveNoneWhy });
     return 0;
@@ -41,7 +41,7 @@ export async function moveFacts(projectId: string, facts: readonly Fact[], to: s
           moved.map(({ fact, version }) => memoryWriteFact(projectId, fact.name, { by: fact.by, at: fact.at, about: fact.about, text: fact.text }, version)),
         )
           .catch((failure: unknown) => toastError(t.undoFailed, { error: failure }))
-          .finally(memoryChanged),
+          .finally(() => memoryChanged(projectId)),
     },
   });
   return moved.length;

@@ -11,7 +11,7 @@ import { onTextSent } from "@/ipc/pty";
 import { settledSteps } from "@/nodes/steps";
 import type { TerminalPayload, TerminalReportStatus } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 
 /**
  * A minimized terminal: its element shrinks to a small card, a tab (a header
@@ -51,7 +51,7 @@ export function resizedScene(elements: readonly ExcalidrawElement[], nodeId: str
 /** The live canvas when the node's workspace is on screen. */
 function liveApi(workspaceId: string) {
   const { api } = canvasStore.getState();
-  return api && workspaceId === workspacesStore.getState().activeId ? api : null;
+  return api && workspaceId === screenTabId() ? api : null;
 }
 
 /** The node's element as it stands, on screen or in its stored scene. */
