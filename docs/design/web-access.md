@@ -179,6 +179,17 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`, and ter
 - **Typed into** by a browser with the right `terminals`, asked anew at each frame: keys, a message sent with Enter, the
   agent's own interrupt key. All of it passes the terminal's one gate in Rust (`pty/browsers.rs`).
 
+On the page (`src/follower/terminal/`):
+
+- **On its card** a terminal that runs is watched, never typed into. The PC sends it only while the card is on the screen, its
+  letters at least 5 px high and the page looked at; it is let go a second after.
+- **Opened large** (`/app/<project>/<canvas>/<agent>`, which Back closes) it is typed into, where the PC lets a browser.
+- **Its size is the PC's.** The letters are fitted to the box, up to 20 px, and nothing resizes it from here.
+- **A key goes at once or never.** While the gate is shut the page says why, and says of each key that it was not sent. One
+  held down through a question types no more until it is pressed again. A text over 64 KB is not pasted at all, as half of
+  one would leave the agent waiting for its end; an image is not either.
+- **A page that draws too slowly** (2 MB behind) drops what it missed and asks for the whole screen anew.
+
 **The gate is shut** for every browser, and the page says why:
 
 | While | Known by |
@@ -228,7 +239,6 @@ Later versions pass over more virtual adapters, repair a Serve route that went s
 strictly.
 
 ## Limits
-- Terminals are not on a page yet: their screens come with stage 4b's second half.
 - dummyPlane's own guard questions (a recursive delete outside the agent's folder) are answered in the app's window alone.
 - T3's voice input opens a socket (`/ws/voice`) that the route table refuses, here and in the app's own Chat view.
 - The built-in browser is a window of the app's and does not show in the page.

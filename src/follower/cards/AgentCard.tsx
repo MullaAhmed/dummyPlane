@@ -1,4 +1,5 @@
-import { MessageSquare } from "lucide-react";
+import { lazy, Suspense } from "react";
+import { MessageSquare, SquareTerminal } from "lucide-react";
 import { plainText } from "@/agents/taskSummary";
 import { Button } from "@/components/ui/button";
 import type { Mission } from "@/mission/mission";
@@ -10,6 +11,7 @@ import { useStore } from "zustand";
 import type { ChatEnd } from "../doc";
 import { followerMessages } from "../messages";
 import { mirrorStore } from "../mirror";
+import { go } from "../route";
 import { openChat, StandMark, StateRow, useStand } from "../state";
 import { AgentActs } from "./AgentActs";
 import { FleetAsks, PlanFacts } from "./FleetAsks";
@@ -17,9 +19,11 @@ import { Card, Missing } from "./NodeCard";
 import { Scroller } from "./Scroller";
 import { ActLine, Asks, Compose } from "./Talk";
 
+const CardTerminal = lazy(() => import("../terminal/CardTerminal").then((m) => ({ default: m.CardTerminal })));
+
 /**
  * An agent or a Fleet: where it stands, what it was asked, what it last reported, and the way to its chat, where the
- * person answers it. An agent in a terminal says where its screen is.
+ * person answers it. An agent in a terminal shows its screen while it runs, and the way to the same one large.
  */
 export function AgentCard({ nodeId }: { nodeId: string }) {
   const t = followerMessages.agent;
@@ -37,6 +41,8 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
   const why = failed && !chat?.said.some(({ text }) => text.includes(failed)) ? failed : undefined;
   // A message takes the place of an answer, which the guard takes from the PC alone.
   const guarded = chat?.asks?.approvals.some((one) => one.guarded) ?? false;
+  // Its screen, live, says all the rest; a Fleet's mission is read as its plan, its team and its questions.
+  const runs = threadId === undefined && status.state === "running";
   const nothing = !words && !said && !chat && !why && !fleet?.mission && !task && !report;
   return (
     <Card
@@ -53,25 +59,31 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
       }
     >
       <div className="flex min-h-0 flex-1 flex-col [container-type:size]">
-        <Scroller atEnd={words !== null && !report} className="flex flex-col gap-3 p-4 text-(length:--text-ui) leading-5">
-          {nothing && <p className="m-auto text-dp-text-2">{threadId ? t.toRead : t.quiet}</p>}
-          {words && <ChatWords chat={words} />}
-          {why && <p className="rounded-md border border-dp-danger px-3 py-2 break-words whitespace-pre-line">{why}</p>}
-          {!chat?.asks && (said || chat?.wants) && (
-            <section className="rounded-md border border-dp-wait px-3 py-2">
-              <h4 className="text-xs font-medium text-dp-wait">{t.asks}</h4>
-              <p className="mt-1 break-words whitespace-pre-line">{said || chat?.wants}</p>
-            </section>
-          )}
-          {fleet?.mission && <MissionFacts mission={fleet.mission} />}
-          {task && !report && !words && <p className="break-words whitespace-pre-line text-dp-text-2">{task}</p>}
-          {report && (
-            <section data-generated="" className="min-w-0">
-              <h4 className="mb-1 text-xs font-medium text-dp-text-2">{t.report}</h4>
-              <GeneratedText text={report.ui ?? report.summary} reading />
-            </section>
-          )}
-        </Scroller>
+        {runs && !fleet?.mission ? (
+          <Suspense fallback={<div data-terminal-body="" className="flex-1" />}>
+            <CardTerminal nodeId={nodeId} name={stand.name} />
+          </Suspense>
+        ) : (
+          <Scroller atEnd={words !== null && !report} className="flex flex-col gap-3 p-4 text-(length:--text-ui) leading-5">
+            {nothing && <p className="m-auto text-dp-text-2">{threadId ? t.toRead : t.quiet}</p>}
+            {words && <ChatWords chat={words} />}
+            {why && <p className="rounded-md border border-dp-danger px-3 py-2 break-words whitespace-pre-line">{why}</p>}
+            {!chat?.asks && (said || chat?.wants) && (
+              <section className="rounded-md border border-dp-wait px-3 py-2">
+                <h4 className="text-xs font-medium text-dp-wait">{t.asks}</h4>
+                <p className="mt-1 break-words whitespace-pre-line">{said || chat?.wants}</p>
+              </section>
+            )}
+            {fleet?.mission && <MissionFacts mission={fleet.mission} />}
+            {task && !report && !words && <p className="break-words whitespace-pre-line text-dp-text-2">{task}</p>}
+            {report && (
+              <section data-generated="" className="min-w-0">
+                <h4 className="mb-1 text-xs font-medium text-dp-text-2">{t.report}</h4>
+                <GeneratedText text={report.ui ?? report.summary} reading />
+              </section>
+            )}
+          </Scroller>
+        )}
         {chat?.asks && <Asks nodeId={nodeId} asks={chat.asks} />}
         {fleet?.mission && <FleetAsks nodeId={nodeId} mission={fleet.mission} />}
         <ActLine nodeId={nodeId} />
@@ -86,7 +98,15 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
             </Button>
           </>
         ) : (
-          <span className="truncate">{t.onPc}</span>
+          <>
+            <span className="min-w-0 flex-1 truncate self-center">{runs ? "" : t.onPc}</span>
+            {runs && (
+              <Button size="sm" variant="outline" onClick={() => go({ page: null, terminalId: nodeId })} className="gap-1.5 text-(length:--text-ui) font-normal">
+                <SquareTerminal />
+                {t.openTerminal}
+              </Button>
+            )}
+          </>
         )}
       </footer>
     </Card>

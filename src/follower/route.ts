@@ -1,7 +1,8 @@
 /**
  * What this browser looks at, which is its own: its project, its canvas and its page, whatever the window shows. It is in the
  * address, so that a reload, a bookmark or a second tab keeps it: `/app/<project>/<canvas>`, or `code`, `changes`,
- * `memory` or `chats` in the canvas's place (`chats/<thread>` for one chat).
+ * `memory` or `chats` in the canvas's place (`chats/<thread>` for one chat). `/app/<project>/<canvas>/<node>` is a terminal of
+ * that canvas opened large.
  */
 import { createStore, useStore } from "zustand";
 import type { Place } from "./doc";
@@ -16,6 +17,8 @@ export interface Route {
   /** What covers it, if something does. */
   page: PageName | null;
   threadId: string | null;
+  /** The agent whose terminal is opened large over the canvas; none when left out. */
+  terminalId?: string;
 }
 
 const ROOT = "/app";
@@ -35,11 +38,11 @@ export function readPath(path: string): Route {
   });
   if (`/${root}` !== ROOT || !projectId) return NOWHERE;
   if (isPage(second)) return { projectId, canvasId: null, page: second, threadId: second === "chats" && third ? third : null };
-  return { projectId, canvasId: second || null, page: null, threadId: null };
+  return { projectId, canvasId: second || null, page: null, threadId: null, ...(second && third ? { terminalId: third } : {}) };
 }
 
-export function pathOf({ projectId, canvasId, page, threadId }: Route): string {
-  const parts = [projectId, page ?? canvasId, page === "chats" ? threadId : null].filter((part): part is string => part !== null);
+export function pathOf({ projectId, canvasId, page, threadId, terminalId }: Route): string {
+  const parts = [projectId, page ?? canvasId, page === "chats" ? threadId : page === null && canvasId ? terminalId : null].filter((part): part is string => typeof part === "string");
   return [ROOT, ...parts.map(encodeURIComponent)].join("/") + (parts.length === 0 ? "/" : "");
 }
 
@@ -78,15 +81,15 @@ export function heldTo(places: readonly Place[], route: Route): Route {
   const same = place.id === route.projectId;
   const canvases = canvasesIn(place);
   const canvas = canvases.find((one) => same && one.id === route.canvasId) ?? canvases.find((one) => one.id === last.canvases[place.id]) ?? canvases[0];
-  return { projectId: place.id, canvasId: canvas?.id ?? null, page: same ? route.page : null, threadId: same ? route.threadId : null };
+  return { projectId: place.id, canvasId: canvas?.id ?? null, page: same ? route.page : null, threadId: same ? route.threadId : null, ...(same && route.terminalId && canvas?.id === route.canvasId ? { terminalId: route.terminalId } : {}) };
 }
 
-const sameRoute = (a: Route, b: Route) => a.projectId === b.projectId && a.canvasId === b.canvasId && a.page === b.page && a.threadId === b.threadId;
+const sameRoute = (a: Route, b: Route) => a.projectId === b.projectId && a.canvasId === b.canvasId && a.page === b.page && a.threadId === b.threadId && a.terminalId === b.terminalId;
 
-/** Goes there, as a step the browser's Back undoes; `replace` when the page itself corrects its address. */
+/** Goes there, a chat and a large terminal left unless they are named, as a step the browser's Back undoes; `replace` when the page itself corrects its address. */
 export function go(change: Partial<Route>, { replace = false } = {}) {
   const now = routeStore.getState();
-  const next = { ...now, threadId: null, ...change };
+  const next = { ...now, threadId: null, terminalId: undefined, ...change };
   if (!sameRoute(now, next)) routeStore.setState(next, true);
   keepLast(next);
   const path = pathOf(next);
