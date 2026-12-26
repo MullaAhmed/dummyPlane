@@ -129,7 +129,10 @@ export type AppFrame = HelloFrame | AnswerFrame | EventFrame | DocToPage;
  *   that come are dropped.
  * - `standing` says whether this browser may type now, and the turn. Send the turn last heard with each key: what was typed
  *   under another one is dropped, so that a key on its way never answers a question that came meanwhile. It is told again
- *   whenever it changes, and when something was not typed. Do not keep keys to send them later.
+ *   whenever it changes, and when something was not typed. Do not keep keys to send them later. It changes at an ordinary
+ *   question too, which a browser may answer: a message whose text was pasted just before it is then left unsent.
+ * - A browser that types or watches more than a person can is read more slowly, and is shown 48 terminals at most over all
+ *   its pages (`tooMany`).
  */
 export const TO_PAGE = {
   /** columns u16, rows u16, the bytes */
