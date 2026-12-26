@@ -12,7 +12,7 @@ import type { InstalledExtras } from "@/ipc/subagentExtras";
 import { answer } from "@/mcp/router";
 import { NEW_MISSION } from "@/mission/mission";
 import { modelProxyStore } from "@/modelProxy/store";
-import { readLadders } from "@/mission/router";
+import { LADDER_CLIS, readLadders } from "@/mission/router";
 import { teamModel, teamRoute } from "@/mission/teamModel";
 import { buildSpawnSpec, fleetSession } from "@/nodes/terminal/launch";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
@@ -23,6 +23,7 @@ import { withWire } from "./wires";
 import { agentsStore } from "./agentsStore";
 import { geminiExtensionStore } from "./geminiExtension";
 import { noteModels } from "./modelEfforts";
+import { can } from "./capabilities";
 import { addTerminal } from "./terminals";
 
 /**
@@ -166,7 +167,7 @@ describe("a chat's sub-agent a level sends to Codex", () => {
     expect(result.isError, textOf(result)).toBeFalsy();
     expect(opened()).toMatchObject({ agent: "codex", permission, underChat: true });
     expect(buildSpawnSpec(opened(), "new").launch).toMatchObject({ permission, underChat: true });
-    expect(textOf(result).includes("never looser than the chat")).toBe(given === "work");
+    expect(textOf(result).includes("never looser than the agent that opened it")).toBe(given === "work");
   });
 
   it("is held to the stricter mode the chat takes next", async () => {
@@ -204,14 +205,6 @@ describe("a chat's sub-agent a level sends to Codex", () => {
     // Its own sub-agent, a chat too, is never looser than it, whatever its preset asks.
     expect(last).toMatchObject({ presetId: KIT.id, engine: { mode: "asks" } });
   });
-
-  it("leaves a terminal's own sub-agents as they were", async () => {
-    useLadders(EXTREME_TO_CODEX);
-    await addAgent("thor", { permission: "work" });
-    await spawn({ level: "extreme" }, "thor");
-    expect(opened()).toMatchObject({ agent: "codex", permission: "work" });
-    expect(opened()).not.toHaveProperty("underChat");
-  });
 });
 
 describe("what the sub-agent of another tool's agent may do unasked", () => {
@@ -237,9 +230,29 @@ describe("what the sub-agent of another tool's agent may do unasked", () => {
     expect(await openedBy(agent, permission ? { permission } : {})).toMatchObject({ agent: "claude", engine: { mode } });
   });
 
-  it.each(["codex", "claude"] as const)("a terminal of another CLI, opened by a %s terminal with none, asks", async (agent) => {
-    useLadders({ [agent]: { medium: { agent: "gemini" }, moyen: { agent: "gemini" } } });
-    expect(await openedBy(agent)).toMatchObject({ agent: "gemini", permission: "ask" });
+  // Every pair of CLIs a level can join, with each permission: what the child is held to. Never a bare Ask on Codex, which is
+  // the person's own settings there (`shell.rs`), full access perhaps: `underChat` has it written in full.
+  const LIMITS = { none: "ask", ask: "ask", edits: "edits", work: "work" } as const;
+  const PAIRS = (["claude", "codex", "gemini"] as const).flatMap((opener) =>
+    (["codex", "gemini"] as const).filter((child) => child !== opener).flatMap((child) =>
+      // A Claude's work refuses what it was not given; theirs is full access.
+      (["none", "ask", "edits", "work"] as const).map((given) => [opener, given, child, opener === "claude" && given === "work" ? "edits" : LIMITS[given]] as const),
+    ),
+  );
+  it.each(PAIRS)("a %s terminal in %s opens a %s one held to %s", async (opener, given, child, most) => {
+    useLadders({ [opener]: { moyen: { agent: child }, medium: { agent: child } } });
+    const payload = await openedBy(opener, given === "none" ? {} : { permission: given });
+    expect(payload).toMatchObject({ agent: child, permission: most, underChat: true });
+    expect(buildSpawnSpec(payload, "new").launch).toMatchObject({ permission: most, underChat: true });
+  });
+
+  it("a Claude terminal under a chat, given work by the user since, opens no Codex in full access", async () => {
+    useLadders({ claude: { moyen: { agent: "codex" }, medium: { agent: "codex" } } });
+    expect(await openedBy("claude", { underChat: true, permission: "work" })).toMatchObject({ agent: "codex", permission: "edits", underChat: true });
+  });
+
+  it("every CLI a level can go to takes a permission", () => {
+    expect(LADDER_CLIS.filter((cli) => !can(cli, "permission"))).toEqual([]);
   });
 
   it("one of its own CLI keeps that CLI's settings, as its opener does", async () => {

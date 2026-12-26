@@ -97,7 +97,18 @@ What a person starts by hand in a Shell is theirs, and is left alone.
 
 ### What an agent opened by another may do
 
-Since every tool follows the shared levels, a Codex or Gemini agent's sub-agent opens on Claude as a rule, as a chat. With no permission set on its opener or its preset, what the opener may do unasked is in its own CLI's settings, which dummyPlane does not read: the chat asks (`modeUnder`), and so does a conversation it opens. A terminal opened on another CLI than its opener's asks too. One on the same CLI keeps that CLI's settings, as before.
+Since every tool follows the shared levels, a Codex or Gemini agent's sub-agent opens on Claude as a rule, as a chat. With no permission set on its opener or its preset, what the opener may do unasked is in its own CLI's settings, which dummyPlane does not read: the chat asks (`modeUnder`), and so does a conversation it opens.
+
+A terminal a level opens on another CLI than its opener's is held to the opener's own limit, by flags that CLI obeys (`mostAcross`, `holdUnderChat`):
+
+| Its opener runs | The child on Codex | The child on Gemini |
+|---|---|---|
+| with no permission said, or Ask | `-s read-only -a on-request` | `--approval-mode default` |
+| Edits | `-s workspace-write -a on-request` | `--approval-mode auto_edit` |
+| Work, on Claude (it refuses what it was not given) | as Edits | as Edits |
+| Work, on Codex or Gemini (full access) | `-s danger-full-access -a never` | `--approval-mode yolo` |
+
+A CLI that takes no permission is never one a level goes to: the work stays on its opener's, and the answer says so. A child on the same CLI has the same permission and the same settings as its opener.
 
 ### Tried
 

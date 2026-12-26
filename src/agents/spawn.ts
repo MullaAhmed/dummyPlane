@@ -17,7 +17,7 @@ import { outLevel } from "@/mcp/protocol";
 import { duplicateWork } from "@/mission/activeWork";
 import { ceilingOf } from "@/engine/chatMode";
 import { accountsKnown, launchesChat, launchModel, MODE_OF_PERMISSION } from "@/engine/launchChat";
-import { chatChild, deliverChat, holdUnderChat, mostUnderChat } from "@/engine/together/spawnChat";
+import { chatChild, deliverChat, holdUnderChat, mostAcross, mostUnderChat } from "@/engine/together/spawnChat";
 import { notify } from "@/mission/events";
 import { oneLine } from "@/mission/mission";
 import { missionFolder } from "@/mission/folder";
@@ -650,11 +650,12 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // Working for a mission, a chat keeps the permission a terminal would have run under: its kit then refuses git push.
   const missionPermission = chat ? (inherited ?? preset?.permission) : undefined;
   if (missionPermission && underMission(parentId)) payload.permission = missionPermission;
-  // A terminal opened under a chat does no more unasked than the chat may, whatever its preset or its parent's gives it.
-  const most = chat ? undefined : mostUnderChat(parent, ceilingOf(parentId));
+  // A terminal opened under a chat does no more unasked than the chat may, whatever its preset or its parent's gives it;
+  // nor does one on another CLI than its opener's, where the same word may stand for more. Every CLI a level can go to
+  // takes a permission (`isTeamAgent`): one that takes none is set aside before, and its spawner told (`canRunHere`).
+  const underChat = mostUnderChat(parent, ceilingOf(parentId));
+  const most = chat ? undefined : (mostAcross(parent.agent, payload.agent, underChat ?? preset?.permission ?? inherited) ?? underChat);
   const held = most && holdUnderChat(payload, most, preset?.permission ?? inherited);
-  // On another CLI than its opener's, no permission would be that CLI's own settings, which may ask less than the opener's do.
-  if (!chat && !payload.permission && !preset?.permission && payload.agent !== parent.agent) payload.permission = "ask";
   // One write, one undo step: a Ctrl+Z takes the sub-agent, its spawn wire and the group made for its family back
   // together, its parent loose again. The family's group is made from the scene as it is once the sub-agent's node
   // exists (something may now stand in its way: the sub-agent then opens beside its parent). Nothing selected,
