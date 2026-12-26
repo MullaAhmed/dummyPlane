@@ -4,8 +4,9 @@ use std::thread::JoinHandle;
 
 use portable_pty::{Child, ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
+use super::output::{Output, Viewer};
 use super::paste::{ImageMarks, PasteMode};
-use super::scrollback::{Capture, SCROLLBACK_CAPACITY, Scrollback, capture_time};
+use super::scrollback::{Capture, capture_time};
 use super::shell::SpawnPlan;
 use crate::error::{AppError, AppResult};
 #[cfg(windows)]
@@ -23,13 +24,6 @@ pub trait OutputSink: Send {
 /// Called after each chunk of output is read: the agent's activity.
 pub type OnOutput = Box<dyn Fn() + Send>;
 
-/// Scrollback and sink share one lock so that re-attaching (snapshot + sink swap)
-/// can never miss or duplicate a chunk the reader is forwarding at the same time.
-struct Output {
-    scrollback: Scrollback,
-    sink: Option<Box<dyn OutputSink>>,
-}
-
 pub struct Session {
     writer: Mutex<Box<dyn Write + Send>>,
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
@@ -38,7 +32,8 @@ pub struct Session {
     exited: Exited,
     /// What the process starts, ended with it (`ProcessTree`).
     tree: ProcessTree,
-    output: Mutex<Output>,
+    /// Shared with its viewers (`Viewer`), which outlive it by what they have left to read.
+    output: Arc<Mutex<Output>>,
     paste: Mutex<PasteMode>,
     images: Mutex<ImageMarks>,
     /// What `interrupt` writes: the agent's key. A Shell has none until an agent runs in it (`set_interrupt`).
@@ -115,10 +110,7 @@ impl Session {
             killer: Mutex::new(child.clone_killer()),
             exited: Exited::default(),
             tree,
-            output: Mutex::new(Output {
-                scrollback: Scrollback::with_history(SCROLLBACK_CAPACITY, history),
-                sink: Some(sink),
-            }),
+            output: Arc::new(Mutex::new(Output::new(sink, size, history))),
             paste: Mutex::new(PasteMode::default()),
             images: Mutex::new(ImageMarks::default()),
             interrupt: Mutex::new(plan.interrupt),
@@ -209,8 +201,7 @@ impl Session {
         if let Some(master) = lock(&self.master).as_ref() {
             master.resize(size).map_err(pty_err)?;
         }
-        // The front resized its xterm, which cleared its scroll margins.
-        lock(&self.output).scrollback.resized();
+        lock(&self.output).resized(size);
         Ok(())
     }
 
@@ -234,13 +225,20 @@ impl Session {
         lock(&self.master).take();
     }
 
-    /// The replay is always sent, even when empty, so the first message on a new
-    /// sink is the replay: the frontend relies on that to ignore the answers xterm
-    /// gives to terminal queries replayed from the past.
+    /// The desktop's viewer, in place of the one before: the replay first, then what follows.
     pub fn attach(&self, sink: Box<dyn OutputSink>) {
-        let mut output = lock(&self.output);
-        sink.send(&output.scrollback.snapshot());
-        output.sink = Some(sink);
+        lock(&self.output).attach(sink);
+    }
+
+    /// One more viewer, beside the desktop's.
+    #[cfg_attr(not(test), allow(dead_code))] // Stage 4b of docs/design/web-whole-app.md calls it.
+    pub fn view(&self) -> Viewer {
+        Viewer::new(&self.output)
+    }
+
+    /// The exit is reported: no viewer waits for more.
+    pub fn end_output(&self) {
+        lock(&self.output).end();
     }
 
     pub fn scrollback(&self) -> Vec<u8> {
@@ -281,13 +279,7 @@ fn spawn_reader(
                     // Before the front sees it: a visible chunk's mode is known.
                     lock(&session.paste).feed(chunk);
                     lock(&session.images).feed(chunk);
-                    {
-                        let mut output = lock(&session.output);
-                        output.scrollback.push(chunk);
-                        if output.sink.as_ref().is_some_and(|sink| !sink.send(chunk)) {
-                            output.sink = None;
-                        }
-                    }
+                    lock(&session.output).push(chunk);
                     on_output();
                 }
             }
