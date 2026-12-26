@@ -666,8 +666,7 @@ fn serve(
     };
     let mut early = Vec::new();
     let mut wait = HEAD_TIMEOUT;
-    // The device the last request was of, so that Remove cuts the connection while it waits too. Until the next one
-    // only, which may be another's.
+    // The device the last request was of, so that Remove cuts the connection while it waits too: until the next one.
     let mut _last: Option<Live> = None;
     loop {
         // Stopped before this connection was among those to cut.
@@ -677,6 +676,8 @@ fn serve(
         let Some((text, rest)) = next_head(&mut conn.stream, early, wait, HEAD_TIMEOUT)? else {
             return Ok(());
         };
+        // This one may be another device's.
+        _last = None;
         conn.stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
         let Some((head, keeps)) = parse_request(&text) else {
             return refuse(&mut conn, "400 Bad Request", "bad request");

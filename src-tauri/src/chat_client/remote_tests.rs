@@ -304,6 +304,23 @@ fn remove_cuts_a_connection_that_waits_and_not_one_another_device_uses() {
 }
 
 #[test]
+fn remove_leaves_what_another_device_is_being_sent_on_the_same_connection() {
+    let rig = rig();
+    let one = rig.pair();
+    let first = rig.remote.devices()[0].id.clone();
+    let two = rig.pair();
+    let mut shared = rig.connect();
+    ask_on(&rig, &mut shared, "/dp/me", &one);
+    assert!(ask_on(&rig, &mut shared, "/dp/events", &two).starts_with("HTTP/1.1 200"));
+    let mut heard = [0u8; 200];
+    assert!(shared.read(&mut heard).unwrap() > 0, "its hello");
+    rig.remote.forget(&first).unwrap();
+    rig.remote.say(&json!({ "dp": "theme" }));
+    let n = shared.read(&mut heard).unwrap();
+    assert!(String::from_utf8_lossy(&heard[..n]).contains("theme"));
+}
+
+#[test]
 fn a_door_that_closes_ends_every_connection() {
     for way in [Way::Pc, Way::Wifi, Way::Tailscale] {
         let rig = rig_of(way);
