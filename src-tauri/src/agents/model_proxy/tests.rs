@@ -330,7 +330,10 @@ fn nothing_shown_or_printed_holds_the_key_or_a_pass() {
         line.contains(PASS_ENV) && !line.contains(&grant.pass),
         "{line}"
     );
-    let config = &grant.env(Agent::Opencode)[1].1;
+    let env = grant.env(Agent::Opencode);
+    let (_, config) = (env.iter())
+        .find(|(name, _)| name == "OPENCODE_CONFIG_CONTENT")
+        .unwrap();
     assert!(
         config.contains(PASS_ENV) && !config.contains(&grant.pass),
         "{config}"
@@ -342,13 +345,46 @@ fn claude_s_settings_answer_every_other_way_out() {
     let trial = trial("https://gw.example", Speaks::Both, true);
     let grant = claude(&trial);
     let mut settings = json!({ "env": { "KEPT": "1", "ANTHROPIC_API_KEY": "sk-own" } });
-    grant.write_claude(&mut settings);
+    grant.write_claude(&mut settings, &["corp.example, localhost".into()]);
     let env = &settings["env"];
     assert_eq!(env["ANTHROPIC_BASE_URL"], grant.base.as_str());
     assert_eq!(env["ANTHROPIC_AUTH_TOKEN"], grant.pass.as_str());
     assert_eq!(env["ANTHROPIC_API_KEY"], "");
     assert_eq!(env["CLAUDE_CODE_USE_BEDROCK"], "");
     assert_eq!(env["KEPT"], "1");
+    // Over a network proxy the project names: the forwarder is reached directly, and what they had stays.
+    for name in ["NO_PROXY", "no_proxy"] {
+        let apart: Vec<&str> = env[name].as_str().unwrap().split(',').collect();
+        for host in ["corp.example", "localhost", "127.0.0.1", "::1"] {
+            assert_eq!(
+                apart.iter().filter(|it| **it == host).count(),
+                1,
+                "{apart:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_tool_reaches_the_forwarder_without_a_network_proxy() {
+    assert_eq!(
+        joined(["", " a.example ,::1", "a.example b"].into_iter()),
+        "a.example,::1,b,127.0.0.1,localhost"
+    );
+    let trial = trial("https://gw.example", Speaks::Both, true);
+    let grant = claude(&trial);
+    for agent in [Agent::Claude, Agent::Codex, Agent::Opencode] {
+        let env = grant.env(agent);
+        for name in ["NO_PROXY", "no_proxy"] {
+            let (_, hosts) = env.iter().find(|(it, _)| it == name).unwrap();
+            assert!(
+                THIS_PC
+                    .iter()
+                    .all(|host| hosts.split(',').any(|it| it == *host)),
+                "{hosts}"
+            );
+        }
+    }
 }
 
 #[test]

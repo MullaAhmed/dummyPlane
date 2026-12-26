@@ -29,6 +29,9 @@ use forward::Shared;
 pub const PASS_ENV: &str = "DUMMYPLANE_MODEL_PASS";
 /// The provider's name in Codex's and opencode's settings.
 const PROVIDER: &str = "dummyplane";
+/// This PC, by the names a tool may call it: what goes to the forwarder never goes through a network proxy, which would
+/// see the pass and answer in the forwarder's place.
+const THIS_PC: [&str; 3] = ["127.0.0.1", "localhost", "::1"];
 /// The mark that the proxy is on, beside the app's data: were its credential gone, or not given back, agents must not
 /// start on the person's account as if it had been turned off.
 const ON_FILE: &str = "model-proxy.on";
@@ -343,7 +346,10 @@ impl Grant {
 
     /// Puts Claude on the proxy, in the settings dummyPlane starts it with. They stand over the person's and the project's
     /// own, whose `env` may name another address, another key or a cloud: each is answered here.
-    pub fn write_claude(&self, settings: &mut Value) {
+    /// `apart`: what the person's and the project's settings name in `NO_PROXY` (`Places::no_proxy`), kept, as this file's
+    /// own stands over theirs.
+    pub fn write_claude(&self, settings: &mut Value, apart: &[String]) {
+        let apart = no_proxy(apart);
         for (name, value) in [
             ("ANTHROPIC_BASE_URL", self.base.as_str()),
             ("ANTHROPIC_AUTH_TOKEN", self.pass.as_str()),
@@ -353,6 +359,8 @@ impl Grant {
             ("CLAUDE_CODE_USE_FOUNDRY", ""),
             ("CLAUDE_CODE_USE_ANTHROPIC_AWS", ""),
             ("CLAUDE_CODE_USE_MANTLE", ""),
+            ("NO_PROXY", apart.as_str()),
+            ("no_proxy", apart.as_str()),
         ] {
             settings["env"][name] = json!(value);
         }
@@ -379,20 +387,21 @@ impl Grant {
         .collect()
     }
 
-    /// The variables of a terminal's process. Claude's are in its settings (`write_claude`).
+    /// The variables of a terminal's process. Claude's address and pass are in its settings (`write_claude`).
     pub fn env(&self, agent: Agent) -> Vec<(String, String)> {
-        let pass = (PASS_ENV.to_string(), self.pass.clone());
-        match agent {
-            Agent::Codex => vec![pass],
-            Agent::Opencode => vec![
-                pass,
-                (
-                    "OPENCODE_CONFIG_CONTENT".into(),
-                    self.opencode_config().to_string(),
-                ),
-            ],
-            _ => Vec::new(),
+        let apart = no_proxy(&[]);
+        let mut env = vec![
+            ("NO_PROXY".to_string(), apart.clone()),
+            ("no_proxy".to_string(), apart),
+        ];
+        if matches!(agent, Agent::Codex | Agent::Opencode) {
+            env.push((PASS_ENV.into(), self.pass.clone()));
         }
+        if agent == Agent::Opencode {
+            let config = self.opencode_config().to_string();
+            env.push(("OPENCODE_CONFIG_CONTENT".into(), config));
+        }
+        env
     }
 
     /// opencode's settings, over its files: one provider, and no other. A provider of dummyPlane's own name: a sign-in of
@@ -426,6 +435,24 @@ const OPENCODE_MODELS: [(&str, &str); 4] = [
     ("claude-opus-5-6", "Opus 5.6"),
     ("claude-fable-5-2", "Fable 5.2"),
 ];
+
+/// What is reached without a network proxy: what dummyPlane's own environment says, what `also` adds, and this PC.
+fn no_proxy(also: &[String]) -> String {
+    let own = ["NO_PROXY", "no_proxy"].map(|name| std::env::var(name).unwrap_or_default());
+    joined(own.iter().chain(also).map(String::as_str))
+}
+
+/// `lists` as one, each host once, in their order, then this PC.
+fn joined<'a>(lists: impl Iterator<Item = &'a str>) -> String {
+    let mut hosts: Vec<&str> = Vec::new();
+    let named = lists.flat_map(|list| list.split([',', ' ']).map(str::trim));
+    for host in named.chain(THIS_PC).filter(|host| !host.is_empty()) {
+        if !hosts.contains(&host) {
+            hosts.push(host);
+        }
+    }
+    hosts.join(",")
+}
 
 fn local(url: &reqwest::Url) -> bool {
     match url.host_str() {

@@ -14,6 +14,8 @@ use super::*;
 use crate::pty::shell::which_locate;
 
 const OWN: &str = "sk-the-person-s-own";
+/// A network proxy where nobody answers: a call sent there does not come through.
+const NETWORK: &str = "http://127.0.0.1:9";
 
 /// The answer of a model of either kind, streamed or whole as it was asked for.
 fn model(sent: &str) -> String {
@@ -96,6 +98,9 @@ fn run(dir: &Path, name: &str, args: &[String], env: &[(String, String)]) -> Str
         // The person's own way to models, which must not be taken.
         .env("ANTHROPIC_API_KEY", OWN)
         .env("OPENAI_API_KEY", OWN)
+        .env("HTTP_PROXY", NETWORK)
+        .env("HTTPS_PROXY", NETWORK)
+        .env("ALL_PROXY", NETWORK)
         .envs(env.iter().cloned());
     let output = crate::process::output_within(&mut command, Duration::from_secs(100)).unwrap();
     let said = format!(
@@ -138,12 +143,16 @@ fn claude_code_goes_through_it_whatever_the_project_says() {
     let (url, heard) = stand_in(model);
     let trial = trial(&url, Speaks::Both, true);
     let mut settings = json!({});
-    claude(&trial).write_claude(&mut settings);
+    claude(&trial).write_claude(&mut settings, &[]);
     std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
     // As a person who set a gateway up by hand has it.
     let by_hand = json!({ "env": {
         "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
         "ANTHROPIC_AUTH_TOKEN": OWN,
+        "HTTP_PROXY": NETWORK,
+        "HTTPS_PROXY": NETWORK,
+        "NO_PROXY": "corp.example",
+        "no_proxy": "corp.example",
     } });
     std::fs::write(
         dir.join("project/.claude/settings.local.json"),
@@ -197,6 +206,8 @@ fn opencode_goes_through_it_whatever_its_config_says() {
     let grant = (trial.proxy.grant("node", Agent::Opencode).unwrap()).unwrap();
     let own = json!({ "model": "anthropic/claude-sonnet-5-6" });
     std::fs::write(dir.join("project/opencode.json"), own.to_string()).unwrap();
+    let network = format!("HTTP_PROXY={NETWORK}\nHTTPS_PROXY={NETWORK}\nNO_PROXY=corp.example\n");
+    std::fs::write(dir.join("project/.env"), network).unwrap();
     let args = ["run".to_string(), "Say hello".into()];
     let said = run(&dir, "opencode", &args, &grant.env(Agent::Opencode));
     judge(&dir, &said, &heard);
@@ -211,7 +222,7 @@ fn held_for_a_rig() {
     let upstream = std::env::var("DP_LIVE_UPSTREAM").expect("DP_LIVE_UPSTREAM");
     let trial = trial(&upstream, Speaks::Both, true);
     let mut settings = json!({});
-    claude(&trial).write_claude(&mut settings);
+    claude(&trial).write_claude(&mut settings, &[]);
     std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
     for _ in 0..1200 {
         if dir.join("stop").exists() {

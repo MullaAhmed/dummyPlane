@@ -171,6 +171,14 @@ impl Places {
         HookLimits::of(&self.settings())
     }
 
+    /// What these files' `env` names in `NO_PROXY`, each as written.
+    pub fn no_proxy(&self) -> Vec<String> {
+        let named = |file: &Value| {
+            ["NO_PROXY", "no_proxy"].map(|name| file["env"][name].as_str().map(String::from))
+        };
+        self.settings().iter().flat_map(named).flatten().collect()
+    }
+
     /// The plugins the person switched on in their own settings, by `<name>@<marketplace>`.
     pub fn own_plugins(&self) -> Vec<String> {
         let user = read_json(&self.config.join("settings.json")).unwrap_or_default();
