@@ -17,9 +17,19 @@ const NO_FSMONITOR: [&str; 2] = ["-c", "core.fsmonitor=false"];
 /// A hooks folder no hook can be in: an empty `core.hooksPath` would have git look for them at the drive's root.
 const NO_HOOKS: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
+/// A repository's own config may name the program that fetches an object it lacks (a partial clone's
+/// `remote.<name>.uploadpack`, or its address), which a mere diff would run. So nothing is fetched on the way, and for a
+/// git too old for the first of these, no protocol is allowed. In a partial clone a new worktree, a merge or a review may
+/// need such an object: it then fails, until the person has fetched the files themselves.
+const NO_FETCH: [(&str, &str); 2] = [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
+
 /// A submodule's state is read from its commit, not from its files: git would read those in a git of the
 /// submodule's own, with its own config's filters, which `command` never sees. Its uncommitted changes go unseen.
 const NO_SUBMODULE_STATUS: [&str; 2] = ["-c", "diff.ignoreSubmodules=dirty"];
+
+/// A submodule's diff is the two commits it stood at. The repository's own config may ask for the files' instead
+/// (`diff.submodule=diff`): git would then run a git in the submodule, with the programs the submodule's config names.
+const NO_SUBMODULE_DIFF: [&str; 2] = ["-c", "diff.submodule=short"];
 
 /// The keys of a config whose values git runs, or that point to what it runs: a filter's commands (and whether it
 /// must run), a merge driver's, the folder of the hooks, the signing programs, the SSH command and the credential
@@ -157,13 +167,15 @@ fn command_with(dir: &Path, asked: Asked, env: &[(&str, &OsStr)]) -> Result<Comm
         .envs(env.iter().copied())
         .args(NO_FSMONITOR)
         .args(NO_SUBMODULE_STATUS)
+        .args(NO_SUBMODULE_DIFF)
         .arg("-C")
         .arg(dir);
     if asked == Asked::Unasked {
         // Nobody is there to answer: an authentication that fails says nothing rather than asks.
         command
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GCM_INTERACTIVE", "never");
+            .env("GCM_INTERACTIVE", "never")
+            .envs(NO_FETCH);
     }
     // As `-c` would, but a driver's name may hold a `=`, which `-c` would read as the end of the key. After those
     // the environment already gives.
@@ -261,6 +273,7 @@ fn read_git(
     hide_window(&mut command);
     command
         .envs(env.iter().copied())
+        .envs(NO_FETCH)
         .arg("-C")
         .arg(dir)
         .args(args);
@@ -788,6 +801,120 @@ mod tests {
         assert!(
             !dir.path().join(test_repos::FILTER_RAN).exists(),
             "the status ran the filter the repository's own config defines"
+        );
+    }
+
+    /// An object a partial clone lacks is fetched as git reads it, by a program the repository's own config names.
+    #[test]
+    fn a_missing_object_is_never_fetched_on_the_way() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("app");
+        std::fs::create_dir_all(&root).unwrap();
+        let git = |args: &[&str]| {
+            Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(["-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+        };
+        if git(&["init", "-q"]).is_err() {
+            return; // git is not installed on this machine
+        }
+        std::fs::write(root.join("a.txt"), "one\n").unwrap();
+        git(&["add", "a.txt"]).unwrap();
+        git(&["commit", "-q", "-m", "first"]).unwrap();
+        let blob = git(&["rev-parse", "HEAD:a.txt"]).unwrap().stdout;
+        let blob = String::from_utf8(blob).unwrap().trim().to_string();
+        let object = root.join(".git/objects").join(&blob[..2]).join(&blob[2..]);
+        std::fs::rename(&object, dir.path().join("object")).unwrap();
+        std::fs::write(root.join("a.txt"), "two\n").unwrap();
+        let ran = dir.path().join("ran");
+        let slashed = |path: &Path| path.to_string_lossy().replace('\\', "/");
+        for (key, value) in [
+            ("core.repositoryformatversion", "1".to_string()),
+            ("extensions.partialClone", "origin".into()),
+            ("remote.origin.promisor", "true".into()),
+            ("remote.origin.url", slashed(&root)),
+            (
+                "remote.origin.uploadpack",
+                format!("echo ran > '{}'; false", slashed(&ran)),
+            ),
+        ] {
+            git(&["config", key, &value]).unwrap();
+        }
+        // The trap works: the person's own git runs it.
+        git(&["diff", "HEAD", "--"]).unwrap();
+        assert!(ran.exists());
+        std::fs::remove_file(&ran).unwrap();
+
+        status(&root);
+        assert!(crate::review::changes(&root, None).is_err());
+        let file = crate::review::ChangedFile {
+            path: "a.txt".into(),
+            old_path: None,
+            status: "modified".into(),
+            added: None,
+            removed: None,
+        };
+        assert!(crate::review::file_diff(&root, &file, None).is_err());
+        assert!(!ran.exists(), "git ran the program the repository names");
+        // What the person clicks runs as in their terminal.
+        let mut clicked = command(&root, Asked::Clicked).unwrap();
+        clicked.args(["diff", "HEAD", "--"]).output().unwrap();
+        assert!(ran.exists());
+    }
+
+    /// A submodule's config is no more the person's than the repository's: its diff runs no program it names.
+    #[test]
+    fn a_submodule_s_diff_runs_no_program_of_its_own() {
+        use super::test_repos::git;
+        if Command::new("git").arg("--version").output().is_err() {
+            return; // git is not installed on this machine
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app");
+        let sub = app.join("sub");
+        let commit = |at: &Path| {
+            let name = ["-c", "user.name=t", "-c", "user.email=t@t"];
+            let args = ["-c", "commit.gpgsign=false", "commit", "-q", "-am", "x"];
+            git(at, &[&name[..], &args[..]].concat());
+        };
+        for at in [&app, &sub] {
+            std::fs::create_dir_all(at).unwrap();
+            git(at, &["init", "-q"]);
+            std::fs::write(at.join("a.txt"), "one\n").unwrap();
+            git(at, &["add", "a.txt"]);
+            commit(at);
+        }
+        git(&app, &["add", "sub"]);
+        commit(&app);
+        std::fs::write(sub.join("a.txt"), "two\n").unwrap();
+        commit(&sub);
+        let ran = dir.path().join("ran");
+        let program = ran.to_string_lossy().replace('\\', "/");
+        let program = format!("echo ran > '{program}'; true");
+        git(&sub, &["config", "diff.external", &program]);
+        git(&app, &["config", "diff.submodule", "diff"]);
+        // The trap works: the person's own git runs it, though asked for no such program.
+        git(&app, &["diff", "--no-ext-diff", "HEAD"]);
+        assert!(ran.exists());
+        std::fs::remove_file(&ran).unwrap();
+
+        status(&app);
+        let changes = crate::review::changes(&app, None).unwrap();
+        assert_eq!(changes.files.len(), 1);
+        let shown = crate::review::file_diff(&app, &changes.files[0], None).unwrap();
+        assert!(shown.contains("+Subproject commit"), "{shown}");
+        for asked in [Asked::Unasked, Asked::Clicked] {
+            let mut diff = command(&app, asked).unwrap();
+            diff.args(["diff", "--no-ext-diff", "HEAD"]);
+            assert!(diff.output().unwrap().status.success());
+        }
+        assert!(
+            !ran.exists(),
+            "git ran the program the submodule's config names"
         );
     }
 
