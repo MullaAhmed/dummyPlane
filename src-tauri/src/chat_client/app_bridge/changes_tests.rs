@@ -5,7 +5,6 @@ use serde_json::json;
 use super::super::repos::tests::{put, repository, sh};
 use super::*;
 use crate::db::projects;
-use crate::library::{approvals::How, fingerprint};
 
 /// One project in a folder of its own.
 struct World {
@@ -159,6 +158,28 @@ fn what_holds_keys_sets_up_agents_or_runs_by_itself_is_not_saved() {
         ".githooks/pre-push",
         "lefthook.yml",
         ".vscode/tasks.json",
+        "lefthook.json",
+        "lefthook.jsonc",
+        ".lefthook.toml",
+        ".lefthook.json",
+        "lefthook-local.yml",
+        "web/.Lefthook-Local.yml",
+        ".config/lefthook.yml",
+        ".lefthook/pre-commit/check.sh",
+        ".lefthook-local/pre-commit/check.sh",
+        ".huskyrc.json",
+        ".simple-git-hooks.json",
+        "simple-git-hooks.cjs",
+        ".lintstagedrc",
+        ".lintstagedrc.json",
+        "lint-staged.config.mjs",
+        ".overcommit.yml",
+        "prek.toml",
+        ".pre-commit-config.yml",
+        ".pre-commit-config.yaml",
+        ".idea/workspace.xml",
+        ".zed/tasks.json",
+        ".devcontainer/devcontainer.json",
     ];
     for path in shut {
         if !world.app.join(path).exists() {
@@ -173,7 +194,13 @@ fn what_holds_keys_sets_up_agents_or_runs_by_itself_is_not_saved() {
         assert_eq!(world.save(path, "x").unwrap_err().kind, "outside", "{path}");
     }
     // What only looks like it.
-    for path in ["src/claude/settings.json", "docs/husky.md", "CLAUDE.md"] {
+    for path in [
+        "src/claude/settings.json",
+        "docs/husky.md",
+        "docs/lefthook.md",
+        "src/overcommit.rs",
+        "CLAUDE.md",
+    ] {
         put(&world.app.join(path), "kept\n");
         assert!(world.save(path, "changed\n").unwrap().1.is_some(), "{path}");
     }
@@ -197,18 +224,133 @@ fn the_repository_s_hooks_are_not_saved_wherever_they_are() {
     );
 }
 
+/// Git runs what a config says, wherever the config takes it from; the page is told by the same rule.
+#[test]
+fn what_the_repository_s_config_includes_is_not_saved_nor_discarded() {
+    let world = World::new();
+    put(
+        &world.app.join("dev/team.inc"),
+        "[include]\n\tpath = more.inc\n",
+    );
+    put(&world.app.join("dev/more.inc"), "[core]\n\tabbrev = 12\n");
+    put(&world.app.join("dev/fix.inc"), "[core]\n\tabbrev = 12\n");
+    put(&world.app.join("dev/other.inc"), "kept\n");
+    sh(&world.app, &["add", "-A"]);
+    sh(&world.app, &["commit", "-q", "-m", "team"]);
+    sh(&world.app, &["config", "include.path", "../dev/team.inc"]);
+    // Read on another branch only: it is as much one of them.
+    sh(
+        &world.app,
+        &["config", "includeIf.onbranch:fix.path", "../dev/fix.inc"],
+    );
+    let at_the_pc = |path: &str| {
+        let known = Known::of(&world.db).unwrap();
+        let top = root_of(&known, &world.db, &world.id).unwrap();
+        let file = local_path::real(&world.app.join(path)).unwrap();
+        tauri::async_runtime::block_on(judged::judged(
+            std::sync::Arc::new(judged::Nowhere),
+            is_at_the_pc(known, top, file),
+        ))
+    };
+    for path in ["dev/team.inc", "dev/more.inc", "dev/fix.inc"] {
+        let refused = world.save(path, "[core]\n\thooksPath = dev/samples\n");
+        assert_eq!(refused.unwrap_err().kind, "outside", "{path}");
+        assert!(at_the_pc(path), "{path}");
+    }
+    assert!(!at_the_pc("dev/other.inc"));
+    assert!(world.save("dev/other.inc", "mine\n").unwrap().1.is_some());
+    put(&world.app.join("dev/more.inc"), "[core]\n\tabbrev = 14\n");
+    let seen = world.state();
+    let file = seen
+        .files
+        .iter()
+        .find(|f| f.path == "dev/more.inc")
+        .unwrap();
+    let args = json!({ "file": file, "stamp": seen.stamps["dev/more.inc"] });
+    assert_eq!(world.refused("repo_discard", args).kind, "outside");
+}
+
+#[cfg(windows)]
+fn link(from: &Path, to: &Path) {
+    let names = |path: &Path| path.components().collect::<PathBuf>();
+    let done = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .args([names(from), names(to)])
+        .output()
+        .unwrap();
+    assert!(done.status.success());
+}
+
+/// A link that stays in the project: a note or a skill written through it would be a command of another agent's.
+#[cfg(windows)]
+#[test]
+fn notes_memory_and_skills_are_not_written_through_a_link() {
+    let world = World::new();
+    std::fs::create_dir_all(world.app.join(".claude/commands")).unwrap();
+    std::fs::create_dir_all(world.app.join(".dummyplane")).unwrap();
+    let there = world.app.join(".claude/commands");
+    for folder in ["notes", "memory", "skills"] {
+        link(&world.app.join(".dummyplane").join(folder), &there);
+    }
+    let note = json!({ "name": "deploy", "text": "Run it.", "expected": null });
+    let skill = json!({ "name": "deploy", "description": "d", "body": "b", "expected": null });
+    let words = json!({ "text": "Run it.", "expected": null });
+    for (command, args) in [
+        ("notes_write", note),
+        ("skills_write", skill),
+        ("memory_write_instructions", words),
+    ] {
+        assert_eq!(world.refused(command, args).kind, "outside", "{command}");
+    }
+    assert_eq!(std::fs::read_dir(there).unwrap().count(), 0);
+}
+
+/// The window's Undo of a skill a browser made.
+#[test]
+fn a_skill_just_made_is_taken_back_only_while_nothing_was_put_beside_it() {
+    let world = World::new();
+    let made = || {
+        let args = json!({ "name": "ship", "description": "d", "body": "b", "expected": null });
+        let (answer, _) = world.ask("skills_write", args).unwrap();
+        answer["version"].as_str().unwrap().to_string()
+    };
+    let version = made();
+    let taken = skills::unmake(&world.app, "ship", &version).unwrap();
+    assert!(matches!(taken, DeleteOutcome::Deleted { .. }));
+    let version = made();
+    put(
+        &world.app.join(".dummyplane/skills/ship/scripts/x.sh"),
+        "an hour's work\n",
+    );
+    let kept = skills::unmake(&world.app, "ship", &version).unwrap();
+    assert_eq!(
+        kept,
+        DeleteOutcome::Conflict {
+            disk: Some(version)
+        }
+    );
+    assert_eq!(
+        world.text(".dummyplane/skills/ship/scripts/x.sh"),
+        "an hour's work\n"
+    );
+}
+
+#[test]
+fn the_log_names_what_a_change_is_about() {
+    let about = |command: &str, args: Value| {
+        let change = json!({ "command": command, "args": args });
+        serde_json::from_value::<Change>(change).unwrap().about()
+    };
+    let save = json!({ "projectId": "p", "path": "src/a.rs", "content": "x", "expected": "1" });
+    assert_eq!(about("studio_write", save), "src/a.rs");
+    let note = json!({ "projectId": "p", "name": "plan", "text": "x", "expected": null });
+    assert_eq!(about("notes_write", note), "plan");
+}
+
 #[cfg(windows)]
 #[test]
 fn no_link_is_followed_out_of_the_project_nor_to_what_is_shut() {
     let world = World::new();
-    let link = |from: &Path, to: &Path| {
-        let done = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .args([from, to])
-            .output()
-            .unwrap();
-        assert!(done.status.success());
-    };
     put(&world.dir.path().join("elsewhere/x.txt"), "kept\n");
     put(&world.app.join(".claude/x.txt"), "kept\n");
     link(&world.app.join("out"), &world.dir.path().join("elsewhere"));
@@ -408,15 +550,8 @@ fn a_skill_is_copied_to_other_agents_only_as_it_was_approved() {
     }
     let place = ".dummyplane/skills/ship";
     let approve = || {
-        let folder = fingerprint::folder(&world.app.join(place), place).unwrap();
-        let pieces: Vec<_> = folder
-            .pieces(place)
-            .into_iter()
-            .map(|p| (p, None))
-            .collect();
-        world
-            .approvals
-            .approve(&world.db, &world.id, &pieces, How::Approved);
+        let at = (world.id.as_str(), world.app.as_path());
+        waiting::approve_skill(&world.approvals, &world.db, at, "ship", Source::Dummyplane);
     };
     approve();
     assert_eq!(copy("dummyplane", "agents").unwrap().0["status"], "copied");

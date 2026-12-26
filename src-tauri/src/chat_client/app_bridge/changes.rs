@@ -20,7 +20,8 @@ use crate::commands::full_auto::full_auto_turn_off;
 use crate::commands::studio::project_root;
 use crate::db::Db;
 use crate::git::judged;
-use crate::library::{approvals::Approvals, made::is_approved_skill};
+use crate::library::approvals::Approvals;
+use crate::library::waiting;
 use crate::local_path;
 use crate::memory::{self, Fact};
 use crate::notes::{self, RemoveOutcome};
@@ -129,6 +130,54 @@ pub enum Change {
 
     /// Never on: that takes the person at the PC.
     FullAutoTurnOff {},
+}
+
+impl Change {
+    /// What it is about, for the log: never the text.
+    pub fn about(&self) -> String {
+        match self {
+            Self::RepoCommit { files, .. } => {
+                let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+                paths.join(", ")
+            }
+            Self::RepoPush { target, .. } => target.clone().into(),
+            Self::RepoSwitch { branch, .. } => branch.clone().into(),
+            Self::RepoDiscard { file, .. } => file.path.clone(),
+            Self::StudioWrite { path, .. } => path.clone(),
+            Self::NotesWrite { name, .. }
+            | Self::NotesRemove { name, .. }
+            | Self::MemoryWriteFact { name, .. }
+            | Self::MemoryRemoveFact { name, .. }
+            | Self::SkillsWrite { name, .. }
+            | Self::SkillsDelete { name, .. }
+            | Self::SkillsRestore { name, .. }
+            | Self::SkillsCopy { name, .. } => name.clone(),
+            Self::MemoryWriteInstructions { .. } | Self::FullAutoTurnOff {} => String::new(),
+        }
+    }
+
+    /// The project whose notes, memory or skills it writes, and in which folders of it.
+    fn writes_in(&self) -> Option<(&str, Vec<&'static str>)> {
+        let own = Source::Dummyplane.folder();
+        Some(match self {
+            Self::NotesWrite { project_id, .. } | Self::NotesRemove { project_id, .. } => {
+                (project_id, vec![notes::NOTES_FOLDER])
+            }
+            Self::MemoryWriteFact { project_id, .. }
+            | Self::MemoryRemoveFact { project_id, .. } => {
+                (project_id, vec![memory::LEARNED_FOLDER])
+            }
+            Self::MemoryWriteInstructions { project_id, .. } => {
+                (project_id, vec![memory::MEMORY_FOLDER])
+            }
+            Self::SkillsWrite { project_id, .. } => (project_id, vec![own]),
+            Self::SkillsDelete { project_id, .. } | Self::SkillsRestore { project_id, .. } => {
+                (project_id, vec![own, skills::DELETED_DIR])
+            }
+            Self::SkillsCopy { project_id, to, .. } => (project_id, vec![to.folder()]),
+            _ => return None,
+        })
+    }
 }
 
 /// The changes that wait for a later stage: boards kept with GitHub, and the Library.
@@ -279,34 +328,58 @@ async fn disk<T: Send + 'static>(
 }
 
 /// Folders and files that set up the agents, or run by themselves: a browser reads them, and changes none.
-const SETUP_FOLDERS: [&str; 13] = [
+const SETUP_FOLDERS: [&str; 19] = [
     ".agents",
     ".aider",
     ".claude",
     ".codex",
     ".cursor",
+    ".devcontainer",
     ".dummyplane",
     ".gemini",
     ".githooks",
     ".grok",
     ".husky",
+    ".idea",
+    ".lefthook",
+    ".lefthook-local",
     ".opencode",
+    ".overcommit",
     ".qwen",
     ".vscode",
+    ".zed",
 ];
-const SETUP_FILES: [&str; 11] = [
+const SETUP_FILES: [&str; 6] = [
     ".aider.conf.yml",
     ".gitconfig",
     ".mcp.json",
-    ".pre-commit-config.yaml",
-    ".lefthook.yml",
-    ".lefthook.yaml",
-    "lefthook.yml",
-    "lefthook.yaml",
-    "lefthook.toml",
     "opencode.json",
     "opencode.jsonc",
+    "prek.toml",
 ];
+/// The programs that run at a commit or a push, by the name of their config: with or without a dot before it, in any of
+/// the forms they read (`SETUP_FORMS`).
+const HOOK_TOOLS: [&str; 8] = [
+    "huskyrc",
+    "lefthook",
+    "lefthook-local",
+    "lint-staged",
+    "lintstagedrc",
+    "overcommit",
+    "pre-commit-config",
+    "simple-git-hooks",
+];
+const SETUP_FORMS: [&str; 12] = [
+    "", "cjs", "cts", "js", "json", "json5", "jsonc", "mjs", "mts", "toml", "yaml", "yml",
+];
+
+fn is_hook_tool(name: &str) -> bool {
+    let name = name.strip_prefix('.').unwrap_or(name);
+    let (stem, forms) = name.split_once('.').unwrap_or((name, ""));
+    // `lint-staged.config.js` too.
+    let form = forms.rsplit('.').next().unwrap_or_default();
+    HOOK_TOOLS.contains(&stem) && SETUP_FORMS.contains(&form)
+}
 
 /// Whether what is at `names` in a project is its setup. In any folder: a program may be started in each.
 fn is_setup(names: &[String]) -> bool {
@@ -316,11 +389,11 @@ fn is_setup(names: &[String]) -> bool {
         .any(|name| SETUP_FOLDERS.contains(&name.as_str()))
         || names
             .last()
-            .is_some_and(|name| SETUP_FILES.contains(&name.as_str()))
+            .is_some_and(|name| SETUP_FILES.contains(&name.as_str()) || is_hook_tool(name))
 }
 
 /// Whether `file` of the project at `top`, both as they really are, is its setup.
-pub fn sets_up(top: &Path, file: &Path) -> Result<bool, CallError> {
+fn sets_up(top: &Path, file: &Path) -> Result<bool, CallError> {
     let (at, top) = (parts(file), parts(top));
     at.strip_prefix(top.as_slice())
         .map(is_setup)
@@ -334,24 +407,41 @@ fn only_at_the_pc(path: &str) -> CallError {
     )
 }
 
-/// What of a folder a browser reads and changes nothing of, whatever the change: its setup, and its repository's hooks.
+/// What of a folder a browser reads and changes nothing of, whatever the change: its setup, its repository's hooks, and
+/// what git takes its settings from.
 struct AtPc {
     top: PathBuf,
     hooks: Option<PathBuf>,
+    included: Vec<PathBuf>,
+}
+
+/// Whether the page is told that `file` is changed at the PC: by the rule that refuses it. True where that cannot be known.
+pub async fn is_at_the_pc(known: Known, top: PathBuf, file: PathBuf) -> bool {
+    let judged = async {
+        let place = Place::from(top.as_path());
+        let repo = off(move || Repo::of(known, &place)).await??;
+        AtPc::of(&repo, top).await?.holds(&file)
+    };
+    judged.await.unwrap_or(true)
 }
 
 impl AtPc {
     async fn of(repo: &Repo, top: PathBuf) -> Result<Self, CallError> {
         let folder = top.clone();
         let hooks = repo.run(off(move || repo::hooks(&folder))).await?;
-        Ok(Self { top, hooks })
+        Ok(Self {
+            top,
+            hooks,
+            included: repo.included(),
+        })
     }
 
     /// Whether `file`, where it really is or would be, is among it.
     fn holds(&self, file: &Path) -> Result<bool, CallError> {
-        let hooks = self.hooks.as_ref();
+        let (hooks, at) = (self.hooks.as_ref(), parts(file));
         Ok(sets_up(&self.top, file)?
-            || hooks.is_some_and(|hooks| parts(file).starts_with(&parts(hooks))))
+            || hooks.is_some_and(|hooks| at.starts_with(&parts(hooks)))
+            || self.included.iter().any(|one| parts(one) == at))
     }
 }
 
@@ -418,6 +508,22 @@ fn waits_at_the_pc() -> CallError {
 /// Everything but Full auto, which is the app's own.
 async fn make(known: Known, db: &Db, approvals: &Approvals, change: Change) -> Made {
     let root = |project: &str| root_of(&known, db, project);
+    if let Some((project, folders)) = change.writes_in() {
+        let root = root(project)?;
+        let plain = move || {
+            // Notes and memory are the main checkout's, also from a worktree; skills are this folder's own.
+            [notes::kept_in(&root), root].iter().all(|base| {
+                let mut ways = folders.iter();
+                ways.all(|folder| notes::is_plain_way(base, folder))
+            })
+        };
+        if !off(plain).await? {
+            return Err(CallError::door(
+                "outside",
+                "A folder on the way to it is a link to another one: change it on the PC.",
+            ));
+        }
+    }
     match change {
         Change::RepoCommit {
             project_id,
@@ -690,7 +796,9 @@ async fn make(known: Known, db: &Db, approvals: &Approvals, change: Change) -> M
             let approved = (to != Source::Dummyplane).then(|| approvals.of(db, &project_id).0);
             let outcome = off(move || {
                 let _one = lock(&SKILLS);
-                if approved.is_some_and(|known| !is_approved_skill(&known, &root, &skill, from)) {
+                if approved
+                    .is_some_and(|known| !waiting::is_approved_skill(&known, &root, &skill, from))
+                {
                     return Err(waits_at_the_pc());
                 }
                 skills::copy(&root, &skill, from, to).map_err(CallError::text)

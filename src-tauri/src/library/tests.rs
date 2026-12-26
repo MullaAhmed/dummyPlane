@@ -1587,6 +1587,8 @@ fn nothing_but_its_own_commands_uses_the_library() {
             "agents/claude_settings.rs",
             "agents/codex_profile.rs",
             "agents/extensions.rs",
+            // A browser's copy of a skill goes only where the person approved it.
+            "chat_client/app_bridge/changes.rs",
             "commands/agents.rs",
             "commands/engine.rs",
             "commands/project.rs",
