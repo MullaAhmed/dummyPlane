@@ -82,7 +82,7 @@ pub fn write(
     remove_but(&folder, &[described.clone(), listed.clone(), code.clone()]);
     std::fs::create_dir_all(folder.join(".claude-plugin"))?;
     std::fs::create_dir_all(folder.join("hooks"))?;
-    let manifest = json!({ "name": NAME, "version": "1.0.0", "description": "dummyPlane's guard" });
+    let manifest = json!({ "name": NAME, "version": "2.0.0", "description": "dummyPlane's guard" });
     std::fs::write(described, manifest.to_string())?;
     let modules = json!({ "modules": ["./register.ts"] });
     std::fs::write(listed, modules.to_string())?;

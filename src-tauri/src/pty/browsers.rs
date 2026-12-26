@@ -6,35 +6,39 @@
 //!
 //! - **Before it is asked.** Claude asks us before it asks the person (its `PreToolUse` hook), and our add-on tells of
 //!   the questions the hook does not hear and holds Claude's dialog back until it was answered here (`guard_addon`). The
-//!   gate shuts under the lock a browser's keys are written under: none is written once the question exists.
+//!   gate shuts under the lock a browser's keys are written under: none is written once the question exists. A question
+//!   the add-on cannot tell of is refused, whatever it heard before.
 //! - **Keys on their way.** What a browser wrote just before is given time to be read by Claude, as text for its prompt,
 //!   before the dialog shows (`Gate::ask` says how long to hold it back).
-//! - **Until it is answered.** Yes: the call's `PostToolUse` hook, by its id. No: Claude sends no hook, and writes the
-//!   call's result into the conversation's transcript, by its id. Nothing else opens it: a turn's end or a new prompt may
-//!   be another agent's of the same session. While what was allowed runs, the gate stays shut.
-//! - **Typed for another screen.** Each time the gate shuts or opens, `turn` goes up. What a browser typed carries the
-//!   turn it saw, and is dropped under another one: keys held up on the way never answer what came since.
+//! - **Whose word counts.** The add-on says hello from inside Claude's own process. Which process is at the other end of
+//!   the connection is Windows' to say (`peer`), and only the terminal's own agent is given a key, kept in its memory and
+//!   ours and written nowhere. The gate opens once the add-on has shown that key: it knows then that it was heard, in
+//!   whatever order and however late the two are answered.
+//! - **Until it is answered.** Once the call is over, Yes or No, the add-on says so with its key, and Claude's own record
+//!   must have left "waiting" too. Nothing else opens it: no hook, whose address is in a file, no line of the
+//!   transcript, no turn's end. While what was allowed runs, the gate stays shut.
+//! - **Typed for another screen.** `turn` changes each time the gate shuts or opens, and at each ordinary question, and
+//!   no turn is ever used twice, by this gate or another. What a browser typed carries the turn it saw, and is dropped
+//!   under another one: keys held up on the way never answer what came since.
 //! - **Any other dialog.** Claude asks things of its own that nobody tells us of ("Make auto mode your default?"). Its
 //!   record of the session (`<config>/sessions/<pid>.json`) says when a dialog holds the keys: the gate is shut then too.
 //!   The record is some half a second behind the screen, so a session that opens is given `SETTLE` for the dialogs it
 //!   shows as it does.
 //! - **One session of one process.** An agent runs in a shell and may be started there again, which asks its first
-//!   questions again: the gate is open for the process that said it was past them, as long as it runs.
+//!   questions again: a key counts for the process it was given to, as long as it runs, and so do its questions.
 //!
 //! What cannot be known is in docs/design/web-access.md, "Terminals".
 
 use std::collections::HashSet;
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use super::shell::Agent;
 use super::watch::{self, Proc};
-use crate::agents::subagent_transcript;
 use crate::error::AppResult;
 use crate::process::Alive;
 use crate::sync::lock;
@@ -47,8 +51,12 @@ const TYPED_LATELY: Duration = Duration::from_secs(60);
 const AGAIN: Duration = Duration::from_millis(250);
 /// How long after a Claude's session opened its own late dialogs may still come (0.4 s after, on 2.1.358).
 const SETTLE: Duration = Duration::from_secs(3);
-/// What one look reads of a transcript.
-const READ_MOST: u64 = 8 * 1024 * 1024;
+
+/// A turn no gate has used: a terminal started again under the same name takes nothing typed for the one before.
+fn next_turn() -> u32 {
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 /// Whether browsers may type into a terminal at all.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -95,46 +103,47 @@ pub struct Standing {
 /// A question about a call, which only the person at the PC answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
-    /// The call's `tool_use_id`. None: its end cannot be told, and the gate stays shut for this session.
+    /// The call's `tool_use_id`. None: its end cannot be told, and the gate stays shut as long as its agent runs.
     pub id: Option<String>,
-    /// The sub-agent whose call it is: its results are in a transcript of its own.
-    pub agent: Option<String>,
-    /// The session's transcript, when the question names it.
-    pub transcript: Option<PathBuf>,
+    /// The process that asks, where it is known.
+    pub by: Option<u32>,
 }
 
 impl Question {
-    /// Of a hook's body.
-    pub fn of_hook(json: &Value) -> Self {
-        let text = |key: &str| json[key].as_str().map(str::to_string);
-        Self {
-            id: text("tool_use_id"),
-            agent: text("agent_id"),
-            transcript: text("transcript_path").map(PathBuf::from),
-        }
+    /// Of a hook's body, or the add-on's.
+    pub fn of(json: &Value, by: Option<u32>) -> Self {
+        let id = json["tool_use_id"].as_str().map(str::to_string);
+        Self { id, by }
     }
 }
 
-/// A question that waits, and where its answer will be written.
+/// A question that waits.
 struct Waiting {
-    id: Option<String>,
-    results: Option<PathBuf>,
-    /// The transcript was looked through up to here.
-    from: u64,
+    question: Question,
+    /// Its asker, held: the question goes with it. None for one that is not known, whose question stays.
+    asker: Option<Alive>,
+    /// Its agent said that the call is over.
+    over: bool,
+}
+
+/// An agent's process that said hello.
+struct Session {
+    pid: u32,
+    process: Alive,
+    /// What only this process and this gate know.
+    key: String,
+    /// Claude's own record of the session. None for a test's.
+    record: Option<PathBuf>,
+    /// Since when it is known to be past its first questions, and to know that it was heard.
+    open: Option<Instant>,
 }
 
 #[derive(Default)]
 struct State {
     kind: Kind,
-    /// The agent that said its session is open, one or several processes: all of them run.
-    open: Vec<Alive>,
-    /// When it said so.
-    since: Option<Instant>,
-    /// Claude's own record of the session. None for an agent that keeps none.
-    record: Option<PathBuf>,
+    /// Those that run in the terminal: one, but for a second Claude started beside the first.
+    sessions: Vec<Session>,
     questions: Vec<Waiting>,
-    /// The main transcript of the session, as its hooks name it.
-    transcript: Option<PathBuf>,
     /// A browser's last key.
     typed: Option<Instant>,
     said: Option<Held>,
@@ -153,6 +162,7 @@ impl Gate {
         Self(Mutex::new(State {
             kind,
             said,
+            turn: next_turn(),
             ..State::default()
         }))
     }
@@ -184,117 +194,167 @@ impl Gate {
     /// whoever asks then comes and says so again, until there is nothing left to wait for.
     pub fn ask(&self, question: Question) -> Duration {
         let mut state = lock(&self.0);
+        if state.kind != Kind::Agent {
+            return Duration::ZERO;
+        }
+        // The same call of another process is another question: neither ends the other's.
         let known = question.id.is_some()
-            && state
-                .questions
-                .iter()
-                .any(|waiting| waiting.id == question.id);
+            && (state.questions.iter()).any(|waiting| waiting.question == question);
         if !known {
-            let main = question.transcript.as_deref().map(main_transcript);
-            let main = main.or_else(|| state.transcript.clone());
-            let agent = question.agent.as_deref().map(subagent_transcript::bare_id);
-            let results = match agent {
-                None => main,
-                // An agent with no name: nobody knows where its results are.
-                Some(None) => None,
-                Some(Some(agent)) => {
-                    main.map(|main| subagent_transcript::transcript_file(&main, &agent))
-                }
-            };
-            // Its result comes after it: what is there already is not looked at. A file not there yet starts at 0.
-            let from = results
-                .as_deref()
-                .and_then(|file| std::fs::metadata(file).ok())
-                .map_or(0, |file| file.len());
             state.questions.push(Waiting {
-                id: question.id,
-                results,
-                from,
+                asker: question.by.and_then(Alive::of),
+                question,
+                over: false,
             });
             state.standing();
         }
-        let Some(past) = state.typed.map(|typed| typed.elapsed()) else {
+        state.left_to_read(known)
+    }
+
+    /// An ordinary question, a browser's to answer too, is about to show: what was typed before it is no answer to it.
+    /// How long to hold it back, once.
+    pub fn ask_plainly(&self) -> Duration {
+        let mut state = lock(&self.0);
+        state.turn = next_turn();
+        state.left_to_read(false)
+    }
+
+    /// The process `pid` of the terminal's agent says that its session is open, past whatever it asks as it starts: the
+    /// key it is to say everything else with, the same one each time it says so. `record`: a Claude's own.
+    pub fn hello(&self, pid: u32, record: Option<PathBuf>) -> Option<String> {
+        let mut state = lock(&self.0);
+        if state.kind != Kind::Agent {
+            return None;
+        }
+        state.forget_those_that_left();
+        if let Some(there) = state.sessions.iter().find(|session| session.pid == pid) {
+            return Some(there.key.clone());
+        }
+        let key = uuid::Uuid::new_v4().simple().to_string();
+        state.sessions.push(Session {
+            pid,
+            process: Alive::of(pid)?,
+            key: key.clone(),
+            record,
+            open: None,
+        });
+        state.standing();
+        Some(key)
+    }
+
+    /// The agent shows the key it was given: it knows that it was heard, and browsers may type from here on. False for a
+    /// key of nobody's that runs.
+    pub fn heard(&self, key: &str) -> bool {
+        let mut state = lock(&self.0);
+        let Some(session) = state.session_of(key) else {
+            return false;
+        };
+        // Said again within one process (`/clear`), it is not new.
+        session.open.get_or_insert_with(Instant::now);
+        state.standing();
+        true
+    }
+
+    /// The agent whose `key` it is says that its call `id` is over: allowed and run, or refused.
+    pub fn over(&self, id: &str, key: &str) -> bool {
+        let mut state = lock(&self.0);
+        let Some(pid) = state.session_of(key).map(|session| session.pid) else {
+            return false;
+        };
+        for waiting in &mut state.questions {
+            let of_it = waiting.question.by.is_none_or(|by| by == pid);
+            waiting.over |= of_it && waiting.question.id.as_deref() == Some(id);
+        }
+        state.standing();
+        true
+    }
+}
+
+impl State {
+    fn forget_those_that_left(&mut self) {
+        self.sessions.retain(|session| session.process.runs());
+        self.questions
+            .retain(|waiting| waiting.asker.as_ref().is_none_or(Alive::runs));
+    }
+
+    fn session_of(&mut self, key: &str) -> Option<&mut Session> {
+        (self.sessions.iter_mut()).find(|session| session.key == key && session.process.runs())
+    }
+
+    /// How long a browser's last key is still given to be read; at least `AGAIN` the first time, for one of late.
+    fn left_to_read(&self, again: bool) -> Duration {
+        let Some(past) = self.typed.map(|typed| typed.elapsed()) else {
             return Duration::ZERO;
         };
         let left = QUIET.saturating_sub(past);
-        if known || past > TYPED_LATELY {
+        if again || past > TYPED_LATELY {
             left
         } else {
             left.max(AGAIN)
         }
     }
 
-    /// The call `id` has run: it was allowed.
-    pub fn answered(&self, id: &str) {
-        let mut state = lock(&self.0);
-        state
-            .questions
-            .retain(|waiting| waiting.id.as_deref() != Some(id));
-        state.standing();
-    }
-
-    /// A hook of the session's names its transcript.
-    pub fn transcript(&self, path: &Path) {
-        lock(&self.0).transcript = Some(main_transcript(path));
-    }
-
-    /// Its agent's session is open, past whatever it asks as it starts: `agent` are its processes. Said again within one
-    /// process (`/clear`), what waits still waits. `record`: a Claude's own.
-    pub fn opened(&self, agent: Vec<Alive>, record: Option<PathBuf>) {
-        let mut state = lock(&self.0);
-        if state.open.is_empty() || state.has_left() {
-            state.questions.clear();
-            state.since = Some(Instant::now());
-        }
-        state.open = agent;
-        state.record = record;
-        state.standing();
-    }
-
-    /// Whether `opened` has anything to tell it.
-    pub fn is_open(&self) -> bool {
-        let state = lock(&self.0);
-        !state.open.is_empty() && !state.has_left()
-    }
-}
-
-impl State {
-    fn has_left(&self) -> bool {
-        self.open.iter().any(|process| !process.runs())
-    }
-
     fn standing(&mut self) -> Standing {
         let held = match self.kind {
             Kind::Free => None,
             Kind::View => Some(Held::View),
-            Kind::Agent if self.open.is_empty() || self.has_left() => Some(Held::Starting),
-            Kind::Agent => {
-                self.questions.retain_mut(|waiting| !waiting.is_answered());
-                if self.questions.is_empty() {
-                    self.of_record()
-                } else {
-                    Some(Held::Question)
-                }
-            }
+            Kind::Agent => self.of_agent(),
         };
         if held != self.said {
             self.said = held;
-            self.turn = self.turn.wrapping_add(1);
+            self.turn = next_turn();
         }
         Standing {
             turn: self.turn,
             held,
         }
     }
-}
 
-impl State {
-    /// What Claude's record says of the dialogs we are not told of.
-    fn of_record(&self) -> Option<Held> {
-        let record = self.record.as_deref()?;
-        if self.since.is_none_or(|since| since.elapsed() < SETTLE) {
+    fn of_agent(&mut self) -> Option<Held> {
+        self.forget_those_that_left();
+        let said: Vec<Said> = self.sessions.iter().map(Session::says).collect();
+        // Its record still has it waiting: for the next question, or it is a little behind.
+        let waits = said
+            .iter()
+            .any(|said| matches!(said, Said::Asks | Said::Dialog | Said::Unknown));
+        self.questions.retain(|waiting| !waiting.over || waits);
+        if self.sessions.is_empty() || self.sessions.iter().any(|session| session.open.is_none()) {
             return Some(Held::Starting);
         }
+        if !self.questions.is_empty() {
+            return Some(Held::Question);
+        }
+        if said.contains(&Said::Unknown) || (self.sessions.iter()).any(|session| session.settles())
+        {
+            return Some(Held::Starting);
+        }
+        said.contains(&Said::Dialog).then_some(Held::Dialog)
+    }
+}
+
+/// What Claude's record says of the dialogs on its screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Said {
+    None,
+    /// An ordinary approval or a question to the person (`AskUserQuestion`), theirs from a browser too; or one of the
+    /// PC's, which we were told of.
+    Asks,
+    /// One of Claude's own.
+    Dialog,
+    /// It cannot be read, or is an older Claude Code's, which does not say.
+    Unknown,
+}
+
+impl Session {
+    /// Whether late dialogs of its start may still come. Without a record there is nothing to be behind.
+    fn settles(&self) -> bool {
+        self.record.is_some() && self.open.is_none_or(|since| since.elapsed() < SETTLE)
+    }
+
+    fn says(&self) -> Said {
+        let Some(record) = &self.record else {
+            return Said::None;
+        };
         // Read while Claude writes it: once more, then it is a doubt.
         let read = || serde_json::from_slice::<Value>(&std::fs::read(record).ok()?).ok();
         let said = read().or_else(|| {
@@ -302,81 +362,20 @@ impl State {
             read()
         });
         let Some(said) = said else {
-            return Some(Held::Starting);
+            return Said::Unknown;
         };
         match (said["status"].as_str(), said["waitingFor"].as_str()) {
-            (Some("idle" | "busy"), _) => None,
-            // An ordinary approval and a question to the person (`AskUserQuestion`): theirs from a browser too.
-            (Some("waiting"), Some("permission prompt" | "input needed")) => None,
-            (Some(_), _) => Some(Held::Dialog),
-            // An older Claude Code, whose record does not say.
-            (None, _) => Some(Held::Starting),
+            // `shell`: at rest, with a command of its own still running behind it.
+            (Some("idle" | "busy" | "shell"), _) => Said::None,
+            (Some("waiting"), Some("permission prompt" | "input needed")) => Said::Asks,
+            (Some(_), _) => Said::Dialog,
+            (None, _) => Said::Unknown,
         }
     }
 }
 
-impl Waiting {
-    /// Whether the transcript has the call's result by now. What was looked through is not read again.
-    fn is_answered(&mut self) -> bool {
-        let (Some(id), Some(file)) = (&self.id, &self.results) else {
-            return false;
-        };
-        let Ok(mut file) = File::open(file) else {
-            return false;
-        };
-        if file.metadata().is_ok_and(|now| now.len() <= self.from)
-            || file.seek(SeekFrom::Start(self.from)).is_err()
-        {
-            return false;
-        }
-        let mut text = Vec::new();
-        if file.take(READ_MOST).read_to_end(&mut text).is_err() {
-            return false;
-        }
-        // A line half written is read whole next time, and one longer than a look is passed over: it is a result's text.
-        let whole = match text.iter().rposition(|byte| *byte == b'\n') {
-            Some(end) => end + 1,
-            None if text.len() as u64 == READ_MOST => text.len(),
-            None => return false,
-        };
-        self.from += whole as u64;
-        text[..whole]
-            .split(|byte| *byte == b'\n')
-            .any(|line| is_result_of(line, id))
-    }
-}
-
-/// Whether a transcript's line is the result of the call `id`, whoever wrote what in it: its place in the line tells, never
-/// its words.
-fn is_result_of(line: &[u8], id: &str) -> bool {
-    if !line.windows(id.len()).any(|part| part == id.as_bytes()) {
-        return false;
-    }
-    let Ok(line) = serde_json::from_slice::<Value>(line) else {
-        return false;
-    };
-    line["type"] == "user"
-        && line["message"]["content"].as_array().is_some_and(|blocks| {
-            blocks
-                .iter()
-                .any(|block| block["type"] == "tool_result" && block["tool_use_id"] == id)
-        })
-}
-
-/// The session's own transcript, of a path that may be one of its sub-agents'
-/// (`<session>/subagents/agent-<id>.jsonl`).
-fn main_transcript(path: &Path) -> PathBuf {
-    path.parent()
-        .filter(|folder| folder.file_name().is_some_and(|name| name == "subagents"))
-        .and_then(Path::parent)
-        .map_or_else(
-            || path.to_path_buf(),
-            |session| session.with_extension("jsonl"),
-        )
-}
-
-/// The agent's processes in the shell `root`, to be told when it leaves. Those with its name, else all the shell runs: npm
-/// starts Codex and Gemini by a `node`. A shell in it is looked through.
+/// The agent's processes in the shell `root`. Those with its name, else all the shell runs: npm starts Codex and Gemini
+/// by a `node`. A shell in it is looked through, and nothing else is: what the agent itself starts is not its.
 pub fn agent_under(procs: &[Proc], root: u32, agent: Agent) -> Vec<u32> {
     let mut found = Vec::new();
     let mut seen = HashSet::from([root]);
@@ -404,7 +403,7 @@ pub fn agent_under(procs: &[Proc], root: u32, agent: Agent) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::io::Write;
+    use std::path::Path;
 
     use serde_json::json;
 
@@ -427,8 +426,8 @@ mod tests {
                 .stdout(std::process::Stdio::null());
             Self(command.spawn().unwrap())
         }
-        fn alive(&self) -> Vec<Alive> {
-            vec![Alive::of(self.0.id()).unwrap()]
+        fn pid(&self) -> u32 {
+            self.0.id()
         }
         fn stop(&mut self) {
             self.0.kill().unwrap();
@@ -443,18 +442,32 @@ mod tests {
         }
     }
 
-    fn open_gate(agent: &Agents) -> Gate {
+    /// Hello, and the key shown.
+    fn opens(gate: &Gate, agent: &Agents, record: Option<&Path>) -> String {
+        let key = gate.hello(agent.pid(), record.map(Path::to_path_buf));
+        let key = key.expect("a key");
+        assert!(gate.heard(&key));
+        key
+    }
+
+    fn open_gate(agent: &Agents) -> (Gate, String) {
         let gate = Gate::new(Kind::Agent);
-        gate.opened(agent.alive(), None);
+        let key = opens(&gate, agent, None);
         assert_eq!(gate.standing().held, None);
-        gate
+        (gate, key)
     }
 
     fn question(id: &str) -> Question {
         Question {
             id: Some(id.into()),
-            agent: None,
-            transcript: None,
+            by: None,
+        }
+    }
+
+    fn asked_by(id: &str, agent: &Agents) -> Question {
+        Question {
+            by: Some(agent.pid()),
+            ..question(id)
         }
     }
 
@@ -467,22 +480,6 @@ mod tests {
         });
         assert_eq!(done.unwrap().is_ok(), written.get());
         written.get()
-    }
-
-    fn add(file: &Path, line: &Value) {
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(file)
-            .unwrap();
-        writeln!(file, "{line}").unwrap();
-    }
-
-    fn result(id: &str) -> Value {
-        json!({ "type": "user", "message": { "role": "user", "content": [
-            { "type": "tool_result", "tool_use_id": id, "is_error": true, "content": "rejected" },
-        ] } })
     }
 
     #[test]
@@ -503,7 +500,7 @@ mod tests {
         ] {
             let gate = Gate::new(Kind::of(agent));
             assert_eq!(gate.standing().held, Some(Held::View));
-            gate.opened(vec![], None);
+            assert_eq!(gate.hello(std::process::id(), None), None);
             assert!(!types(&gate, gate.standing().turn), "{agent:?}");
         }
     }
@@ -515,7 +512,7 @@ mod tests {
         assert_eq!(before.held, Some(Held::Starting));
         assert!(!types(&gate, before.turn));
         let mut agent = Agents::new();
-        gate.opened(agent.alive(), None);
+        let key = opens(&gate, &agent, None);
         let open = gate.standing();
         assert!(!types(&gate, before.turn), "typed while it started");
         assert!(types(&gate, open.turn));
@@ -523,39 +520,124 @@ mod tests {
         agent.stop();
         assert_eq!(gate.standing().held, Some(Held::Starting));
         assert!(!types(&gate, open.turn));
+        assert!(!gate.heard(&key), "the key of one that left");
         let next = Agents::new();
-        gate.opened(next.alive(), None);
+        opens(&gate, &next, None);
         assert!(!types(&gate, open.turn) && types(&gate, gate.standing().turn));
-        // Processes nobody could name are none.
-        gate.opened(vec![], None);
+        // A second one beside it: shut until that one is past its own first questions.
+        let beside = Agents::new();
+        let key = gate.hello(beside.pid(), None).unwrap();
         assert_eq!(gate.standing().held, Some(Held::Starting));
+        assert!(gate.heard(&key));
+        assert_eq!(gate.standing().held, None);
+        // No process of that number.
+        assert_eq!(gate.hello(0, None), None);
+    }
+
+    /// The hello and its answer, lost or late at each step: the gate opens only once the agent has shown its key.
+    #[test]
+    fn it_never_opens_before_the_agent_knows_that_it_was_heard() {
+        let agent = Agents::new();
+        let gate = Gate::new(Kind::Agent);
+        let first = gate.hello(agent.pid(), None).unwrap();
+        // Its answer was lost: nothing opens, and the question that comes shuts it all the same.
+        assert_eq!(gate.standing().held, Some(Held::Starting));
+        assert!(!gate.heard("") && !gate.heard("another"));
+        gate.ask(asked_by("one", &agent));
+        // It says hello again, and is given the same key; the word of before arrives only now.
+        assert_eq!(gate.hello(agent.pid(), None).as_ref(), Some(&first));
+        assert!(gate.heard(&first));
+        assert_eq!(gate.standing().held, Some(Held::Question));
+        assert!(gate.heard(&first), "late, and twice");
+        assert_eq!(gate.standing().held, Some(Held::Question));
+        assert!(gate.over("one", &first));
+        assert_eq!(gate.standing().held, None);
     }
 
     #[test]
     fn nothing_is_typed_from_a_question_on_until_it_is_answered() {
-        let agent = Agents::new();
-        let gate = open_gate(&agent);
+        let mut agent = Agents::new();
+        let (gate, key) = open_gate(&agent);
         let before = gate.standing().turn;
         assert_eq!(gate.ask(question("one")), Duration::ZERO);
-        assert_eq!(gate.ask(question("two")), Duration::ZERO);
+        assert_eq!(gate.ask(asked_by("two", &agent)), Duration::ZERO);
         let held = gate.standing();
         assert_eq!(held.held, Some(Held::Question));
         assert!(!types(&gate, before) && !types(&gate, held.turn));
-        gate.answered("one");
-        gate.answered("another");
+        assert!(gate.over("one", &key) && gate.over("another", &key));
         assert_eq!(gate.standing(), held, "one still waits");
-        gate.answered("two");
-        let after = gate.standing().turn;
+        // A program that has no key, and an agent that speaks of another's call.
+        let beside = Agents::new();
+        let other = opens(&gate, &beside, None);
+        assert!(!gate.over("two", "") && !gate.over("two", "guessed"));
+        assert!(gate.over("two", &other));
+        assert_eq!(gate.standing().held, Some(Held::Question));
+        gate.over("two", &key);
+        let after = gate.standing();
+        assert_eq!(after.held, None);
         // Keys that were on their way while it was asked and answered.
         assert!(!types(&gate, before) && !types(&gate, held.turn));
-        assert!(types(&gate, after));
+        assert!(types(&gate, after.turn));
         // A question whose end nobody can tell shuts it until the agent leaves.
         gate.ask(Question {
             id: None,
-            ..question("")
+            by: Some(agent.pid()),
         });
-        gate.opened(agent.alive(), None);
+        opens(&gate, &agent, None);
         assert_eq!(gate.standing().held, Some(Held::Question));
+        agent.stop();
+        assert_eq!(gate.standing().held, None, "the other one goes on");
+    }
+
+    /// A question of a process that asks the same as Claude, and leaves, takes nothing of Claude's with it.
+    #[test]
+    fn a_question_asked_twice_is_each_asker_s_own() {
+        let agent = Agents::new();
+        let (gate, key) = open_gate(&agent);
+        let mut other = Agents::new();
+        gate.ask(asked_by("one", &other));
+        gate.ask(asked_by("one", &agent));
+        other.stop();
+        assert_eq!(gate.standing().held, Some(Held::Question));
+        gate.over("one", &key);
+        assert_eq!(gate.standing().held, None);
+    }
+
+    #[test]
+    fn the_end_of_a_call_counts_once_claude_s_record_has_left_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("1.json");
+        let says = |record: Value| std::fs::write(&file, record.to_string()).unwrap();
+        says(json!({ "status": "idle" }));
+        let agent = Agents::new();
+        let gate = Gate::new(Kind::Agent);
+        let key = opens(&gate, &agent, Some(&file));
+        lock(&gate.0).sessions[0].open = Some(Instant::now() - SETTLE);
+        gate.ask(asked_by("one", &agent));
+        says(json!({ "status": "waiting", "waitingFor": "permission prompt" }));
+        gate.over("one", &key);
+        assert_eq!(gate.standing().held, Some(Held::Question));
+        std::fs::write(&file, "{").unwrap();
+        assert_eq!(gate.standing().held, Some(Held::Question));
+        says(json!({ "status": "busy" }));
+        assert_eq!(gate.standing().held, None);
+        // Its record alone says nothing of a question that waits.
+        gate.ask(asked_by("two", &agent));
+        assert_eq!(gate.standing().held, Some(Held::Question));
+    }
+
+    #[test]
+    fn a_turn_is_never_used_twice_and_changes_with_an_ordinary_question() {
+        let (one, two) = (Gate::new(Kind::Free), Gate::new(Kind::Free));
+        assert_ne!(one.standing().turn, two.standing().turn);
+        let agent = Agents::new();
+        let (gate, _) = open_gate(&agent);
+        let before = gate.standing();
+        assert!(types(&gate, before.turn));
+        assert!(gate.ask_plainly() > Duration::from_millis(1000));
+        let after = gate.standing();
+        assert_eq!(after.held, None, "a browser may answer it");
+        assert!(!types(&gate, before.turn) && types(&gate, after.turn));
     }
 
     #[test]
@@ -566,21 +648,22 @@ mod tests {
         says(json!({ "status": "idle" }));
         let agent = Agents::new();
         let gate = Gate::new(Kind::Agent);
-        gate.opened(agent.alive(), Some(file.clone()));
+        opens(&gate, &agent, Some(&file));
         let held = || gate.standing().held;
         assert_eq!(
             held(),
             Some(Held::Starting),
             "its late dialogs may still come"
         );
-        lock(&gate.0).since = Some(Instant::now() - SETTLE);
+        lock(&gate.0).sessions[0].open = Some(Instant::now() - SETTLE);
         assert_eq!(held(), None);
         // Said again within the same session: it is not new.
-        gate.opened(agent.alive(), Some(file.clone()));
+        opens(&gate, &agent, Some(&file));
         assert_eq!(held(), None);
         let turn = gate.standing().turn;
         for (record, wanted) in [
             (json!({ "status": "busy" }), None),
+            (json!({ "status": "shell" }), None),
             (
                 json!({ "status": "waiting", "waitingFor": "dialog open" }),
                 Some(Held::Dialog),
@@ -613,54 +696,9 @@ mod tests {
     }
 
     #[test]
-    fn a_no_is_read_from_the_transcript_by_the_call_s_id() {
-        let dir = tempfile::tempdir().unwrap();
-        let main = dir.path().join("p/session.jsonl");
-        let sub = dir.path().join("p/session/subagents/agent-a1.jsonl");
-        // A result of before the question, as a retry of a call would leave: not its answer.
-        add(&main, &result("one"));
-        let agent = Agents::new();
-        let gate = open_gate(&agent);
-        gate.transcript(&main);
-        gate.ask(question("one"));
-        gate.ask(Question {
-            agent: Some("agent-a1".into()),
-            // A hook inside a sub-agent may name its own file.
-            transcript: Some(sub.clone()),
-            ..question("two")
-        });
-        let held = || gate.standing().held == Some(Held::Question);
-        assert!(held());
-        // Words that say so, the call itself, another call's result, and the same id in the wrong transcript.
-        let says = json!({ "type": "user", "message": { "role": "user",
-            "content": r#"{"type":"tool_result","tool_use_id":"one"}"# } });
-        add(&main, &says);
-        let by_the_agent = json!({ "type": "assistant", "message": { "content": [
-            { "type": "tool_result", "tool_use_id": "one" }, { "type": "tool_use", "id": "one" },
-        ] } });
-        add(&main, &by_the_agent);
-        add(&main, &result("three"));
-        add(&main, &result("two"));
-        assert!(held());
-        // Half a line is no answer yet.
-        let line = result("one").to_string();
-        let mut half = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&main)
-            .unwrap();
-        half.write_all(&line.as_bytes()[..40]).unwrap();
-        assert!(held());
-        half.write_all(&line.as_bytes()[40..]).unwrap();
-        half.write_all(b"\n").unwrap();
-        assert!(held(), "the sub-agent's still waits");
-        add(&sub, &result("two"));
-        assert!(!held());
-    }
-
-    #[test]
     fn a_question_waits_for_the_keys_before_it() {
         let agent = Agents::new();
-        let gate = open_gate(&agent);
+        let (gate, key) = open_gate(&agent);
         assert!(types(&gate, gate.standing().turn));
         let first = gate.ask(question("one"));
         assert!(
@@ -671,7 +709,7 @@ mod tests {
         std::thread::sleep(first);
         assert_eq!(gate.ask(question("one")), Duration::ZERO);
         // Keys of a few seconds ago: Claude comes back once all the same.
-        gate.answered("one");
+        gate.over("one", &key);
         lock(&gate.0).typed = Some(Instant::now() - Duration::from_secs(5));
         assert_eq!(gate.ask(question("two")), AGAIN);
         assert_eq!(gate.ask(question("two")), Duration::ZERO);
@@ -682,7 +720,7 @@ mod tests {
     fn no_key_is_written_while_a_question_waits() {
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
         let agent = Agents::new();
-        let gate = open_gate(&agent);
+        let (gate, key) = open_gate(&agent);
         let (asked, over) = (AtomicBool::new(false), AtomicBool::new(false));
         let (written, late) = (AtomicUsize::new(0), AtomicUsize::new(0));
         std::thread::scope(|threads| {
@@ -705,7 +743,7 @@ mod tests {
                 asked.store(true, Ordering::SeqCst);
                 std::thread::yield_now();
                 asked.store(false, Ordering::SeqCst);
-                gate.answered(&n.to_string());
+                gate.over(&n.to_string(), &key);
             }
             over.store(true, Ordering::SeqCst);
         });

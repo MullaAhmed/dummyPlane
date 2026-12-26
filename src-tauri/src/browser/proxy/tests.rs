@@ -875,30 +875,6 @@ fn ancestors_are_followed_without_looping() {
 }
 
 #[test]
-fn the_owner_of_a_local_connection_is_found_in_the_tcp_table() {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    let client = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    let (_server_side, peer) = l.accept().unwrap();
-    assert_eq!(client.local_addr().unwrap(), peer);
-    assert_eq!(owner_pid(peer, port), Some(std::process::id()));
-    assert_eq!(
-        owner_pid(peer, port.wrapping_add(1)),
-        None,
-        "another proxy port: not this connection"
-    );
-
-    // The same through IPv6, where this PC has it.
-    if let Ok(l6) = TcpListener::bind("[::1]:0") {
-        let port6 = l6.local_addr().unwrap().port();
-        let c6 = TcpStream::connect(("::1", port6)).unwrap();
-        let (_s6, peer6) = l6.accept().unwrap();
-        assert_eq!(c6.local_addr().unwrap(), peer6);
-        assert_eq!(owner_pid(peer6, port6), Some(std::process::id()));
-    }
-}
-
-#[test]
 fn the_process_snapshot_lists_this_process() {
     let map = parent_map();
     assert!(map.contains_key(&std::process::id()));

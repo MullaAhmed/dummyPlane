@@ -15,6 +15,7 @@ mod logging;
 mod memory;
 mod mission;
 mod notes;
+mod peer;
 mod power;
 mod process;
 mod pty;
