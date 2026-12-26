@@ -129,10 +129,11 @@ const press = holdPress(window, tell);
 /**
  * Text selected with the mouse in the page is copied when let go, as in the app (src/lib/selectCopy.ts): written by
  * this page, in its own frame (the app allows it `clipboard-write`), never read. Off until the app says the switch.
+ * Over plain HTTP (web access on the Wi-Fi) a page has no clipboard: nothing is copied, nor said to be.
  */
 let copyOn = false;
 let copiedWord = "Copied";
-watchSelectCopy(window, { enabled: () => copyOn, inScope: () => true, write: (text) => navigator.clipboard.writeText(text), word: () => copiedWord });
+watchSelectCopy(window, { enabled: () => copyOn, inScope: () => true, write: async (text) => navigator.clipboard.writeText(text), word: () => copiedWord });
 
 /** T3's column widths, seeded from the address and told to the app as they are saved (`./columns.ts`): the page's storage is new at every start. */
 keepColumns(window, tell);
