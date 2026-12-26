@@ -89,7 +89,7 @@ export function customViewport(width: number, height: number): ViewportSetting {
 /**
  * The picture to ask for: twice the pixels it takes on the screen, so that frames of a moving page keep them.
  * Drawn at half what the engine renders or more, the whole of it, twice: the engine then never shrinks a frame,
- * moving or still. A frame it shrinks is blurred, and Chromium draws some pages wrong in one (T3 Code's own
+ * moving or still. A frame it shrinks is blurred, and Chromium draws some pages wrong in one (upstream's own
  * captureViewport says so of backdrop filters).
  */
 export function frameCap(shown: Size, zoom: number, pixelRatio: number, page: Size): Size {

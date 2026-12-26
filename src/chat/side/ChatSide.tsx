@@ -16,7 +16,7 @@ const CHAT_MIN = 420;
 
 /**
  * What the canvas shows around the agent, beside its conversation: its notes, its steps, the boards wired to it. A pane
- * of dummyPlane's own beside the Chat view, so that it is the same over T3's client and over the app's own chat.
+ * of dummyPlane's own beside the Chat view, so that it is the same over the chat page and over the app's own chat.
  */
 export function ChatSide({ nodeId, side }: { nodeId: string | null; side: Side }) {
   const t = useMessages(chatSideMessages);

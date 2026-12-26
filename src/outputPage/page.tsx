@@ -1,7 +1,7 @@
 /**
  * What draws agents' outputs inside the Chat view's page: the app's own parts (OpenUI's kit, `@/openui`), built by the app's own
  * tools into a script of its own (`t3/outputs.vite.config.ts`) that the page loads with the first output it has to show, never
- * before (its stylesheet first). That sheet reaches nothing but what stands in `.dp-outputs` (`t3/scope-css.mjs`): T3's page keeps its look, and ours ours.
+ * before (its stylesheet first). That sheet reaches nothing but what stands in `.dp-outputs` (`t3/scope-css.mjs`): the chat page keeps its look, and ours ours.
  */
 import "./jitless";
 import { StrictMode } from "react";
@@ -16,7 +16,7 @@ import { OutputBlock } from "./OutputBlock";
 import type { OutputDoors, OutputLook, OutputView } from "./shown";
 import "./page.css";
 
-/** Hints and an image shown large open here, at the end of the page, over T3's. */
+/** Hints and an image shown large open here, at the end of the page, over the page's. */
 const over = document.createElement("div");
 over.className = "dp-outputs";
 over.dataset.dpOver = "";

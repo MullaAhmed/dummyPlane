@@ -204,7 +204,7 @@ describe("what of a selection is its text", () => {
 });
 
 describe("what of a selection is its text, in the Chat view's client", () => {
-  it("copies a file chip as T3's own copy writes it, and a labelled button that shows words", () => {
+  it("copies a file chip as the page's own copy writes it, and a labelled button that shows words", () => {
     document.body.innerHTML = '<p id="cut">Open <button aria-label="File options for app.ts" data-markdown-copy="src/app.ts"><span>app.ts</span></button> and <button aria-label="Thread on main">main</button> then <button aria-label="Copy"><svg></svg></button>go.</p>';
     const range = document.createRange();
     range.selectNodeContents(document.getElementById("cut")!);

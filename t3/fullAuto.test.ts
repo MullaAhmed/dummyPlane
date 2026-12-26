@@ -6,7 +6,7 @@ import { linesOf, threadOfPath, withFullAutoRows } from "./fullAuto";
 
 const at = (iso: string) => Date.parse(iso);
 
-describe("Full auto's lines in T3's timeline", () => {
+describe("Full auto's lines in the page's timeline", () => {
   const rows = [
     { kind: "message", id: "m1", createdAt: "2026-12-23T14:00:00.000Z" },
     { kind: "work", id: "w1", createdAt: "2026-12-23T14:01:00.000Z" },
@@ -34,7 +34,7 @@ describe("Full auto's lines in T3's timeline", () => {
     expect(threadOfPath("/env-1")).toBeUndefined();
   });
 
-  it("are laid in by a patch that still fits T3's file, where its source is here", () => {
+  it("are laid in by a patch that still fits upstream's file, where its source is here", () => {
     const manifest = JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8"));
     const patch = manifest.patches["apps/web/src/components/chat/MessagesTimeline.tsx"];
     expect(patch.edits).toHaveLength(2);

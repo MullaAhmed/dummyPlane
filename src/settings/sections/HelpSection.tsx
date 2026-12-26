@@ -1,5 +1,5 @@
 import { ChevronRight, FileText, LifeBuoy } from "lucide-react";
-// The notices of what dummyPlane is built from: the MIT text of T3 Code, whose source the engine and the Chat view come from.
+// The notices of what dummyPlane is built from: the MIT text of the chat engine, whose source the engine and the Chat view come from.
 import NOTICES from "../../../THIRD-PARTY-NOTICES.md?raw";
 import { openLogDir } from "@/app/logs";
 import { showShortcutsWindow } from "@/commands/shortcutsWindow";

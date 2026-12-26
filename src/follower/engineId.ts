@@ -1,4 +1,4 @@
-/** The engine's own id: T3's page names a chat by it and the thread's. */
+/** The engine's own id: the chat page names a chat by it and the thread's. */
 export async function engineId(): Promise<string> {
   const answer = await fetch("/.well-known/t3/environment");
   const { environmentId } = (await answer.json()) as { environmentId?: unknown };

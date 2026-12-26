@@ -41,7 +41,7 @@ it("marks the pane once the page has drawn, so its unseen blur is dropped", () =
   // Loading, the pane is seen around the page's empty frame: its glass stays.
   expect(pane.hasAttribute("data-page-shown")).toBe(false);
   act(() => void frame.dispatchEvent(new Event("load")));
-  // Loaded, the page still draws T3's own start: the frame's ground stands over it until its screen is drawn.
+  // Loaded, the page still draws the page's own start: the frame's ground stands over it until its screen is drawn.
   expect(pane.hasAttribute("data-page-shown")).toBe(false);
   expect(frame.className).toContain("opacity-0");
   expect(host.querySelector("[role=status]")).not.toBeNull();
@@ -51,7 +51,7 @@ it("marks the pane once the page has drawn, so its unseen blur is dropped", () =
   expect(host.querySelector("[role=status]")).toBeNull();
 });
 
-it("draws no bar of its own over the page: T3's header carries the app's controls", () => {
+it("draws no bar of its own over the page: the page's header carries the app's controls", () => {
   act(() => root.render(<ChatClientWorkspace nodeId={null} />));
   const pane = host.querySelector<HTMLElement>("[data-chat-client]")!;
   expect(host.querySelector("[data-chat-side-bar]")).toBeNull();

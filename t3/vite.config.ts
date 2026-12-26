@@ -1,12 +1,12 @@
-// dummyPlane's build of T3 Code's web client: T3's own config (vendor/t3code/apps/web/vite.config.ts, untouched), with
-// our settings laid over it. t3/build.mjs copies this file beside T3's config as dummyplane.vite.config.ts and runs
-// `vp build --config dummyplane.vite.config.ts` there, so its imports resolve in T3's own node_modules.
+// dummyPlane's build of the chat engine's web client: upstream's own config (vendor/t3code/apps/web/vite.config.ts, untouched), with
+// our settings laid over it. t3/build.mjs copies this file beside upstream's config as dummyplane.vite.config.ts and runs
+// `vp build --config dummyplane.vite.config.ts` there, so its imports resolve in upstream's own node_modules.
 //
 // What it changes, and only here:
-// - overrides: a T3 module listed in t3/manifest.json "overrides" is swapped for ours (src/t3-overrides/<same path>)
+// - overrides: an upstream module listed in t3/manifest.json "overrides" is swapped for ours (src/t3-overrides/<same path>)
 //   when anything imports it. An override's own imports resolve as if it stood at the upstream path, so it reads like
 //   the file it replaces. `t3-upstream:<path>` imports the upstream file itself (an override that wraps it).
-// - the third-party licence manifest lists the web bundle's packages alone (T3's lists the server's and the desktop
+// - the third-party licence manifest lists the web bundle's packages alone (upstream's lists the server's and the desktop
 //   app's too, which are not installed here);
 // - cloud, login and telemetry settings are emptied, and the server is found at the page's own origin;
 // - the output goes to DP_CHAT_OUT (src-tauri/chat-client).
@@ -22,13 +22,22 @@ const out = process.env.DP_CHAT_OUT;
 if (!root || !out) throw new Error("run through t3/build.mjs: DP_ROOT and DP_CHAT_OUT are unset");
 
 const vendor = path.join(root, "vendor", "t3code");
-// The rule an edit is applied by, shared with an update's re-application (t3/edits.mjs). This file is copied beside T3's
+// The rule an edit is applied by, shared with an update's re-application (t3/edits.mjs). This file is copied beside upstream's
 // own config for the build, so it is reached from the repository's root.
 const { applyEdits } = (await import(pathToFileURL(path.join(root, "t3", "edits.mjs")).href)) as {
   applyEdits: (code: string, edits: [string, string][]) => { ok: true; code: string } | { ok: false; find: string };
 };
-// No link to T3's sites, by the same list as the scan's.
+// No link to upstream's sites, by the same list as the scan's.
 const { ownLinks } = (await import(pathToFileURL(path.join(root, "t3", "links.mjs")).href)) as { ownLinks: (code: string) => string };
+// The bare name in the client's text (t3/words.mjs), rewritten by the same rules as the scan reads by.
+const { PHRASES, LANGUAGES, rewritePhrases, rewriteTranslation } = (await import(pathToFileURL(path.join(root, "t3", "words.mjs")).href)) as {
+  PHRASES: [string, string][];
+  LANGUAGES: Set<string>;
+  rewritePhrases: (code: string, found: Set<string>) => string;
+  rewriteTranslation: (code: string) => string;
+};
+/** The phrases the build has met, over its chunks and its workers'. */
+const phrasesFound = new Set<string>();
 const overridesDir = path.join(root, "src", "t3-overrides");
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "t3", "manifest.json"), "utf8")) as {
   overrides: Record<string, { upstreamBlob: string | null; why: string }>;
@@ -75,7 +84,7 @@ function overridesPlugin(): Plugin {
 }
 
 /**
- * T3's name in what the client says (TRADEMARK.md): its strings (192 "T3 Code" in 99 files, most of them gt source
+ * Upstream's name in what the client says (TRADEMARK.md): its strings (192 "T3 Code" in 99 files, most of them gt source
  * strings) say dummyPlane's. Done on the built chunks, after gt hashed its strings, so every translation is still found;
  * the licence manifest (an asset, not a chunk) keeps its copyright lines as they are. t3/brand-check.mjs checks the
  * result.
@@ -84,13 +93,13 @@ export const BRAND_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
   [/T3 Code/g, "dummyPlane"],
   [/T3 Connect/g, "Connect"],
 ];
-// Its sites' addresses become dummyPlane's own (t3/links.mjs): a copied thread link opens in dummyPlane, never on T3's site.
+// Its sites' addresses become dummyPlane's own (t3/links.mjs): a copied thread link opens in dummyPlane, never on upstream's site.
 
 /** dummyPlane's bridge (t3/bridge.ts), loaded by the page before the app. */
 function bridgePlugin(): Plugin {
   const id = "/@dp-bridge";
   // Who sent a message, read as the app's own feed reads it (src/engine/together/sender.ts); none while that is not
-  // in the tree, and the client then shows agents' messages as T3 does.
+  // in the tree, and the client then shows agents' messages as upstream does.
   const sender = path.join(root, "src", "engine", "together", "sender.ts");
   const stub = "\0dp:sender-stub";
   return {
@@ -112,16 +121,22 @@ function bridgePlugin(): Plugin {
 }
 
 function brandPlugin(): Plugin {
-  const rename = (code: string) => BRAND_WORDS.reduce((text, [from, to]) => text.replace(from, to), ownLinks(code));
+  const rename = (code: string) => rewritePhrases(BRAND_WORDS.reduce((text, [from, to]) => text.replace(from, to), ownLinks(code)), phrasesFound);
   return {
     name: "dummyplane:brand",
     enforce: "post",
-    renderChunk(code) {
-      const renamed = rename(code);
+    renderChunk(code, chunk) {
+      const renamed = LANGUAGES.has(chunk.name) ? rewriteTranslation(rename(code)) : rename(code);
       return renamed === code ? null : { code: renamed, map: null };
     },
     transformIndexHtml(html) {
       return rename(html);
+    },
+    // After every chunk, the workers' before them: a phrase nothing said any more was reworded upstream.
+    generateBundle(_options, bundle) {
+      if (!Object.values(bundle).some((file) => file.fileName === "index.html")) return;
+      const gone = PHRASES.map(([from]) => from).filter((from) => !phrasesFound.has(from));
+      if (gone.length) this.error(`t3/words.mjs: the client no longer says ${gone.map((from) => JSON.stringify(from)).join(", ")}`);
     },
   };
 }
@@ -170,7 +185,7 @@ function patchesPlugin(): Plugin {
   return {
     name: "dummyplane:t3-patches",
     enforce: "pre",
-    // First of all: T3's own message compiler (gt) reprints a module in a "pre" hook of its own, so an edit is matched
+    // First of all: upstream's own message compiler (gt) reprints a module in a "pre" hook of its own, so an edit is matched
     // against the upstream file as it is, as t3/update/merge.mjs `reapplyEdits` matches it on an update.
     transform: {
       order: "pre",
@@ -252,7 +267,7 @@ export default defineConfig(async (env) => {
       ...config.worker,
       plugins: () => [...((config.worker?.plugins as (() => Plugin[]) | undefined)?.() ?? []), ...(plain ? [] : [brandPlugin(), leaveOutPlugin()])],
     },
-    // dummyPlane's icons and manifest, never T3's.
+    // dummyPlane's icons and manifest, never upstream's.
     publicDir: plain ? config.publicDir : path.join(root, "t3", "public"),
     define,
     build: {

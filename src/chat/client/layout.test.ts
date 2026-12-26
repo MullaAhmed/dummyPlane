@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
 import { isWidthKey, layoutHash, layoutOf, panelWidthsToDrop, readWidth, splitKeyOf, widthsOf } from "./layout";
 
-it("reads a width as T3 writes it or as a page says it, and nothing else", () => {
+it("reads a width as the page writes it or as a page says it, and nothing else", () => {
   expect(readWidth("356")).toBe(356);
   expect(readWidth(356.4)).toBe(356);
   expect(readWidth(" 540 ")).toBe(540);
   for (const bad of ["", "wide", "-3", "12", "99999", "1e9", "3 5", Number.NaN, Number.POSITIVE_INFINITY, null, undefined, {}, [], "NaN"]) expect(readWidth(bad)).toBeNull();
 });
 
-it("knows T3's column keys, and no other", () => {
+it("knows the page's column keys, and no other", () => {
   expect(isWidthKey("chat_thread_sidebar_width")).toBe(true);
   expect(isWidthKey("t3code:preview-panel-width")).toBe(true);
   expect(isWidthKey("t3code:settings")).toBe(false);
@@ -42,7 +42,7 @@ it("reads no harm from a fragment of anyone's making", () => {
   expect(({} as { polluted?: number }).polluted).toBeUndefined();
 });
 
-it("knows the right panel's width of each thread, as T3 keys it, and keeps the latest 30 of them", () => {
+it("knows the right panel's width of each thread, as the page keys it, and keeps the latest 30 of them", () => {
   const key = "t3code:preview-panel-width:9fb8d1d1-6363-428f-83c1-0c647c948a43:52a24079-2cc5-41df-be3c-844ffba9b3e3";
   expect(isWidthKey(key)).toBe(true);
   expect(isWidthKey("t3code:preview-panel-width:")).toBe(false);

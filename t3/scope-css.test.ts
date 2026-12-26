@@ -4,7 +4,7 @@ import { scopeCss } from "./scope-css.mjs";
 
 const flat = (css: string) => scopeCss(css).replace(/\s+/g, " ").replace(/ ?([{}]) ?/g, "$1").trim();
 
-describe("the outputs' stylesheet reaches nothing of T3's page", () => {
+describe("the outputs' stylesheet reaches nothing of the chat page", () => {
   it("holds every rule under its root, at the weight it had, in one layer", () => {
     expect(flat(".flex{display:flex}")).toBe("@layer dp-page-outputs{:where(.dp-outputs) .flex{display:flex}}");
     expect(flat("@layer base{*{margin:0}@media (width > 1px){a:hover,b{color:red}}}")).toBe(

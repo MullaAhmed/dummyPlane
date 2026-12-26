@@ -36,7 +36,7 @@ pub struct ClaudeSession {
     /// When it last changed, in ms since 1970.
     pub modified_ms: u64,
     pub size: u64,
-    /// Started by an engine (T3's Claude chats write `"entrypoint":"t3-code"`): a chat's own session, not a terminal's.
+    /// Started by an engine (the engine's Claude chats write `"entrypoint":"t3-code"`): a chat's own session, not a terminal's.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub engine: bool,
 }

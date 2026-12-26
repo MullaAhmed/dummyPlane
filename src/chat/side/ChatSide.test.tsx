@@ -225,7 +225,7 @@ it("gives way in a narrow window, shows when asked for all the same, and stays c
   expect(JSON.parse(localStorage.getItem("dp.chat.side")!)).toEqual({ open: false, tab: "notes" });
 });
 
-it("says over T3's page who the agent is, where it stands and what it reported", async () => {
+it("says over the chat page who the agent is, where it stands and what it reported", async () => {
   await act(async () => nodesStore.getState().update("quill", { lastReport: { status: "blocked", summary: "Needs a login" } }));
   const bar = () => document.querySelector("[data-side-agent]");
   await draw();

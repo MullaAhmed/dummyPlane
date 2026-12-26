@@ -47,7 +47,7 @@ export const inField = (node: Node | null): boolean => elementOf(node)?.closest(
 
 /** What of a cut selection is not its text: controls, icons, hidden marks, and unselectable gutters (line numbers). */
 export function stripControls(fragment: DocumentFragment | Element): void {
-  // T3's chips (a file, a thread) say what they copy as (`data-markdown-copy`): their words, as T3's own copy writes them.
+  // The page's chips (a file, a thread) say what they copy as (`data-markdown-copy`): their words, as the page's own copy writes them.
   for (const chip of fragment.querySelectorAll("[data-markdown-copy]")) chip.replaceWith(chip.ownerDocument.createTextNode(chip.getAttribute("data-markdown-copy") ?? ""));
   for (const element of fragment.querySelectorAll(NOT_TEXT)) element.remove();
   for (const element of fragment.querySelectorAll(LABELLED)) if (!element.textContent?.trim()) element.remove();

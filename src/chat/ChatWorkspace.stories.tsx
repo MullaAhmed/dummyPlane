@@ -41,7 +41,7 @@ const superman = (): TerminalPayload => ({ ...chatPayload("Superman", MODEL), ti
 
 const PROJECT = { "engine-project": { id: "engine-project", title: "example-project", workspaceRoot: "D:/Projects/example-project" } };
 
-/** The app's own chat, as where no T3 client was built: no proxy answers in a story. */
+/** The app's own chat, as where no chat page was built: no proxy answers in a story. */
 const ownView = () => chatClientStore.setState({ page: "off", error: null });
 
 /** Holds the chats' links as seeded: no engine answers in a story. */

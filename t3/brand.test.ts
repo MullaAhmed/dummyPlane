@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { ownLinks } from "./links.mjs";
+import { rewritePhrases, rewriteTranslation, t3WordsIn } from "./words.mjs";
 
 const check = (folder: string) => {
   try {
@@ -26,6 +27,20 @@ describe("the Chat view's client shows no T3 brand", () => {
     expect(check(folder)).toContain("T3 Code");
     writeFileSync(join(folder, "app.js"), 'const a = "Sign in to T3 Connect";');
     expect(check(folder)).toContain("T3 Connect");
+  });
+
+  it("finds the bare name in text, never a minified name nor the workflow scripts' toolkit", () => {
+    for (const said of ['"Creating T3 threads"', '"Sent to T3."', "children:`T3`", '"Server-T3-Fehler im T3-Server"', '"在 T3 中"', '"?name=T3%20x"', '"servidor de T3 y"', '"équipe T3 ?"', '"zespołowi T3, jeśli"']) {
+      expect(t3WordsIn(said).length, said).toBeGreaterThan(0);
+    }
+    for (const code of ["var T3=1,a=T3(2);", "{T3:()=>E3}", "const { agent } = T3;", "n=T3-r", "export{ab as c1,T3 as edc3,d as e}", "String.raw`\\[!T3-INSIGHT-`", '"https://t3.codes/schema/t3.json"']) expect(t3WordsIn(code), code).toEqual([]);
+  });
+
+  it("rewrites the phrases of the client, and what a translation still says", () => {
+    const found = new Set<string>();
+    expect(rewritePhrases('"Waiting for a T3 thread","Use T3 desktop"', found)).toBe('"Waiting for a thread","Use the desktop app"');
+    expect([...found]).toEqual(["a T3 thread", "T3 desktop"]);
+    expect(rewriteTranslation('a=T3(b),c="der T3-Server";export{x as y,T3 as z}')).toBe('a=T3(b),c="der dummyPlane-Server";export{x as y,T3 as z}');
   });
 
   it("finds a link to T3's sites or its repository, not the schema's name nor a pattern that only reads one", () => {

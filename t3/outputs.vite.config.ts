@@ -1,5 +1,5 @@
 // Builds src/outputPage, what draws agents' outputs in the Chat view's page: the app's own parts with the app's own dependencies
-// (T3's client has others), as files of the page's bundle. t3/build.mjs runs it before T3's build, into DP_OUTPUTS_OUT, and tells
+// (the chat page has others), as files of the page's bundle. t3/build.mjs runs it before upstream's build, into DP_OUTPUTS_OUT, and tells
 // that build their names (told.json): the page's bridge loads them with the first output, never before.
 import * as fs from "node:fs";
 import * as path from "node:path";

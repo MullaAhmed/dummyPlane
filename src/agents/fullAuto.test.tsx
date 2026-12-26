@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * Full auto in the window: the switch shows what Rust answers, the title bar's mark turns it off, the modes of chats
- * reach Rust once per change, and no way in leads from an agent's tools or T3's client to turning it on.
+ * reach Rust once per change, and no way in leads from an agent's tools or the chat page to turning it on.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -230,7 +230,7 @@ describe("no way in", () => {
     expect(where(/addFullAutoLine\(/)).toEqual(["src/agents/fullAutoLines.ts", "src/agents/fullAutoStore.ts"]);
   });
 
-  it("is reached by no agent tool, no page of T3's client and nothing of its bridge", () => {
+  it("is reached by no agent tool, no page of the chat page and nothing of its bridge", () => {
     const reaching = where(/ipc\/fullAuto|fullAutoStore|askToTurnOn/);
     const reached = reaching.filter((path) => path.startsWith("src/mcp/") || path.startsWith("src/chat/client/") || path.startsWith("t3/") || path.startsWith("src/links/"));
     expect(reached).toEqual([]);

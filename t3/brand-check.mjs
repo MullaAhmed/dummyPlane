@@ -7,6 +7,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { t3LinksIn } from "./links.mjs";
+import { t3WordsIn } from "./words.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -43,6 +44,7 @@ for (const file of walk(bundle)) {
     const m = word.exec(text);
     if (m) hits.push(`${rel}: "${text.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, " ")}"`);
   }
+  for (const { index } of t3WordsIn(text).slice(0, 5)) hits.push(`${rel}: "T3" in "${text.slice(Math.max(0, index - 40), index + 40).replace(/\s+/g, " ")}"`);
   for (const { index } of t3LinksIn(text)) hits.push(`${rel}: a T3 link "${text.slice(Math.max(0, index - 40), index + 60).replace(/\s+/g, " ")}"`);
   for (const d of drawings) if (text.includes(d)) hits.push(`${rel}: T3's wordmark`);
 }

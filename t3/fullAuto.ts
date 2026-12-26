@@ -1,4 +1,4 @@
-// Full auto's quiet lines in T3's timeline (the app's src/agents/fullAutoLines.ts): the app sends them with each chat's
+// Full auto's quiet lines in the page's timeline (the app's src/agents/fullAutoLines.ts): the app sends them with each chat's
 // agent (`agents`, `fullAuto`), and the timeline's patch (t3/manifest.json, MessagesTimeline.tsx) lays them among its rows
 // here. The page neither makes nor changes one: each comes from the app's own judge of a call it let through.
 
@@ -27,7 +27,7 @@ function rowOf(line: FullAutoLine): FullAutoRow {
 }
 
 /**
- * T3's rows with the lines among them: each after the last row that began before it, where the step it let through is.
+ * The page's rows with the lines among them: each after the last row that began before it, where the step it let through is.
  * The same array back while there is nothing to add or nothing changed.
  */
 export function withFullAutoRows<T extends object>(rows: T[], lines: readonly FullAutoLine[]): T[] {

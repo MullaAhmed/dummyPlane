@@ -1,6 +1,6 @@
 /**
  * The quiet lines Full auto leaves in a chat: one for each call it let through, where the step happened, in the canvas
- * card and in T3's view. They come from Rust's own judge alone (`full-auto-passed`, src-tauri/src/agents/full_auto.rs),
+ * card and in the page's view. They come from Rust's own judge alone (`full-auto-passed`, src-tauri/src/agents/full_auto.rs),
  * never from words an agent writes, and are never sent to the agent. Held while the app runs: after a reopen the record
  * is in Settings > Agents > Auto mode.
  */

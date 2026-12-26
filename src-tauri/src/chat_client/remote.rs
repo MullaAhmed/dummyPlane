@@ -38,7 +38,7 @@ const CODE_TRIES_ALL: u32 = 1000;
 /// its files over 6.
 const WAITING_MOST: usize = 16;
 const DAY_MS: u64 = 24 * 3600 * 1000;
-/// A browser not used for so long pairs again, as with T3.
+/// A browser not used for so long pairs again, as with upstream.
 const LIFE_MS: u64 = 30 * DAY_MS;
 /// The cookie outlives it, by as much as a browser keeps one: how long ago it was used is counted here.
 const COOKIE_MS: u64 = 400 * DAY_MS;

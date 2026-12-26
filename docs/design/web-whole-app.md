@@ -1,7 +1,7 @@
 # The whole app in a browser
 
 Design (2026-12-26, on 518a068e). Built so far: stages 1, 2, 3a, 3c and 4a. The user:
-"whole app on web but on smaller screens just the chat app", then "check T3 Code and do what it does".
+"whole app on web but on smaller screens just the chat app", then "check upstream and do what it does".
 Today's browser access is in [web-access.md](web-access.md). How a device reaches the PC (Wi-Fi, Tailscale) is another
 piece of work: this is what is served behind that door.
 
@@ -12,18 +12,18 @@ piece of work: this is what is served behind that door.
    canvas, answers an agent's tool or runs a mission itself.
 2. **One new socket, `/dp/app`, on the server that exists**, with an allowlist written in Rust: a command it does not name
    does not exist for a browser. Each call is checked against the rights of the paired browser it comes from.
-3. **A newly paired browser gets the whole app at once, typing in terminals included**, as T3 Code's standard client
+3. **A newly paired browser gets the whole app at once, typing in terminals included**, as upstream's standard client
    does (`AuthStandardClientScopes`). A browser paired before this keeps *Chats only* until it pairs again. The right is
    kept per browser on the PC, and nothing a browser sends can raise it.
 4. **The whole app from 960 px wide and 500 px high; under that, today's chat page.** The check runs before any code of
    the canvas is asked for, so a phone never downloads it.
 5. **Look first, act later.** Seeing everything (stages 1 to 3) is useful alone and cannot damage a canvas. Editing and
    launching come after, each in its own stage.
-6. **Each browser has its own project**, as in T3 Code: two people can work in two projects at once, and neither moves
+6. **Each browser has its own project**, as in upstream: two people can work in two projects at once, and neither moves
    the PC's screen.
 
 dummyPlane must run, as today; its window may be minimized. Closing it ends the agents and the browsers' connection, as
-closing T3 Code's window does on Windows. Stage 8 adds what T3 Code offers beside that: running in the background.
+closing upstream's window does on Windows. Stage 8 adds what upstream offers beside that: running in the background.
 
 ## Why not simply serve the app twice
 
@@ -51,7 +51,7 @@ The window is not a view of a server. It is where the app's work is done:
 | Window closed | No | No, unless *Keep running when closed* hides it instead | Yes, once the brain has moved too |
 | Risk | Poor to use, heavy to send | Conflicts between two editors, contained in one place | A rewrite of what works, before anything shows |
 
-T3 Code is the third column: its server owns everything, and has from the start. We take what it does, not how it is
+Upstream is the third column: its server owns everything, and has from the start. We take what it does, not how it is
 built. **One writer, followers.** Moving storage to Rust would not free us from the window, because the brain would still be in
 it. The protocol below is the one that shared state would need anyway, so the owner can move later without touching the
 browsers.
@@ -70,7 +70,7 @@ browsers.
 - **Never shared**: camera, selection, active tab, open panels, theme, unsent text. They stay in that browser.
 
 A browser gets a snapshot with a sequence number, then changes. After a reconnection it says the last number it has, and
-gets what it missed, or a new snapshot when that is no longer held (T3's `afterSequence`). It tries again as T3 does: after
+gets what it missed, or a new snapshot when that is no longer held (upstream's `afterSequence`). It tries again as upstream does: after
 250 ms, then from 1 s doubling up to 5 minutes, at once when the page is shown again or the network is back.
 
 ### Edits
@@ -105,7 +105,7 @@ compared by a test (`src/follower/editWire.ts`, `app_bridge/edits.rs`, `src/lead
 
 ### Each browser its own project
 
-T3's server knows no "open project". Its list holds every project's threads, and the thread on screen is in each page's
+Upstream's server knows no "open project". Its list holds every project's threads, and the thread on screen is in each page's
 address. Ours has one: the window's stores hold the open project, and 86 places in 64 files read which project or canvas
 is on the PC's screen. What is there already: nodes of a project left for another stay in memory
 (`src/store/workspaceProjects.ts`), its agents go on and their tools are answered, and a canvas that is not shown can be
@@ -190,7 +190,7 @@ Counted on 518a068e, tests and stories left out.
 
 ### Commands: 280 registered (`src-tauri/src/lib.rs`)
 
-As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted: `web_access_reach` and `app_bridge_say`; and 7 of stage 8, the window kept running. Four went with the T3 links' settings, three with the engine's removal. Six came with the model proxy.
+As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted: `web_access_reach` and `app_bridge_say`; and 7 of stage 8, the window kept running. Four went with the upstream links' settings, three with the engine's removal. Six came with the model proxy.
 
 | Group | Count | What happens |
 |---|---|---|
@@ -206,7 +206,7 @@ access itself (6); approving, taking back or running what the Library holds (7),
 plugins; accounts and logins (5); the link to a T3 home (4); Codex's guard; the model proxy and which tools are signed in (6); approving a worktree's
 setup commands; removing worktrees or scratch files and changing those rules (5); updating the app. **The delete guard's
 questions** stay in the app's window, as today (`src/engine/clientGate.ts:184`). An agent's ordinary approvals and
-questions are answered from any browser, as in T3 Code: the first answer counts, a later one is told so.
+questions are answered from any browser, as in upstream: the first answer counts, a later one is told so.
 
 ### Events: 29
 
@@ -238,11 +238,11 @@ questions are answered from any browser, as in T3 Code: the first answer counts,
 - **A slow browser must not slow an agent.** Output is sent on the thread that reads the terminal, under its lock:
   a stalled Wi-Fi link there would stop the agent. So each browser takes its output from its own queue, 1 MB at most. When
   it is full it is emptied, and the browser gets a fresh replay when it next reads.
-- **One size**: the card's, which everyone shares as part of the canvas; the window alone applies it. T3 takes the
+- **One size**: the card's, which everyone shares as part of the canvas; the window alone applies it. Upstream takes the
   smallest viewer's size instead, because its viewers have panels of their own size. Ours all draw the same card.
 - **One answer**: xterm replies by itself to a program's questions, and two viewers would reply twice, as typed text. The
   window answers, for terminals it does not show too; followers drop theirs, which `isTerminalReport`
-  (`src/nodes/terminal/boot.ts`) tells from keys. T3 also lets one viewer answer, and passes that on when it leaves.
+  (`src/nodes/terminal/boot.ts`) tells from keys. Upstream also lets one viewer answer, and passes that on when it leaves.
 - **The delete guard's question is on this screen too.** For an agent in a terminal the guard asks through Claude's own
   dialog, so a browser that may type could press Yes. Rust refuses a browser's keys, text and interrupts from before the
   question shows until it is known to be answered (built: `src-tauri/src/pty/browsers.rs`; docs/design/web-access.md,
@@ -262,15 +262,15 @@ questions are answered from any browser, as in T3 Code: the first answer counts,
   who is writing.
 - A browser with *Chats only* stays on the chat page at any size.
 
-T3 Code's web page is one responsive client: the sidebar turns into a sheet under 768 px, the side panel under 980 px, the
+Upstream's web page is one responsive client: the sidebar turns into a sheet under 768 px, the side panel under 980 px, the
 composer changes under 640 px. So its chat page already suits a phone, and we take it as it is. It has no canvas to leave
 out, so the split is ours.
 
-## What T3 Code does
+## What upstream does
 
 Read in the public source of v0.1.16, the version of our engine.
 
-| Point | T3 Code | Here |
+| Point | upstream | Here |
 |---|---|---|
 | Project on screen | Each client its own: the thread is in the address (`apps/web/src/routes/_chat.$environmentId.$threadId.tsx`), read by its id (`apps/server/src/ws.ts:1399`); the list has every project (`ws.ts:1662`) | The same (stage 3c) |
 | Window minimized | Goes on: the server is a program of its own, and the window is not slowed either (`apps/desktop/src/window/DesktopWindow.ts:526`) | The same: a small window of ours, minimized for 10 minutes, answered as fast as before (reads 0 to 2 ms, a word to the window and back 2 to 8 ms, its timers on time): `bridge-check` (`app_bridge/check.rs`) |
@@ -284,11 +284,11 @@ Read in the public source of v0.1.16, the version of our engine.
 | Removing a device | Its open socket ends at once (`ws.ts:4902`) | The same |
 | Reconnecting | See "Two documents, and events" | The same |
 
-**The nearest thing to our guard's question** is T3's about a repository's push hooks: it is the app's own, is asked
+**The nearest thing to our guard's question** is upstream's about a repository's push hooks: it is the app's own, is asked
 whatever the agent's mode, and any client may answer it (`docs/internals/04_environment-auth.md`). It guards another
-thing, so it is no model for deletes, but T3 has no rule that such questions wait at the PC. That rule is ours.
+thing, so it is no model for deletes, but upstream has no rule that such questions wait at the PC. That rule is ours.
 
-**Kept different, with the reason**: a paired client of T3 may also pair and remove other devices, manage accounts and
+**Kept different, with the reason**: a paired client of upstream may also pair and remove other devices, manage accounts and
 approve a project's commands. Its reason: someone with a terminal can do these anyway, by its command line. Here they stay
 at the PC. dummyPlane has no such command line, these approvals are how it keeps agents and shared files in check, and the
 user approved the whole app and the terminals, not these. Against someone who means harm and has a terminal, that is a
@@ -356,7 +356,7 @@ Small, medium and large compare the stages with each other. Each ends with somet
 | 8 | In the background (**built**) | Two switches in Settings, off at first: closing hides the window and agents go on; and dummyPlane starts at sign-in without one | `src-tauri/src/background/`, `src/app/{keepRunning,bringBack,hiddenFrames}.ts` | Medium | 3c, 6 |
 
 **Order**: 1, 2 and 4a; then 3a beside 3c; then 3b; then 4b beside 6; then 5 beside 7; then 8. Stage 8 was large when the
-window was to become a follower. T3's way needs less: the same page goes on, hidden and with no canvas drawn. It no longer
+window was to become a follower. Upstream's way needs less: the same page goes on, hidden and with no canvas drawn. It no longer
 waits for 5.
 
 **In parallel**: 1, 2 and 4a touch no file in common and can start now. 3a waits for the paired-links work, which edits
@@ -403,22 +403,22 @@ sets them (`Group::Desktop`), and no agent has a tool for them.
 | Told that it is hidden | none | **once a minute** | | |
 | The same, WebView2's slowing down of hidden pages off, and asked to use less memory: what is built | none | on time | 544 MB | 19 MB |
 
-T3 Code turns that slowing down off too (`backgroundThrottling: false`). No frame is drawn, so what waits for one goes by a
+Upstream turns that slowing down off too (`backgroundThrottling: false`). No frame is drawn, so what waits for one goes by a
 timer of 200 ms (`src/app/hiddenFrames.ts`): without it the canvas never says that it is ready after a start with no window.
 The pages of the built-in browser are left as they are: an agent may be working in one.
 
 ## Decisions (2026-12-26)
 
-The user's rule, for all of it: "check T3 Code and do what it does". They also approved the first two by name.
+The user's rule, for all of it: "check upstream and do what it does". They also approved the first two by name.
 
 | Question | Decision |
 |---|---|
-| Does a newly paired browser get the whole app? | **Yes, at once**, as T3. Browsers paired before keep chats only until they pair again |
-| Can a browser type in terminals? | **Yes, with the whole app**: no switch of its own, as T3 |
-| Can a browser open another project than the PC? | **Yes, each its own**, as T3. It costs stage 3c |
-| Must the window stay open? | **It may be minimized; closing it ends everything**, as T3 on Windows, unless the person turned on *Keep running when closed* |
-| Can agents' ordinary approvals be answered from a browser? | **Yes**, as T3 |
-| Can the delete guard's questions be? | **No, only at the PC**. T3 has no such guard to copy, so this is the Manager's choice, open to change. An agent that asks waits until someone is back |
+| Does a newly paired browser get the whole app? | **Yes, at once**, as upstream. Browsers paired before keep chats only until they pair again |
+| Can a browser type in terminals? | **Yes, with the whole app**: no switch of its own, as upstream |
+| Can a browser open another project than the PC? | **Yes, each its own**, as upstream. It costs stage 3c |
+| Must the window stay open? | **It may be minimized; closing it ends everything**, as upstream on Windows, unless the person turned on *Keep running when closed* |
+| Can agents' ordinary approvals be answered from a browser? | **Yes**, as upstream |
+| Can the delete guard's questions be? | **No, only at the PC**. Upstream has no such guard to copy, so this is the Manager's choice, open to change. An agent that asks waits until someone is back |
 
 Decided here, and easy to change: the 960 by 500 limit, the button rather than a jump when the screen grows, the card's
-terminal size for all, what stays at the PC beyond T3's rule, one address for both pages, and no built-in browser in the page.
+terminal size for all, what stays at the PC beyond upstream's rule, one address for both pages, and no built-in browser in the page.

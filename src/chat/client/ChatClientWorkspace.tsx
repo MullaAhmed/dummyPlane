@@ -81,7 +81,7 @@ function retryChatClient() {
 export function pageOf(url: string, environmentId: string, threadId: string | undefined): string {
   const page = new URL(url);
   if (threadId) page.pathname = `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
-  // The widths the person gave T3's columns and how they set the page up, for the page to write into its storage before T3 reads it (`./layout.ts`).
+  // The widths the person gave the page's columns and how they set the page up, for the page to write into its storage before the page reads it (`./layout.ts`).
   const sizes = splitStore.getState().sizes;
   page.hash = layoutHash(widthsOf(sizes), keptFolds(), keptSidebarHidden(), keptSettings());
   return page.toString();
@@ -93,11 +93,11 @@ function SidebarKey() {
   return null;
 }
 
-/** What T3's page keeps beside the panel: under it, its sidebar would leave its columns for a sheet over them. */
+/** What the chat page keeps beside the panel: under it, its sidebar would leave its columns for a sheet over them. */
 const PAGE_LEAST = 780;
 
 /**
- * The Chat view as T3 Code's own client, framed over the work area as the own view is: the canvas stays mounted and
+ * The Chat view as the chat engine's own client, framed over the work area as the own view is: the canvas stays mounted and
  * unseen under it. Its src is set once: a later chat is shown by its router (`./show.ts`), not by a reload.
  */
 export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
@@ -146,8 +146,8 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   // No client built: the own view, as if the switch were off.
   if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
   return (
-    // The columns of the docked frame (ProjectView, `[data-chat-frame]`): the page, T3's own layout whole, and beside it
-    // the app's panel of what stands around the agent. No bar of the app's over the page: its controls stand in T3's
+    // The columns of the docked frame (ProjectView, `[data-chat-frame]`): the page, the page's own layout whole, and beside it
+    // the app's panel of what stands around the agent. No bar of the app's over the page: its controls stand in the page's
     // own header (`./Around.tsx`).
     <div className="flex h-full w-full min-w-0">
       <section data-chat-view="" data-chat-client="" data-page-shown={src && pageShown && tied ? "" : undefined} className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -155,10 +155,10 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
           <SidebarKey />
           <AroundInPage nodeId={around} threadId={pageThread ?? null} side={side} />
           {src ? (
-            // The app's own browser lies over T3's right panel, placed in the frame's own coordinates: the two share a box
+            // The app's own browser lies over the page's right panel, placed in the frame's own coordinates: the two share a box
             // that holds nothing else, whatever stands over the page (`./FramedBrowser.tsx`).
             <div data-client-frame="" className="relative flex min-h-0 w-full flex-1 flex-col">
-              {/* Until the page is tied it draws T3's own start (a black page): the frame's ground stands there, and the page comes in on it. */}
+              {/* Until the page is tied it draws the page's own start (a black page): the frame's ground stands there, and the page comes in on it. */}
               {!tied && (
                 <div className="absolute inset-0 flex">
                   <Busy text={t.link.connecting} />

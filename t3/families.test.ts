@@ -6,8 +6,8 @@ const row = (id: string, group: string | null, activeOrderKey: string | null = n
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
 
 describe("a family of agents in the client's list", () => {
-  it("lists the parent first, then each sub-agent followed by its own, in the places T3 gave the group", () => {
-    // T3's order: oldest first. Boss spawned Quill, then Wren; Quill spawned Moss after Wren was made.
+  it("lists the parent first, then each sub-agent followed by its own, in the places the page gave the group", () => {
+    // The page's order: oldest first. Boss spawned Quill, then Wren; Quill spawned Moss after Wren was made.
     const rows = [row("other", null), row("boss", "m"), row("quill", "m"), row("wren", "m"), row("moss", "m"), row("last", null)];
     const parents = new Map([["quill", "boss"], ["wren", "boss"], ["moss", "quill"]]);
     expect(ids(inFamilyOrder(rows, parents))).toEqual(["other", "boss", "quill", "moss", "wren", "last"]);
@@ -33,7 +33,7 @@ describe("a family of agents in the client's list", () => {
   });
 });
 
-describe("the sub-agents under a thread, for T3's Subagents panel", () => {
+describe("the sub-agents under a thread, for the page's Subagents panel", () => {
   const parents = new Map([["moss", "quill"], ["quill", "boss"], ["wren", "boss"], ["other", "else"]]);
 
   it("are those it spawned and theirs, each with the one that spawned it", () => {

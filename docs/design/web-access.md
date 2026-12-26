@@ -1,6 +1,6 @@
 # Web access
 
-The Chat view in the person's own browser: on this PC (2026-12-25; the user: "a similar web enabled UI like T3 Code",
+The Chat view in the person's own browser: on this PC (2026-12-25; the user: "a similar web enabled UI like upstream",
 "get started on localhost first"), and on their other devices by a paired link (2026-12-26: "we need to support t3 like
 link based system where users can access the application using paired links", "wifi or tailscale, check how t3 does it").
 Settings › Web access turns it on; off by default. Wi-Fi and Tailscale are two more switches, off by default too.
@@ -14,7 +14,7 @@ Settings › Web access turns it on; off by default. Wi-Fi and Tailscale are two
 4681 to 4689 when a port is in use.
 
 ## What it is
-The same T3 client the app frames, served again by the same proxy (`src-tauri/src/chat_client/proxy.rs`), behind
+The same chat page the app frames, served again by the same proxy (`src-tauri/src/chat_client/proxy.rs`), behind
 another door. The engine, the gate (`t3/gate.json`) and the app's judge (`src/engine/clientGate.ts`) are the same, so a
 browser can do what the app's own Chat view can, and no more. dummyPlane must be open: it holds the agents and answers
 the gate.
@@ -40,7 +40,7 @@ Any program and any web page that reaches a port can call it, so being there is 
 - It then holds a secret in an `HttpOnly` cookie; the PC keeps its SHA-256 only (`web-access.json` in the app's data).
 - A secret is good for the way it was paired by, and no other. On the Wi-Fi it is good for the address and the network it was
   paired at alone: another network can have the same address, and a browser would send its cookie there.
-- One not used for 30 days pairs again, as with T3 Code. An open page is a use.
+- One not used for 30 days pairs again, as with upstream. An open page is a use.
 - At most 20 browsers. One dropped to make room, or for not being used, loses what it has open, as with Remove.
 - On the Wi-Fi an address may hold 16 connections that no paired browser is behind, of the door's 64, and a request's
   head or a pairing's body has 10 seconds in all. Several machines together can still fill the door for a while: they get
@@ -57,14 +57,14 @@ Any program and any web page that reaches a port can call it, so being there is 
 | Cookie | `__Host-dp_device`, `Secure` | `dp_wifi_device`, not `Secure`: a browser takes no other over plain HTTP |
 
 **A paired browser can control agents, which run commands on this PC.** The pairing page and Settings say so. It is given
-every right there is (the user: do what T3 does): `chats`, `app` and `terminals`, kept with the browser. A browser paired
+every right there is (the user: do what upstream does): `chats`, `app` and `terminals`, kept with the browser. A browser paired
 before rights were kept has the chats alone until it pairs again; Settings says *Chats only* beside it. `GET /dp/me`
 answers a page what its browser may do: `{"rights": [...]}`, or 401 once it was removed.
 
 ## Wi-Fi
 - **Not encrypted.** Someone who can listen on the network can read the chats, and can take the cookie and use it there.
   A phone also sends its cookie to whatever has
-  this PC's address on another network it joins. Settings says both by the switch. T3 Code does the same, plain HTTP and a cookie that is not `Secure`; a certificate of our
+  this PC's address on another network it joins. Settings says both by the switch. Upstream does the same, plain HTTP and a cookie that is not `Secure`; a certificate of our
   own would only teach people to press through a browser's warning. What is taken there opens neither Tailscale nor this PC.
 - **One private address, never `0.0.0.0`.** The adapter must have a router and a private IPv4 (10, 172.16 to 31, 192.168),
   and be a cable's or a Wi-Fi's of the PC's own hardware: no VPN (some say they are a cable), no virtual machine's switch,
@@ -268,16 +268,16 @@ What it cannot do:
   that one is closed too.
 - An ordinary question shows even when the app could not be told of it: a message sent at that very moment may answer it.
 - A dialog that Claude opens by itself in mid-session, other than for a call, is known about half a second after it shows.
-- An ordinary approval (a command, a file) is a browser's to answer, as in T3 Code. A command that changes the person's
+- An ordinary approval (a command, a file) is a browser's to answer, as in upstream. A command that changes the person's
   Claude setup without naming its folder looks like an ordinary one.
 - A person who types at a browser can do there what they can at the PC: `!` before a command in Claude, or a plain shell, runs
   it with no question. The gate keeps an agent's question from being answered elsewhere; it does not make a browser with the
   right `terminals` harmless.
 
-## How T3 Code does it
+## How upstream does it
 Read in its source at v0.1.16 (our engine) and on main of 2026-12-25.
 
-| | T3 Code 0.1.16 | dummyPlane |
+| | upstream 0.1.16 | dummyPlane |
 |---|---|---|
 | Local network | *Network access* binds `0.0.0.0` and shows one address (`DesktopServerExposure.ts`) | One private address, on the allowed network |
 | Tailscale | `serve --bg` on 443, undone at the end (`packages/tailscale`); also plain HTTP on the Tailscale IP | In the foreground, HTTPS alone |
@@ -287,7 +287,7 @@ Read in its source at v0.1.16 (our engine) and on main of 2026-12-25.
 | Session | 30 days, `HttpOnly`, `Lax`, `Secure` over HTTPS only | As above, and bound to its way |
 | Rights | Scopes; a new device gets the standard set | Rights; a new device gets them all |
 | List, remove | Yes | Yes |
-| Hosted page | `app.t3.codes/pair?host=…`, needs HTTPS; T3 Connect relays through their cloud | None: nothing leaves the person's networks |
+| Hosted page | `app.t3.codes/pair?host=…`, needs HTTPS; upstream Connect relays through their cloud | None: nothing leaves the person's networks |
 
 Later versions pass over more virtual adapters, repair a Serve route that went stale, and read forwarded addresses more
 strictly.
@@ -299,7 +299,7 @@ strictly.
   and the shell's text behind the program would be lost. The sure fix is a copy of each terminal's screen kept in Rust, by
   a terminal emulator of its own: large, and not made.
 - dummyPlane's own guard questions (a recursive delete outside the agent's folder) are answered in the app's window alone.
-- T3's voice input opens a socket (`/ws/voice`) that the route table refuses, here and in the app's own Chat view.
+- Upstream's voice input opens a socket (`/ws/voice`) that the route table refuses, here and in the app's own Chat view.
 - The built-in browser is a window of the app's and does not show in the page.
 - No IPv6 and no `<name>.local` on the Wi-Fi. When the router gives this PC another address, its devices pair again: a
   cookie belongs to an address.

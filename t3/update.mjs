@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Moves dummyPlane's engine and Chat view client to another T3 Code release, on a branch of its own.
+// Moves dummyPlane's engine and Chat view client to another upstream release, on a branch of its own.
 //
 //   node t3/update.mjs [<version>] [options]
 //
@@ -7,12 +7,12 @@
 // --base <ref>          the branch to start from (default HEAD)
 // --branch <name>       the new branch (default t3/update-<version>)
 // --worktree <dir>      where the new worktree goes (default <project>/.dummyplane/worktrees/t3-update-<version>)
-// --repo <dir>          a git clone of T3 Code to fetch the tags into (default t3/.cache/t3code)
+// --repo <dir>          a git clone of upstream to fetch the tags into (default t3/.cache/t3code)
 // --cache <dir>         downloads and clones (default t3/.cache, not tracked)
-// --pnpm <binary>       T3's pnpm for the client's build (else T3_PNPM, else fetched from npm's registry)
+// --pnpm <binary>       upstream's pnpm for the client's build (else T3_PNPM, else fetched from npm's registry)
 // --skip <a,b>          checks to leave out: install, tsc, vitest, rust, contract, build
 // --cold                no copy of this checkout's compiled Rust dependencies into the new worktree
-// --upstream <url|dir>  a T3 repository other than the pin's (a made-up one, for a test)
+// --upstream <url|dir>  an upstream repository other than the pin's (a made-up one, for a test)
 // --releases <file>     the releases as JSON in GitHub's shape, instead of GitHub's API
 // --assets <dir>        the release's archives and SHA256SUMS from a folder, instead of downloads
 // --allow-same          let the target be the pinned version (a test of the flow)
@@ -20,7 +20,7 @@
 // Steps: 1. the release, its commit and its archives, checked; 2. a new branch t3/update-<version> in a new worktree
 // (nothing is written before this, but caches); the pin of engine and client together; 3. the sync of the vendored
 // files, patches re-applied with a 3-way merge, overrides whose upstream file changed; 4. the protocol's changes from
-// T3's contracts package, new message tags listed with a suggested class (never classed here); 5. the checks;
+// Upstream's contracts package, new message tags listed with a suggested class (never classed here); 5. the checks;
 // 6. t3/UPDATE-REPORT.md on the branch. Nothing is merged or pushed. Exit 0: ready; 3: needs you; 1: failed.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -176,7 +176,7 @@ const V = choice.version;
 const TAG = choice.tag;
 if (!choice.newer && !(choice.same && flags["--allow-same"])) fail(`${TAG} is not newer than the pin ${lock.tag}: nothing to do`);
 log(
-  `T3 Code ${lock.version} -> ${V}${choice.nightly ? " (a NIGHTLY: you named it)" : positional[0] ? " (stable)" : " (the newest stable release)"}, published ${String(choice.release.published_at ?? "?").slice(0, 10)}.`,
+  `upstream ${lock.version} -> ${V}${choice.nightly ? " (a NIGHTLY: you named it)" : positional[0] ? " (stable)" : " (the newest stable release)"}, published ${String(choice.release.published_at ?? "?").slice(0, 10)}.`,
 );
 const projectRoot = path.dirname(path.resolve(root, git(root, "rev-parse", "--git-common-dir")));
 const branch = flags["--branch"] ?? `t3/update-${V}`;
@@ -205,7 +205,7 @@ const { oldCommit, newCommit } = await timed("Source", () => {
   const type = git(repo, "cat-file", "-t", TAG);
   const object = git(repo, "cat-file", type, TAG);
   const signedTag = type === "tag" && /-----BEGIN (PGP|SSH) SIGNATURE-----/.test(object);
-  trust.push(type === "tag" ? `The tag is annotated, ${signedTag ? "signed (not verified here: no key of T3's is pinned)" : "not signed"}.` : "The tag is a plain tag: no tag signature.");
+  trust.push(type === "tag" ? `The tag is annotated, ${signedTag ? "signed (not verified here: no key of upstream's is pinned)" : "not signed"}.` : "The tag is a plain tag: no tag signature.");
   return { oldCommit: oldC, newCommit: newC };
 });
 if (!flags["--releases"]) {
@@ -260,7 +260,7 @@ const builds = await timed("Archives", async () => {
   trust.push(
     attested
       ? "GitHub holds a build attestation for the archives (check it with `gh attestation verify <file> -R " + slug + "`)."
-      : "No signature and no build attestation exist for the archives: trusting them is trust on first use of GitHub and of T3's release account. The sha256 now pinned makes every later download match these bytes.",
+      : "No signature and no build attestation exist for the archives: trusting them is trust on first use of GitHub and of upstream's release account. The sha256 now pinned makes every later download match these bytes.",
   );
   return out;
 });
@@ -332,7 +332,7 @@ await timed("Pin", () => {
   }
   const enginePath = path.join(W, "src-tauri", "engine.json");
   fs.writeFileSync(enginePath, patchJsonText(fs.readFileSync(enginePath, "utf8"), engineJson, newEngine));
-  note(`pinned ${commit(`t3: pin T3 Code ${TAG} for the engine and the client together`, ["t3/lock.json", "src-tauri/engine.json"])}`);
+  note(`pinned ${commit(`t3: pin upstream ${TAG} for the engine and the client together`, ["t3/lock.json", "src-tauri/engine.json"])}`);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -602,7 +602,7 @@ else {
       pnpm = got.exe;
       pnpmHow = got.how;
     } catch (e) {
-      needs.push(`T3's pnpm could not be fetched (${e.message}): pass --pnpm.`);
+      needs.push(`upstream's pnpm could not be fetched (${e.message}): pass --pnpm.`);
     }
   }
   if (pnpm) {
@@ -611,7 +611,7 @@ else {
     const brand = path.join(W, "t3", "brand-check.mjs");
     if (!fs.existsSync(brand)) skipped("Branding scan (t3/brand-check.mjs)", "not on this branch yet");
     else if (/brand-check/.test(fs.readFileSync(path.join(W, "t3", "build.mjs"), "utf8"))) {
-      checks.push({ name: "Branding scan (t3/brand-check.mjs)", ok: build?.ok ?? false, summary: build?.ok ? "ran inside the build: no T3 brand" : "runs inside the build, which failed", log: build?.logRel });
+      checks.push({ name: "Branding scan (t3/brand-check.mjs)", ok: build?.ok ?? false, summary: build?.ok ? "ran inside the build: no upstream brand" : "runs inside the build, which failed", log: build?.logRel });
     } else if (build?.ok) {
       const scan = await check("build", "Branding scan (t3/brand-check.mjs)", process.execPath, [brand, buildOut]);
       if (scan) record(scan);
@@ -642,7 +642,7 @@ if (!flags["--releases"]) {
     commitsBetween = (await githubApi(`repos/${slug}/compare/${lock.tag}...${TAG}?per_page=1`)).total_commits;
   } catch {}
 }
-if (pnpmHow) trust.push(`T3's pnpm for the client's build: ${pnpmHow} (trust on first use of the registry).`);
+if (pnpmHow) trust.push(`upstream's pnpm for the client's build: ${pnpmHow} (trust on first use of the registry).`);
 const oldFiles = Object.keys(show("t3/manifest.json").upstream ?? {});
 const newFiles = Object.keys(manifest.upstream ?? {});
 const sizes = [

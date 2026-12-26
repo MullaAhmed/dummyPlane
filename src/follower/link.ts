@@ -3,7 +3,7 @@ import { WIRE_VERSION, type AppFrame, type PageFrame, type Right } from "@/host/
 import { followerMessages } from "./messages";
 
 /*
- * The page's one connection to the PC, and its coming back after a cut, as T3 Code's client does: after 250 ms, then from
+ * The page's one connection to the PC, and its coming back after a cut, as the chat engine's client does: after 250 ms, then from
  * 1 s doubling up to 5 minutes, and at once when the page is shown again or the network is back.
  */
 

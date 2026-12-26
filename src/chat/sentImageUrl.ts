@@ -7,7 +7,7 @@ type Named = Pick<SentFile, "id" | "name"> & Partial<Pick<SentFile, "mimeType">>
 /**
  * A picture of a message, as a URL the page may show (`blob:`: the app's CSP lets no image in from the engine's port).
  * Being written or just sent, from the file this run still holds; else, a reopened chat's or one from before a restart,
- * fetched from the engine (`assets.createUrl`, an attachment shown inline, as T3's own client asks for it). One fetch per
+ * fetched from the engine (`assets.createUrl`, an attachment shown inline, as the chat page asks for it). One fetch per
  * picture.
  */
 const urls = new Map<string, Promise<string>>();

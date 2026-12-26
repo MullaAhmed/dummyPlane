@@ -12,7 +12,7 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
 | guard proxy | `src-tauri/src/browser/proxy.rs` | `proxy::start(ProxyConfig) -> ProxyHandle` (below) |
 | UI | `src/engine/browser/native*.ts`, `src/chat/beside/browser/*`, the setting | `src/ipc/nativeBrowser.ts` |
 | agent tools | `src/mcp/browserTools.ts`, `src/mcp/protocol.ts`, `src/mcp/router.ts` | `src/ipc/nativeBrowser.ts` |
-| guard rules, T3's tools denied | `src-tauri/src/agents/browser_guard.rs`, `engine_tools.rs` (agreed with feat/full-auto first) | |
+| guard rules, upstream's tools denied | `src-tauri/src/agents/browser_guard.rs`, `engine_tools.rs` (agreed with feat/full-auto first) | |
 
 ## Host rules (found in the trial; each one cost a failure there)
 - One WebView2 environment for the browser, its own user-data folder (`<app local data>/browser`), never the app's.
@@ -53,12 +53,12 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
 - While the guard proxy is down the view is put away and a plain status says it is starting again; a PC whose proxy is
   a PAC script gets a band line saying the browser cannot follow it.
 
-## In the Chat view's T3 client
-- T3's own desktop path cannot be borrowed: `isElectron` is `window.desktopBridge !== undefined` (about 300 places
+## In the Chat view's chat page
+- Upstream's own desktop path cannot be borrowed: `isElectron` is `window.desktopBridge !== undefined` (about 300 places
   switch on it) and its page is an Electron `<webview>`. So one override, `PreviewPanel.tsx` (src/t3-overrides): while
-  the app says native is on (`{ dp: "browser", native }`), T3's right panel keeps its place, width, resize edge and close
+  the app says native is on (`{ dp: "browser", native }`), upstream's right panel keeps its place, width, resize edge and close
   button and holds an empty slot, 8 px right of the edge so the edge stays above the view.
-- The page says where the slot is, whether it is shown and whether T3's menus, dialogs and backdrops, tooltips, the
+- The page says where the slot is, whether it is shown and whether upstream's menus, dialogs and backdrops, tooltips, the
   command menu or toasts lie over it (`t3/panelSlot.ts`, one message per change). The app takes it as a wish and checks
   it (`src/chat/client/framedBrowserStore.ts`): from the frame's window and origin alone, for the thread the frame shows,
   the rectangle clipped to the frame, at most 120 a second (past that, nothing shows for a second). The app lays its own
@@ -67,7 +67,7 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   a `preview.open`'s address in the chat's own tab (`src/engine/browser/nativeRoutes.ts`); a chat's engine tabs left from
   before the switch are closed and their addresses opened in ours, once per chat. Agents' `preview_*` tools are refused
   (`engine_tools.rs`) and the chat is told the `browser_*` names.
-- Known gap: a T3 pop-up opening over a live view can show under it for a frame or two, until the page's message arrives.
+- Known gap: an upstream pop-up opening over a live view can show under it for a frame or two, until the page's message arrives.
 
 ## Rules the guard keeps (after the review of 2026-12-24)
 - A name keeps the verdict of its first answer for the proxy's life: local only when every address is on this PC or a
@@ -199,7 +199,7 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   in the same profile. A tab an agent works in on its own (it opened it, or it is in the agents' profile) shows the
   line without that button: its address is the agent's, and a new tab of the person's would load it with their
   sign-ins.
-- An address the Chat view's T3 page asks to open (`preview.open`), or an engine tab left from before the switch, is
+- An address the Chat view's chat page asks to open (`preview.open`), or an engine tab left from before the switch, is
   offered in the pane and loads in the person's profile only when the person clicks Open.
 - A page's HTTP sign-in (Basic, Digest, NTLM, Negotiate, a proxy's) never opens the system's prompt
   (`BasicAuthenticationRequested`, without which a tab does not open). In a tab an agent works in, either profile, it is
@@ -281,6 +281,6 @@ pub fn start(config: ProxyConfig) -> std::io::Result<ProxyHandle>;
 `browser_open`, `browser_navigate`, `browser_snapshot` (accessibility tree with refs), `browser_act`
 (click / type / press / scroll / select / hover by ref or point), `browser_evaluate`, `browser_wait_for`,
 `browser_screenshot`, `browser_dialog`, `browser_tabs`, `browser_close`, `browser_resize`. They have the same shapes
-as T3's `preview_*`, which are denied to engine chats while the built-in browser is on.
+as upstream's `preview_*`, which are denied to engine chats while the built-in browser is on.
 Sites are allowed per site and per project. Scripts (`browser_evaluate`) are always asked (Full auto may answer).
 Files and profiles are the person's.

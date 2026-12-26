@@ -1,5 +1,5 @@
 // dummyPlane override of apps/web/src/components/T3Wordmark.tsx: dummyPlane's pixel mark (src/shell/Logo.tsx) where the
-// client drew T3's wordmark. The export keeps its upstream name, which its importers use.
+// client drew upstream's wordmark. The export keeps its upstream name, which its importers use.
 import type { SVGProps } from "react";
 
 const PIXELS: ReadonlyArray<readonly [number, number]> = [

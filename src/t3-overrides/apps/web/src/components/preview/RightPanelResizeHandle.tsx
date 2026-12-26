@@ -1,6 +1,6 @@
 // dummyPlane override of apps/web/src/components/preview/RightPanelResizeHandle.tsx: the edge of the right panel is 8 px
-// to grab (T3's is 4, 2 more on a touch screen), and its line shows on hover as T3's does. Nothing else changes: the same
-// handlers, the same separator, so T3's own drag keeps its pointer capture and its saved width.
+// to grab (the page's is 4, 2 more on a touch screen), and its line shows on hover as the page's does. Nothing else changes: the same
+// handlers, the same separator, so the page's own drag keeps its pointer capture and its saved width.
 import type { ComponentProps } from "react";
 import type { ResizableWidthHandlers } from "~/hooks/useResizableWidth";
 import { cn } from "~/lib/utils";

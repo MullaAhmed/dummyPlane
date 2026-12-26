@@ -1,12 +1,12 @@
-// Which of T3's own settings the Chat view shows: those that do something here. A row, a section or a page whose write
-// the gate refuses (t3/gate.json), or whose feature is not there (T3's desktop app, its terminal, its cloud), is not
+// Which of the page's own settings the Chat view shows: those that do something here. A row, a section or a page whose write
+// the gate refuses (t3/gate.json), or whose feature is not there (the page's desktop app, its terminal, its cloud), is not
 // drawn and not named by the settings' search; what dummyPlane sets itself leads to its own Settings. Read by the patches of
 // settingsLayout.tsx, settingsSearch.ts, SettingsSidebarNav.tsx and _chat.settings.tsx through the bridge (`t3/bridge.ts`).
 
-/** T3's settings pages that are drawn. */
+/** The page's settings pages that are drawn. */
 const PAGES = ["general", "appearance", "chat", "diffs", "keybindings", "voice", "threads", "maintenance", "diagnostics", "labs", "about", "open-source-licenses", "archived"];
 
-/** Where dummyPlane sets what one of T3's pages would: a section of its Settings (src/settings/sectionIds.ts). */
+/** Where dummyPlane sets what one of the page's pages would: a section of its Settings (src/settings/sectionIds.ts). */
 export type Place = "agents" | "themes" | "plugins" | "worktrees" | "web-access";
 const ELSEWHERE: Readonly<Record<string, Place>> = {
   providers: "agents",
@@ -17,7 +17,7 @@ const ELSEWHERE: Readonly<Record<string, Place>> = {
   access: "web-access",
 };
 
-/** The links at the foot of T3's settings menu, in the window's page alone: a browser has no such Settings beside it. */
+/** The links at the foot of the page's settings menu, in the window's page alone: a browser has no such Settings beside it. */
 export const PLACES: readonly { place: Place; label: string }[] = [
   { place: "agents", label: "Agents and models" },
   { place: "themes", label: "Themes" },
@@ -26,9 +26,9 @@ export const PLACES: readonly { place: Place; label: string }[] = [
   { place: "web-access", label: "Web access" },
 ];
 
-/** Rows and sections by the id T3 gives them. */
+/** Rows and sections by the id the page gives them. */
 export const HIDDEN: ReadonlySet<string> = new Set([
-  // General: its toasts are the app's, T3's terminal is not served.
+  // General: its toasts are the app's, the page's terminal is not served.
   "terminal-close-confirmation",
   "quit-confirmation",
   // Appearance: the app's theme is laid over the page.
@@ -104,7 +104,7 @@ export const HIDDEN: ReadonlySet<string> = new Set([
 /** In the window the app notifies, and the page's own title is never read; a browser has only the page's. */
 export const HIDDEN_IN_APP: ReadonlySet<string> = new Set(["notifications", "thread-notifications", "in-app-notifications", "screen-reader-window-title"]);
 
-/** Shortcuts for what is not here: T3's terminal but its toggle (dummyPlane's dock), the microphone, a machine or an editor to pick, themes. */
+/** Shortcuts for what is not here: the page's terminal but its toggle (dummyPlane's dock), the microphone, a machine or an editor to pick, themes. */
 const NO_COMMAND = /^(terminal\.(?!toggle$)|script\.|composer\.(dictation|host|cycleHost)$|theme\.|themeEditor\.|appearance\.|editor\.|chat\.newWithoutProject$)/;
 
 export const settingHidden = (id: string | undefined, inApp: boolean): boolean => {
@@ -117,7 +117,7 @@ export const commandHidden = (command: string): boolean => NO_COMMAND.test(comma
 
 const pageOf = (path: string): string | undefined => /^\/settings\/([a-z-]+)/.exec(path)?.[1];
 
-/** Whether T3's settings page at `path` is not drawn. */
+/** Whether the page's settings page at `path` is not drawn. */
 export const pageHidden = (path: string): boolean => {
   const page = pageOf(path);
   return page !== undefined && !PAGES.includes(page);

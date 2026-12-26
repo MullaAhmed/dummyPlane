@@ -168,7 +168,7 @@ const TURN = "mt-3 [[data-feed-block]:first-child>&:first-child]:mt-0";
 /** An answer's blocks a little apart, and a heading nearer to what it heads than to what comes before it. */
 const REPLY = "[&>div]:gap-2.5 [&_:is(h1,h2,h3,h4):not(:first-child)]:mt-2";
 
-/** What the person wrote, to the right, in a filled bubble, as T3 draws it; what the agent says is the page itself. */
+/** What the person wrote, to the right, in a filled bubble, as the page draws it; what the agent says is the page itself. */
 const MINE = "ml-auto w-fit max-w-[80%] min-w-0 rounded-2xl bg-dp-accent-soft px-3 py-2 text-(length:--text-ui) leading-5 break-words whitespace-pre-wrap select-text";
 
 /** What the agent says. While it writes, its words come to this row alone, the rest of the chat left as it is. */

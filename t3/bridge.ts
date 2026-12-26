@@ -1,12 +1,12 @@
-// dummyPlane's side inside the Chat view's client (built in by t3/vite.config.ts as /@dp-bridge; no T3 module is
+// dummyPlane's side inside the Chat view's client (built in by t3/vite.config.ts as /@dp-bridge; no upstream module is
 // touched). It talks with the app that frames the page, by postMessage, with that page's origin alone:
-// - the app opens a thread (`open`), gives its look (`theme`: CSS variables over T3's own) and its words (`words`), and says what a
+// - the app opens a thread (`open`), gives its look (`theme`: CSS variables over the page's own) and its words (`words`), and says what a
 //   chat's thread must tell the person (`agents`: what it waits on, why it is read only), which the slot in it shows;
 // - the page tells the app the thread on screen (`route`), asks for a chat's card (`canvas`) and for dummyPlane's
-//   terminal dock (`terminal`: T3's own terminal is not served);
+//   terminal dock (`terminal`: the page's own terminal is not served);
 // - a drag that began in the page (its sidebar's edge) and is let go over the app, outside the frame, is ended by the
 //   page when the app says where it saw the release (`pressed` to the app, `release` back: `./pressRelease.ts`);
-// - the widths of T3's columns, and the groups folded in its list, are kept by the app, not by this page's storage (new at every start): the page is
+// - the widths of the page's columns, and the groups folded in its list, are kept by the app, not by this page's storage (new at every start): the page is
 //   opened with them (`#dp-layout=…`) and says each it saves (`layout`: `./columns.ts`).
 // In a browser of the person's (web access) no app frames the page: it hears the same messages from its own server and
 // asks there (`./remote.ts`). What only a window beside it could do (a card shown, a terminal, a width kept) is not said.
@@ -49,11 +49,11 @@ type NamedFile = { name: string; line: string };
 /** The words and files the app read in a saved session's message (`handedMessage`, src/chat/client/bridge.ts). */
 type FromSaved = { text: string; files?: { type: "image" | "file"; id: string; name: string }[]; named?: NamedFile[] };
 /**
- * The same, its files as T3 draws a message's own (`ChatAttachment`): asked of the engine by their ids. The line says no
- * type but "image" or "file", and T3 must have one to open a file: the plainest, its name says the rest.
+ * The same, its files as the page draws a message's own (`ChatAttachment`): asked of the engine by their ids. The line says no
+ * type but "image" or "file", and the page must have one to open a file: the plainest, its name says the rest.
  */
 type Saved = { text: string; attachments?: { type: "image" | "file"; id: string; name: string; mimeType: string; sizeBytes: number }[]; named?: NamedFile[] };
-/** What the page reads of a message of T3's (`OrchestrationMessage`). */
+/** What the page reads of a message of the page's (`OrchestrationMessage`). */
 type Message = { id: string; text: string; createdBy?: string; creationSource?: string };
 
 /** `key`: the reply that asks. `yesOrNo`: Yes or No answers it whole. */
@@ -81,7 +81,7 @@ type Agent = {
 /** An agent in terminal view: its conversation's imported thread (`import:<instance>:<session>`) is read only. */
 type Terminal = Omit<Agent, "threadId" | "waiting" | "readOnly" | "back" | "guarded" | "asks"> & { session: string; readOnly: string };
 /**
- * What the canvas shows around the agent of the thread on screen, for T3's own header (the PanelLayoutControls.tsx
+ * What the canvas shows around the agent of the thread on screen, for the page's own header (the PanelLayoutControls.tsx
  * patch): where its work stands, its notes and its boards, which of them the app's panel beside the page shows, and
  * another agent that waits for the person. The words are the app's.
  */
@@ -133,10 +133,10 @@ let closedWord = "Closed";
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
 /** The answers that did not go, by thread, with why. */
 const notSent = new Map<string, { key: string; why: string }>();
-/** The app's own browser stands in T3's right panel (Windows, its switch on): `./panelSlot.ts`. */
+/** The app's own browser stands in the page's right panel (Windows, its switch on): `./panelSlot.ts`. */
 let browserNative = false;
 const browserListeners = new Set<() => void>();
-/** The threads the canvas has a card for (`./listed.ts`): null until the app said, and then T3's lists show those alone. */
+/** The threads the canvas has a card for (`./listed.ts`): null until the app said, and then the page's lists show those alone. */
 let listed: Listed | null = null;
 const listedListeners = new Set<() => void>();
 let hidden: { delegated: ReadonlySet<string>; listed: Listed | null; set: ReadonlySet<string> } | null = null;
@@ -187,7 +187,7 @@ let copyOn = false;
 let copiedWord = "Copied";
 watchSelectCopy(window, { enabled: () => copyOn, inScope: () => true, write: async (text) => navigator.clipboard.writeText(text), word: () => copiedWord });
 
-/** T3's column widths, seeded from the address and told to the app as they are saved (`./columns.ts`): the page's storage is new at every start. */
+/** The page's column widths, seeded from the address and told to the app as they are saved (`./columns.ts`): the page's storage is new at every start. */
 keepColumns(window, tell);
 
 function navigate(path: string) {
@@ -272,14 +272,14 @@ function take(message: FromApp) {
     if (typeof message.word === "string" && message.word.length <= 40) copiedWord = message.word;
   }
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
-  // Ctrl+B pressed in the app's frame round the page: T3's own button is pressed (the one on screen: it has a hidden twin).
+  // Ctrl+B pressed in the app's frame round the page: the page's own button is pressed (the one on screen: it has a hidden twin).
   if (message.dp === "sidebar") [...document.querySelectorAll<HTMLElement>("[data-sidebar-control] [data-slot=sidebar-trigger]")].find((button) => button.offsetWidth > 0)?.click();
   // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.
   if (message.dp === "release" && Number.isFinite(message.x) && Number.isFinite(message.y)) press.release(message.x, message.y);
 }
 
 /**
- * Says once that T3's own screen is drawn (its shell is in the page), not its start any more: the app keeps its own
+ * Says once that the page's own screen is drawn (its shell is in the page), not its start any more: the app keeps its own
  * ground over the frame until then, so the start's black page never shows between the app's bars.
  */
 function sayDrawn() {
@@ -293,14 +293,14 @@ function sayDrawn() {
   watch.observe(document.body, { childList: true, subtree: true });
 }
 
-// The app's colours, held: T3 applies its own theme again when its settings or the system's scheme change (its
+// The app's colours, held: the page applies its own theme again when its settings or the system's scheme change (its
 // useTheme.ts, themePalette.ts write the same roles and the dark class on the root), and the app's must stay.
 let theme: { scheme: "dark" | "light"; vars: Record<string, string> } | null = null;
 function holdTheme() {
   if (!theme) return;
   const root = document.documentElement;
   if (root.classList.contains("dark") !== (theme.scheme === "dark")) root.classList.toggle("dark", theme.scheme === "dark");
-  // T3's roles reach its tokens only under a theme of its own (`html[data-theme-id]` in its index.css).
+  // The page's roles reach its tokens only under a theme of its own (`html[data-theme-id]` in its index.css).
   if (!root.dataset.themeId) root.dataset.themeId = "dummyplane";
   for (const [name, value] of Object.entries(theme.vars)) if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
 }
@@ -348,22 +348,22 @@ const linesKept = new Map<string, { sent: unknown; lines: FullAutoLine[] }>();
 const inWindow = inAppWindow(window);
 
 const bridge = {
-  /** What T3's settings show here (`./shown.ts`): its rows and sections, its shortcuts, its pages. */
+  /** What the page's settings show here (`./shown.ts`): its rows and sections, its shortcuts, its pages. */
   settingHidden: (id: string | undefined): boolean => settingHidden(id, inWindow),
   commandHidden,
   pageHidden,
-  /** Where dummyPlane sets what a page that is not shown would, and the links at the foot of T3's settings menu. */
+  /** Where dummyPlane sets what a page that is not shown would, and the links at the foot of the page's settings menu. */
   placeOf,
   places: () => (inWindow ? PLACES : []),
   inWindow,
   openSettings: (place: Place) => tell({ settings: place }),
-  /** The person's answer to T3's question on usage: the app writes it (src/engine/usageRead.ts). Null in a browser. */
+  /** The person's answer to the page's question on usage: the app writes it (src/engine/usageRead.ts). Null in a browser. */
   allowUsage: inWindow ? (answer: "allowed" | "denied") => tell({ usage: answer }) : null,
   /** An MCP server's sign-in: shown on the chat's card, in the app's window alone. */
   signIn: (threadId: string): (() => void) | null => (inWindow && agents.has(threadId) ? () => tell({ signIn: threadId }) : null),
   /**
-   * Full auto's quiet lines among T3's timeline rows, for the thread on screen (the patch of MessagesTimeline.tsx).
-   * `_key`: the lines' key as the page last read it. T3's React compiler keeps an answer until an argument changes, so
+   * Full auto's quiet lines among the page's timeline rows, for the thread on screen (the patch of MessagesTimeline.tsx).
+   * `_key`: the lines' key as the page last read it. The page's React compiler keeps an answer until an argument changes, so
    * whatever an answer hangs on is handed in (`hiddenFrom` too).
    */
   withFullAuto<T extends object>(rows: T[], _key?: string): T[] {
@@ -401,7 +401,7 @@ const bridge = {
   doing(threadId: string, _version?: number): string | null {
     return agents.get(threadId)?.doing ?? null;
   },
-  /** What stands around the agent of the thread on screen, for T3's header: null on another page, or outside the app. */
+  /** What stands around the agent of the thread on screen, for the page's header: null on another page, or outside the app. */
   around(_version?: number): Around | null {
     return around && around.threadId !== null && around.threadId === threadOfPath(location.pathname) ? around : null;
   },
@@ -409,18 +409,18 @@ const bridge = {
   aroundPress(what: "notes" | "steps" | "board" | "canvas" | "waiting") {
     tell({ around: what });
   },
-  /** What T3's lists hide (`useDelegatedUnderParent`, patched): its own set, and every thread with no card on the canvas. */
+  /** What the page's lists hide (`useDelegatedUnderParent`, patched): its own set, and every thread with no card on the canvas. */
   subscribeListed(listener: () => void) {
     listedListeners.add(listener);
     return () => listedListeners.delete(listener);
   },
   listed: () => listed,
   /**
-   * What T3's search says beside a chat in place of the PC's name (one PC: never its name): "Closed" for a chat whose
+   * What the page's search says beside a chat in place of the PC's name (one PC: never its name): "Closed" for a chat whose
    * card the canvas closed (opening it brings the card back, src/chat/client/bridge.ts), else nothing.
    */
   searchNote: (threadId: string): string | null => (listed && !isListed(listed, threadId) ? closedWord : null),
-  /** T3's "N more" older settled threads, counting only those with a card (`./listed.ts`). */
+  /** The page's "N more" older settled threads, counting only those with a card (`./listed.ts`). */
   unloadedCount: (loaded: readonly { id: string }[], theirs: number) => (listed ? unloadedListed(listed, loaded, theirs) : theirs),
   /** The Active rows with each family of agents in the order of its tree (`./families.ts`). */
   familyOrder: <T extends { id: string; group?: { id: string } | null; activeOrderKey?: string | null }>(rows: readonly T[]): readonly T[] =>
@@ -483,7 +483,7 @@ const bridge = {
     return () => void placedListeners.delete(listener);
   },
   mountOutput: (place: string, title: string, at: HTMLElement) => outputs.mount(place, title, at),
-  /** Whether what T3 said went wrong in a thread is over (`./errorOver.ts`). */
+  /** Whether what the page said went wrong in a thread is over (`./errorOver.ts`). */
   errorOver,
   /** The app's words for the rows of senders (src/chat/messages.ts `sender`). */
   words: () => words,
@@ -492,7 +492,7 @@ const bridge = {
   /** The chat has a card on a canvas: its group is the card's, never changed from the client. */
   hasCard: (threadId: string) => agents.has(threadId),
   showOnCanvas: (threadId: string) => tell({ canvas: threadId }),
-  /** Whether the right panel shows the app's own browser in place of T3's. */
+  /** Whether the right panel shows the app's own browser in place of the page's. */
   browserNative: () => browserNative,
   subscribeBrowser(heard: () => void): () => void {
     browserListeners.add(heard);

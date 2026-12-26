@@ -4019,19 +4019,19 @@
   "overrides": {
     "apps/web/src/branding.ts": {
       "upstreamBlob": "bf5b76f0dd1b7a4dd698ea943eaa0cc0520c2b82",
-      "why": "dummyPlane's name, no channel label, no links to T3's sites"
+      "why": "dummyPlane's name, no channel label, no links to upstream's sites"
     },
     "apps/web/src/components/T3Wordmark.tsx": {
       "upstreamBlob": "d0882a5dd61e3c4dd8d0f0a63cc8044a949504e6",
-      "why": "dummyPlane's mark in place of T3's wordmark"
+      "why": "dummyPlane's mark in place of upstream's wordmark"
     },
     "apps/web/src/components/T3AppIcon.tsx": {
       "upstreamBlob": "7e3ebef5692b1ae244838e6b89bcfa7c22c6b5b2",
-      "why": "dummyPlane's app icon in place of T3's"
+      "why": "dummyPlane's app icon in place of upstream's"
     },
     "apps/web/src/components/chat/ChatBannerLane.tsx": {
       "upstreamBlob": "a569834169f8ad12ec6037bc4bf1edd6c1dbf5da",
-      "why": "dummyPlane's slot under T3's banners: the agent's name, state, steps, board card, report, what waits on the person, Show on canvas"
+      "why": "dummyPlane's slot under upstream's banners: the agent's name, state, steps, board card, report, what waits on the person, Show on canvas"
     },
     "apps/web/src/components/chat/ChatTerminalDrawers.tsx": {
       "upstreamBlob": "847db6feb763eaafce1d0f9cddb2a3ee690f4e47",
@@ -4043,7 +4043,7 @@
     },
     "apps/web/src/components/chat/FeedbackRequestCard.tsx": {
       "upstreamBlob": "740c3b968cbc81f71e1fe7e197973f73e50bcd0c",
-      "why": "no card that sends a report to T3's team: nothing is drawn, and the gate refuses its answer"
+      "why": "no card that sends a report to upstream's team: nothing is drawn, and the gate refuses its answer"
     },
     "apps/web/src/components/preview/RightPanelResizeHandle.tsx": {
       "upstreamBlob": "616adf12a29e5191eb7fc227a34757b14c9a90f3",
@@ -4051,41 +4051,61 @@
     },
     "apps/web/src/components/preview/PreviewPanel.tsx": {
       "upstreamBlob": "c1c69d941cceea8fe0a40c62a5d00dddac0f00ea",
-      "why": "while dummyPlane's own browser is on (Windows), the right panel keeps T3's place, width, edge and close button and holds an empty slot the app lays its own browser over (t3/panelSlot.ts, src/chat/client/FramedBrowser.tsx): one browser, no engine tab behind it"
+      "why": "while dummyPlane's own browser is on (Windows), the right panel keeps upstream's place, width, edge and close button and holds an empty slot the app lays its own browser over (t3/panelSlot.ts, src/chat/client/FramedBrowser.tsx): one browser, no engine tab behind it"
     },
     "apps/web/src/components/chat/ChatRightPanel.tsx": {
       "upstreamBlob": "69da3a9ddccd157083f7df8d123d438f65054d62",
-      "why": "the panel's 'Open a surface' menu greys nothing in a started thread: Terminal opens dummyPlane's own terminals under the page (never the engine's; off in web access), Pull request asks for one when there is none, Linked items and Subagents open on T3's own empty panels"
+      "why": "the panel's 'Open a surface' menu greys nothing in a started thread: Terminal opens dummyPlane's own terminals under the page (never the engine's; off in web access), Pull request asks for one when there is none, Linked items and Subagents open on upstream's own empty panels"
     },
     "apps/web/src/components/promptLinks/copyPromptLink.ts": {
       "upstreamBlob": "913ec68e0679b930357dd76d9a4682da8efaddd1",
-      "why": "no prompt link (T3's site opens it): 'Copy prompt link' is gone from under a message and from the command palette"
+      "why": "no prompt link (upstream's site opens it): 'Copy prompt link' is gone from under a message and from the command palette"
     },
     "apps/web/src/components/settings/pairingUrls.ts": {
       "upstreamBlob": "97e55355d1b27e23f319a9fa1d710cab79118ed8",
-      "why": "no pairing link through T3's hosted app: the server's own is given"
+      "why": "no pairing link through upstream's hosted app: the server's own is given"
     },
     "apps/web/src/components/settings/MultipleAccountsNote.tsx": {
       "upstreamBlob": "aad091562f0a69aa33de55602be91ea07b71b908",
-      "why": "no link to T3's FAQ"
+      "why": "no link to upstream's FAQ"
     },
     "apps/web/src/components/GitHubStarPrompt.tsx": {
       "upstreamBlob": "7c2f05cd0fc41d0cbca4e6d3385651604d6d8258",
-      "why": "never asks for a star on T3's repository"
+      "why": "never asks for a star on upstream's repository"
     },
     "apps/web/src/components/InstallT3Commands.tsx": {
       "upstreamBlob": "0206f22c3b83f4a4b665bd5a12f85cb6aca7e186",
-      "why": "no T3 installer command"
+      "why": "no upstream installer command"
     },
     "packages/shared/src/threadLinks.ts": {
       "upstreamBlob": "f411307c1119d19400520607bb4dd2776d6ae81a",
-      "why": "thread links are written as dummyplane://open/threads/... (t3/links.mjs); those of T3's hosted app are still read"
+      "why": "thread links are written as dummyplane://open/threads/... (t3/links.mjs); those of upstream's hosted app are still read"
     }
   },
   "patches": {
+    "apps/web/src/components/chat/ThreadDetailsMachineLoad.tsx": {
+      "upstreamBlob": "36c2260cf64d8b26b73148fe349fc3df83da044d",
+      "why": "the mark of the disk the engine's data is on says engine, not the upstream name",
+      "edits": [
+        [
+          "<span className=\"shrink-0 text-3xs text-muted-foreground\">T3</span>",
+          "<span className=\"shrink-0 text-3xs text-muted-foreground\">engine</span>"
+        ]
+      ]
+    },
+    "packages/client-runtime/src/threadRowPreviewThreads.ts": {
+      "upstreamBlob": "7284696b0663e802a5642dec6c2f020035a5187e",
+      "why": "the made-up project of the appearance preview is not named after upstream's",
+      "edits": [
+        [
+          "project(\"preview-project-app\", \"t3code\", \"T3\", \"blue\"),",
+          "project(\"preview-project-app\", \"my-app\", \"MA\", \"blue\"),"
+        ]
+      ]
+    },
     "apps/web/src/session-logic.ts": {
       "upstreamBlob": "fc7448334c6de61ed8e8023a9a10dbc50e75a9ad",
-      "why": "an agent's output (show_output) stands where it was shown, in place of the tool's grey line: the entry T3 makes for a page an agent renders, which no fold hides, at the calls the bridge names (t3/outputs.ts); a later change of the output stays a tool line",
+      "why": "an agent's output (show_output) stands where it was shown, in place of the tool's grey line: the entry upstream makes for a page an agent renders, which no fold hides, at the calls the bridge names (t3/outputs.ts); a later change of the output stays a tool line",
       "edits": [
         [
           "  readonly resolve?: MessageResolver;\n}\n\nexport interface TimelineEntriesProjection {",
@@ -4131,7 +4151,7 @@
         ],
         [
           "    remembered: ReadonlyArray<TimelineEntry> | null | undefined,\n  ) => {",
-          "    remembered: ReadonlyArray<TimelineEntry> | null | undefined,\n    // Named so that T3's compiler calls again when it changes.\n    _dpVersion?: number,\n  ) => {"
+          "    remembered: ReadonlyArray<TimelineEntry> | null | undefined,\n    // Named so that upstream's compiler calls again when it changes.\n    _dpVersion?: number,\n  ) => {"
         ]
       ]
     },
@@ -4151,7 +4171,7 @@
     },
     "apps/web/src/components/settings/LabsSettingsPanel.tsx": {
       "upstreamBlob": "c2db4b4e94f6a5fc8c964dbf485b425df3019a99",
-      "why": "no Agent feedback setting: it turns on reports to T3's team",
+      "why": "no Agent feedback setting: it turns on reports to upstream's team",
       "edits": [
         [
           "        <AgentFeedbackRow />\n",
@@ -4171,7 +4191,7 @@
     },
     "apps/web/src/components/sidebar/SidebarChrome.tsx": {
       "upstreamBlob": "41d7914bb71c2eb5b732a67e90bd247220f624b7",
-      "why": "the sidebar's brand says dummyPlane beside its mark, not T3's 'Code'",
+      "why": "the sidebar's brand says dummyPlane beside its mark, not upstream's 'Code'",
       "edits": [
         [
           "<T3Wordmark aria-label=\"T3\" className=\"h-[1cap] w-auto shrink-0\" />",
@@ -4251,7 +4271,7 @@
     },
     "apps/web/src/components/chat/TimelineUserMessageRow.tsx": {
       "upstreamBlob": "271e84671c9a300975af65a7fb211d2d9f26c31d",
-      "why": "who sent a message is read as the app's own feed reads it (src/engine/together/sender.ts, through t3/bridge.ts who()): another agent's message stands at the left with its mark (initial on its tint, as the app draws it), its name and what it is, folded to its first paragraph when long, wrapped, four lines at most, Markdown inside; dummyPlane's own is one quiet line across that opens on its full words, its stop note shown as \"dummyPlane stopped this turn\"; a message only said to be an agent's (imported, no mark) shows dashed, as said; the engine keeps createdBy \"user\" for the app's sends, so creationSource \"mcp\" (never the client's, the gate holds it to \"web\") marks them, and an imported conversation (creationSource \"server\") asks the app what it handed (src/engine/together/handed.ts); a CLI's paste wrapper (<pasted_content>) is not shown; a message read back from a saved session shows the files its text only names as the canvas card does (src/engine/together/attached.ts, read by the app): drawn as T3 draws a message's own, or their names alone where nothing says who wrote the lines",
+      "why": "who sent a message is read as the app's own feed reads it (src/engine/together/sender.ts, through t3/bridge.ts who()): another agent's message stands at the left with its mark (initial on its tint, as the app draws it), its name and what it is, folded to its first paragraph when long, wrapped, four lines at most, Markdown inside; dummyPlane's own is one quiet line across that opens on its full words, its stop note shown as \"dummyPlane stopped this turn\"; a message only said to be an agent's (imported, no mark) shows dashed, as said; the engine keeps createdBy \"user\" for the app's sends, so creationSource \"mcp\" (never the client's, the gate holds it to \"web\") marks them, and an imported conversation (creationSource \"server\") asks the app what it handed (src/engine/together/handed.ts); a CLI's paste wrapper (<pasted_content>) is not shown; a message read back from a saved session shows the files its text only names as the canvas card does (src/engine/together/attached.ts, read by the app): drawn as upstream draws a message's own, or their names alone where nothing says who wrote the lines",
       "edits": [
         [
           "import { memo, use, useState, type ReactNode } from \"react\";",
@@ -4337,7 +4357,7 @@
     },
     "apps/web/src/components/chat/guestShareAvailability.ts": {
       "upstreamBlob": "0d6e75167f06f93a762de4ed47ebc39433917384",
-      "why": "no Share with guest (T3 Connect, its cloud)",
+      "why": "no Share with guest (upstream Connect, its cloud)",
       "edits": [
         [
           "    return (",
@@ -4347,21 +4367,21 @@
     },
     "apps/web/src/components/threadActionMenu.logic.ts": {
       "upstreamBlob": "cf9d0cbce05fc7635ca0e8a6aa0289f3c68333c8",
-      "why": "no Continue on another machine (one PC) nor Share with guest (T3 Connect) in a chat's menus",
+      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus",
       "edits": [
         [
           "  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
-          "  // One PC, no T3 cloud: no Continue on another machine, no Share with guest.\n  state = { ...state, canContinueElsewhere: false, canShareWithGuest: false };\n  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = ["
+          "  // One PC, no upstream cloud: no Continue on another machine, no Share with guest.\n  state = { ...state, canContinueElsewhere: false, canShareWithGuest: false };\n  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = ["
         ],
         [
           "  const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
-          "  // One PC, no T3 cloud: no Continue on another machine, no Share with guest.\n  state = { ...state, canContinueElsewhere: false, canShareWithGuest: false };\n  const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = ["
+          "  // One PC, no upstream cloud: no Continue on another machine, no Share with guest.\n  state = { ...state, canContinueElsewhere: false, canShareWithGuest: false };\n  const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = ["
         ]
       ]
     },
     "apps/web/src/state/entities.ts": {
       "upstreamBlob": "12e84f1a8486cde0375960f57f4b9312036083ed",
-      "why": "the lists show the canvas's agents alone: a thread with no card (a closed sub-agent, a closed chat) is hidden as T3 hides a task under its parent (t3/listed.ts; the app tells which threads have a card over the bridge); nothing hidden while the page is not framed by the app; the sub-agents dummyPlane opened (chats of their own to the engine) count among a thread's subagents, so T3's Subagents panel lists them (t3/families.ts)",
+      "why": "the lists show the canvas's agents alone: a thread with no card (a closed sub-agent, a closed chat) is hidden as upstream hides a task under its parent (t3/listed.ts; the app tells which threads have a card over the bridge); nothing hidden while the page is not framed by the app; the sub-agents dummyPlane opened (chats of their own to the engine) count among a thread's subagents, so upstream's Subagents panel lists them (t3/families.ts)",
       "edits": [
         [
           "import { msg } from \"gt-react\";",
@@ -4403,7 +4423,7 @@
     },
     "apps/web/src/components/sidebar/SidebarThreadRow.tsx": {
       "upstreamBlob": "7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477",
-      "why": "a grouped row is one line: T3 ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name",
+      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name",
       "edits": [
         [
           "variant === \"outline\" && (token.id === \"pullRequest\" || token.id === \"agents\");",
@@ -4443,7 +4463,7 @@
     },
     "apps/web/src/components/chat/ModelListRow.tsx": {
       "upstreamBlob": "acb4b88652c36e6fe51a24c1b45ee95e57ba7d3d",
-      "why": "no star on a model of a chat's kit: T3 keeps a favorite by instance, so it would hold in that one chat alone",
+      "why": "no star on a model of a chat's kit: upstream keeps a favorite by instance, so it would hold in that one chat alone",
       "edits": [
         [
           "              variant=\"ghost-muted\"\n",
@@ -4495,7 +4515,7 @@
     },
     "apps/web/src/components/chat/ChatComposer.tsx": {
       "upstreamBlob": "40a4e2526ca7a5c960740de87aef43942b55dff5",
-      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while T3's own question or a permission waits",
+      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while upstream's own question or a permission waits",
       "edits": [
         [
           "import { ReadAloudBar } from \"./ReadAloudBar\";\n",
@@ -4509,7 +4529,7 @@
     },
     "apps/web/src/components/chat/PanelLayoutControls.tsx": {
       "upstreamBlob": "75c51d6a429da5852c67cd42f608e9f8ddeae718",
-      "why": "dummyPlane's own controls stand in T3's header, before its panel toggles and drawn as they are (where the agent's work stands, its notes, its boards, its card, another agent that waits): the app draws no bar of its own over the page",
+      "why": "dummyPlane's own controls stand in upstream's header, before its panel toggles and drawn as they are (where the agent's work stands, its notes, its boards, its card, another agent that waits): the app draws no bar of its own over the page",
       "edits": [
         [
           "import { memo, type ReactNode, useLayoutEffect, useRef } from \"react\";",
@@ -4531,7 +4551,7 @@
     },
     "apps/web/src/components/settings/SettingsPanels.tsx": {
       "upstreamBlob": "f6fa7382496c2198b297e319886bf4a08970eb92",
-      "why": "no T3 privacy policy (its site; dummyPlane sends T3 no usage data)",
+      "why": "no upstream privacy policy (its site; dummyPlane sends upstream no usage data)",
       "edits": [
         [
           "        <SettingsRow\n          {...setting(\"privacy-policy\")}\n          description={\n            telemetryOff === undefined\n              ? gt`How we handle your data, including the pseudonymous product usage data T3 Code collects.`\n              : gt`How we handle your data. ${{ telemetryOff }}`\n          }\n          control={\n            <Button\n              render={<a href={PRIVACY_POLICY_URL} target=\"_blank\" rel=\"noreferrer noopener\" />}\n              size=\"sm\"\n              variant=\"outline\"\n            >\n              <T>View policy</T>\n            </Button>\n          }\n        />\n",
@@ -4563,7 +4583,7 @@
     },
     "apps/web/src/components/workflows/WorkflowInbox.tsx": {
       "upstreamBlob": "0f19cd223321b9ca23f99a6cc9148d4675defba0",
-      "why": "no link to T3's guide",
+      "why": "no link to upstream's guide",
       "edits": [
         [
           "const WORKFLOWS_GUIDE_URL = \"https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md\";\n",
@@ -4637,7 +4657,7 @@
     },
     "apps/web/src/components/settings/KeybindingsSettings.logic.ts": {
       "upstreamBlob": "6e64495e4719ee187f87cf0af6738e281c3c43fa",
-      "why": "no shortcut for what is not here: T3's terminal, dictation, editors, themes (t3/shown.ts)",
+      "why": "no shortcut for what is not here: upstream's terminal, dictation, editors, themes (t3/shown.ts)",
       "edits": [
         [
           "  for (const [index, binding] of keybindings.entries()) {\n    const defaultBinding = defaultBindingForBinding(binding, keybindings);\n",
@@ -4719,11 +4739,11 @@
     },
     "apps/web/src/components/chat/ThreadDetailsPanel.tsx": {
       "upstreamBlob": "321a0fc2fb9e24cdddd74bc5b254264eaf08d0e9",
-      "why": "a project's actions run in T3's terminal, which is not served: not drawn",
+      "why": "a project's actions run in upstream's terminal, which is not served: not drawn",
       "edits": [
         [
           "            show.scripts && props.activeProjectScripts ? (\n",
-          "            // dummyPlane: they run in T3's terminal, which is not served.\n            false && show.scripts && props.activeProjectScripts ? (\n"
+          "            // dummyPlane: they run in upstream's terminal, which is not served.\n            false && show.scripts && props.activeProjectScripts ? (\n"
         ]
       ]
     },
@@ -4857,7 +4877,7 @@
     },
     "apps/web/src/components/chat/ChatHeader.tsx": {
       "upstreamBlob": "c1f1adfd63636d2171df878bbc354ec5304c7d69",
-      "why": "on a narrow screen a new chat's title no longer runs under the first button: the project's name gives way (T3's own fault)",
+      "why": "on a narrow screen a new chat's title no longer runs under the first button: the project's name gives way (upstream's own fault)",
       "edits": [
         [
           "<WorkspaceBreadcrumbItem current className=\"min-w-10 flex-1\">",

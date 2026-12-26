@@ -45,7 +45,7 @@ export default defineConfig(() => ({
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
     watch: { ignored: ["**/src-tauri/**", "**/vendor/**", `${agentsFolder}/**`] },
   },
-  // Agents' worktrees live under .dummyplane/worktrees/, some under .claude/: their copies of the tests are not ours; vendor/ holds T3 Code's, run by its own build.
+  // Agents' worktrees live under .dummyplane/worktrees/, some under .claude/: their copies of the tests are not ours; vendor/ holds upstream's, run by its own build.
   // OpenUI's kit ships its components as ES modules with extensionless imports, which Node cannot load: Vite reads them.
   test: { exclude: [...configDefaults.exclude, ".claude/**", ".dummyplane/worktrees/**", "vendor/**"], server: { deps: { inline: [/@openuidev\//] } } },
 }));

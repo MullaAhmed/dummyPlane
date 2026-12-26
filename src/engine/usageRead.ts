@@ -4,7 +4,7 @@ import type { EngineConnection } from "./connection";
 /**
  * Whether the engine may read what the person's Claude used (its saved sessions, and its sign-in for the limits): what the
  * Chat view's Usage page counts. The engine reads nothing until each of its instances says "allowed", and saying so takes
- * the right to change instances, which the page must not have: the person answers T3's own question in the page, in
+ * the right to change instances, which the page must not have: the person answers the page's own question in the page, in
  * dummyPlane's window alone, and the app writes the answer (`answerUsageRead`), on every instance it registers from then on
  * too (`./engine.ts`). Changing it ends no chat: the engine makes an instance again only when its setup changes.
  */

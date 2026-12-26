@@ -1,4 +1,4 @@
-// T3 Code's releases: which one, its archives, how they are checked, and what they unpack to.
+// Upstream's releases: which one, its archives, how they are checked, and what they unpack to.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -219,7 +219,7 @@ export async function unpackedSize(file) {
 }
 
 /**
- * The archive of a platform at another version: its name with the version changed, as T3 names them
+ * The archive of a platform at another version: its name with the version changed, as upstream names them
  * (t3-<version>-<os>-<arch>.<ext>).
  */
 export function archiveNameAt(name, from, to) {
@@ -228,7 +228,7 @@ export function archiveNameAt(name, from, to) {
 }
 
 /**
- * T3's pnpm (its package.json packageManager) for this PC, from npm's registry, checked against the integrity the
+ * Upstream's pnpm (its package.json packageManager) for this PC, from npm's registry, checked against the integrity the
  * registry gives (trust on first use of the registry). Only the binary package is unpacked: nothing of it runs here.
  */
 export async function fetchPnpm(version, cacheDir) {
