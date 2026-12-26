@@ -249,7 +249,7 @@ fn what_the_repository_s_config_includes_is_not_saved_nor_discarded() {
         let file = local_path::real(&world.app.join(path)).unwrap();
         tauri::async_runtime::block_on(judged::judged(
             std::sync::Arc::new(judged::Nowhere),
-            is_at_the_pc(known, top, file),
+            is_at_the_pc(known, top, path, file),
         ))
     };
     for path in ["dev/team.inc", "dev/more.inc", "dev/fix.inc"] {
@@ -360,6 +360,22 @@ fn no_link_is_followed_out_of_the_project_nor_to_what_is_shut() {
     }
     assert_eq!(world.text("out/x.txt"), "kept\n");
     assert_eq!(world.text("in/x.txt"), "kept\n");
+}
+
+/// The other way round: what an agent reads as its setup is an ordinary folder of the project's behind a link.
+#[cfg(windows)]
+#[test]
+fn a_link_in_the_setup_is_setup_wherever_it_leads() {
+    let world = World::new();
+    put(&world.app.join("shared/deploy.md"), "kept\n");
+    std::fs::create_dir_all(world.app.join(".claude")).unwrap();
+    link(
+        &world.app.join(".claude/commands"),
+        &world.app.join("shared"),
+    );
+    let path = ".claude/commands/deploy.md";
+    assert_eq!(world.save(path, "x").unwrap_err().kind, "outside");
+    assert_eq!(world.text(path), "kept\n");
 }
 
 #[test]

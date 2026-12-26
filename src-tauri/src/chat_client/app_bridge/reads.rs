@@ -522,7 +522,7 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
             let known = known()?;
             let file = project_file(&known, &db(), &project_id, &path)?.ok_or_else(outside)?;
             let root = changes::root_of(&known, &db(), &project_id)?;
-            let at_pc = changes::is_at_the_pc(known, root, file).await;
+            let at_pc = changes::is_at_the_pc(known, root, &path, file).await;
             let opened = studio::studio_read(db(), project_id, path).await?;
             plain(BrowserFile { opened, at_pc })
         }

@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager};
 
 use super::places::{Known, Place, Word, outside, parts};
 use super::reads::{Answer, off, project_file};
-use super::repos::Repo;
+use super::repos::{Repo, names};
 use super::{App, Asked, CallError, Named, Running, Told};
 use crate::agents::full_auto as auto;
 use crate::commands::full_auto::full_auto_turn_off;
@@ -416,11 +416,11 @@ struct AtPc {
 }
 
 /// Whether the page is told that `file` is changed at the PC: by the rule that refuses it. True where that cannot be known.
-pub async fn is_at_the_pc(known: Known, top: PathBuf, file: PathBuf) -> bool {
+pub async fn is_at_the_pc(known: Known, top: PathBuf, path: &str, file: PathBuf) -> bool {
     let judged = async {
         let place = Place::from(top.as_path());
         let repo = off(move || Repo::of(known, &place)).await??;
-        AtPc::of(&repo, top).await?.holds(&file)
+        AtPc::of(&repo, top).await?.holds(path, &file)
     };
     judged.await.unwrap_or(true)
 }
@@ -436,10 +436,12 @@ impl AtPc {
         })
     }
 
-    /// Whether `file`, where it really is or would be, is among it.
-    fn holds(&self, file: &Path) -> Result<bool, CallError> {
+    /// Whether `file`, where it really is or would be, is among it, or `path` from the top, as it is named: a link in the
+    /// setup leads elsewhere, and is read there all the same.
+    fn holds(&self, path: &str, file: &Path) -> Result<bool, CallError> {
         let (hooks, at) = (self.hooks.as_ref(), parts(file));
-        Ok(sets_up(&self.top, file)?
+        Ok(is_setup(&names(path))
+            || sets_up(&self.top, file)?
             || hooks.is_some_and(|hooks| at.starts_with(&parts(hooks)))
             || self.included.iter().any(|one| parts(one) == at))
     }
@@ -463,7 +465,7 @@ async fn save_file(
         let place = Place::from(root.as_path());
         off(move || Repo::of(known, &place)).await??
     };
-    if AtPc::of(&repo, root.clone()).await?.holds(&file)? {
+    if AtPc::of(&repo, root.clone()).await?.holds(&path, &file)? {
         return Err(only_at_the_pc(&path));
     }
     let named = path.clone();
@@ -595,7 +597,7 @@ async fn make(known: Known, db: &Db, approvals: &Approvals, change: Change) -> M
             let kept = AtPc::of(&repo, repo.root.clone()).await?;
             for path in std::iter::once(&file.path).chain(&file.old_path) {
                 let there = local_path::place(&repo.root.join(path)).ok_or_else(outside)?;
-                if kept.holds(&there)? {
+                if kept.holds(path, &there)? {
                     return Err(only_at_the_pc(path));
                 }
             }
