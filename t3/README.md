@@ -19,6 +19,7 @@ Ours lives beside it: settings, build overrides, slots, and 15 patches at most.
 | `gate.json` | The class of each of them for the proxy: `pass`, `gate` or `refuse` | by hand, on every update |
 | `vite.config.ts` | Our build config laid over T3's own (`apps/web/vite.config.ts`, untouched): overrides, licences, cloud off, output | ours |
 | `build.mjs` | Sync if needed, install with T3's pnpm and lockfile, build into `src-tauri/chat-client/` (untracked) | ours |
+| `outputs.vite.config.ts`, `scope-css.mjs` | Build `src/outputPage`, what draws agents' outputs in the page, with the app's own Vite and dependencies, and hold its stylesheet to those outputs alone | ours |
 | `stamp.mjs` | Whether the built client is made of the sources as they are; `src-tauri/build.rs` asks it | ours |
 | `../src-tauri/tauri.chat-client.conf.json` | Ships `chat-client/` as a resource; merged by the release build only (`tauri build --config`), so `tauri dev` and `cargo test` need no bundle | ours |
 
@@ -204,6 +205,19 @@ No link of the client leads to T3's sites (`t3/links.mjs`): a thread's link is `
 here as on the canvas (`src/links/t3Link.ts`), and the links older messages hold to T3's hosted app still open. What
 only T3's site does is not shown: prompt links, pairing through its hosted app, its star prompt, its privacy policy.
 The brand scan fails the build on any other address of T3's a new release brings: hide it, or list it there.
+
+An agent's output (`show_output`) stands in the conversation at the call that first showed it, full width, drawn by the app's
+own parts (`src/outputPage`, OpenUI's kit) and not over the page: a frame of another origin scrolls apart from the app. T3's rows
+hold it as the row of a page an agent renders, which no fold hides (the `session-logic.ts`, `useIncrementalTimelineEntries.ts` and
+`TimelineAssistantRows.tsx` patches, `t3/outputs.ts`). The engine keeps a tool's answer out of the history, so the page asks the
+app which output each call made (`src/chat/client/outputs.ts`); the app answers with the output as its node holds it, and again at
+each change, so the canvas and the chat never differ. A later call that changes it stays a tool line; one deleted says so. A
+press goes to the app, which checks it as the node's own: a button sends only words of that output's program, to its agent while
+it runs; a link is http(s); an image is one the program names.
+What draws is a script of the page's own (about 0.8 MB compressed), loaded with the first output, never at the start; its sheet
+holds under `.dp-outputs` alone. The page's policy is unchanged: no eval (zod is told so), no inline script, no other origin.
+In web access the app says nothing of outputs: the block is drawn from the thread's own calls, its buttons and images off, "As
+shown in this chat". A change made elsewhere (another agent's, an Undo, a deletion) is not seen there.
 
 ### What the client still lacks
 

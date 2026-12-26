@@ -242,6 +242,8 @@ export default defineConfig(async (env) => {
   ]) {
     define[`import.meta.env.${key}`] = JSON.stringify("");
   }
+  // What draws agents' outputs, built before (t3/build.mjs): the names of its script and sheet, for the bridge.
+  define.__DP_OUTPUTS__ = process.env.DP_OUTPUTS || '{"script":"","styles":[]}';
   return {
     ...config,
     plugins: [overridesPlugin(), ...(plain ? [] : [patchesPlugin(), patchStylesPlugin()]), ...(plugins as Plugin[]), ...(plain ? [] : [brandPlugin(), leaveOutPlugin(), bridgePlugin(), ourFilesPlugin()])],

@@ -4083,6 +4083,72 @@
     }
   },
   "patches": {
+    "apps/web/src/session-logic.ts": {
+      "upstreamBlob": "fc7448334c6de61ed8e8023a9a10dbc50e75a9ad",
+      "why": "an agent's output (show_output) stands where it was shown, in place of the tool's grey line: the entry T3 makes for a page an agent renders, which no fold hides, at the calls the bridge names (t3/outputs.ts); a later change of the output stays a tool line",
+      "edits": [
+        [
+          "  readonly resolve?: MessageResolver;\n}\n\nexport interface TimelineEntriesProjection {",
+          "  readonly resolve?: MessageResolver;\n  /** dummyPlane: where agents' outputs stand, by the call that first showed each (t3/outputs.ts). */\n  readonly dpOutputs?: ReadonlyMap<string, HtmlRenderReference>;\n}\n\nexport interface TimelineEntriesProjection {"
+        ],
+        [
+          "    const htmlRender =\n      item.type === \"dynamic_tool\" && item.status === \"completed\"\n        ? htmlRenderFromToolItem(item)",
+          "    const htmlRender =\n      item.type === \"dynamic_tool\" && item.status === \"completed\"\n        ? (input.dpOutputs?.get(item.id) ?? htmlRenderFromToolItem(item))"
+        ],
+        [
+          "    input.resolve !== before.resolve\n  ) {",
+          "    input.resolve !== before.resolve ||\n    input.dpOutputs !== before.dpOutputs\n  ) {"
+        ]
+      ]
+    },
+    "apps/web/src/hooks/useIncrementalTimelineEntries.ts": {
+      "upstreamBlob": "eff2395fba4d2856a535c40887d98c89bdcf7c78",
+      "why": "see session-logic.ts: where outputs stand is read with the thread's rows, and again when the app has said which output a call made",
+      "edits": [
+        [
+          "import { useState } from \"react\";",
+          "import { useState, useSyncExternalStore } from \"react\";"
+        ],
+        [
+          "function sameOptionalArray<T>(",
+          "// dummyPlane: agents' outputs in the conversation (t3/outputs.ts).\nconst dpBridge = () => (window as { __dpBridge?: { outputPlaces?: (key: string | null, rows: ReadonlyArray<unknown>) => TimelineEntriesInput[\"dpOutputs\"]; outputsMoved?: () => number; subscribeOutputs?: (heard: () => void) => () => void } }).__dpBridge;\nconst dpSubscribe = (heard: () => void) => dpBridge()?.subscribeOutputs?.(heard) ?? (() => undefined);\nconst dpMoved = () => dpBridge()?.outputsMoved?.() ?? 0;\n\nfunction sameOptionalArray<T>("
+        ],
+        [
+          "    left.plans === right.plans\n",
+          "    left.plans === right.plans &&\n    left.dpOutputs === right.dpOutputs\n"
+        ],
+        [
+          "    if (previous && sameInput(previous.input, input)) return previous.entries;",
+          "    // Read here, at every call: the answer hangs on what the app said since.\n    const dpOutputs = dpBridge()?.outputPlaces?.(threadKey, input.visibleTurnItems);\n    if (dpOutputs) input = { ...input, dpOutputs };\n    if (previous && sameInput(previous.input, input)) return previous.entries;"
+        ],
+        [
+          "  const [project] = useState(createTimelineProjector);\n  return project(",
+          "  const [project] = useState(createTimelineProjector);\n  const dpVersion = useSyncExternalStore(dpSubscribe, dpMoved);\n  return project("
+        ],
+        [
+          "    remembered,\n  );\n}\n",
+          "    remembered,\n    dpVersion,\n  );\n}\n"
+        ],
+        [
+          "    remembered: ReadonlyArray<TimelineEntry> | null | undefined,\n  ) => {",
+          "    remembered: ReadonlyArray<TimelineEntry> | null | undefined,\n    // Named so that T3's compiler calls again when it changes.\n    _dpVersion?: number,\n  ) => {"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/TimelineAssistantRows.tsx": {
+      "upstreamBlob": "210c56e4dc6d0f09e8c3349e513a852ca1bc7cce",
+      "why": "see session-logic.ts: the row of an agent's output is drawn by dummyPlane (DpOutput in the ChatBannerLane.tsx override, src/outputPage)",
+      "edits": [
+        [
+          "import { HtmlRenderFrame } from \"./HtmlRenderFrame\";\n",
+          "import { HtmlRenderFrame } from \"./HtmlRenderFrame\";\nimport { DpOutput } from \"./ChatBannerLane\";\n"
+        ],
+        [
+          "  row: Extract<TimelineRow, { kind: \"html-render\" }>;\n}) {\n",
+          "  row: Extract<TimelineRow, { kind: \"html-render\" }>;\n}) {\n  if (row.htmlRender.attachmentId.startsWith(\"dp-output:\")) return <DpOutput place={row.htmlRender.attachmentId} title={row.htmlRender.title} />;\n  return <DpHtmlRenderTimelineRow row={row} />;\n}\n\nfunction DpHtmlRenderTimelineRow({ row }: { row: Extract<TimelineRow, { kind: \"html-render\" }> }) {\n"
+        ]
+      ]
+    },
     "apps/web/src/components/settings/LabsSettingsPanel.tsx": {
       "upstreamBlob": "c2db4b4e94f6a5fc8c964dbf485b425df3019a99",
       "why": "no Agent feedback setting: it turns on reports to T3's team",

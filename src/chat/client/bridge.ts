@@ -16,7 +16,7 @@ import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
 import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
-import { currentTheme, themeStore } from "@/app/theme";
+import { currentPalette, currentTheme, themeStore } from "@/app/theme";
 import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
 import { engineMessages } from "@/engine/messages";
 import { isEnginePayload } from "@/engine/nodes";
@@ -48,10 +48,11 @@ import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { backendStore } from "@/engine/browser/backend";
 import { answerAsk, askOf, onAsks } from "./asks";
+import { outputsFor } from "./outputs";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; outputs?: unknown; output?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -83,7 +84,10 @@ export function handedMessage(who: unknown) {
 
 export function themeMessage() {
   const style = getComputedStyle(document.documentElement);
-  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim()) } as const;
+  // For the outputs drawn there in the app's own parts (`@/outputPage`): its palette, and the text colours the person chose.
+  const own = document.documentElement.style;
+  const chosen = Object.fromEntries(Array.from(own).filter((name) => /^--dp-(?:text|accent-ink|selection)/.test(name)).map((name) => [name, own.getPropertyValue(name)]));
+  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim()), look: { palette: currentPalette(), vars: chosen } } as const;
 }
 
 /**
@@ -285,6 +289,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     return { frame: { width, height }, onScreen };
   });
   let late: ReturnType<typeof setTimeout> | undefined;
+  // The outputs its threads show (`./outputs.ts`).
+  const outputs = outputsFor(tellClient, nodeOnPage);
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
@@ -335,6 +341,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
     if (typeof message.back === "string") void goBack(message.back);
     if (message.who !== undefined) tellClient(handedMessage(message.who));
+    if (message.outputs !== undefined) outputs.asked(message.outputs);
+    if (message.output !== undefined) outputs.pressed(message.output);
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (typeof message.canvas === "string") {
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas);
@@ -370,6 +378,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     clearTimeout(late);
     clientTiedStore.setState({ tied: false });
     wishes.stop();
+    outputs.stop();
     framedBrowserStore.setState({ wish: null });
     pageThreadStore.setState({ threadId: undefined });
   };

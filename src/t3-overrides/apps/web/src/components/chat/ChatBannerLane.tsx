@@ -7,7 +7,7 @@
 // ChatComposer.tsx patch places over the field), and the end of T3's error banner once what it said is over (`useErrorOver`).
 // What it shows comes from the app over the bridge (t3/bridge.ts). The slot stays: it stands in the banner lane's own
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { MessageCircleQuestionIcon, MoonIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -40,6 +40,7 @@ type Asked = {
 };
 type Standing = { threadId: string; run: string | null; approval: boolean; question: string | null };
 type Bridge = {
+  mountOutput?: (place: string, title: string, at: HTMLElement) => () => void;
   asked?: (threadId: string, version: number) => Asked | null;
   answerAsked?: (threadId: string, key: string, answer: "yes" | "no" | "aside") => void;
   errorOver?: (was: Standing, now: Standing) => boolean;
@@ -54,6 +55,16 @@ type Bridge = {
 const bridge = (): Bridge | undefined => (window as unknown as { __dpBridge?: Bridge }).__dpBridge;
 const none = () => () => undefined;
 const zero = () => 0;
+
+/**
+ * An agent's output where it was shown (the TimelineAssistantRows.tsx patch): an empty element the bridge puts it in
+ * (`t3/outputs.ts`), which T3 draws nothing into.
+ */
+export function DpOutput({ place, title }: { place: string; title: string }) {
+  const at = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (at.current ? bridge()?.mountOutput?.(place, title, at.current) : undefined), [place, title]);
+  return <div ref={at} className="min-w-0 px-1" data-dp-output-row="" />;
+}
 
 /** The room the lane takes while the slot is in it, kept free at the top of the timeline (`--dp-slot-reserve`). */
 const RESERVE = "--dp-slot-reserve";

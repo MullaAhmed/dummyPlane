@@ -23,6 +23,8 @@ import { connectRemote, isRemote } from "./remote";
 import { watchSlot } from "./panelSlot";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { errorOver } from "./errorOver";
+import { outputsOf, type Row as TurnRow } from "./outputs";
+import type { OutputLook, OutputState } from "../src/outputPage/shown";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
 
 type Read =
@@ -93,7 +95,9 @@ type Around = {
 };
 type FromApp =
   | { dp: "open"; path: string }
-  | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string> }
+  | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string>; look?: Omit<OutputLook, "scheme"> }
+  | { dp: "outputs"; items: Record<string, string | null>; unread?: string[]; outputs: Record<string, OutputState> }
+  | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
   | { dp: "sidebar" }
@@ -135,6 +139,32 @@ let listed: Listed | null = null;
 const listedListeners = new Set<() => void>();
 let hidden: { delegated: ReadonlySet<string>; listed: Listed | null; set: ReadonlySet<string> } | null = null;
 
+/** Where outputs are drawn (`./outputs.ts`): what draws them is loaded with the first, its stylesheet before it. */
+declare const __DP_OUTPUTS__: { script: string; styles: string[] };
+let placed = 0;
+const placedListeners = new Set<() => void>();
+const outputs = outputsOf({
+  win: window,
+  tell,
+  remote: isRemote(window),
+  changed: () => {
+    placed += 1;
+    for (const listener of placedListeners) listener();
+  },
+  load: async () => {
+    await Promise.all(
+      __DP_OUTPUTS__.styles.map(
+        (href) =>
+          new Promise<void>((resolve, reject) => {
+            const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href, onload: () => resolve(), onerror: () => reject(new Error(`${href} did not load`)) });
+            document.head.append(link);
+          }),
+      ),
+    );
+    return import(/* @vite-ignore */ __DP_OUTPUTS__.script);
+  },
+});
+
 /** Web access: the page's way to the app, none in the app's own frame. */
 let remote: ReturnType<typeof connectRemote> | null = null;
 
@@ -175,6 +205,7 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
       said = "";
       sayRoute();
       tell({ ready: true });
+      outputs.connected();
     }
     return;
   }
@@ -189,7 +220,10 @@ function take(message: FromApp) {
   if (message.dp === "theme") {
     theme = { scheme: message.scheme === "dark" ? "dark" : "light", vars: Object.fromEntries(Object.entries(message.vars).filter(([name, value]) => name.startsWith("--") && typeof value === "string")) };
     holdTheme();
+    if (message.look && typeof message.look.palette === "string") outputs.look({ ...message.look, scheme: theme.scheme });
   }
+  if (message.dp === "outputs") outputs.take(message);
+  if (message.dp === "outputImage") outputs.image(message);
   if (message.dp === "agents") {
     agents.clear();
     for (const agent of message.agents) agents.set(agent.threadId, agent);
@@ -419,6 +453,14 @@ const bridge = {
   },
   /** The person's press on that card: the app answers in its own words, or puts the question aside in both views. */
   answerAsked: (threadId: string, key: string, answer: "yes" | "no" | "aside") => tell({ asked: { threadId, key, answer } }),
+  /** Where outputs stand among a thread's rows (`./outputs.ts`), and what tells that they moved. */
+  outputPlaces: (key: string | null, rows: readonly TurnRow[]) => outputs.placesIn(key, rows),
+  outputsMoved: () => placed,
+  subscribeOutputs(listener: () => void) {
+    placedListeners.add(listener);
+    return () => void placedListeners.delete(listener);
+  },
+  mountOutput: (place: string, title: string, at: HTMLElement) => outputs.mount(place, title, at),
   /** Whether what T3 said went wrong in a thread is over (`./errorOver.ts`). */
   errorOver,
   /** The app's words for the rows of senders (src/chat/messages.ts `sender`). */
