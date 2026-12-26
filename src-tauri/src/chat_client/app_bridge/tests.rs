@@ -87,6 +87,10 @@ impl Client {
 
 /// A page let in with `rights`.
 fn page(pages: &Arc<Pages>, rights: &'static [Right]) -> Client {
+    page_of(pages, "phone", rights)
+}
+
+fn page_of(pages: &Arc<Pages>, browser: &'static str, rights: &'static [Right]) -> Client {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     client
@@ -95,7 +99,8 @@ fn page(pages: &Arc<Pages>, rights: &'static [Right]) -> Client {
     let (server, _) = listener.accept().unwrap();
     let pages = pages.clone();
     std::thread::spawn(move || {
-        pages.serve(server, "dGhlIHNhbXBsZSBub25jZQ==", b"", rights, &|right| {
+        let key = "dGhlIHNhbXBsZSBub25jZQ==";
+        pages.serve(server, browser, key, b"", rights, &|right| {
             rights.contains(&right)
         })
     });
@@ -477,6 +482,57 @@ fn what_is_no_frame_of_these_ends_the_socket() {
     client.raw(ws::TEXT, doc(DOC_FROM_PAGE - 100).as_bytes());
     told.recv().unwrap();
     assert!(matches!(told.recv().unwrap(), Told::Doc { .. }));
+}
+
+/// A page that leaves and comes back while its work goes on has no more of it.
+#[test]
+fn a_browser_s_calls_count_until_their_work_ends() {
+    let (pages, ran, told) = stub();
+    let pending = json!({ "t": "call", "id": 1, "command": "pty_list", "args": {} });
+    for _ in 0..4 {
+        let mut client = page(&pages, ALL);
+        client.hear();
+        for _ in 0..CALLS_MOST {
+            client.say(&pending);
+        }
+        // Read by now: the busy ones are answered.
+        client.call(99, "ping", json!({}));
+        drop(client);
+        while !matches!(told.recv().unwrap(), Told::Left { .. }) {}
+    }
+    assert_eq!(ran.try_iter().count(), CALLS_MOST);
+    let mut other = page_of(&pages, "tablet", ALL);
+    other.hear();
+    assert_eq!(other.call(1, "ping", json!({}))["value"], "pong");
+}
+
+#[test]
+fn a_browser_s_words_are_passed_on_at_a_measured_rate() {
+    let start = Instant::now();
+    let after = |seconds: f64| start + Duration::from_secs_f64(seconds);
+    let mut few = Allowance::new(start);
+    let burst = (DOCS_A_SECOND * DOCS_AT_ONCE) as usize;
+    assert!((0..burst).all(|_| few.take(10, start).is_zero()));
+    assert!(few.take(10, start) > Duration::ZERO);
+    assert!(few.take(10, after(1.0)).is_zero());
+    let mut long = Allowance::new(start);
+    let waits: Vec<Duration> = (0..64).map(|_| long.take(DOC_FROM_PAGE, start)).collect();
+    // 4 MB at once, of which 2 are given: the last waits for the other two.
+    assert!(waits[0].is_zero() && (3.9..4.1).contains(&waits[63].as_secs_f64()));
+
+    let (pages, _, told) = stub();
+    let mut client = page(&pages, ALL);
+    client.hear();
+    for n in 0..burst + 20 {
+        client.say(&json!({ "t": "doc", "body": n }));
+    }
+    let from = Instant::now();
+    told.recv().unwrap();
+    // None is lost, and they keep their order.
+    for n in 0..burst + 20 {
+        assert!(matches!(told.recv().unwrap(), Told::Doc { body, .. } if body == n));
+    }
+    assert!(from.elapsed() > Duration::from_millis(300));
 }
 
 #[test]

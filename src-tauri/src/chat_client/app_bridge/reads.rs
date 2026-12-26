@@ -2,13 +2,17 @@
 //! its name. The arguments are typed here, not passed on: a place comes out by `Known::open` alone, and one the app's own
 //! window gives that a browser may not (another Claude account's folder) is refused.
 
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tauri::async_runtime::Mutex;
 use tauri::ipc::{InvokeResponseBody, IpcResponse, Response};
 use tauri::{AppHandle, Manager, State};
 
-use super::CallError;
-use super::places::{self, Known, Place, Word};
+use super::places::{self, Known, Place, Word, is_shut, outside};
+use super::repos::{Repo, names};
+use super::{Asked, CallError};
 use crate::agents::plugins::Cli;
 use crate::commands::{
     self, agents, app, background, claude_sessions, engine_remove, full_auto, git, github, memory,
@@ -279,13 +283,86 @@ fn bytes(answer: Result<Response, AppError>) -> Answered {
     }
 }
 
+/// The rows of a project's agents, without the command a custom one runs: it may hold a key.
+fn without_commands(mut rows: Vec<crate::db::nodes::AgentNode>) -> Result<Answer, CallError> {
+    for row in &mut rows {
+        let Ok(mut payload) = serde_json::from_str::<Value>(&row.payload_json) else {
+            row.payload_json = "{}".into();
+            continue;
+        };
+        if payload.get("command").is_some() {
+            payload["command"] = "".into();
+        }
+        row.payload_json = payload.to_string();
+    }
+    plain(rows)
+}
+
+/// The repository around a browser's folder, looked at off the async runtime.
+async fn repo_at(known: Known, place: Place) -> Result<Repo, CallError> {
+    tauri::async_runtime::spawn_blocking(move || Repo::of(known, &place))
+        .await
+        .map_err(|err| CallError::text(err.to_string()))?
+}
+
+/// A file of a project's by its path from the project's folder: none when it is not there. Its folder is judged first.
+fn project_file(known: &Known, db: &Db, project: &str, path: &str) -> Result<bool, CallError> {
+    let root = studio::project_root(db, project)?;
+    if names(path).iter().any(|name| name == "..") || is_shut(&names(path)) {
+        return Err(outside());
+    }
+    let file = root.join(path);
+    let folder = file.parent().ok_or_else(outside)?;
+    if folder.symlink_metadata().is_err() {
+        return Ok(false);
+    }
+    let folder = std::path::PathBuf::from(known.open_path(folder)?);
+    let there = folder.join(file.file_name().ok_or_else(outside)?);
+    if there.symlink_metadata().is_err() {
+        return Ok(false);
+    }
+    known.open_path(&there).map(|_| true)
+}
+
+/// The reads that keep the PC busy: one at a time of each, whoever asks.
+fn turn_of(call: &Call) -> Option<&'static Mutex<()>> {
+    static TURNS: LazyLock<[Mutex<()>; 12]> = LazyLock::new(Default::default);
+    let at = match call {
+        Call::ReviewChanges { .. } => 0,
+        Call::ReviewFiles { .. } => 1,
+        Call::ReviewFileDiff { .. } => 2,
+        Call::RepoState { .. } => 3,
+        Call::RepoHistory { .. } => 4,
+        Call::StudioTree { .. } => 5,
+        Call::ClaudeSessionsList { .. } => 6,
+        Call::ClaudeSessionTurns { .. } => 7,
+        Call::WorktreesSpace { .. } => 8,
+        Call::WorktreesBranches { .. } | Call::WorktreesRebuildable { .. } => 9,
+        Call::PluginsList { .. } | Call::PluginsSearch { .. } | Call::SubagentExtras { .. } => 10,
+        Call::TokenUsage {} | Call::Diagnostics {} => 11,
+        _ => return None,
+    };
+    Some(&TURNS[at])
+}
+
+/// Runs `call` for `asked`, in its turn. A page that left while it waited is not worked for.
+pub async fn answer(app: &AppHandle, call: Call, asked: Asked) {
+    let _turn = match turn_of(&call) {
+        Some(turn) => Some(turn.lock().await),
+        None => None,
+    };
+    if !asked.gone() {
+        asked.answer(run(app, call).await);
+    }
+}
+
 /// A saved conversation of a known project's, and no other of this PC's.
 fn session(known: &Known, id: &str) -> Option<crate::agents::claude_sessions::ClaudeSession> {
     claude_sessions::claude_session_info(id.to_string())
         .filter(|found| found.cwd.as_deref().is_some_and(|cwd| known.has(cwd)))
 }
 
-pub async fn run(app: &AppHandle, call: Call) -> Answered {
+async fn run(app: &AppHandle, call: Call) -> Answered {
     let db = || -> State<'_, Db> { app.state() };
     // Looked up at each call: a project taken off the list is open no more.
     let known = || Known::of(&db()).map_err(CallError::from);
@@ -315,7 +392,9 @@ pub async fn run(app: &AppHandle, call: Call) -> Answered {
         Call::ProjectsOfNodes { node_ids } => {
             of(workspace::projects_of_nodes(db(), node_ids).await)
         }
-        Call::AgentNodes { project_id } => of(workspace::agent_nodes(db(), project_id).await),
+        Call::AgentNodes { project_id } => {
+            without_commands(workspace::agent_nodes(db(), project_id).await?)
+        }
         Call::GetSetting { key } => of(workspace::get_setting(db(), places::setting(key)?).await),
         Call::AgentActivitySnapshot {} => of(agents::agent_activity_snapshot(app.state()).await),
         Call::AgentUnheardSnapshot {} => of(agents::agent_unheard_snapshot(app.state()).await),
@@ -340,8 +419,13 @@ pub async fn run(app: &AppHandle, call: Call) -> Answered {
             limit,
             engines,
         } => {
-            let cwd = known()?.open(&cwd)?;
-            plain(claude_sessions::claude_sessions_list(Some(cwd), words, limit, engines).await)
+            let known = known()?;
+            let cwd = known.open(&cwd)?;
+            // Claude names a folder's sessions by its path with every sign made a dash: another project's may share it.
+            let keep = move |cwd: &str| known.has(cwd);
+            plain(
+                claude_sessions::sessions_kept(Some(cwd), words, limit, engines, Some(keep)).await,
+            )
         }
 
         Call::ListAgents {} => of(pty::list_agents().await),
@@ -387,33 +471,64 @@ pub async fn run(app: &AppHandle, call: Call) -> Answered {
             )
         }
 
-        Call::StudioTree { project_id } => of(studio::studio_tree(db(), project_id).await),
+        Call::StudioTree { project_id } => {
+            let known = known()?;
+            let root = studio::project_root(&db(), &project_id)?;
+            let place = Place::from(root.as_path());
+            repo_at(known, place).await?;
+            let mut tree = studio::studio_tree(db(), project_id).await?;
+            tree.entries.retain(|entry| !is_shut(&names(&entry.path)));
+            plain(tree)
+        }
         Call::StudioRead { project_id, path } => {
+            if !project_file(&known()?, &db(), &project_id, &path)? {
+                return Err(outside());
+            }
             of(studio::studio_read(db(), project_id, path).await)
         }
         Call::StudioVersion { project_id, path } => {
+            if !project_file(&known()?, &db(), &project_id, &path)? {
+                return plain(None::<String>);
+            }
             of(studio::studio_version(db(), project_id, path).await)
         }
-        Call::GitStatus { path } => of(git::git_status(known()?.open(&path)?).await),
-        Call::GitWorktree { path } => of(git::git_worktree(known()?.open(&path)?).await),
-        Call::RepoState { path } => of(repo::repo_state(known()?.open(&path)?).await),
-        Call::RepoHistory { path } => of(repo::repo_history(known()?.open(&path)?).await),
-        Call::RepoBranches { path } => of(repo::repo_branches(known()?.open(&path)?).await),
+        Call::GitStatus { path } => of(git::git_status(repo_at(known()?, path).await?.dir).await),
+        Call::GitWorktree { path } => {
+            of(git::git_worktree(repo_at(known()?, path).await?.dir).await)
+        }
+        Call::RepoState { path } => {
+            let repo = repo_at(known()?, path).await?;
+            plain(repo.state(repo::repo_state(repo.dir.clone()).await?))
+        }
+        Call::RepoHistory { path } => {
+            of(repo::repo_history(repo_at(known()?, path).await?.dir).await)
+        }
+        Call::RepoBranches { path } => {
+            of(repo::repo_branches(repo_at(known()?, path).await?.dir).await)
+        }
         Call::ReviewChanges { path, base } => {
-            of(review::review_changes(known()?.open(&path)?, word(base)).await)
+            let repo = repo_at(known()?, path).await?;
+            plain(repo.changes(review::review_changes(repo.dir.clone(), word(base)).await?))
         }
         Call::ReviewFileDiff { path, file, base } => {
-            of(review::review_file_diff(known()?.open(&path)?, file, word(base)).await)
+            let repo = repo_at(known()?, path).await?;
+            repo.change(&file)?;
+            of(review::review_file_diff(repo.dir, file, word(base)).await)
         }
-        Call::ReviewFiles { path } => of(review::review_files(known()?.open(&path)?).await),
+        Call::ReviewFiles { path } => {
+            let repo = repo_at(known()?, path).await?;
+            plain(repo.list(review::review_files(repo.dir.clone()).await?))
+        }
         Call::ReviewReadFile { path, file } => {
-            of(review::review_read_file(known()?.open(&path)?, file).await)
+            let repo = repo_at(known()?, path).await?;
+            repo.file(&file)?;
+            of(review::review_read_file(repo.dir, file).await)
         }
         Call::ReviewDefaultBase { path } => {
-            of(review::review_default_base(known()?.open(&path)?).await)
+            of(review::review_default_base(repo_at(known()?, path).await?.dir).await)
         }
         Call::GithubDetectRepo { path } => {
-            of(github::github_detect_repo(known()?.open(&path)?).await)
+            of(github::github_detect_repo(repo_at(known()?, path).await?.dir).await)
         }
 
         Call::MemoryInstructions { project_id } => {
@@ -436,10 +551,10 @@ pub async fn run(app: &AppHandle, call: Call) -> Answered {
         } => of(skills::skills_read(db(), project_id, source, name).await),
 
         Call::MissionBacklog { project } => {
-            of(mission::mission_backlog(known()?.open(&project)?).await)
+            of(mission::mission_backlog(repo_at(known()?, project).await?.dir).await)
         }
         Call::MissionChecks { project } => {
-            of(mission::mission_checks(known()?.open(&project)?).await)
+            of(mission::mission_checks(repo_at(known()?, project).await?.dir).await)
         }
         Call::MissionLanding {
             project,
@@ -447,7 +562,8 @@ pub async fn run(app: &AppHandle, call: Call) -> Answered {
             base,
         } => {
             let known = known()?;
-            let (project, worktree) = (known.open(&project)?, known.open(&worktree)?);
+            let project = repo_at(known.clone(), project).await?.dir;
+            let worktree = repo_at(known, worktree).await?.dir;
             of(mission::mission_landing(project, worktree, word(base)).await)
         }
         Call::WorktreeHasRust { folder } => {
@@ -462,14 +578,16 @@ pub async fn run(app: &AppHandle, call: Call) -> Answered {
             of(worktrees::worktrees_folder(known()?.open(&project)?).await)
         }
         Call::WorktreesSpace { project, fresh } => {
-            of(worktrees::worktrees_space(app.clone(), known()?.open(&project)?, fresh).await)
+            let project = repo_at(known()?, project).await?.dir;
+            of(worktrees::worktrees_space(app.clone(), project, fresh).await)
         }
         Call::WorktreesBranches { project } => {
-            of(worktrees::worktrees_branches(known()?.open(&project)?).await)
+            of(worktrees::worktrees_branches(repo_at(known()?, project).await?.dir).await)
         }
         Call::WorktreesRebuildable { project, worktree } => {
             let known = known()?;
-            let (project, worktree) = (known.open(&project)?, known.open(&worktree)?);
+            let project = repo_at(known.clone(), project).await?.dir;
+            let worktree = repo_at(known, worktree).await?.dir;
             of(worktrees::worktrees_rebuildable(project, worktree).await)
         }
         Call::WorktreesProjectFile { project } => {
@@ -482,5 +600,60 @@ pub async fn run(app: &AppHandle, call: Call) -> Answered {
         Call::WorktreesCleanupRules {} => {
             of(worktrees::worktrees_cleanup_rules(app.clone(), db()).await)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::nodes::AgentNode;
+    use crate::db::projects;
+
+    #[test]
+    fn a_project_s_file_is_judged_before_it_is_looked_at() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app");
+        std::fs::create_dir_all(app.join("src")).unwrap();
+        for file in ["app/src/a.rs", "app/.env", "app/key.pem", "out.txt"] {
+            std::fs::write(dir.path().join(file), "x").unwrap();
+        }
+        let db = Db::open_in_memory().unwrap();
+        let project = db
+            .with(|conn| projects::create(conn, &app.to_string_lossy()))
+            .unwrap();
+        let known = Known::of(&db).unwrap();
+        let there = |path: &str| project_file(&known, &db, &project.id, path).map_err(|e| e.kind);
+        assert_eq!(there("src/a.rs"), Ok(true));
+        assert_eq!(there("src/gone.rs"), Ok(false));
+        assert_eq!(there("gone/a.rs"), Ok(false));
+        for shut in [
+            ".env",
+            "SRC/../.env",
+            "key.pem",
+            ".git/config",
+            "../out.txt",
+        ] {
+            assert_eq!(there(shut), Err("outside"), "{shut}");
+        }
+    }
+
+    #[test]
+    fn a_custom_agent_s_command_stays_at_the_pc() {
+        let row = |payload: &str| AgentNode {
+            id: "n1".into(),
+            workspace_id: "w1".into(),
+            kind: "terminal".into(),
+            payload_json: payload.into(),
+        };
+        let custom = r#"{"title":"Mine","agent":"custom","command":"tool --key SECRET"}"#;
+        let answer = without_commands(vec![row(custom), row("SECRET {")]).unwrap();
+        let Answer::Value(rows) = answer else {
+            panic!("bytes");
+        };
+        let payload: Value =
+            serde_json::from_str(rows[0]["payloadJson"].as_str().unwrap()).unwrap();
+        assert_eq!(payload["title"], "Mine");
+        assert_eq!(payload["command"], "");
+        assert!(!rows.to_string().contains("SECRET"));
     }
 }

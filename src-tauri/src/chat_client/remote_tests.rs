@@ -614,6 +614,25 @@ fn a_browser_taken_off_loses_what_it_has_open_and_the_others_do_not() {
     assert!(Remote::listed(&file).is_empty());
 }
 
+/// A page left open asks for nothing, but it answers each ping.
+#[test]
+fn an_open_page_is_a_use_of_its_browser() {
+    let rig = rig();
+    let cookie = rig.pair();
+    let own = format!("{}{cookie}", rig.origin());
+    let (_, mut page) = app_socket(&rig, &own);
+    page.hear();
+    let nearly = now_ms() - LIFE_MS + 60_000;
+    lock(&rig.remote.devices)[0].seen = nearly;
+    page.raw(crate::chat_client::ws::PONG, b"");
+    page.call(1, "ping", json!({}));
+    assert!(lock(&rig.remote.devices)[0].seen > nearly);
+    // Off the list, its next answer is its last.
+    lock(&rig.remote.devices)[0].seen -= LIFE_MS + 1;
+    page.raw(crate::chat_client::ws::PONG, b"");
+    assert!(is_cut(&mut page.0));
+}
+
 #[test]
 fn a_browser_not_seen_for_long_pairs_again() {
     let rig = rig();

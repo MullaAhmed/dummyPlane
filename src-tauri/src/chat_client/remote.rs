@@ -248,11 +248,18 @@ impl Live {
     }
 
     /// As `may`, by the list as it stands now: for a connection that outlives the look it was let in by.
+    /// It is a use of the device too: a page left open does not run out of its 30 days.
     fn may_now(&self, right: Right) -> bool {
         let now = now_ms();
-        lock(&self.remote.devices)
+        let mut devices = lock(&self.remote.devices);
+        let Some(at) = devices
             .iter()
-            .any(|d| d.id == self.device && d.rights.contains(&right) && fresh(d, now))
+            .position(|d| d.id == self.device && d.rights.contains(&right) && fresh(d, now))
+        else {
+            return false;
+        };
+        self.remote.used(&mut devices, at, now);
+        true
     }
 }
 
@@ -429,18 +436,23 @@ impl Remote {
         let given = hash(given);
         let now = now_ms();
         let mut devices = lock(&self.devices);
-        let device = devices
-            .iter_mut()
-            .find(|d| d.way == way && proxy::constant_eq(&d.hash, &given) && fresh(d, now))
-            .filter(|d| way != Way::Wifi || (at.is_some() && d.at.as_ref() == at))?;
-        let known = (device.id.clone(), device.rights.clone());
-        if now.saturating_sub(device.seen) > SEEN_EVERY_MS {
-            device.seen = now;
-            if let Err(err) = write(&self.file, &devices) {
-                log::warn!("web access: the devices were not saved: {err}");
-            }
+        let at = devices
+            .iter()
+            .position(|d| d.way == way && proxy::constant_eq(&d.hash, &given) && fresh(d, now))
+            .filter(|i| way != Way::Wifi || (at.is_some() && devices[*i].at.as_ref() == at))?;
+        self.used(&mut devices, at, now);
+        Some((devices[at].id.clone(), devices[at].rights.clone()))
+    }
+
+    /// Writes down that the device at `at` is used `now`.
+    fn used(&self, devices: &mut [Device], at: usize, now: u64) {
+        if now.saturating_sub(devices[at].seen) <= SEEN_EVERY_MS {
+            return;
         }
-        Some(known)
+        devices[at].seen = now;
+        if let Err(err) = write(&self.file, devices) {
+            log::warn!("web access: the devices were not saved: {err}");
+        }
     }
 
     // ---- what the app tells the pages ----
@@ -464,12 +476,12 @@ impl Remote {
         }
     }
 
-    fn events(&self, conn: &mut Conn) -> io::Result<()> {
+    fn events(&self, conn: &mut Conn, live: &Live) -> io::Result<()> {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let from_app = self.arrive(id);
         let served = conn
             .taken()
-            .and_then(|mut conn| stream(&mut conn, &from_app));
+            .and_then(|mut conn| stream(&mut conn, &from_app, live));
         lock(&self.pages).remove(&id);
         served
     }
@@ -661,7 +673,7 @@ impl Entrance {
             return Ok(Admitted::Done(None));
         }
         match (head.method.as_str(), path) {
-            ("GET", "/dp/events") => self.remote.events(conn)?,
+            ("GET", "/dp/events") => self.remote.events(conn, &live)?,
             ("POST", "/dp/tell") => {
                 let page = proxy::query_value(head.query(), "page").and_then(|p| p.parse().ok());
                 let said = body(conn, head, rest, TELL_BODY)?
@@ -695,7 +707,7 @@ impl Entrance {
         let stream = conn.taken()?;
         self.remote
             .app
-            .serve(stream, key, rest, &live.rights, &|right| {
+            .serve(stream, &live.device, key, rest, &live.rights, &|right| {
                 live.may_now(right)
             })
     }
@@ -837,12 +849,17 @@ fn body(conn: &mut Conn, head: &Head, rest: &[u8], most: usize) -> io::Result<Op
     Ok(Some(body))
 }
 
-fn stream(conn: &mut TcpStream, from_app: &Receiver<String>) -> io::Result<()> {
+fn stream(conn: &mut TcpStream, from_app: &Receiver<String>, live: &Live) -> io::Result<()> {
     conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\n\r\n")?;
     loop {
         match from_app.recv_timeout(PING_EVERY) {
             Ok(text) => conn.write_all(format!("data: {text}\n\n").as_bytes())?,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => conn.write_all(b": here\n\n")?,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                if !live.may_now(Right::Chats) {
+                    return Ok(());
+                }
+                conn.write_all(b": here\n\n")?;
+            }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
         }
     }

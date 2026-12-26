@@ -75,6 +75,17 @@ pub async fn claude_sessions_list(
     limit: Option<usize>,
     engines: Option<bool>,
 ) -> Vec<ClaudeSession> {
+    sessions_kept(cwd, words, limit, engines, None::<fn(&str) -> bool>).await
+}
+
+/// `claude_sessions_list`, of the sessions whose folder passes `keep` alone when given (`agents::claude_sessions`).
+pub async fn sessions_kept(
+    cwd: Option<String>,
+    words: Option<String>,
+    limit: Option<usize>,
+    engines: Option<bool>,
+    keep: Option<impl Fn(&str) -> bool + Send + 'static>,
+) -> Vec<ClaudeSession> {
     tauri::async_runtime::spawn_blocking(move || {
         let Some(config) = claude_config_dir() else {
             return Vec::new();
@@ -86,6 +97,7 @@ pub async fn claude_sessions_list(
             words.as_deref().unwrap_or(""),
             limit.unwrap_or(MOST).min(MOST),
             engines.unwrap_or(false),
+            keep.as_ref().map(|keep| keep as &dyn Fn(&str) -> bool),
         )
     })
     .await
