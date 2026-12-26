@@ -26,6 +26,7 @@ import { errorOver } from "./errorOver";
 import { outputsOf, type Row as TurnRow } from "./outputs";
 import type { OutputLook, OutputState } from "../src/outputPage/shown";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
+import { commandHidden, pageHidden, PLACES, placeOf, settingHidden, type Place } from "./shown";
 
 type Read =
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
@@ -338,7 +339,26 @@ const NO_LINES: FullAutoLine[] = [];
 /** The lines of each thread, kept by the identity of what the app last sent, so that the timeline's merge holds. */
 const linesKept = new Map<string, { sent: unknown; lines: FullAutoLine[] }>();
 
+/**
+ * Whether the page is in the app's window, known from the start (`parentOrigin` waits for the hello): what a row draws
+ * must not change under it. A browser of the person's has no Settings, canvas or Windows notifications beside it.
+ */
+const inWindow = window.parent !== window;
+
 const bridge = {
+  /** What T3's settings show here (`./shown.ts`): its rows and sections, its shortcuts, its pages. */
+  settingHidden: (id: string | undefined): boolean => settingHidden(id, inWindow),
+  commandHidden,
+  pageHidden,
+  /** Where dummyPlane sets what a page that is not shown would, and the links at the foot of T3's settings menu. */
+  placeOf,
+  places: () => (inWindow ? PLACES : []),
+  inWindow,
+  openSettings: (place: Place) => tell({ settings: place }),
+  /** The person's answer to T3's question on usage: the app writes it (src/engine/usageRead.ts). Null in a browser. */
+  allowUsage: inWindow ? (answer: "allowed" | "denied") => tell({ usage: answer }) : null,
+  /** An MCP server's sign-in: shown on the chat's card, in the app's window alone. */
+  signIn: (threadId: string): (() => void) | null => (inWindow && agents.has(threadId) ? () => tell({ signIn: threadId }) : null),
   /**
    * Full auto's quiet lines among T3's timeline rows, for the thread on screen (the patch of MessagesTimeline.tsx).
    * `_key`: the lines' key as the page last read it. T3's React compiler keeps an answer until an argument changes, so

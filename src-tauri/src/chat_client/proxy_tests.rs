@@ -500,6 +500,24 @@ fn the_route_table_is_closed_by_default() {
     assert_eq!(route("POST", "/api/projects/mutate"), Route::Refuse);
     assert_eq!(route("GET", "/ws"), Route::Rpc);
     assert_eq!(route("GET", "/api/hooks/a/b"), Route::Refuse);
+    // The session may write settings: each voice route that changes or installs something is shut by name here.
+    assert_eq!(
+        route("POST", "/api/voice/synthesis/math"),
+        Route::Forward
+    );
+    for path in [
+        "/api/voice/models/download",
+        "/api/voice/models/link",
+        "/api/voice/models/remove",
+        "/api/voice/synthesis/local/models/download",
+        "/api/voice/synthesis/local/models/link",
+        "/api/voice/acceleration",
+        "/api/voice/transcribe",
+        "/api/voice/post-process",
+        "/api/voice/cloud/openai/key",
+    ] {
+        assert_eq!(route("POST", path), Route::Refuse, "{path}");
+    }
 }
 
 /// Not a test: serves a built client against a running engine for a live check by hand.
