@@ -64,6 +64,8 @@ export interface NewNote {
   mark?: Record<string, unknown>;
   /** On screen, it comes into view and takes the keyboard: the user's, never an agent's. */
   focus?: boolean;
+  /** One undo step of the person at the PC; not when it was made elsewhere. */
+  undoable?: boolean;
 }
 
 /**
@@ -75,7 +77,7 @@ export interface NewNote {
  * screen it comes into view and takes the keyboard, unless `options` say
  * otherwise. Its id, or null when the host is not on a canvas.
  */
-export async function addNote(hostId: string, { text = "", mark, focus = true }: NewNote = {}): Promise<string | null> {
+export async function addNote(hostId: string, { text = "", mark, focus = true, undoable = true }: NewNote = {}): Promise<string | null> {
   const record = nodesStore.getState().nodes[hostId];
   if (!record || !canHaveNotes(hostId) || !sceneAccess(record.workspaceId)) return null;
   const element = createNodeElement("note", { x: 0, y: 0 });
@@ -104,7 +106,7 @@ export async function addNote(hostId: string, { text = "", mark, focus = true }:
   // (@/agents/groupRoom), in the same step, on a canvas not shown too, where no watch fits the frames.
   // Beside a parent, it goes under it with what it made, its side being its sub-agents' trunk's (@/agents/familyLayout).
   const written = withFamilyLaidOut([...elements, note], hostId) ?? [...elements, note];
-  scene.write(withFramesHolding(written) ?? written);
+  scene.write(withFramesHolding(written) ?? written, { undoable });
   if (others.length > 0) reflowSpawnTree(record.workspaceId, hostId);
   if (scene.shown && focus) {
     revealNode(note.id);

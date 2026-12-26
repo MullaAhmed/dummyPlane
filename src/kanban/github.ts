@@ -147,9 +147,10 @@ const githubQueues = new Map<string, Promise<void>>();
  * The card lands at once; the remote actions are decided on the board before
  * the move, with the issue's state the earlier moves left; a failure is
  * told, and the card stays where it was dropped. `folder` is where `gh` runs
- * for a mission, which goes on while the user is in another project.
+ * for a mission, which goes on while the user is in another project. `onFail`: told too when GitHub did not follow, by who
+ * made the move elsewhere than at the PC.
  */
-export async function moveCardWithGithub(nodeId: string, cardId: string, toColumnId: string, index?: number, folder?: string) {
+export async function moveCardWithGithub(nodeId: string, cardId: string, toColumnId: string, index?: number, folder?: string, onFail?: () => void) {
   const before = boardOf(nodeId);
   if (!before) return;
   save(nodeId, moveCard(before, cardId, toColumnId, index));
@@ -158,14 +159,17 @@ export async function moveCardWithGithub(nodeId: string, cardId: string, toColum
   if (!linked) return;
   // No folder for `gh`: the card stays moved, and the user is told its issue did not follow.
   const path = folder ?? projectPath(nodeId);
-  if (!path) return void noProject();
-  const follow = () => followOnGithub(nodeId, cardId, toColumnId, before, path);
+  if (!path) {
+    noProject();
+    return onFail?.();
+  }
+  const follow = () => followOnGithub(nodeId, cardId, toColumnId, before, path, onFail);
   const queued = (githubQueues.get(nodeId) ?? Promise.resolve()).then(follow, follow);
   githubQueues.set(nodeId, queued);
   await queued;
 }
 
-async function followOnGithub(nodeId: string, cardId: string, toColumnId: string, before: KanbanPayload, path: string) {
+async function followOnGithub(nodeId: string, cardId: string, toColumnId: string, before: KanbanPayload, path: string, onFail?: () => void) {
   const link = boardOf(nodeId)?.cards[cardId]?.github;
   const decided = link ? updateCard(before, cardId, { github: link }) : before;
   const issue = decided.cards[cardId]?.github;
@@ -188,7 +192,9 @@ async function followOnGithub(nodeId: string, cardId: string, toColumnId: string
       failure ??= error;
     }
   }
-  if (failure !== null) reportGithubError(failure);
+  if (failure === null) return;
+  reportGithubError(failure);
+  onFail?.();
 }
 
 function setIssueState(nodeId: string, cardId: string, state: IssueState) {

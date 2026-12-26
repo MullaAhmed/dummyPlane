@@ -10,15 +10,17 @@ import { agentsStore, loadedAgents } from "@/agents/agentsStore";
 import { pausedStore } from "@/agents/broadcast";
 import { knownNodes, canvasAgentsStore } from "@/agents/canvasAgents";
 import { takesDefault } from "@/agents/defaultAgent";
-import { cachedElements, cachedPictures, loadScene, onScenesChanged } from "@/canvas/sceneCache";
+import { sceneAccess } from "@/agents/sceneAccess";
+import { cachedPictures, loadScene, onScenesChanged } from "@/canvas/sceneCache";
 import { readEveryProject } from "@/engine/cardsAnywhere";
 import { shownApproval } from "@/chat/useChatShown";
 import { chatStore } from "@/engine/chatStore";
 import { chatAsks, childStore } from "@/engine/together/asks";
 import type { ChatMessage, ChatState } from "@/engine/reducer";
 import { whoSent } from "@/engine/together/sender";
-import { agentsChange, canvasChange, inPieces, liveOf, nodesChange, readTopic, type AgentNow, type Ask, type ChatEnd, type Change, type Place, type Said, type Told, type Topic, type Whole } from "@/follower/doc";
+import { agentsChange, canvasChange, canvasTopic, inPieces, liveOf, nodesChange, readTopic, type AgentNow, type Ask, type CanvasChange, type ChatEnd, type Change, type Place, type Said, type Told, type Topic, type Whole } from "@/follower/doc";
 import type { Cli } from "@/follower/actWire";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { StoredFile } from "@/ipc/db";
 import { cutWhole } from "@/lib/cut";
 import { subagentNodesStore } from "@/nodes/subagent/store";
@@ -38,13 +40,26 @@ export const EVERY_MS = 100;
 /** How much of what changed is kept for a page that comes back, by document: past either, it gets a snapshot. */
 const KEPT_CHANGES = 400;
 const KEPT_CHARS = 1_000_000;
+/** How long a document no page looks at is kept: a page back from a cut finds it, and the edits it made then can be judged. */
+export const KEEP_MS = 60_000;
 /** The most a page may look at: its project's nodes, a canvas, the places, and what it just left. */
 const MOST_TOPICS = 8;
+
+/** The number a document had when an element's place, and the rest of it, last changed, and the page that did it; null, anybody else. */
+interface Touch {
+  place: { seq: number; by: number | null };
+  look: { seq: number; by: number | null };
+}
 
 interface Doc {
   topic: Topic;
   seq: number;
+  /** Its first number: what changed before is not known. */
+  born: number;
+  /** Of a canvas, copies: Excalidraw changes an element in place. */
   now: Whole[keyof Whole];
+  /** Of a canvas: every element changed or gone since it was born. */
+  touched: Map<string, Touch>;
   /** The changes from `seq - log.length` on, each with its length. */
   log: { change: Change; chars: number }[];
   /** Its pictures, each with the number the document had when it was first told. */
@@ -158,12 +173,30 @@ function agentsNow(projectId: string): Record<string, AgentNow> {
   return agents;
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
+/** Each element as a copy, the one of `before` while its version is the same: what is told is what it was then. */
+function copied(elements: readonly ExcalidrawElement[], before: readonly ExcalidrawElement[] = []): ExcalidrawElement[] {
+  const was = new Map(before.map((e) => [e.id, e]));
+  return elements.map((e) => {
+    const old = was.get(e.id);
+    return old && old.version === e.version && old.versionNonce === e.versionNonce ? old : { ...e };
+  });
+}
+
+/** Where an element stands, as one text; and all else of it that a person changes. */
+const placeOf = (e: ExcalidrawElement) => JSON.stringify([e.x, e.y, e.width, e.height, e.frameId]);
+const lookOf = ({ x: _x, y: _y, width: _w, height: _h, frameId: _f, version: _v, versionNonce: _n, updated: _u, index: _i, boundElements: _b, ...rest }: ExcalidrawElement) => JSON.stringify(rest);
+
 export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
   const docs = new Map<Topic, Doc>();
   const pages = new Map<number, Set<Topic>>();
   /** The last question of each page: an older one, whose canvas took long to read, no longer answers. */
   const asks = new Map<number, object>();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let sweeping: ReturnType<typeof setTimeout> | undefined;
+  /** The last number of each document let go of: one made anew counts on from there, so that no number means two things. */
+  const lastSeq = new Map<Topic, number>();
 
   const tell = (page: number, told: Told) => {
     for (const said of inPieces(told)) say(page, said);
@@ -177,8 +210,8 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
     if (of.kind === "places") return placesNow();
     if (of.kind === "nodes") return projectsStore.getState().projects.some((p) => p.id === of.id) ? nodesNow(of.id) : null;
     if (of.kind === "agents") return projectsStore.getState().projects.some((p) => p.id === of.id) ? agentsNow(of.id) : null;
-    const elements = cachedElements(of.id);
-    return elements && projectIdOf(of.id) ? liveOf(elements) : null;
+    const elements = sceneAccess(of.id)?.elements();
+    return elements && projectIdOf(of.id) ? copied(liveOf(elements), docs.get(topic)?.now as Whole["canvas"] | undefined) : null;
   }
 
   /** Reads what a topic needs from the database, where the window did not yet. */
@@ -223,18 +256,35 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
     }
   }
 
-  /** Tells what changed of `doc` since it was last told. */
-  function step(doc: Doc) {
+  /** Notes which elements `change` touches, and that page `by` did it to those in `named`. */
+  function touch(doc: Doc, before: Whole["canvas"], { put = [], gone = [] }: CanvasChange, by: number | null, named: ReadonlySet<string>) {
+    const was = new Map(before.map((e) => [e.id, e]));
+    for (const e of put) {
+      const old = was.get(e.id);
+      const mark = { seq: doc.seq, by: named.has(e.id) ? by : null };
+      const known = doc.touched.get(e.id) ?? { place: { seq: doc.born, by: null }, look: { seq: doc.born, by: null } };
+      doc.touched.set(e.id, { place: !old || placeOf(old) !== placeOf(e) ? mark : known.place, look: !old || lookOf(old) !== lookOf(e) ? mark : known.look });
+    }
+    for (const id of gone) {
+      const mark = { seq: doc.seq, by: named.has(id) ? by : null };
+      doc.touched.set(id, { place: mark, look: mark });
+    }
+  }
+
+  /** Tells what changed of `doc` since it was last told. `by`: the page that changed the elements in `named`. */
+  function step(doc: Doc, by: number | null = null, named: ReadonlySet<string> = NONE) {
     const now = read(doc.topic);
     if (now === null) {
-      docs.delete(doc.topic);
+      drop(doc);
       for (const page of lookers(doc.topic)) tell(page, { topic: doc.topic, epoch, gone: true });
       return;
     }
-    const change = changeOf(doc.topic, doc.now, now);
+    const before = doc.now;
+    const change = changeOf(doc.topic, before, now);
     doc.now = now;
     if (change) {
       const from = doc.seq++;
+      if ("canvas" in change) touch(doc, before as Whole["canvas"], change.canvas, by, named);
       doc.log.push({ change, chars: JSON.stringify(change).length });
       let chars = doc.log.reduce((sum, one) => sum + one.chars, 0);
       while (doc.log.length > KEPT_CHANGES || (chars > KEPT_CHARS && doc.log.length > 1)) chars -= doc.log.shift()!.chars;
@@ -252,9 +302,23 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
     if (docs.size > 0) timer ??= setTimeout(stepAll, EVERY_MS);
   };
 
-  /** A document no page looks at is kept no more. */
+  function drop(doc: Doc) {
+    lastSeq.set(doc.topic, doc.seq);
+    docs.delete(doc.topic);
+  }
+
+  /** A document no page looks at is kept a while, then no more. */
   function sweep() {
-    for (const topic of docs.keys()) if (lookers(topic).length === 0) docs.delete(topic);
+    clearTimeout(sweeping);
+    sweeping = undefined;
+    if (![...docs.keys()].some((topic) => lookers(topic).length === 0)) return;
+    sweeping = setTimeout(() => {
+      for (const doc of [...docs.values()]) if (lookers(doc.topic).length === 0) drop(doc);
+      if (docs.size === 0) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    }, KEEP_MS);
   }
 
   async function sync(page: number, ask: Ask) {
@@ -276,7 +340,8 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
         if (doc) step(doc);
         else {
           const now = read(topic);
-          if (now !== null) docs.set(topic, (doc = { topic, seq: 1, now, log: [], pictures: new Map() }));
+          const born = (lastSeq.get(topic) ?? 0) + 1;
+          if (now !== null) docs.set(topic, (doc = { topic, seq: born, born, now, touched: new Map(), log: [], pictures: new Map() }));
         }
         doc = docs.get(topic);
         if (!doc) return tell(page, { topic, epoch, gone: true });
@@ -306,12 +371,28 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
       pages.delete(page);
       asks.delete(page);
       sweep();
-      if (docs.size === 0) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
     },
     changed,
+    /**
+     * Whether page `page` may change the canvas `canvasId` as it saw it at `seq`: null when nobody else changed the elements
+     * named since, in the part it changes; else false. What the canvas holds by now is told first.
+     */
+    unchanged(page: number, canvasId: string, seq: number, ids: Iterable<string>, part: keyof Touch | "all"): boolean {
+      const doc = docs.get(canvasTopic(canvasId));
+      if (!doc) return false;
+      step(doc);
+      if (!docs.has(doc.topic) || seq < doc.born || seq > doc.seq) return false;
+      const free = (mark: Touch["place"]) => mark.seq <= seq || mark.by === page;
+      return [...ids].every((id) => {
+        const touch = doc.touched.get(id);
+        return !touch || ((part === "look" || free(touch.place)) && (part === "place" || free(touch.look)));
+      });
+    },
+    /** Tells at once what page `page` had changed: the elements `named` of a canvas, or a node of a project. */
+    tellNow(topic: Topic, page: number, named: Iterable<string> = []) {
+      const doc = docs.get(topic);
+      if (doc) step(doc, page, new Set(named));
+    },
     /** Hears the window's stores. Returns the end of it. */
     listen(): () => void {
       const off = [
@@ -325,6 +406,7 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
       ];
       return () => {
         clearTimeout(timer);
+        clearTimeout(sweeping);
         timer = undefined;
         for (const end of off) end();
       };

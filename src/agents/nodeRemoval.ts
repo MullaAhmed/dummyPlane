@@ -85,9 +85,10 @@ function leavingWith(elements: readonly ExcalidrawElement[], ids: readonly strin
 /**
  * Takes the nodes `ids` off the canvas of `workspaceId` in one scene write (one undo step on screen), their elements and the
  * wires bound to them marked deleted, `allowRemoval` first. Their rows are closed, so that no late change saves one again
- * (on screen the canvas closes them too). Null when the canvas is not loaded or none of them stands live: nothing was done.
+ * (on screen the canvas closes them too). `undoable` false: neither this nor its restore is a step of the undo history of the
+ * person at the PC, who did not do it. Null when the canvas is not loaded or none of them stands live: nothing was done.
  */
-export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRemoval | null {
+export function removeNodes(workspaceId: string, ids: readonly string[], how?: { undoable?: boolean }): NodeRemoval | null {
   const scene = sceneAccess(workspaceId);
   if (!scene) return null;
   const elements = scene.elements();
@@ -98,7 +99,7 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
   // The canvas on screen spends the pass as they leave; off screen it would wait, and let one go unasked later.
   if (scene.shown) allowRemoval(gone);
   if (scene.shown) for (const id of gone) if (["note", "kanban"].includes(nodesStore.getState().nodes[id]?.kind ?? "")) quietlyRemoved.add(id);
-  scene.write(elements.map((e) => (out.has(e.id) ? withDeleted(e, true) : e)));
+  scene.write(elements.map((e) => (out.has(e.id) ? withDeleted(e, true) : e)), how);
   for (const id of gone) nodesStore.getState().close(id);
 
   const restore = (): Restored => {
@@ -126,7 +127,7 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
     const whole = now.shown ? brought : withBrowsersRevived(withNotesRevived(brought));
     const revived = new Set(whole.filter((e) => !e.isDeleted && byId.get(e.id)?.isDeleted).map((e) => e.id));
     const browsers = now.shown ? [] : browsersLeavingWith(whole, back, nodesStore.getState().nodes).filter((id) => revived.has(id));
-    now.write([...whole]);
+    now.write([...whole], how);
     // Off screen, no canvas brings their rows back; on screen it does, and the second save is the same row.
     for (const id of [...back, ...notes, ...browsers]) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
     return "back";
