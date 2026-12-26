@@ -457,7 +457,10 @@ fn a_deleted_skill_is_never_git_s_to_commit() {
     let DeleteOutcome::Deleted { kept } = delete(p, "ship", &version).unwrap() else {
         panic!("not deleted");
     };
-    let file = format!(".dummyplane/deleted-skills/{kept}/ship/SKILL.md");
+    let file = format!(
+        ".dummyplane/deleted-skills/{}/ship/SKILL.md",
+        slot_name(&kept)
+    );
     assert!(p.join(&file).is_file());
     assert!(git(&["check-ignore", "-q", &file]).status.success());
     let untracked = git(&["status", "--porcelain", "--untracked-files=all"]);
@@ -473,9 +476,16 @@ fn what_was_kept_aside_goes_at_the_next_start_and_nothing_else() {
     let DeleteOutcome::Deleted { kept } = delete(p, "ship", &version).unwrap() else {
         panic!("not deleted");
     };
-    let other = p.join(".dummyplane/deleted-skills/mine");
-    std::fs::create_dir_all(&other).unwrap();
+    // The person's, one of before the marks, and one another copy that runs still offers to bring back.
+    let another = crate::app_mark::mark_of("dev.dummyplane.engine-ui");
+    let others = ["mine".into(), kept.clone(), format!("{another}_{kept}")]
+        .map(|name| p.join(".dummyplane/deleted-skills").join(name));
+    for other in &others {
+        std::fs::create_dir_all(other.join("ship")).unwrap();
+    }
     clear_deleted(p);
     assert!(restore(p, "ship", &kept).is_err());
-    assert!(other.exists());
+    for other in others {
+        assert!(other.join("ship").exists(), "{}", other.display());
+    }
 }
