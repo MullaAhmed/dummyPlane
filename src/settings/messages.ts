@@ -42,7 +42,7 @@ export const settingsMessages = defineMessages({
   /** A section's error, in the crash notice's words: what failed. */
   sectionScope: (section: string) => `the ${section} settings`,
   groups: {
-    launch: "Start",
+    advanced: "Advanced",
     subagents: "Sub-agents",
     /** What selecting text does, in a chat and a terminal alike. */
     selecting: "Chats and terminals",
@@ -74,15 +74,27 @@ export const settingsMessages = defineMessages({
   },
   /** Help's row to the window of `@/commands/ShortcutsDialog`. */
   shortcuts: { label: "Keyboard shortcuts", open: "Show" },
-  fleetAgent: "Fleet agent",
-  /** The same choice in one line, beside the Fleets section's tabs. */
-  fleetAgentInline: "Fleets run on",
-  defaultAgent: "Default agent",
+  fleetAgent: "Fleets run on",
+  defaultAgent: "New agents run on",
+  /** Agents › Advanced: a row per tool, with what is that tool's alone. */
+  tools: {
+    heading: "Tools on this PC",
+    installed: "Installed",
+    notInstalled: "Not installed",
+    signedIn: "Signed in",
+    signedOut: "Not signed in",
+    accounts: "Accounts…",
+    ownModels: "Its own models",
+    ownOff: "Off: it follows the models above",
+    ownOn: "Chosen below, for this tool alone",
+    followsNow: (tool: string) => `${tool} follows the models above`,
+    undo: "Undo",
+  },
   /** The first choice, and the one a fresh install has: no CLI is fixed. */
   defaultLast: "The one you started last",
   /** On the row of a CLI that is not on this PC: greyed, and why. */
   defaultNotInstalled: "Not installed",
-  /** Under Default agent: the preset a new terminal starts from is the repo's, set with its own picker. */
+  /** Under "New agents run on": the preset a new terminal starts from is the repo's, set with its own picker. */
   presetsPointer: "The preset new agents start from is set per project in",
   presetsPointerLink: "Agent presets",
   /** The switch of `@/app/selectCopySetting`. */

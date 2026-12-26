@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils";
 import { PanelTabsContent } from "@/components/PanelTabs";
 import { DETAIL, DETAIL_PAGE, DETAIL_TITLE, EmptyPane, LIST_PAGE, ListRow, PAGE_EDGE, PROSE, SECTION_TAB_PANEL, SectionActions, SectionTabs, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
 import { closeSettings } from "@/settings/settingsStore";
-import { FleetAgentRow } from "@/settings/sections/FleetAgentRow";
 import { useProjects } from "@/store/projects";
 import { FleetTemplateGallery } from "./FleetTemplateGallery";
 import { FleetTypeEditor } from "./FleetTypeEditor";
@@ -48,10 +47,6 @@ export default function FleetTypesSection({ templates = FLEET_TYPE_TEMPLATES }: 
         <ProjectFleetTypes key={projectId} projectId={projectId} templates={templates} />
       ) : (
         <>
-          {/* The CLI every Fleet runs on is the app's, not a repo's: in reach with no project open too, where the tabs would be. */}
-          <div className={cn("flex shrink-0 justify-end py-1.5", PAGE_EDGE)}>
-            <FleetAgentRow inline />
-          </div>
           {/* Fleet types are a repo's: with none open, say so and lead to the projects, which stand under this page. */}
           <EmptyPane
             icon={FolderOpen}
@@ -155,8 +150,6 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
         // With no template there is no tab: nothing to offer, and no empty one that leads nowhere.
         ...(templates.length > 0 ? [{ value: "templates" as const, label: t.sectionTabs.templates, count: templates.length }] : []),
       ]}
-      // The CLI every Fleet runs on, in the tabs' row: at the top of the section, in reach from every tab.
-      aside={<FleetAgentRow inline />}
     >
       {/* A blank one from here; one from a template in the Templates tab, where each can be read first. */}
       <SectionActions>

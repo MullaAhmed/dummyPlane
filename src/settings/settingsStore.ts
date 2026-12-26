@@ -3,6 +3,7 @@ import { focusOpener } from "@/lib/focusReturn";
 import { projectsStore } from "@/store/projects";
 import { isSettings, useWorkspaces, workspacesStore, type WorkspacesState } from "@/store/workspaces";
 import type { SettingsSectionId } from "./sectionIds";
+import { REVEAL } from "./reveal";
 
 /*
  * Where Settings is, and on which section. In an open project it is the project's Settings tab, a workspace tab as
@@ -129,7 +130,9 @@ async function showSettings(section: SettingsSectionId | undefined, reveal: stri
   if (tab === null && reveal === null) return;
   whenDrawn(reveal, (page, target) => {
     if (tab !== null && keyboardFree(opener)) enterSettings(page);
-    if (reveal !== null) target.scrollIntoView({ block: "start" });
+    if (reveal === null) return;
+    target.dispatchEvent(new CustomEvent(REVEAL, { bubbles: true }));
+    target.scrollIntoView({ block: "start" });
   });
 }
 
