@@ -67,6 +67,8 @@ export const followerMessages = defineMessages({
     stop: "Stop",
     pause: "Pause",
     resume: "Go on",
+    restart: "Restart",
+    close: "Close…",
     guarded: "It asks before a delete: that is answered on the PC",
     secret: "It asks for a secret: that is given on the PC",
   },

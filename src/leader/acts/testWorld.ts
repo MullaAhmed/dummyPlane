@@ -67,6 +67,8 @@ export async function startWorld({ rows = ROWS, answers = {} }: { rows?: Row[]; 
     commands: [] as string[],
     /** What the window said was done, and by whom. */
     told: [] as string[],
+    /** The key of each, for its Undo. */
+    keys: [] as string[],
     said: [] as Acted[],
     async ask<Name extends ActName>(act: Name, args: ActArgs[Name], browser = LAPTOP): Promise<Acted> {
       const id = crypto.randomUUID();
@@ -86,6 +88,7 @@ export async function startWorld({ rows = ROWS, answers = {} }: { rows?: Row[]; 
   const acts = createActs({ epoch: "run-1", run: runAct, say: (_, acted) => world.said.push(acted) });
   const unhear = onRecord((one) => {
     const [who, did] = (one.description ?? "").split(" · ");
+    if (one.key) world.keys.push(one.key);
     world.told.push(`${who}: ${one.title}, ${did}`);
   });
 
@@ -112,7 +115,11 @@ export async function startWorld({ rows = ROWS, answers = {} }: { rows?: Row[]; 
     if (cmd === "load_workspace") return { elementsJson: JSON.stringify(args.id === "b1" ? rows.map((one) => placed(one.id, one.kind)) : []), appStateJson: null, files: [], nodes: args.id === "b1" ? rows : [] };
     return null;
   });
-  for (const id of ["a1", "b1"]) forgetScene(id);
+  for (const id of ["a1", "b1"]) {
+    forgetScene(id);
+    // What a test before closed is not closed in this one.
+    nodesStore.getState().forgetWorkspace(id);
+  }
   nodesStore.setState({ nodes: {} });
   canvasAgentsStore.setState({ byProject: {} });
   terminalStatusStore.setState({ statuses: {} });

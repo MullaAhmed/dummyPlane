@@ -40,9 +40,9 @@ afterEach(async () => {
 const agent = { title: "Fix the sign-in", name: "Hulk", agent: "claude", cwd: "C:/p", shell: "default", command: "" };
 const chat = { ...agent, engine: { threadId: "t1", model: "m" } };
 const RECORDS: Record<string, { kind: NodeKind; payload: object; reads: string[]; buttons: string[] }> = {
-  terminal: { kind: "terminal", payload: { ...agent, lastReport: { status: "done", summary: "All **green**" } }, reads: ["Hulk", "All green", "Its terminal is on the PC"], buttons: [] },
-  chat: { kind: "terminal", payload: chat, reads: ["Hulk", "Fix the sign-in", "the last words"], buttons: ["", "", "Open chat"] },
-  fleet: { kind: "fleet", payload: { name: "Night team", session: chat, mission: { state: "en_cours", maxAgents: 2, task: "Rework the sign-in", members: [], queue: [{ title: "Docs", brief: "", budgetMin: 1 }] } }, reads: ["Night team", "Rework the sign-in", "1 task waits"], buttons: ["", "", "Open chat"] },
+  terminal: { kind: "terminal", payload: { ...agent, lastReport: { status: "done", summary: "All **green**" } }, reads: ["Hulk", "All green", "Its terminal is on the PC"], buttons: [""] },
+  chat: { kind: "terminal", payload: chat, reads: ["Hulk", "Fix the sign-in", "the last words"], buttons: ["", "", "", "Open chat"] },
+  fleet: { kind: "fleet", payload: { name: "Night team", session: chat, mission: { state: "en_cours", maxAgents: 2, task: "Rework the sign-in", members: [], queue: [{ title: "Docs", brief: "", budgetMin: 1 }] } }, reads: ["Night team", "Rework the sign-in", "1 task waits"], buttons: ["", "", "", "Open chat"] },
   board: { kind: "kanban", payload: { title: "Plan", columns: [{ id: "a", title: "To do", cardIds: ["x"] }], cards: { x: { id: "x", title: "Write it", notes: "soon", priority: "high", agent: "Hulk" } } }, reads: ["Plan", "To do", "Write it", "soon", "High", "Hulk"], buttons: [] },
   output: { kind: "output", payload: { title: "Results", source: "", ui: "**42** pass", updatedAt: 1 }, reads: ["Results", "42 pass"], buttons: [] },
   note: { kind: "note", payload: { text: "Call them back" }, reads: ["Note", "Call them back"], buttons: [] },
@@ -127,7 +127,7 @@ describe("an agent that asks", () => {
   it("before a delete is answered on the PC: no button, and no message that would take its place", async () => {
     await show({ approvals: [{ id: "g", threadId: "t1", kind: "command", text: "rm -rf ../other", guarded: true, cut: false, hidden: [] }] });
     expect(box.textContent).toContain("that is answered on the PC");
-    expect(labels()).toEqual(["Open chat"]);
+    expect(labels()).toEqual(["", "Open chat"]);
     expect(box.querySelector("textarea")).toBeNull();
   });
 });

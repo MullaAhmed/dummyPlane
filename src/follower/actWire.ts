@@ -20,6 +20,9 @@ export interface ActArgs {
   /** Of a chat alone: stopped, to go on later. */
   pause: { nodeId: string };
   resume: { nodeId: string };
+  restart: { nodeId: string };
+  /** `also`: those of its sub-agents that close with it. `working`: the person was told that it, or one of them, works. */
+  close: { nodeId: string; also: string[]; working: boolean };
 }
 export type ActName = keyof ActArgs;
 

@@ -1,4 +1,4 @@
-import { defineMessages } from "@/i18n";
+import { defineMessages, plural } from "@/i18n";
 
 /** What a browser is told of an act that is not done, and what the window says of one that is. */
 export const actMessages = defineMessages({
@@ -17,6 +17,11 @@ export const actMessages = defineMessages({
   notRunning: "It is not running",
   notStopped: "It could not be stopped. Try again.",
   notPaused: "It is not paused",
+  stopFirst: "It is at work, or was never started: stop it first",
+  restarting: "It is starting again already",
+  notRestarted: "It could not be started again. Try again.",
+  worksNow: "It started to work meanwhile. Look at it, then close it again.",
+  canvasGone: "Its canvas is closed",
   /** What was done, after the browser's name. */
   told: {
     message: "wrote to it",
@@ -27,5 +32,7 @@ export const actMessages = defineMessages({
     stopped: "stopped it",
     paused: "paused it",
     resumed: "had it go on",
+    restarted: "restarted it",
+    closed: (subAgents: number) => (subAgents > 0 ? `closed it and ${plural(subAgents, "sub-agent", "sub-agents")}` : "closed it"),
   },
 });

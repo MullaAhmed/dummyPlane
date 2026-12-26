@@ -104,6 +104,16 @@ pub enum Act {
     Resume {
         node_id: Name,
     },
+    Restart {
+        node_id: Name,
+    },
+    Close {
+        node_id: Name,
+        /// Its sub-agents that close with it.
+        also: Vec<Name>,
+        /// The person was told that one of them works.
+        working: bool,
+    },
 }
 
 /// The act `act` with `args`, when it is one and this browser may.
@@ -151,6 +161,11 @@ mod tests {
             ("stop", json!({ "nodeId": "n" })),
             ("pause", json!({ "nodeId": "n" })),
             ("resume", json!({ "nodeId": "n" })),
+            ("restart", json!({ "nodeId": "n" })),
+            (
+                "close",
+                json!({ "nodeId": "n", "also": ["k"], "working": false }),
+            ),
         ]
     }
 

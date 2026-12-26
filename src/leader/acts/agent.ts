@@ -18,16 +18,16 @@ export interface AgentThere {
 
 /**
  * The agent an act is for, on whichever canvas it stands, read and followed as if it were on screen. Refused when it is
- * no agent, was closed, or is a chat the engine cannot be asked about.
+ * no agent, was closed, or is a chat the engine cannot be asked about (`away`: that one too, as it needs no answer of its).
  */
-export async function agentAt(nodeId: string, asking: Asking): Promise<AgentThere> {
+export async function agentAt(nodeId: string, asking: Asking, { away = false } = {}): Promise<AgentThere> {
   await readEveryProject();
   const workspaceId = knownNodes()[nodeId]?.workspaceId;
   if (!workspaceId || !projectIdOf(workspaceId) || !(await reachAgentOn(workspaceId, nodeId))) throw new Refused(actMessages.gone);
   const record = nodesStore.getState().nodes[nodeId];
   const payload = sessionOf(record);
   if (!payload) throw new Refused(actMessages.gone);
-  if (payload.engine && !ready(nodeId)) throw new Refused(actMessages.away);
+  if (payload.engine && !away && !ready(nodeId)) throw new Refused(actMessages.away);
   asking.about(projectIdOf(workspaceId));
   return { record, name: nodeNameOf(record), payload, engine: payload.engine };
 }
