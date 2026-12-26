@@ -2,6 +2,7 @@ import { Suspense, useEffect, type RefCallback } from "react";
 import { Presence } from "radix-ui/internal";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
 import { AgentsPanel } from "@/agents/AgentsPanel";
+import { Button } from "@/components/ui/button";
 import { useAgentsPanel } from "@/agents/agentsPanelState";
 import { useMessages } from "@/i18n";
 import { agentsStore } from "@/agents/agentsStore";
@@ -13,7 +14,7 @@ import { OutputWorkspace } from "@/nodes/output/OutputWorkspace";
 import { ReviewPanel } from "@/review/ReviewPanel";
 import { PlacementGhost } from "@/agents/PlacementGhost";
 import { useProjects } from "@/store/projects";
-import { useWorkspaces } from "@/store/workspaces";
+import { useWorkspaces, workspacesStore } from "@/store/workspaces";
 import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
 import { ChatWorkspace } from "@/chat/ChatWorkspace";
@@ -193,6 +194,10 @@ export function ProjectView() {
             <div role="alert" className="flex max-w-md flex-col items-center gap-3 text-center">
               <p className="text-base font-medium text-dp-text">{t.projectView.loadFailed}</p>
               {errorDetail(error) && <p className="font-mono text-xs break-words">{errorDetail(error)}</p>}
+              {/* The same read again, from the start: the loading line stands until it answers. */}
+              <Button variant="outline" size="sm" onClick={() => projectId && void workspacesStore.getState().load(projectId)}>
+                {t.projectView.retry}
+              </Button>
             </div>
           ) : (
             t.loading

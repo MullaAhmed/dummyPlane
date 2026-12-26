@@ -438,7 +438,7 @@ export const shellMessages = defineMessages(
       },
       names: listed,
     },
-    projectView: { loadFailed: "Could not load the tabs" },
+    projectView: { loadFailed: "Could not load the tabs", retry: "Try again" },
     usage: {
       /** `source` is the CLI the figures come from: "Claude". */
       title: (source: string) => `${source} usage`,
