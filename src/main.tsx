@@ -1,5 +1,7 @@
 // First: Excalidraw reads its asset path when it loads.
 import "./app/assetPath";
+// Then what runs the page: what follows asks it.
+import "./host/choose";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
