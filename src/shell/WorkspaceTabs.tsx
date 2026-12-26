@@ -95,7 +95,7 @@ function WorkspaceTab(props: WorkspaceTabProps) {
         autoFocus
         aria-label={t.nameField}
         defaultValue={workspace.name}
-        className="h-7 w-40 rounded-full"
+        className="h-7 w-40 shrink-0 scroll-mx-6 rounded-full"
         onBlur={(e) => {
           void workspacesStore.getState().rename(workspace.id, e.currentTarget.value).catch(fail("renameFailed"));
           setEditing(false);

@@ -361,6 +361,8 @@ it("opens a tab's name editor on request (\"Rename the workspace\")", async () =
   expect(document.activeElement).toBe(field);
   // A field that takes focus says what it edits.
   expect(field.getAttribute("aria-label")).toBe("Canvas name");
+  // In a full row it keeps its width: the row scrolls instead of squeezing it to nothing.
+  expect([...field.classList]).toEqual(expect.arrayContaining(["w-40", "shrink-0"]));
 });
 
 it("moves a tab with Alt+arrows from the keyboard, or by dragging it onto another", async () => {
