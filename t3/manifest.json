@@ -4801,11 +4801,19 @@
     },
     "apps/web/src/components/settings/ResourceTelemetryDiagnostics.tsx": {
       "upstreamBlob": "7b3ba36449cd02ab49b9d479bfba42882244743b",
-      "why": "the page measures dummyPlane's engine: not another product's name",
+      "why": "the page measures dummyPlane's engine: not another product's name; no button that ends a process, which is refused",
       "edits": [
         [
           "<T>T3 system footprint</T>",
           "<T>Engine footprint</T>"
+        ],
+        [
+          "  if (!canSignalProcess(process)) {\n",
+          "  if (!canMaintainEnvironment || !canSignalProcess(process)) {\n"
+        ],
+        [
+          "                <T>Kill</T>\n",
+          "                {canMaintainEnvironment ? <T>Kill</T> : null}\n"
         ]
       ]
     },
@@ -4850,6 +4858,32 @@
         [
           "                event.stopPropagation();\n                onDismiss(prompt.requestId);\n              }}\n            />\n",
           "                event.stopPropagation();\n                onDismiss(prompt.requestId);\n              }}\n            >\n              Skip\n            </ComposerBanner.Dismiss>\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/DiagnosticsSettings.tsx": {
+      "upstreamBlob": "094ca870a6a05a45d0bf6719270b5e8ba8eaca4f",
+      "why": "no traces of the engine's failures, whose words can quote a command line; no button that ends a process, which is refused",
+      "edits": [
+        [
+          "    environmentId === null || !canReadDiagnostics\n      ? null\n      : serverEnvironment.traceDiagnostics({ environmentId, input: {} }),\n",
+          "    // dummyPlane: the engine's failures can quote what a program was started with: refused (t3/gate.json).\n    null,\n"
+        ],
+        [
+          "      <SettingsSection\n        title={gt`Trace Diagnostics`}\n",
+          "      {data === null ? null : (\n        <>\n      <SettingsSection\n        title={gt`Trace Diagnostics`}\n"
+        ],
+        [
+          "      {exportFormEnvironmentId === environmentId && <TelemetryExportSettings />}\n",
+          "        </>\n      )}\n"
+        ],
+        [
+          "                  <ProcessSignalActions\n                    disabled={!canMaintainEnvironment || signalingPid === process.pid}\n                    onSignal={(signal) => onSignal(process.pid, signal)}\n                  />\n",
+          "                  {canMaintainEnvironment ? (\n                    <ProcessSignalActions\n                      disabled={signalingPid === process.pid}\n                      onSignal={(signal) => onSignal(process.pid, signal)}\n                    />\n                  ) : null}\n"
+        ],
+        [
+          "                <T>Kill</T>\n",
+          "                {canMaintainEnvironment ? <T>Kill</T> : null}\n"
         ]
       ]
     }

@@ -555,7 +555,9 @@ fn live() {
     let settings = Settings {
         bundle: PathBuf::from(var("DP_LIVE_BUNDLE")),
         door: Door::App(AppDoor {
-            frame_ancestors: "http://127.0.0.1:* http://localhost:*".into(),
+            // DP_LIVE_FRAME: the origin that frames the page, when one is to talk with it.
+            frame_ancestors: std::env::var("DP_LIVE_FRAME")
+                .unwrap_or_else(|_| "http://127.0.0.1:* http://localhost:*".into()),
             secret: SECRET.into(),
             host: "dp-live.localhost".into(),
         }),
