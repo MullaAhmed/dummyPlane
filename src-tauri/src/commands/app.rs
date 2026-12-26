@@ -18,6 +18,7 @@ use crate::pty::shell::{Agent, binary, find_git_bash, which_locate};
 #[tauri::command]
 pub async fn prepare_for_update(app: AppHandle) {
     log::info!("installing an update");
+    crate::background::show_after_update(&app.state::<crate::db::Db>());
     if !app.state::<PtyManager>().stop_all(UPDATE_STOP_TIMEOUT) {
         log::warn!("some terminals were still exiting when the update started");
     }

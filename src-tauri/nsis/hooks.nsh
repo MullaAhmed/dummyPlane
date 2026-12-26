@@ -79,6 +79,11 @@ FunctionEnd
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     SetShellVarContext current
+    ; Its start at sign-in goes with it, if it is this copy's (src/background/sign_in.rs).
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    ${If} $0 == '"$INSTDIR\${MAINBINARYNAME}.exe" --background'
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    ${EndIf}
     nsExec::Exec '"$PLUGINSDIR\dummyplane-engine-remove.exe" "${BUNDLEID}" "$LOCALAPPDATA\${BUNDLEID}" "$APPDATA\${BUNDLEID}"'
     Pop $0
   ${EndIf}

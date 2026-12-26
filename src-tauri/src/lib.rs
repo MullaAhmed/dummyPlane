@@ -1,5 +1,6 @@
 mod accounts;
 mod agents;
+mod background;
 mod browser;
 mod chat_client;
 mod commands;
@@ -40,23 +41,13 @@ use pty::PtyManager;
 /// Changed scrollbacks are written to SQLite every 10 s.
 const SCROLLBACK_FLUSH_INTERVAL: Duration = Duration::from_secs(10);
 
-/// A second launch comes back to the running window. It may be a click on a
-/// notification already in the Action Center: Windows starts the app again,
-/// without saying which notification.
-fn focus_main_window(app: &AppHandle) {
-    log::info!("second launch: back to the running window");
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    if let Err(error) = window.unminimize().and_then(|()| window.set_focus()) {
-        log::warn!("the running window did not come back: {error}");
-    }
-}
-
 /// The built-in browser's check: its own window and control port, driving the real host, guard proxy and commands.
 /// A dev tool (`cargo run -j 4 --features bridge-check --bin bridge-check`), off by default and never in a release.
 #[cfg(all(windows, feature = "bridge-check"))]
 pub fn bridge_check() {
+    if let Ok(how) = std::env::var("DP_HIDE") {
+        return background::check::run(how);
+    }
     chat_client::app_bridge::check::run();
 }
 
@@ -73,7 +64,9 @@ pub fn run() {
         // Before everything: a second launch must exit before it touches the
         // log or the database, which two instances would corrupt.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            focus_main_window(app);
+            // Back to the running window. It may be a click on a notification already in the Action Center: Windows
+            // starts the app again, without saying which notification.
+            background::second_start(app, &args);
             // A link Windows handed to a second launch (`dummyplane://open?url=…`) goes to this one.
             links::hand_over(app, &args);
         }))
@@ -86,12 +79,17 @@ pub fn run() {
         .manage(PtyManager::default())
         .manage(power::KeepAwake::default())
         .manage(widget::WidgetState::default())
+        .manage(background::KeepRunning::default())
         .manage(agents::engine::EngineState::default())
         .manage(chat_client::ChatClientState::default())
         .manage(chat_client::web_access::WebAccessState::default())
         .manage(links::PendingLinks::default())
         // The corner widget follows the main window: shown while it is minimized.
-        .on_window_event(widget::on_window_event)
+        .on_window_event(|window, event| {
+            widget::on_window_event(window, event);
+            // And a close of the main window hides it, where the person asked for that.
+            background::on_window_event(window, event);
+        })
         .setup(|app| {
             // Which copy of the app this is: what its worktrees are marked with, to be told from another's.
             worktrees::safe::we_are(app.path().app_data_dir()?.to_string_lossy().into_owned());
@@ -115,6 +113,9 @@ pub fn run() {
             WebviewWindowBuilder::from_config(app.handle(), main)?
                 .enable_clipboard_access()
                 .zoom_hotkeys_enabled(cfg!(windows))
+                .additional_browser_args(background::BROWSER_ARGS)
+                // Shown by `background::start`, once the database says whether this start shows it.
+                .visible(false)
                 .build()?;
             // Hidden until the main window is minimized. Without it dummyPlane still runs.
             if let Err(error) = widget::build(app.handle()) {
@@ -148,6 +149,7 @@ pub fn run() {
             // Full auto is off at every start; each call it lets through reaches the window.
             commands::full_auto::listen(app.handle().clone());
             commands::skills::clear_deleted(&db);
+            background::start(app.handle(), &db);
             app.manage(db);
             browser::init(app.handle());
             app.manage(library::approvals::Approvals::default());
@@ -412,6 +414,13 @@ pub fn run() {
             commands::agents::codex_linear_login,
             commands::presets::agent_preset_missing,
             commands::fleet_types::fleet_scratch_folder,
+            background::keep_running_state,
+            background::keep_running_set,
+            background::keep_running_close,
+            background::keep_running_hide,
+            background::keep_running_show,
+            background::keep_running_quit,
+            background::sign_in_set,
             widget::widget_snapshot,
             widget::widget_state,
             widget::widget_set_enabled,

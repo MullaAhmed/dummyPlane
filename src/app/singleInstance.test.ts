@@ -12,7 +12,11 @@ it("stops a second launch before anything else starts: two instances on one data
 });
 
 it("brings the running window back on a second launch", () => {
-  expect(lib).toMatch(/fn focus_main_window[\s\S]*unminimize\(\)[\s\S]*set_focus\(\)/);
+  expect(lib).toMatch(/tauri_plugin_single_instance::init\([\s\S]*?background::second_start\(app, &args\)/);
+  const background = readSource("../src-tauri/src/background/mod.rs");
+  // From hidden, minimized or behind another.
+  expect(background).toMatch(/pub fn second_start[\s\S]*?\n    show\(app\);/);
+  for (const step of ["main.as_ref().show()", "main.show()", "main.unminimize()", "main.set_focus()"]) expect(background.slice(background.indexOf("pub fn show<"), background.indexOf("pub fn second_start"))).toContain(step);
 });
 
 it("pins the official plugin, and never lets two versions share the database", () => {

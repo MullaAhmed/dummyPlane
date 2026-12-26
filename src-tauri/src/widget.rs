@@ -91,6 +91,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> 
         .closable(false)
         .accept_first_mouse(true)
         .shadow(true)
+        // One WebView2 for both windows: the same arguments, or it is refused.
+        .additional_browser_args(crate::background::BROWSER_ARGS)
         .build()
 }
 
@@ -375,16 +377,7 @@ pub fn widget_set_enabled(app: AppHandle, enabled: bool) {
 /// where to go (`target`, from the widget's row); with no target it only comes back.
 #[tauri::command]
 pub fn widget_go(app: AppHandle, target: Option<Value>) {
-    let Some(main) = app.get_webview_window(MAIN) else {
-        return;
-    };
-    if let Err(error) = main
-        .unminimize()
-        .and_then(|()| main.show())
-        .and_then(|()| main.set_focus())
-    {
-        log::warn!("the main window did not come back from the corner widget: {error}");
-    }
+    crate::background::show(&app);
     // After the main window has the focus: nothing else is handed it meanwhile.
     hide(&app);
     if let Some(target) = target
