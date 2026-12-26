@@ -1,4 +1,4 @@
-import { DIAL_RADIUS, INNER_RADIUS, WEDGE_CORNER, WEDGE_GAP } from "./gesture";
+import { DIAL_RADIUS, HUB_RADIUS, INNER_RADIUS, WEDGE_CORNER, WEDGE_GAP } from "./gesture";
 
 /**
  * The outline of a wedge of the dial, as Open Tangerine draws its wheel (RadialView.swift, WedgeShape): the band from
@@ -66,4 +66,24 @@ export function wedgePath(slot: number, count: number, r0: number = INNER_RADIUS
     `${corner} ${xy(outerStart)}`,
     "Z",
   ].join("");
+}
+
+/** The outline of the hub, in the same box. */
+const HUB_PATH = `M${DIAL_RADIUS - HUB_RADIUS} ${DIAL_RADIUS}a${HUB_RADIUS} ${HUB_RADIUS} 0 1 0 ${2 * HUB_RADIUS} 0a${HUB_RADIUS} ${HUB_RADIUS} 0 1 0 ${-2 * HUB_RADIUS} 0Z`;
+
+/** What a dial of `count` covers: its wedges at `places` (an empty place has none) and its hub, as one path (even-odd). */
+export function dialPath(places: readonly number[], count: number): string {
+  return places.map((place) => wedgePath(place, count)).join("") + HUB_PATH;
+}
+
+/**
+ * The mask of the dial's one layer of glass: every place of the dial, and the circle within the corners of their rims. The
+ * petals' own outline shows outside, and the gaps between them are blurred but not tinted, so that no scrap of the words
+ * behind shows in them.
+ */
+export function glassMask(count: number): string {
+  const side = 2 * DIAL_RADIUS;
+  const places = Array.from({ length: count }, (_, place) => `<path fill-rule="evenodd" d="${wedgePath(place, count)}"/>`).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}">${places}<circle cx="${DIAL_RADIUS}" cy="${DIAL_RADIUS}" r="${DIAL_RADIUS - WEDGE_CORNER}"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }

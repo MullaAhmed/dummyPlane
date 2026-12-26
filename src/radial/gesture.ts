@@ -3,26 +3,26 @@ import { TITLE_BAR_BOTTOM } from "@/shell/layout";
 
 /**
  * The dial, after Open Tangerine's wheel: a ring of rounded wedges round a hub, up to 8 of them, a gap between each and
- * round the hub, over one disc of glass. A choice among items (More, Arrange, Other agent) takes the same dial:
+ * round the hub, each a pane of glass of its own. A choice among items (More, Arrange, Other agent) takes the same dial:
  * its items take the ring's places (a level), the hub going back. Every size is from the center, in CSS pixels.
  */
 /** Where the wedges start, and where they end: Tangerine's 64 and 150. */
 export const INNER_RADIUS = 64;
 export const DIAL_RADIUS = 150;
-/** The gap, the disc of glass showing in it, between two wedges, and between the wedges and the hub. */
+/** The gap, what lies behind showing in it with no tint, between two wedges, and between the wedges and the hub. */
 export const WEDGE_GAP = 4;
 /** The round of a wedge's four corners, smaller where a narrow wedge cannot take it (./wedge.ts). */
 export const WEDGE_CORNER = 14;
 /** The hub fills the hole, the wedges' gap round it. */
 export const HUB_RADIUS = INNER_RADIUS - WEDGE_GAP;
-/** The disc of glass under them all: the same gap past the wedges as between them, so its rim follows their outer edge. */
-export const DISC_RADIUS = DIAL_RADIUS + WEDGE_GAP;
+/** The one layer of glass under them all: the dial's own box, masked to the wheel's outline (./wedge.ts, glassMask). */
+export const DISC_RADIUS = DIAL_RADIUS;
 /**
  * The circle the glyph and name of a wedge are centered on: the band's middle and a little out (Tangerine's 56% is 112),
  * so that a name written across a wedge at the side, along the band, keeps clear of both its ends.
  */
 export const LABEL_RADIUS = 108;
-/** A wedge's glyph over its name: a 16 px glyph, a 4 px gap and one line of 12/600 text, and air round them. */
+/** A wedge's glyph over its name: a 20 px glyph, a 4 px gap and one line of 12/600 text. */
 export const LABEL_H = 40;
 /** A name is never wider than the band less 8 px: written across a wedge at the side, it runs along the band. */
 const LABEL_MAX = DIAL_RADIUS - INNER_RADIUS - 8;

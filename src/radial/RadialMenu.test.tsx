@@ -237,11 +237,13 @@ it("closes on its ×, and when the workspace changes or a dialog opens", async (
   uiStore.getState().setClosing(null);
 });
 
-it("opens at once, and moves its wedges with no easing while the keyboard turns it; the pointer brings the easing back", async () => {
+it("stands and points at once, and moves its wedges with no easing while the keyboard turns it; the pointer brings the easing back", async () => {
   await open();
   const wheel = () => document.querySelector<HTMLElement>("[data-radial]")!;
-  // No entrance: opened tens of times a day, and the wedge under a sliding pointer must not move.
-  expect(wheel().className).not.toMatch(/dp-radial-in|animate/);
+  // The box and its hit circle never move: only what is drawn springs open, the dial and the hub.
+  expect(wheel().className).not.toMatch(/dp-radial-in|dp-dial-in|animate/);
+  expect(hit().className).not.toMatch(/dp-dial-in|animate/);
+  expect([...wheel().querySelectorAll(".dp-dial-in")]).toEqual([document.querySelector("[data-radial-dial]"), hub()]);
   expect(wheel().hasAttribute("data-keyboard")).toBe(false);
   await act(async () => buttons()[2].focus());
   expect(wheel().hasAttribute("data-keyboard")).toBe(true);
@@ -666,6 +668,17 @@ describe("the dial and its wedges", () => {
     expect(glass()).toEqual([document.querySelector("[data-radial-disc]")]);
     expect(level()!.contains(glass()[0])).toBe(false);
     for (const b of items()) expect(b.getAttribute("style")).not.toMatch(/backdrop/);
+  });
+
+  it("cuts the glass to the wheel's outline with a mask, tints the petals and the hub alone, and none under the lit one", async () => {
+    await open();
+    const outlines = (d: string) => d.match(/M/g)!.length;
+    const tint = () => document.querySelector("[data-radial-tint]")!.getAttribute("d")!;
+    expect(document.querySelector<HTMLElement>("[data-radial-disc]")!.style.maskImage).toMatch(/^url\("data:image\/svg\+xml,/);
+    // Eight wedges and the hub.
+    expect(outlines(tint())).toBe(9);
+    await act(async () => updateRadial({ hovered: 0 }));
+    expect(outlines(tint())).toBe(8);
   });
 
   it("puts nothing above the glass that would stop its blur: no filter on the wheel, none in its rule", async () => {

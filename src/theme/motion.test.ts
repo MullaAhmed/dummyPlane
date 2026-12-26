@@ -187,8 +187,11 @@ describe("nothing the keyboard sets off, nor what the pointer sweeps, is animate
     }
   });
 
-  it("opens the radial ring at once: no entrance keyframe left", () => {
-    for (const [file, text] of Object.entries(sourceFiles())) expect(text, file).not.toMatch(/dp-radial-in/);
+  it("springs the radial ring open by its scale alone, over what it points at already, and not under reduced motion", () => {
+    expect(ruleBody(index, "@keyframes dp-dial-open").trim()).toMatch(/^from \{\s*scale: 0\.84;$/);
+    expect(ruleBody(index, ".dp-dial-in")).toMatch(/animation: dp-dial-open var\(--dp-dial-dur\) var\(--dp-dial-spring\);/);
+    expect(index).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.dp-dial-in \{\s*animation: none;/);
+    expect(Number(/--dp-dial-dur: (\d+)ms;/.exec(readSource("theme/tokens.css"))![1])).toBeLessThanOrEqual(300);
   });
 
   it("puts the zen and reading exit button there at once: a shortcut put it there", () => {

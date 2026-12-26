@@ -69,7 +69,7 @@ export const TEXT_SCHEMES: Record<ThemeChoice, TextScheme> = {
     hover: ["#173F32", 0.06],
     soft: ["#173F32", 0.12],
     quiet: [0.12, 0.25],
-    dial: { wedge: ["#FBF8F1", 0.72], off: ["#F2EBDB", 0.94], hub: ["#F2EBDB", 0.78] },
+    dial: { wedge: ["#FFFDF8", 0.84], off: ["#F2EBDB", 0.94], hub: ["#F2EBDB", 0.78] },
     terminal: "#0F2921",
   },
   expressive: {
@@ -78,7 +78,7 @@ export const TEXT_SCHEMES: Record<ThemeChoice, TextScheme> = {
     hover: ["#F4F4F1", 0.06],
     soft: ["#F4F4F1", 0.12],
     quiet: [0.19, 0.31],
-    dial: { wedge: ["#26262A", 0.72], off: ["#1A1A1E", 0.64], hub: ["#1E1E21", 0.76] },
+    dial: { wedge: ["#40424B", 0.8], off: ["#282930", 0.76], hub: ["#16171C", 0.78] },
     terminal: "#0B0B0E",
   },
 };
