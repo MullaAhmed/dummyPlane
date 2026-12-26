@@ -23,6 +23,7 @@ import type { Cli } from "@/follower/actWire";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { StoredFile } from "@/ipc/db";
 import { cutWhole } from "@/lib/cut";
+import { atOwnSize } from "@/nodes/terminal/askRoom";
 import { subagentNodesStore } from "@/nodes/subagent/store";
 import { agentActivityStore, personActivities } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
@@ -211,7 +212,7 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
     if (of.kind === "nodes") return projectsStore.getState().projects.some((p) => p.id === of.id) ? nodesNow(of.id) : null;
     if (of.kind === "agents") return projectsStore.getState().projects.some((p) => p.id === of.id) ? agentsNow(of.id) : null;
     const elements = sceneAccess(of.id)?.elements();
-    return elements && projectIdOf(of.id) ? copied(liveOf(elements), docs.get(topic)?.now as Whole["canvas"] | undefined) : null;
+    return elements && projectIdOf(of.id) ? copied(liveOf(atOwnSize(elements)), docs.get(topic)?.now as Whole["canvas"] | undefined) : null;
   }
 
   /** Reads what a topic needs from the database, where the window did not yet. */

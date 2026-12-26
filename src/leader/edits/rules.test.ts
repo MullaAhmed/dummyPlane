@@ -9,13 +9,14 @@ import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { forgetReadProjects } from "@/engine/cardsAnywhere";
-import { canvasTopic, nodesTopic, type Said, type Told } from "@/follower/doc";
+import { canvasTopic, nodesTopic, withCanvasChange, type Said, type Told } from "@/follower/doc";
 import type { Drawing, Edit, EditArgs, Edited, EditName, Spot } from "@/follower/editWire";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { projectsStore, type Project } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { createLeader, EVERY_MS } from "../docs";
-import { MAX_NOTE_TEXT } from "@/nodes/types";
+import { askClosed } from "@/nodes/terminal/askRoom";
+import { MAX_NOTE_TEXT, type AskRoom } from "@/nodes/types";
 import { runEdit } from "./all";
 import { BOARD_MOST } from "./board";
 import { editMessages as t } from "./messages";
@@ -171,6 +172,82 @@ describe("two who change the same", () => {
     expect(await gone(["k1"])).toEqual(refused(t.columnFuller));
     expect(await gone(["k1", "k2"])).toEqual(done);
     expect(await gone([], "done")).toEqual(refused(t.lastColumn));
+  });
+});
+
+describe("a chat card grown for a question", () => {
+  const boxOf = ({ x, y, width, height }: Spot | ExcalidrawElement) => ({ x, y, width, height });
+  const roomOf = () => (nodesStore.getState().nodes[ids.agent] as { payload: { askRoom?: AskRoom } }).payload.askRoom;
+  /** The card as the browser of page 1 has it. */
+  const seen = (id = ids.agent) => {
+    let canvas: ExcalidrawElement[] = [];
+    for (const { page, told } of world.said) {
+      if (page !== 1 || told.topic !== canvasTopic("w")) continue;
+      if ("whole" in told) canvas = told.whole as ExcalidrawElement[];
+      else if ("changes" in told) for (const one of told.changes) if ("canvas" in one) canvas = withCanvasChange(canvas, one.canvas);
+    }
+    return canvas.find((e) => e.id === id)!;
+  };
+  const own = { x: 0, y: 0, width: 0, height: 0 };
+  /** Grown up and down, as near the foot of the window. */
+  const grow = async () => {
+    Object.assign(own, boxOf(element(ids.agent)));
+    const to = { ...own, y: own.y - 100, height: own.height + 300 };
+    nodesStore.getState().update(ids.agent, { askRoom: { from: { ...own }, to, moved: [] } });
+    sceneAccess("w")!.write(elements().map((e) => (e.id === ids.agent ? { ...e, ...to, version: e.version + 1 } : e)));
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 2);
+  };
+  const closed = () => askClosed(elements(), ids.agent, roomOf()!);
+  const spotSeen = (more: Partial<Spot> = {}): Spot => ({ id: ids.agent, ...boxOf(seen()), frame: null, ...more });
+
+  it("has its own size in a browser", async () => {
+    await grow();
+    expect(element(ids.agent).height).toBe(own.height + 300);
+    expect(boxOf(seen())).toEqual(own);
+  });
+  it("moved from there stays grown on the PC, and closes where it was put, at its own size", async () => {
+    const seq = world.seq();
+    await grow();
+    // What the PC grew is no change of the card: the hand that had it already is not refused.
+    expect(await world.make("place", { ...at(seq), spots: [spotSeen({ x: 700, y: 900 })] })).toEqual(done);
+    expect(boxOf(element(ids.agent))).toEqual({ ...own, x: 700, y: 800, height: own.height + 300 });
+    expect(boxOf(seen())).toEqual({ ...own, x: 700, y: 900 });
+    expect(boxOf(closed().find((e) => e.id === ids.agent)!)).toEqual({ ...own, x: 700, y: 900 });
+  });
+  it("resized from there goes back to that size, and never to its growth", async () => {
+    await grow();
+    expect(await world.make("place", { ...at(), spots: [spotSeen({ width: own.width + 80 })] })).toEqual(done);
+    expect(boxOf(element(ids.agent))).toMatchObject({ width: own.width + 80, height: own.height + 300 });
+    expect(boxOf(closed().find((e) => e.id === ids.agent)!)).toEqual({ ...own, width: own.width + 80 });
+    // As tall as it had grown, or more: that is its size.
+    expect(await world.make("place", { ...at(), spots: [spotSeen({ height: own.height + 400 })] })).toEqual(done);
+    expect(roomOf()).toBeUndefined();
+    expect(element(ids.agent).height).toBe(own.height + 400);
+  });
+  it("left alone by a change of another is not touched", async () => {
+    await grow();
+    const [card, room] = [element(ids.agent), roomOf()];
+    expect(await world.make("place", { ...at(), spots: [spot("line", { x: 300 })] })).toEqual(done);
+    expect(element(ids.agent)).toBe(card);
+    expect(roomOf()).toBe(room);
+  });
+  it("grouped from there leaves its group the room of its own size once it closes", async () => {
+    const group = async () => {
+      const answer = await world.make("group", { ...at(), ids: [ids.agent, ids.other] });
+      expect(answer).toEqual(done);
+      return (answer as { made: string }).made;
+    };
+    const stood = new Map(elements().map((e) => [e.id, boxOf(e)]));
+    const plain = await group();
+    const wanted = boxOf(element(plain));
+    expect(await world.make("ungroup", { ...at(), groupId: plain })).toEqual(done);
+    sceneAccess("w")!.write(elements().map((e) => (e.id === ids.agent || e.id === ids.other ? { ...e, ...stood.get(e.id)!, version: e.version + 1 } : e)));
+    await grow();
+    const frame = await group();
+    expect(element(frame).height).toBeGreaterThan(wanted.height);
+    const after = closed();
+    expect(boxOf(after.find((e) => e.id === frame)!)).toEqual(wanted);
+    expect(after.find((e) => e.id === ids.agent)!.height).toBe(own.height);
   });
 });
 

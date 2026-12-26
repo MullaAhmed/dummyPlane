@@ -1,7 +1,8 @@
 /**
  * A browser's changes to a canvas, written where the window's own go: on its screen or in the stored scene, where the layout
  * rules answer them as they answer an agent's. Each names what it changes, and all else of the scene stays as it stands:
- * a node is moved, resized and grouped, never deleted, and its record is not touched.
+ * a node is moved, resized and grouped, never deleted, and its record is not touched, but for what a card grown for a
+ * question goes back to: a browser sees and changes its own size (`changedAtOwnSize`).
  */
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { ungrouped } from "@/agents/groups";
@@ -15,6 +16,8 @@ import { groupInfoOf } from "@/canvas/groups";
 import { canvasTopic } from "@/follower/doc";
 import { isDrawable, NODE_LEAST, type Drawing, type EditArgs, type Hold, type Spot } from "@/follower/editWire";
 import { oneLine } from "@/lib/oneLine";
+import { atOwnSize, changedAtOwnSize } from "@/nodes/terminal/askRoom";
+import { nodesStore } from "@/store/nodes";
 import { projectIdOf, workspaceOf } from "@/store/places";
 import { Refused, type Browser } from "../acts/run";
 import { editMessages as t } from "./messages";
@@ -42,6 +45,14 @@ function hold({ canvasId, seq }: { canvasId: string; seq: number }, ids: readonl
 }
 
 const write = (scene: SceneAccess, elements: readonly ExcalidrawElement[]) => scene.write(elements, { undoable: false });
+
+/** Writes what `change` makes of the canvas, each card at its own size there. */
+function writeAtOwnSize(scene: SceneAccess, change: (own: readonly ExcalidrawElement[]) => readonly ExcalidrawElement[]) {
+  const { elements, rooms } = changedAtOwnSize(scene.elements(), change);
+  // Kept first: a scene saved grown always says what it goes back to.
+  for (const [id, askRoom] of rooms) nodesStore.getState().update(id, { askRoom });
+  write(scene, elements);
+}
 
 /** A group a member may be put in: one that stands, and holds agents rather than groups. */
 const takesMembers = (frame: ExcalidrawElement | undefined) => frame !== undefined && !frame.isDeleted && frame.type === "frame" && !Array.isArray((frame.customData?.dummyplane as { holds?: unknown } | undefined)?.holds);
@@ -112,8 +123,7 @@ export function place(args: EditArgs["place"], editing: Editing): Done {
   const scene = sceneOf(args, editing);
   const ids = args.spots.map((spot) => spot.id);
   hold(args, ids, "place", editing);
-  const elements = scene.elements();
-  const byId = new Map(elements.map((e) => [e.id, e]));
+  const byId = new Map(atOwnSize(scene.elements()).map((e) => [e.id, e]));
   const spots = new Map<string, Spot>();
   for (const spot of args.spots) {
     const element = byId.get(spot.id);
@@ -127,9 +137,8 @@ export function place(args: EditArgs["place"], editing: Editing): Done {
     if (spot.frame !== null && spot.frame !== element.frameId && !takesMembers(byId.get(spot.frame))) throw new Refused(t.gone);
     spots.set(spot.id, spot);
   }
-  write(
-    scene,
-    elements.map((e) => {
+  writeAtOwnSize(scene, (own) =>
+    own.map((e) => {
       const spot = spots.get(e.id);
       return spot ? changed(e, { x: spot.x, y: spot.y, width: spot.width, height: spot.height, frameId: e.type === "frame" ? null : spot.frame }) : e;
     }),
@@ -248,16 +257,19 @@ export function erase(args: EditArgs["erase"], editing: Editing): Done {
 export function group(args: EditArgs["group"], editing: Editing): Done {
   const scene = sceneOf(args, editing);
   hold(args, args.ids, "place", editing);
-  const elements = scene.elements();
-  if (!args.ids.every((id) => elements.some((e) => e.id === id && !e.isDeleted))) throw new Refused(t.gone);
-  const grouping = groupingOf(elements, args.ids);
-  if (grouping.blocked || !canGroup(grouping)) throw new Refused(t.notGrouped);
-  const made = grouping.nest
-    ? withNewNest(elements, grouping.nest, pantheonForNewGroup(args.canvasId))
-    : withNewGroup(elements, grouping.members, pantheonForNewGroup(args.canvasId, undefined, grouping.members.map((one) => one.id)));
-  if (!made) throw new Refused(t.notGrouped);
-  write(scene, made.elements);
-  return { topic: canvasTopic(args.canvasId), named: args.ids, made: made.frame.id };
+  let frameId = "";
+  writeAtOwnSize(scene, (elements) => {
+    if (!args.ids.every((id) => elements.some((e) => e.id === id && !e.isDeleted))) throw new Refused(t.gone);
+    const grouping = groupingOf(elements, args.ids);
+    if (grouping.blocked || !canGroup(grouping)) throw new Refused(t.notGrouped);
+    const made = grouping.nest
+      ? withNewNest(elements, grouping.nest, pantheonForNewGroup(args.canvasId))
+      : withNewGroup(elements, grouping.members, pantheonForNewGroup(args.canvasId, undefined, grouping.members.map((one) => one.id)));
+    if (!made) throw new Refused(t.notGrouped);
+    frameId = made.frame.id;
+    return made.elements;
+  });
+  return { topic: canvasTopic(args.canvasId), named: args.ids, made: frameId };
 }
 
 const groupOf = (elements: readonly ExcalidrawElement[], groupId: string) => {
