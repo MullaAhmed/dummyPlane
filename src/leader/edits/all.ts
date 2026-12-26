@@ -22,13 +22,13 @@ export const runEdit: EditDone = ({ edit, args }, editing) => {
     case "note":
       return note(args);
     case "noteText":
-      return noteText(args);
+      return noteText(args, editing);
     case "noteGone":
       return noteGone(args, editing);
     case "cardAdd":
       return cardAdd(args);
     case "cardEdit":
-      return cardEdit(args);
+      return cardEdit(args, editing);
     case "cardMove":
       return cardMove(args, editing);
     case "cardGone":

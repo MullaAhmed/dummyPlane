@@ -18,6 +18,9 @@ import { runEdit } from "./all";
 import { editMessages as t } from "./messages";
 import { createEdits, type Done } from "./run";
 import { actMessages } from "../acts/messages";
+import { onRecord, type Recorded } from "@/notifications/capture";
+import { undoChange } from "@/agents/agentChanges";
+import { resetWaiting, RESTS_MS, WAITS_MOST_MS } from "./tell";
 
 vi.mock("@excalidraw/excalidraw", () => ({
   CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" },
@@ -92,6 +95,7 @@ beforeEach(async () => {
   await world.look(2);
 });
 afterEach(() => {
+  resetWaiting();
   world.off();
   canvasStore.setState({ api: null });
   forgetScene("w");
@@ -283,5 +287,88 @@ describe("a browser removed while its changes wait", () => {
     expect(isPaired).toHaveBeenCalledExactlyOnceWith("b1");
     expect(run).toHaveBeenCalledTimes(4);
     expect(dropped).not.toHaveBeenCalled();
+  });
+});
+
+describe("what a browser writes over is said at the PC, with an Undo", () => {
+  let told: Recorded[] = [];
+  let off = () => undefined as void;
+  beforeEach(() => {
+    off = onRecord((one) => told.push(one));
+    // What the tests before had it say.
+    told = [];
+  });
+  afterEach(() => off());
+  const rest = () => vi.advanceTimersByTimeAsync(RESTS_MS);
+  const said = () => told.map(({ title, description }) => `${title}: ${description}`);
+  const card = (title: string, was: string) => ({ nodeId: ids.board, cardId: "k1", set: { title }, was: { title: was } });
+
+  it("a card's words: quick edits are one notice, which goes back to before the first", async () => {
+    await world.make("cardEdit", card("Two words", "One"));
+    await world.make("cardEdit", card("Three words now", "Two words"));
+    expect(told).toEqual([]);
+    await rest();
+    expect(said()).toEqual([`One: browser 1 · ${t.told.cardText}`]);
+    expect(await undoChange(told[0].key!)).toEqual({ done: true });
+    expect(board().cards.k1.title).toBe("One");
+  });
+
+  it("an Undo writes over nobody's newer words, also of one who came between two edits", async () => {
+    await world.make("cardEdit", card("Browser", "One"));
+    nodesStore.getState().update(ids.board, { cards: { ...board().cards, k1: { ...board().cards.k1, title: "PC" } } });
+    await world.make("cardEdit", card("Browser again", "PC"));
+    await rest();
+    expect(told).toHaveLength(2);
+    expect(await undoChange(told[0].key!)).toEqual({ done: false, why: t.keptNewer(1, 1) });
+    expect(board().cards.k1.title).toBe("Browser again");
+    expect(await undoChange(told[1].key!)).toEqual({ done: true });
+    expect(board().cards.k1.title).toBe("PC");
+  });
+
+  it("says nothing of words added where there were none, nor of what was put back as it was", async () => {
+    await world.make("cardEdit", { nodeId: ids.board, cardId: "k1", set: { notes: "new" }, was: { notes: "" } });
+    await world.make("cardEdit", card("Else", "One"));
+    await world.make("cardEdit", card("One", "Else"));
+    await rest();
+    expect(told).toEqual([]);
+  });
+
+  it("a note emptied, and one that never rests", async () => {
+    await world.make("noteText", { nodeId: ids.note, text: "", was: "mine" });
+    await rest();
+    expect(said()).toEqual([`mine: browser 1 · ${t.told.noteEmptied}`]);
+    await undoChange(told[0].key!);
+    expect(nodesStore.getState().nodes[ids.note]).toMatchObject({ payload: { text: "mine" } });
+
+    let was = "mine";
+    for (let n = 0; n * 2_000 <= WAITS_MOST_MS; n++) {
+      await world.make("noteText", { nodeId: ids.note, text: `mine ${n}`, was });
+      was = `mine ${n}`;
+      await vi.advanceTimersByTimeAsync(2_000);
+    }
+    expect(told.length).toBeGreaterThan(1);
+  });
+
+  it("drawings changed and erased: put back as they were, but for one drawn on since", async () => {
+    await world.make("draw", { ...at(), drawings: [shape("a"), shape("b")] });
+    await rest();
+    expect(told).toEqual([]);
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    await world.make("draw", { ...at(), drawings: [shape("a", { strokeColor: "#ff0000" })] });
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    await world.make("erase", { ...at(), ids: ["b"] });
+    await rest();
+    expect(said()).toEqual([`w: browser 1 · ${t.told.redrawnErased(1, 1)}`]);
+    const scene = sceneAccess("w")!;
+    scene.write(scene.elements().map((e) => (e.id === "a" ? { ...e, x: 77, version: e.version + 1 } : e)), { undoable: false });
+    expect(await undoChange(told[0].key!)).toEqual({ done: false, why: t.keptNewer(1, 2) });
+    expect(element("a")).toMatchObject({ x: 77, strokeColor: "#ff0000" });
+    expect(element("b")).toMatchObject({ isDeleted: false, y: 2000 });
+  });
+
+  it("goes before the delete that follows it", async () => {
+    await world.make("cardEdit", card("Else", "One"));
+    await world.make("cardGone", { nodeId: ids.board, cardId: "k1", was: { title: "Else", notes: "" } });
+    expect(said()).toEqual([`One: browser 1 · ${t.told.cardText}`, `Else: browser 1 · ${t.told.card}`]);
   });
 });

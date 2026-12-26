@@ -21,12 +21,20 @@ export const editMessages = defineMessages({
   noRepo: "This board has no repository on GitHub, or the card has its issue already",
   notOnGithub: "GitHub did not take it. The PC says why.",
   notUndone: "It cannot be taken back any more",
+  keptNewer: (kept: number, all: number) => (kept === all ? "It was changed again since, and stays as it is" : `${kept} of ${all} were changed again since, and stay as they are`),
+  canvas: "Canvas",
   /** What a browser asked for, where nothing came of it. */
   asked: "Changes to a canvas or a board",
   told: {
     card: "deleted this card",
     column: (cards: number) => (cards > 0 ? `deleted this column and ${plural(cards, "card", "cards")}` : "deleted this column"),
     note: "deleted a quick note",
+    cardText: "replaced what this card says",
+    noteText: "replaced what this quick note says",
+    noteEmptied: "emptied this quick note",
+    erased: (count: number) => `erased ${plural(count, "drawing", "drawings")}`,
+    redrawn: (count: number) => `changed ${plural(count, "drawing", "drawings")}`,
+    redrawnErased: (redrawn: number, erased: number) => `changed ${plural(redrawn, "drawing", "drawings")} and erased ${erased}`,
     ungrouped: "ungrouped it",
   },
 });

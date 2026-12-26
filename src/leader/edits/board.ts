@@ -17,9 +17,9 @@ import { MAX_NOTE_TEXT, type KanbanCard, type KanbanPayload } from "@/nodes/type
 import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { projectIdOf } from "@/store/places";
 import { Refused } from "../acts/run";
-import { tellDone } from "../acts/tell";
 import { editMessages as t } from "./messages";
 import type { Done, Editing } from "./run";
+import { tellGone, tellOver, type Part } from "./tell";
 
 function topicOf(nodeId: string): Topic | null {
   const projectId = projectIdOf(nodesStore.getState().nodes[nodeId]?.workspaceId);
@@ -71,12 +71,38 @@ export function cardAdd({ nodeId, cardId, columnId, words }: EditArgs["cardAdd"]
   return save(nodeId, addCard(board, columnId, { title: words.title, notes: words.notes, priority: words.priority, ...(words.due ? { due: words.due } : {}) }, () => cardId));
 }
 
-export function cardEdit({ nodeId, cardId, set, was }: EditArgs["cardEdit"]): Done {
+/** A card's own words: what a browser replaces of them can be put back. */
+const TEXTS = ["title", "notes"] as const;
+
+function putBackCard(nodeId: string, cardId: string, parts: ReadonlyMap<string, Part<string>>): number {
+  const record = standing(nodeId);
+  const card = record?.kind === "kanban" ? record.payload.cards[cardId] : undefined;
+  if (record?.kind !== "kanban" || !card) return parts.size;
+  const back = Object.fromEntries(TEXTS.flatMap((field) => {
+    const part = parts.get(field);
+    return part && part.before !== null && card[field] === part.after ? [[field, part.before]] : [];
+  }));
+  const count = Object.keys(back).length;
+  if (count > 0) save(nodeId, updateCard(record.payload, cardId, back));
+  return parts.size - count;
+}
+
+export function cardEdit({ nodeId, cardId, set, was }: EditArgs["cardEdit"], { browser }: Editing): Done {
   const board = boardOf(nodeId);
   const now = wordsOf(cardOf(board, cardId));
   for (const field of Object.keys(set) as (keyof CardWords)[]) if (now[field] !== was[field] && now[field] !== set[field]) throw new Refused(t.differs);
   const { due, ...rest } = set;
-  return save(nodeId, updateCard(board, cardId, { ...rest, ...("due" in set ? { due: due ?? undefined } : {}) }));
+  const saved = save(nodeId, updateCard(board, cardId, { ...rest, ...("due" in set ? { due: due ?? undefined } : {}) }));
+  // As the board holds them now: words it had none of were nobody's.
+  const after = boardOf(nodeId).cards[cardId];
+  const { workspaceId } = nodesStore.getState().nodes[nodeId];
+  tellOver(browser, {
+    thing: `card:${nodeId}:${cardId}`,
+    parts: new Map(TEXTS.flatMap((field) => (field in set ? [[field, { before: now[field] || null, after: after[field] }] as const] : []))),
+    deed: (parts) => ({ workspaceId, nodeId, what: parts.get("title")?.before || after.title, did: t.told.cardText }),
+    putBack: (parts) => putBackCard(nodeId, cardId, parts),
+  });
+  return saved;
 }
 
 export function cardMove({ nodeId, cardId, columnId, before }: EditArgs["cardMove"], { late }: Editing): Done {
@@ -96,7 +122,7 @@ export function cardGone({ nodeId, cardId, was }: EditArgs["cardGone"], { browse
   if (!removed) throw new Refused(t.cardGone);
   const back = () => removed.restore() === "back";
   undo(back);
-  tellDone(browser, { workspaceId: nodesStore.getState().nodes[nodeId].workspaceId, nodeId, what: card.title, did: t.told.card, undo: () => outcome(back()) });
+  tellGone(browser, { workspaceId: nodesStore.getState().nodes[nodeId].workspaceId, nodeId, what: card.title, did: t.told.card, undo: () => outcome(back()) });
   return { topic: topicOf(nodeId) };
 }
 
@@ -144,7 +170,7 @@ export function columnGone({ nodeId, columnId, cardIds }: EditArgs["columnGone"]
   if (!removed) throw new Refused(t.columnGone);
   const back = () => removed.restore() === "back";
   undo(back);
-  tellDone(browser, { workspaceId: nodesStore.getState().nodes[nodeId].workspaceId, nodeId, what: column.title, did: t.told.column(column.cardIds.length), undo: () => outcome(back()) });
+  tellGone(browser, { workspaceId: nodesStore.getState().nodes[nodeId].workspaceId, nodeId, what: column.title, did: t.told.column(column.cardIds.length), undo: () => outcome(back()) });
   return { topic: topicOf(nodeId) };
 }
 
@@ -157,12 +183,31 @@ export async function note({ hostId, text }: EditArgs["note"]): Promise<Done> {
   return { topic: topicOf(hostId), made };
 }
 
-export function noteText({ nodeId, text, was }: EditArgs["noteText"]): Done {
-  if (standing(nodeId)?.kind !== "note") throw new Refused(t.gone);
+export function noteText({ nodeId, text, was }: EditArgs["noteText"], { browser }: Editing): Done {
+  const record = standing(nodeId);
+  if (record?.kind !== "note") throw new Refused(t.gone);
   const now = textOf(nodeId);
   const next = text.slice(0, MAX_NOTE_TEXT);
   if (now !== was && now !== next) throw new Refused(t.differs);
-  if (now !== next) nodesStore.getState().update(nodeId, { text: next });
+  if (now !== next) {
+    nodesStore.getState().update(nodeId, { text: next });
+    tellOver(browser, {
+      thing: `note:${nodeId}`,
+      parts: new Map([["text", { before: now.trim() ? now : null, after: next }]]),
+      deed: (parts) => ({
+        workspaceId: record.workspaceId,
+        nodeId,
+        what: nodeNameOf(record) || (parts.get("text")?.before ?? "").trim().split("\n")[0],
+        did: parts.get("text")?.after?.trim() ? t.told.noteText : t.told.noteEmptied,
+      }),
+      putBack: (parts) => {
+        const part = parts.get("text");
+        if (!part || part.before === null || standing(nodeId)?.kind !== "note" || textOf(nodeId) !== part.after) return parts.size;
+        nodesStore.getState().update(nodeId, { text: part.before });
+        return 0;
+      },
+    });
+  }
   return { topic: topicOf(nodeId) };
 }
 
@@ -175,7 +220,7 @@ export function noteGone({ nodeId, was }: EditArgs["noteGone"], { browser, undo 
   if (!removal) throw new Refused(t.gone);
   const back = () => removal.restore() === "back";
   undo(back);
-  tellDone(browser, { workspaceId: record.workspaceId, nodeId, what: nodeNameOf(record) || was.trim().split("\n")[0], did: t.told.note, undo: () => outcome(back()) });
+  tellGone(browser, { workspaceId: record.workspaceId, nodeId, what: nodeNameOf(record) || was.trim().split("\n")[0], did: t.told.note, undo: () => outcome(back()) });
   return { topic };
 }
 

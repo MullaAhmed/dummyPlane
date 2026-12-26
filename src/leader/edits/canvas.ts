@@ -14,11 +14,11 @@ import { isWire } from "@/agents/wires";
 import { groupInfoOf } from "@/canvas/groups";
 import { canvasTopic } from "@/follower/doc";
 import type { Drawing, EditArgs, Hold, Spot } from "@/follower/editWire";
-import { projectIdOf } from "@/store/places";
-import { Refused } from "../acts/run";
-import { tellDone } from "../acts/tell";
+import { projectIdOf, workspaceOf } from "@/store/places";
+import { Refused, type Browser } from "../acts/run";
 import { editMessages as t } from "./messages";
 import type { Done, Editing } from "./run";
+import { same, tellGone, tellOver, type Part, type Parts } from "./tell";
 
 const random = () => Math.floor(Math.random() * 2 ** 31);
 /** `element` with `fields`, as a change of its own. */
@@ -44,6 +44,68 @@ const write = (scene: SceneAccess, elements: readonly ExcalidrawElement[]) => sc
 
 /** A group a member may be put in: one that stands, and holds agents rather than groups. */
 const takesMembers = (frame: ExcalidrawElement | undefined) => frame !== undefined && !frame.isDeleted && frame.type === "frame" && !Array.isArray((frame.customData?.dummyplane as { holds?: unknown } | undefined)?.holds);
+
+/** A drawing as it looks and where it stands, as a copy: what the window counts for itself is left out. */
+type Look = Record<string, unknown>;
+function lookOf(element: ExcalidrawElement | undefined): Look | null {
+  if (!element || element.isDeleted) return null;
+  const { version: _v, versionNonce: _n, updated: _u, index: _i, boundElements: _b, isDeleted: _d, ...look } = element;
+  return JSON.parse(JSON.stringify({ ...look, boundElements: element.boundElements ?? null })) as Look;
+}
+/** Without what is bound to it: an arrow drawn to it since is no change of it. */
+const bare = (look: Look | null) => look && { ...look, boundElements: null };
+
+/** Puts back the drawings that stand as a browser left them; answers how many somebody changed since. */
+function putBackDrawings(canvasId: string, parts: Parts<Look>): number {
+  const scene = projectIdOf(canvasId) ? sceneAccess(canvasId) : null;
+  if (!scene) return parts.size;
+  const elements = scene.elements();
+  const byId = new Map(elements.map((e) => [e.id, e]));
+  const back = new Map<string, ExcalidrawElement>();
+  for (const [id, { before, after }] of parts) {
+    const now = byId.get(id);
+    if (!before || !same(bare(lookOf(now)), bare(after))) continue;
+    const { frameId, containerId } = before as { frameId?: string | null; containerId?: string | null };
+    const holder = containerId ? byId.get(containerId) : undefined;
+    const holderStands = containerId && ((holder && !holder.isDeleted) || parts.has(containerId));
+    back.set(id, {
+      ...before,
+      index: now?.index ?? null,
+      frameId: frameId && takesMembers(byId.get(frameId)) ? frameId : null,
+      ...("containerId" in before ? { containerId: holderStands ? containerId : null } : {}),
+      // What was bound to it since is kept beside what was before.
+      boundElements: boundOf(before.boundElements, now?.boundElements),
+      isDeleted: false,
+      version: (now?.version ?? (before.version as number | undefined) ?? 0) + 1,
+      versionNonce: random(),
+      updated: Date.now(),
+    } as unknown as ExcalidrawElement);
+  }
+  if (back.size > 0) {
+    const next = [...elements.map((e) => back.get(e.id) ?? e), ...[...back.values()].filter((e) => !byId.has(e.id))];
+    write(scene, withWiresListed(next, [...back.values()].flatMap((e) => (e.type === "arrow" ? [e.id] : []))));
+  }
+  return parts.size - back.size;
+}
+
+type Bound = ExcalidrawElement["boundElements"];
+function boundOf(before: unknown, now: Bound | undefined): Bound {
+  const all = new Map([...((before as Bound) ?? []), ...(now ?? [])].map((one) => [one.id, one]));
+  return all.size > 0 ? [...all.values()] : null;
+}
+
+/** Says at the PC which drawings a browser changed or erased. */
+const tellDrawings = (browser: Browser, canvasId: string, parts: Map<string, Part<Look>>) =>
+  tellOver(browser, {
+    thing: `drawings:${canvasId}`,
+    parts,
+    deed: (all) => {
+      const erased = [...all.values()].filter(({ after }) => after === null).length;
+      const redrawn = all.size - erased;
+      return { workspaceId: canvasId, what: workspaceOf(canvasId)?.name || t.canvas, did: erased === 0 ? t.told.redrawn(redrawn) : redrawn === 0 ? t.told.erased(erased) : t.told.redrawnErased(redrawn, erased) };
+    },
+    putBack: (all) => putBackDrawings(canvasId, all),
+  });
 
 export function place(args: EditArgs["place"], editing: Editing): Done {
   const scene = sceneOf(args, editing);
@@ -158,6 +220,7 @@ export function draw(args: EditArgs["draw"], editing: Editing): Done {
   // An arrow drawn to a node: the node lists it, or it would not follow. Its own fields are the window's to write.
   const arrows = args.drawings.flatMap((one) => (one.type === "arrow" ? [one.id] : []));
   write(scene, withWiresListed(next, arrows));
+  tellDrawings(editing.browser, args.canvasId, new Map([...made].map(([id, e]) => [id, { before: lookOf(byId.get(id)), after: lookOf(e) }])));
   return { topic: canvasTopic(args.canvasId), named: ids };
 }
 
@@ -174,6 +237,7 @@ export function erase(args: EditArgs["erase"], editing: Editing): Done {
   }
   const gone = new Set(args.ids);
   write(scene, elements.map((e) => (gone.has(e.id) && !e.isDeleted ? changed(e, { isDeleted: true }) : e)));
+  tellDrawings(editing.browser, args.canvasId, new Map(args.ids.map((id) => [id, { before: lookOf(byId.get(id)), after: null }])));
   return { topic: canvasTopic(args.canvasId), named: args.ids };
 }
 
@@ -205,7 +269,7 @@ export function ungroup(args: EditArgs["ungroup"], editing: Editing): Done {
   const free = ungrouped(elements, args.groupId);
   if (!free) throw new Refused(t.gone);
   write(scene, free);
-  tellDone(editing.browser, { workspaceId: args.canvasId, nodeId: args.groupId, what: frame.name ?? "", did: t.told.ungrouped });
+  tellGone(editing.browser, { workspaceId: args.canvasId, nodeId: args.groupId, what: frame.name ?? "", did: t.told.ungrouped });
   return { topic: canvasTopic(args.canvasId), named: [args.groupId] };
 }
 
