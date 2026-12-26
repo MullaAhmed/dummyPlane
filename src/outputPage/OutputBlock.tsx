@@ -3,6 +3,7 @@ import { Copy, Locate, Maximize2, SquareDashed } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { toastError } from "@/lib/errorToast";
 import { outputMessages } from "@/nodes/output/messages";
 import { useVerdict } from "@/nodes/output/useVerdict";
 import { VerdictMark } from "@/nodes/output/VerdictMark";
@@ -74,7 +75,7 @@ export function OutputBlock({ view, doors }: { view: OutputView; doors: OutputDo
       .then((m) => navigator.clipboard.writeText(m.programAsText(shown.ui)))
       .then(
         () => toast.success(t.copied),
-        () => toast.error(t.copyFailed),
+        (error: unknown) => toastError(t.copyFailed, { error }),
       );
   };
   const about = [shown?.from, view.asShown ? t.asShown : shown?.updated].filter(Boolean).join(" · ");
