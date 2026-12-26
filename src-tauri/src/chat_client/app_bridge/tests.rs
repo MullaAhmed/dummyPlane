@@ -728,6 +728,33 @@ fn an_act_goes_to_the_window_with_the_browser_it_is_from() {
 }
 
 #[test]
+fn an_edit_goes_to_the_window_with_the_browser_it_is_from() {
+    let (pages, ran, told) = stub();
+    let mut page = page(&pages, ALL);
+    page.hear();
+    told.recv().unwrap();
+    let id = "0b9a5c1e-3f61-4c0e-9d51-6b7a0e2f4c11";
+    let args = json!({ "nodeId": "n", "cardId": "k", "columnId": "done", "before": null });
+    page.say(&json!({ "t": "edit", "id": id, "edit": "cardMove", "args": args }));
+    let heard = serde_json::to_value(told.recv().unwrap()).unwrap();
+    assert_eq!(
+        heard,
+        json!({ "kind": "edit", "page": 1, "browser": { "id": "phone", "name": "The phone" }, "id": id, "edit": "cardMove", "args": args })
+    );
+    // One that is none is answered at once, and neither the window nor a command hears of it.
+    page.say(&json!({ "t": "edit", "id": id, "edit": "deleteNode", "args": { "nodeId": "n" } }));
+    let refused = page.hear();
+    assert_eq!(
+        (&refused["t"], &refused["id"], &refused["error"]["kind"]),
+        (&json!("acted"), &json!(id), &json!("arguments"))
+    );
+    assert!(told.try_recv().is_err());
+    assert!(ran.try_recv().is_err());
+    page.say(&json!({ "t": "edit", "id": "1", "edit": "cardMove", "args": args }));
+    assert_eq!(page.closed(), NOT_A_FRAME);
+}
+
+#[test]
 fn a_change_goes_with_the_browser_it_is_from_and_none_without_the_right() {
     let (pages, ran, _) = stub();
     let mut one = page_of(&pages, "tablet", ALL);

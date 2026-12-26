@@ -237,7 +237,9 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
     },
     /** Asks the window to do something (`./acts`). False when nothing was sent. */
     act: (id: string, act: string, args: object) => send({ t: "act", id, act, args }),
-    /** Hears of an act that Rust refused. */
+    /** Sends a change made here (`./edits`). False when nothing was sent. */
+    edit: (id: string, edit: string, args: object) => send({ t: "edit", id, edit, args }),
+    /** Hears of an act or a change that Rust refused. */
     onRefusal(listener: (id: string, why: string) => void) {
       refusals.add(listener);
       return () => void refusals.delete(listener);

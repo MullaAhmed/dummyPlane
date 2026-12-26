@@ -42,6 +42,15 @@ export interface ActFrame {
   args: object;
 }
 
+/** A change made on a canvas or a board (`src/follower/editWire.ts`), read into a closed list as an act is. 64 KB at most. */
+export interface EditFrame {
+  t: "edit";
+  /** A UUID of the page's making: the window makes what has one id once. The pieces of a long drawing go under its own. */
+  id: string;
+  edit: string;
+  args: object;
+}
+
 /**
  * Shows a terminal from here on, under a number the page chooses (0 to 2^32 - 1); one in use is taken over. Answered by
  * binary frames: how it may be typed into, then its whole screen, or that it does not run. 24 at once for each page.
@@ -56,7 +65,7 @@ export interface UnwatchFrame {
   stream: number;
 }
 
-export type PageFrame = CallFrame | DocToApp | ActFrame | WatchFrame | UnwatchFrame;
+export type PageFrame = CallFrame | DocToApp | ActFrame | EditFrame | WatchFrame | UnwatchFrame;
 
 // ---- PC to page ----
 
@@ -129,7 +138,7 @@ export interface DocToPage {
   body: unknown;
 }
 
-/** An act Rust refused, so the window never heard of it: `kind` is one of `DOOR_ERRORS`. What the window says of one is a `doc`. */
+/** An act or an edit Rust refused, so the window never heard of it: `kind` is one of `DOOR_ERRORS`. What the window says of one is a `doc`. */
 export interface ActRefused {
   t: "acted";
   id: string;
@@ -193,6 +202,7 @@ export const FROM_PAGE = {
 export type BridgeTold = { page: number; kind: "arrived" | "left" } | { page: number; kind: "doc"; body: unknown }
   /** `browser`: the paired one the page is in, by Rust's word. */
   | { page: number; kind: "act"; browser: { id: string; name: string }; id: string; act: string; args: object }
+  | { page: number; kind: "edit"; browser: { id: string; name: string }; id: string; edit: string; args: object }
   /** What a browser changed without the window (src-tauri/src/chat_client/app_bridge/changes.rs), once it was. */
   | { kind: "changed"; browser: { id: string; name: string }; change: Changed };
 export const BRIDGE_TOLD = "app-bridge-told";

@@ -95,6 +95,10 @@ export const followerMessages = defineMessages({
     guarded: "It asks before a delete: that is answered on the PC",
     secret: "It asks for a secret: that is given on the PC",
   },
+  edits: {
+    away: "The PC cannot be reached: nothing was changed",
+    restarted: "dummyPlane started again meanwhile: this is how it is now",
+  },
   launch: {
     title: "New agent",
     on: (canvas: string) => `Starts on ${canvas}, as on the PC`,

@@ -11,6 +11,7 @@ import { workspacesStore } from "@/store/workspaces";
 import type { Place } from "./doc";
 import { actWith, createActor } from "./acts";
 import { changeWith } from "./changes";
+import { createEditor, editWith } from "./edits";
 import { followerHost } from "./host";
 import { createTerminals, terminalsWith } from "./terminal/stream";
 import { installFollowerLinks } from "./links";
@@ -49,6 +50,8 @@ export function bootFollower(open: () => WebSocket = () => new WebSocket(socketA
   const terminals = createTerminals(mine);
   terminalsWith(terminals);
   changeWith(mine);
+  const editor = createEditor(mine, mirror);
+  editWith(editor);
   const places = () => mirrorStore.getState().places;
   const look = () => {
     const route = routeStore.getState();
@@ -68,6 +71,7 @@ export function bootFollower(open: () => WebSocket = () => new WebSocket(socketA
     }),
     mirror.start(),
     actor.start(),
+    editor.start(),
     terminals.start(),
     installFollowerLinks(),
     // Asked again after each cut: the PC's look may have changed meanwhile.
@@ -81,5 +85,6 @@ export function bootFollower(open: () => WebSocket = () => new WebSocket(socketA
     actWith(null);
     terminalsWith(null);
     changeWith(null);
+    editWith(null);
   };
 }

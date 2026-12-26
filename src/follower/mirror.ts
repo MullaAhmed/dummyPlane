@@ -64,7 +64,16 @@ const PAGE: MirrorInto = {
   },
 };
 
+/** The changes made here that the window did not answer yet, laid over what it told (`./edits`). */
+export interface Over {
+  canvas: (canvasId: string, elements: readonly ExcalidrawElement[]) => readonly ExcalidrawElement[];
+  nodes: (nodes: Record<string, NodeRecord>) => Record<string, NodeRecord>;
+}
+
 export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { store: mirrorStore, setNodes: putNodes, setAgents }: MirrorInto = PAGE) {
+  let over: Over | null = null;
+  /** The elements of each canvas as the window told them. */
+  const canvases = new Map<string, readonly ExcalidrawElement[]>();
   const joiner = createJoiner();
   let epoch: string | null = null;
   /** The last number of each document looked at; null, none of it yet. */
@@ -81,7 +90,10 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
     link.ask(body);
   };
 
-  const setNodes = () => putNodes(Object.assign({}, ...byProject.values()) as Record<string, NodeRecord>);
+  const setNodes = () => {
+    const nodes = Object.assign({}, ...byProject.values()) as Record<string, NodeRecord>;
+    putNodes(over?.nodes(nodes) ?? nodes);
+  };
 
   function forget(topic: Topic) {
     seen.delete(topic);
@@ -92,11 +104,17 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
       setNodes();
     }
     if (of?.kind === "agents") setAgents((agents = {}));
+    if (of?.kind === "canvas") canvases.delete(of.id);
     if (of?.kind === "canvas") mirrorStore.setState((s) => ({ canvases: Object.fromEntries(Object.entries(s.canvases).filter(([id]) => id !== of.id)) }));
   }
 
   const setCanvas = (id: string, change: (copy: CanvasCopy) => CanvasCopy) =>
     mirrorStore.setState((s) => ({ canvases: { ...s.canvases, [id]: change(s.canvases[id] ?? { elements: [], pictures: {} }) } }));
+
+  const setElements = (id: string, elements: readonly ExcalidrawElement[]) => {
+    canvases.set(id, elements);
+    setCanvas(id, ({ pictures }) => ({ elements: over?.canvas(id, elements) ?? elements, pictures }));
+  };
 
   function whole(topic: Topic, value: unknown) {
     const of = readTopic(topic)!;
@@ -107,7 +125,7 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
       return mirrorStore.setState((s) => ({ nodesOf: s.nodesOf.includes(of.id) ? s.nodesOf : [...s.nodesOf, of.id] }));
     }
     if (of.kind === "agents") return setAgents((agents = value as Record<string, AgentNow>));
-    setCanvas(of.id, ({ pictures }) => ({ elements: value as ExcalidrawElement[], pictures }));
+    setElements(of.id, value as ExcalidrawElement[]);
   }
 
   function take(told: Told) {
@@ -151,13 +169,28 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
       if ("places" in change) mirrorStore.setState({ places: change.places });
       else if ("nodes" in change && of.kind === "nodes") byProject.set(of.id, withNodesChange(byProject.get(of.id) ?? {}, change.nodes));
       else if ("agents" in change && of.kind === "agents") agents = withAgentsChange(agents, change.agents);
-      else if ("canvas" in change && of.kind === "canvas") setCanvas(of.id, ({ elements, pictures }) => ({ elements: withCanvasChange(elements, change.canvas), pictures }));
+      else if ("canvas" in change && of.kind === "canvas") canvases.set(of.id, withCanvasChange(canvases.get(of.id) ?? [], change.canvas));
     }
+    if (of.kind === "canvas") setElements(of.id, canvases.get(of.id) ?? []);
     if (of.kind === "nodes") setNodes();
     if (of.kind === "agents") setAgents(agents);
   }
 
   return {
+    /** Lays the page's own changes over what the window tells, from now on. */
+    under(one: Over | null) {
+      over = one;
+    },
+    /** Those changes are others now: shown again, over the same. */
+    redraw() {
+      for (const [id, elements] of canvases) setElements(id, elements);
+      setNodes();
+    },
+    /** The run of the window that was heard last, and the last number of a document; null, none yet. */
+    run: () => epoch,
+    seq: (topic: Topic) => seen.get(topic) ?? null,
+    /** The elements of a canvas as the window has them, without what was changed here since. */
+    toldOf: (canvasId: string) => canvases.get(canvasId) ?? [],
     /** What the page looks at now: `projectId`'s nodes and agents and the canvas `workspaceId`, and always the places. */
     look(projectId: string | null, workspaceId: string | null) {
       const wanted: Topic[] = ["places", ...(projectId ? [nodesTopic(projectId), agentsTopic(projectId)] : []), ...(workspaceId ? [canvasTopic(workspaceId)] : [])];
