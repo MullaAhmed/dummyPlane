@@ -2,7 +2,7 @@
   "comment": "The Chat view's proxy (src-tauri/src/engine_client/gate.rs) classes every engine RPC method and every dispatchCommand type: pass goes through, gate is checked (and may be held, rewritten or refused), refuse is answered with dummyPlane's words and never reaches the engine. A method or command missing here is refused. t3/rpc-tags.json lists the pinned contracts' own; src/engine/clientGate.tags.test.ts fails when they differ.",
   "tag": "v0.1.16",
   "rpc": {
-    "agentFeedback.answerRequest": "pass",
+    "agentFeedback.answerRequest": "refuse",
     "agentSessions.import": "refuse",
     "agentSessions.scan": "pass",
     "assets.createUrl": "pass",

@@ -862,6 +862,14 @@ mod tests {
     }
 
     #[test]
+    fn no_report_or_feedback_leaves_for_anyone() {
+        for tag in ["agentFeedback.answerRequest", "provider.uploadFeedback"] {
+            let answer = json!({ "threadId": "t", "turnItemId": "i", "answer": "send" });
+            assert_eq!(decide(tag, &answer, &NONE), Decision::Refuse(words(tag)));
+        }
+    }
+
+    #[test]
     fn cloud_settings_logins_and_handoffs_are_refused() {
         for tag in [
             "server.updateSettings",

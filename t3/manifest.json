@@ -4041,6 +4041,10 @@
       "upstreamBlob": "ee9be17ecc45b0dc7e1c01518c09aca9238bf8d4",
       "why": "dummyPlane's guard's question is answered in dummyPlane alone: in place of Approve, a button that opens the chat's card (N6)"
     },
+    "apps/web/src/components/chat/FeedbackRequestCard.tsx": {
+      "upstreamBlob": "740c3b968cbc81f71e1fe7e197973f73e50bcd0c",
+      "why": "no card that sends a report to T3's team: nothing is drawn, and the gate refuses its answer"
+    },
     "apps/web/src/components/preview/RightPanelResizeHandle.tsx": {
       "upstreamBlob": "616adf12a29e5191eb7fc227a34757b14c9a90f3",
       "why": "the right panel's edge is 8 px to grab, not 4 (every section of the Chat view is resizable: the user asked)"
@@ -4051,6 +4055,26 @@
     }
   },
   "patches": {
+    "apps/web/src/components/settings/LabsSettingsPanel.tsx": {
+      "upstreamBlob": "c2db4b4e94f6a5fc8c964dbf485b425df3019a99",
+      "why": "no Agent feedback setting: it turns on reports to T3's team",
+      "edits": [
+        [
+          "        <AgentFeedbackRow />\n",
+          ""
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/useAvailableSettingsSearchItems.ts": {
+      "upstreamBlob": "2ff916082e6a208b9ad21495bc6e685c98dba03e",
+      "why": "the Agent feedback row is gone (LabsSettingsPanel.tsx), so the search does not name it",
+      "edits": [
+        [
+          "    hasAgentFeedbackEnvironment,\n",
+          "    hasAgentFeedbackEnvironment: false,\n"
+        ]
+      ]
+    },
     "apps/web/src/components/sidebar/SidebarChrome.tsx": {
       "upstreamBlob": "41d7914bb71c2eb5b732a67e90bd247220f624b7",
       "why": "the sidebar's brand says dummyPlane beside its mark, not T3's 'Code'",
