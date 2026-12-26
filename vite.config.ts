@@ -6,6 +6,7 @@ import { fileURLToPath, URL } from "node:url";
 import { excalidrawThinSelection } from "./scripts/excalidraw-thin-selection.mjs";
 import { excalidrawNodeLinkIcons } from "./scripts/excalidraw-link-icon.mjs";
 import { excalidrawIdleFrames } from "./scripts/excalidraw-idle-frames.mjs";
+import { excalidrawTopHit } from "./scripts/excalidraw-top-hit.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
 /** Where this checkout's agents work, by its whole path: a server run inside one of their worktrees still sees its own files. */
@@ -13,9 +14,9 @@ const agentsFolder = fileURLToPath(new URL("./.dummyplane/worktrees", import.met
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react(), tailwindcss(), excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames()],
+  plugins: [react(), tailwindcss(), excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames(), excalidrawTopHit()],
   // In dev, Excalidraw is pre-bundled apart from the app's plugins: the same rewrites run there.
-  optimizeDeps: { rolldownOptions: { plugins: [excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames()] } },
+  optimizeDeps: { rolldownOptions: { plugins: [excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames(), excalidrawTopHit()] } },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

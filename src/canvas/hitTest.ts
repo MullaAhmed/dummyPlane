@@ -1,15 +1,17 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { lockedByEraser } from "./eraserLock";
+import { drawnOrder } from "./grownOnTop";
 import { NODE_KINDS, nodeKindOf, type NodeKind } from "./nodeElement";
 
 /**
  * Topmost live node of one of `kinds` containing the scene point, or null. Later
  * elements are drawn above earlier ones, so the array is searched from the end.
- * Rotation is ignored: nodes are never rotated in practice.
+ * A chat card grown for a question is over them all (./grownOnTop.ts). Rotation is ignored: nodes are never rotated in practice.
  */
 function findNodeAt(elements: readonly ExcalidrawElement[], x: number, y: number, kinds: readonly NodeKind[]): ExcalidrawElement | null {
-  for (let i = elements.length - 1; i >= 0; i--) {
-    const element = elements[i];
+  const drawn = drawnOrder(elements);
+  for (let i = drawn.length - 1; i >= 0; i--) {
+    const element = drawn[i];
     // A locked node is one a folded group keeps hidden; the eraser's lock (eraserGuard) only keeps it from being erased.
     if (element.isDeleted || (element.locked && !lockedByEraser(element))) continue;
     const kind = nodeKindOf(element);

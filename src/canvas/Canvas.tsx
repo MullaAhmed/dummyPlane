@@ -41,6 +41,7 @@ import { installFarPress } from "./farPress";
 import { installDoubleClickSelect } from "./doubleClickSelect";
 import { arrivedInPlace } from "./arrive";
 import { activatedByPress, installLiveControls } from "./liveControls";
+import { installGrownOnTop } from "./grownOnTop";
 import { installMessageUnderPointer } from "./messageUnderPointer";
 import { installPinchZoom } from "./pinchZoom";
 import { installSelectInCard } from "./selectInCard";
@@ -193,6 +194,8 @@ function LoadedCanvas({ workspaceId, scene, covered, letGo }: { workspaceId: str
   // A box scrolled under the canvas would leave Excalidraw's hit tests off by that much (after a resize).
   useEffect(() => (api ? pinCanvasScroll(api.refresh) : undefined), [api]);
 
+  // A chat card grown over its neighbours takes the pointer from them. First of all: the others read what it leaves.
+  useEffect(() => (api ? installGrownOnTop() : undefined), [api]);
   // Ctrl+click on a node adds it to the selection, or takes it out. Before the double-click's, which two of them are not.
   useEffect(() => (api ? installCtrlSelect() : undefined), [api]);
   // While it moves, the glass lays no blur (canvasMoving.ts, index.css).

@@ -144,6 +144,19 @@
   pointer-events: auto;
 }
 
+/* A chat card grown over its neighbours takes the pointer, always (canvas/grownOnTop.ts): by itself, until the pointer is
+   seen on it; from then on its bare part is the canvas's as any node's, and nothing of the nodes under it hears a thing,
+   the one being worked in included. */
+.excalidraw [data-ask-grown]:not([data-under-pointer]) {
+  pointer-events: auto;
+}
+[data-over-grown] .excalidraw__embeddable-container:not(:has([data-under-pointer])) .excalidraw__embeddable-container__inner,
+[data-over-grown]
+  .excalidraw__embeddable-container:not(:has([data-under-pointer]))
+  :is(button, a[href], input, textarea, select, label, [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="tab"], [role="combobox"]) {
+  pointer-events: none !important;
+}
+
 /* A chat's conversation looked into under a press, while it is not active (canvas/selectInCard.ts): only for that press,
    so the words under the pointer can be found and selected. Otherwise its pointer stays the canvas's. */
 .excalidraw [data-dp-probe] {
