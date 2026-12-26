@@ -18,8 +18,9 @@ const NO_FSMONITOR: [&str; 2] = ["-c", "core.fsmonitor=false"];
 const NO_HOOKS: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
 /// A repository's own config may name the program that fetches an object it lacks (a partial clone's
-/// `remote.<name>.uploadpack`, or its address), which a mere diff would run. None of dummyPlane's own calls needs the
-/// network: nothing is fetched on the way, and for a git too old for the first of these, no protocol is allowed.
+/// `remote.<name>.uploadpack`, or its address), which a mere diff would run. So nothing is fetched on the way, and for a
+/// git too old for the first of these, no protocol is allowed. In a partial clone a new worktree, a merge or a review may
+/// need such an object: it then fails, until the person has fetched the files themselves.
 const NO_FETCH: [(&str, &str); 2] = [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
 
 /// A submodule's state is read from its commit, not from its files: git would read those in a git of the
