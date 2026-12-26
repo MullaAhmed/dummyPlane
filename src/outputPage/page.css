@@ -5,3 +5,12 @@
 :root {
   background: none;
 }
+
+/* T3's page draws every focus ring 2 px inside its element, over the words of a tab: ours stand around it, as on the canvas. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    outline-offset: 0;
+  }
+}
