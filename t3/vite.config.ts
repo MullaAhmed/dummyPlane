@@ -29,6 +29,15 @@ const { applyEdits } = (await import(pathToFileURL(path.join(root, "t3", "edits.
 };
 // No link to T3's sites, by the same list as the scan's.
 const { ownLinks } = (await import(pathToFileURL(path.join(root, "t3", "links.mjs")).href)) as { ownLinks: (code: string) => string };
+// The bare name in the client's text (t3/words.mjs), rewritten by the same rules as the scan reads by.
+const { PHRASES, LANGUAGES, rewritePhrases, rewriteTranslation } = (await import(pathToFileURL(path.join(root, "t3", "words.mjs")).href)) as {
+  PHRASES: [string, string][];
+  LANGUAGES: Set<string>;
+  rewritePhrases: (code: string, found: Set<string>) => string;
+  rewriteTranslation: (code: string) => string;
+};
+/** The phrases the build has met, over its chunks and its workers'. */
+const phrasesFound = new Set<string>();
 const overridesDir = path.join(root, "src", "t3-overrides");
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "t3", "manifest.json"), "utf8")) as {
   overrides: Record<string, { upstreamBlob: string | null; why: string }>;
@@ -112,16 +121,22 @@ function bridgePlugin(): Plugin {
 }
 
 function brandPlugin(): Plugin {
-  const rename = (code: string) => BRAND_WORDS.reduce((text, [from, to]) => text.replace(from, to), ownLinks(code));
+  const rename = (code: string) => rewritePhrases(BRAND_WORDS.reduce((text, [from, to]) => text.replace(from, to), ownLinks(code)), phrasesFound);
   return {
     name: "dummyplane:brand",
     enforce: "post",
-    renderChunk(code) {
-      const renamed = rename(code);
+    renderChunk(code, chunk) {
+      const renamed = LANGUAGES.has(chunk.name) ? rewriteTranslation(rename(code)) : rename(code);
       return renamed === code ? null : { code: renamed, map: null };
     },
     transformIndexHtml(html) {
       return rename(html);
+    },
+    // After every chunk, the workers' before them: a phrase nothing said any more was reworded upstream.
+    generateBundle(_options, bundle) {
+      if (!Object.values(bundle).some((file) => file.fileName === "index.html")) return;
+      const gone = PHRASES.map(([from]) => from).filter((from) => !phrasesFound.has(from));
+      if (gone.length) this.error(`t3/words.mjs: the client no longer says ${gone.map((from) => JSON.stringify(from)).join(", ")}`);
     },
   };
 }
