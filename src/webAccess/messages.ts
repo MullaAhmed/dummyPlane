@@ -44,6 +44,8 @@ export const webAccessMessages = defineMessages({
   none: "None yet: Open in browser pairs your default one",
   connected: "Connected now",
   seen: (when: string) => `Last used ${when}`,
+  chatsOnly: "Chats only",
+  chatsOnlyWhy: "A browser with chats only gets the whole app once you pair it again",
   remove: "Remove",
   removeNamed: (name: string) => `Remove ${name}`,
   notOn: "Web access was not turned on",

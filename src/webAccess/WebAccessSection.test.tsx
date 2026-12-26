@@ -2,7 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { WebAccess } from "@/ipc/webAccess";
+import type { Right } from "@/host/wire";
+import type { PairedBrowser, WebAccess } from "@/ipc/webAccess";
 
 const ipc = vi.hoisted(() => ({ webAccessLink: vi.fn() }));
 const kept = vi.hoisted(() => ({ refreshWebAccess: vi.fn(() => Promise.resolve()), setReach: vi.fn(), setWebAccess: vi.fn(), forgetBrowser: vi.fn() }));
@@ -58,7 +59,7 @@ it("shows a link with its picture, until it is too old", async () => {
 });
 
 it("takes the link away once it paired a device, or its way closed", async () => {
-  const device = { id: "1", name: "Safari on iPhone", connected: true, seen: Date.now() };
+  const device = { id: "1", name: "Safari on iPhone", rights: ["chats", "app", "terminals"] satisfies Right[], connected: true, seen: Date.now() };
   await press("Pair a device over Wi-Fi");
   // Another way's device, or one paired before, is not the link's.
   await show({ ...overWifi, devices: [{ ...device, way: "pc", paired: Date.now() }, { ...device, id: "2", way: "wifi", paired: Date.now() - 1 }] });
@@ -80,6 +81,17 @@ it("says what a paired device can do and what the Wi-Fi risks, before either is 
   await show(pc);
   expect(host.textContent).toContain("A paired device can control your agents and run commands on this PC.");
   expect(host.textContent).toContain("Wi-Fi access is not encrypted: someone on that network could read your chats, or take over a paired device and run commands on this PC");
+});
+
+it("says which browsers have their chats only, and how they get the whole app", async () => {
+  const full: PairedBrowser = { id: "1", name: "Edge", way: "pc", rights: ["chats", "app", "terminals"], paired: 0, seen: 0, connected: true };
+  const row = (id: string) => host.querySelector(`[data-paired-browser="${id}"]`)?.textContent;
+  await show({ ...pc, devices: [full] });
+  expect(host.textContent).not.toContain("hats only");
+  await show({ ...pc, devices: [full, { ...full, id: "2", rights: ["chats", "unknown"] }] });
+  expect(row("1")).not.toContain("Chats only");
+  expect(row("2")).toContain("This PC · Connected now · Chats only");
+  expect(host.textContent).toContain("gets the whole app once you pair it again");
 });
 
 it("on another network, opens it by the person's press alone", async () => {
