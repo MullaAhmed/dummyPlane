@@ -24,6 +24,8 @@ use crate::pty::{PtyManager, Typed};
 
 /// Terminals one page watches at once: each holds a thread, and up to 1 MB of output.
 pub const WATCHED_MOST: usize = 24;
+/// And one browser, over all its pages.
+pub const VIEWERS_MOST: usize = 2 * WATCHED_MOST;
 /// A message a page sends to a terminal at most: longer ones go by a file.
 pub const TYPED_MOST: usize = 64 * 1024;
 /// What waits for a page at most before a terminal says more to it.
@@ -122,15 +124,33 @@ impl Drop for Watch {
     }
 }
 
+/// One of the terminals shown to a browser, counted as long as it is.
+struct Shown(Arc<Page>);
+
+impl Shown {
+    fn to(page: &Arc<Page>) -> Option<Self> {
+        let shown = Self(page.clone());
+        let before = page.browser.viewers.fetch_add(1, Ordering::SeqCst);
+        (before < VIEWERS_MOST).then_some(shown)
+    }
+}
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        self.0.browser.viewers.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 impl Watched {
     /// Shows `terminal` to `page` under `stream`, in place of what that number showed before.
     pub(super) fn watch(&mut self, page: &Arc<Page>, stream: u32, terminal: Arc<dyn Terminal>) {
         self.0.remove(&stream);
         // Those that ended are not counted.
         self.0.retain(|_, watch| !watch.over.load(Ordering::SeqCst));
-        if self.0.len() >= WATCHED_MOST {
+        let shown = Shown::to(page).filter(|_| self.0.len() < WATCHED_MOST);
+        let Some(shown) = shown else {
             return page.bytes(framed(ENDED, stream, &[TOO_MANY]));
-        }
+        };
         let Some(viewer) = terminal.view() else {
             return page.bytes(framed(ENDED, stream, &[NOT_RUNNING]));
         };
@@ -140,6 +160,7 @@ impl Watched {
             .spawn({
                 let (page, terminal, over) = (page.clone(), terminal.clone(), over.clone());
                 move || {
+                    let _shown = shown;
                     show(&page, stream, viewer, &*terminal, &over);
                     over.store(true, Ordering::SeqCst);
                 }
@@ -176,6 +197,9 @@ impl Watched {
         let Some(watch) = self.0.get(&stream) else {
             return true;
         };
+        if watch.over.load(Ordering::SeqCst) {
+            return true;
+        }
         // What xterm answers to a program's queries is the PC's to say: a second answer would be read as keys.
         if matches!(typed, Typed::Keys(keys) if keys.is_empty() || activity::is_terminal_reply(keys))
         {
