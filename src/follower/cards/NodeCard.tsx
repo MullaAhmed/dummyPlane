@@ -1,7 +1,8 @@
-import { memo, type CSSProperties, type ReactNode } from "react";
+import { memo, useRef, type CSSProperties, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { plainText } from "@/agents/taskSummary";
 import { useCanvas } from "@/canvas/canvasStore";
+import { useCanvasWheel } from "@/canvas/canvasWheel";
 import { isNodeHidden } from "@/canvas/groups";
 import type { NodeKind } from "@/canvas/nodeElement";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -26,13 +27,24 @@ export const NodeCard = memo(function NodeCard({ nodeId, kind }: { nodeId: strin
   const far = useStore(farStore, (s) => s.far) && (kind === "terminal" || kind === "fleet");
   if (hidden) return null;
   return (
-    <div data-node-id={nodeId} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
+    <OverCanvas nodeId={nodeId} zoom={zoom}>
       <ErrorBoundary scope="node" fallback={() => <Missing text={followerMessages.canvas.unknown} />}>
         {far ? <FarFace nodeId={nodeId} /> : <OfKind nodeId={nodeId} kind={kind} />}
       </ErrorBoundary>
-    </div>
+    </OverCanvas>
   );
 });
+
+/** What takes the pointer in a card (follower.css) takes the wheel too: all of it that nothing there scrolls with is the canvas's. */
+function OverCanvas({ nodeId, zoom, children }: { nodeId: string; zoom: number; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useCanvasWheel(box);
+  return (
+    <div ref={box} data-node-id={nodeId} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
+      {children}
+    </div>
+  );
+}
 
 const OfKind = memo(function OfKind({ nodeId, kind }: { nodeId: string; kind: NodeKind | null }) {
   switch (kind) {
