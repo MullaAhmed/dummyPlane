@@ -23,7 +23,7 @@ export const modelProxyMessages = defineMessages({
     "Windows keeps the key in its Credential Manager. A program you run, and so an agent that runs commands as you, could ask Windows for it.",
     "A chat takes the proxy up, or leaves it, at its next message. An agent in a terminal does when you restart it.",
     "If the proxy does not answer, agents stop with an error. They do not go on with your own accounts.",
-    "Remote Control and the usage meter need your own Claude account: they do not work through a proxy.",
+    "Remote Control and the usage meter do not work through a proxy. They need your own Claude account.",
   ],
   url: "Address",
   urlExample: "https://gateway.example.com",
