@@ -407,20 +407,22 @@ fn a_page_that_reads_slowly_gets_the_screen_again_and_holds_up_nobody() {
         panic!("how it may be typed into first");
     };
     let (mut replays, mut read, mut last) = (0, 0, Vec::new());
-    let mut take = |slow: &mut Client, last: &mut Vec<u8>| match next(slow, 1) {
-        Frame::Replay(_, _, data) => {
-            replays += 1;
-            read += data.len();
-            *last = data;
-        }
-        Frame::Output(data) => {
-            read += data.len();
-            last.extend(data);
-        }
-        _ => {}
+    let mut take = |slow: &mut Client, last: &mut Vec<u8>| {
+        let taken = match next(slow, 1) {
+            Frame::Replay(_, _, data) => {
+                replays += 1;
+                last.clear();
+                data
+            }
+            Frame::Output(data) => data,
+            _ => return 0,
+        };
+        read += taken.len();
+        last.extend_from_slice(&taken);
+        taken.len()
     };
-    // More than its queue, what waits for the page and the sockets hold together. The page reads one message
-    // in five seconds meanwhile and says it is there: one that does neither is cut off, however long this takes.
+    // More than its queue, what waits for the page and the sockets hold together. The page takes 128 KB
+    // each five seconds meanwhile and says it is there: one that takes less than `PIECE` in `WRITE_TIMEOUT` is cut off.
     let from = Instant::now();
     pty.write("n1", b"for /l %i in (1,1,60000) do @echo line-%i-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r")
         .unwrap();
@@ -433,7 +435,10 @@ fn a_page_that_reads_slowly_gets_the_screen_again_and_holds_up_nobody() {
         if heard.elapsed() > Duration::from_secs(5) {
             heard = Instant::now();
             slow.raw(ws::PONG, b"");
-            take(&mut slow, &mut last);
+            let mut taken = 0;
+            while taken < 128 * 1024 && slow.has_more() {
+                taken += take(&mut slow, &mut last);
+            }
         }
     }
     println!("printed in {:?}", from.elapsed());

@@ -111,6 +111,13 @@ impl Client {
             }
         }
     }
+    /// Whether something it was sent waits to be read.
+    pub fn has_more(&self) -> bool {
+        self.0.set_nonblocking(true).unwrap();
+        let waits = self.0.peek(&mut [0]).is_ok();
+        self.0.set_nonblocking(false).unwrap();
+        waits
+    }
     pub fn hear(&mut self) -> Value {
         let message = self.message();
         assert_eq!(message.opcode, ws::TEXT, "{message:?}");
