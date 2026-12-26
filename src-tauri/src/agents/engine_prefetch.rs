@@ -1,6 +1,6 @@
 //! Getting the engine before a chat asks for it (`engine_fetch::Depot::get_quietly`): when the app is up and at rest, in
 //! the background. What decides whether it may:
-//! - the person removed the engine in Settings (`note_removed`): never again, until a chat asks for it itself
+//! - the person removed the engine in Settings (an older version had that button): never again, until a chat asks for it itself
 //!   (`note_wanted`); a mark in the local data folder, beside the engines' own;
 //! - the connection is metered, where Windows says so at once (`metered`);
 //! - an engine pointed at by hand runs instead (`DUMMYPLANE_ENGINE_EXE`).
@@ -11,13 +11,6 @@ use std::path::{Path, PathBuf};
 /// The mark of "the person removed the engine", in the app's local data folder.
 fn mark(local: &Path) -> PathBuf {
     local.join("engine-removed")
-}
-
-/// The person removed the engine: none is fetched in the background from now on.
-pub fn note_removed(local: &Path) {
-    if let Err(err) = fs::create_dir_all(local).and_then(|()| fs::write(mark(local), "removed")) {
-        log::warn!("the engine's removal not noted: {err}");
-    }
 }
 
 /// A chat asks for the engine: the removal is over, and a new engine may be fetched ahead again.
@@ -139,7 +132,8 @@ mod tests {
         assert!(!was_removed(&local));
         // Nothing to forget.
         note_wanted(&local);
-        note_removed(&local);
+        fs::create_dir_all(&local).unwrap();
+        fs::write(mark(&local), "removed").unwrap();
         assert!(was_removed(&local));
         note_wanted(&local);
         assert!(!was_removed(&local));

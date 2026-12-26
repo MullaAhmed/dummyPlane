@@ -928,8 +928,6 @@ async function handOver(nodeId: string, written: SentMessage, how: How): Promise
 export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean> {
   // Switching views: what is written stays in the field, for the view it lands in.
   if (isCarrying(nodeId)) return false;
-  // Removed from this PC: this message asks for the engine again, and goes once the chat can talk.
-  if (chatStore.getState().links[nodeId]?.state === "removed" && !(await backAgain(nodeId))) return false;
   // The engine starts, or messages written before it did are going: this one waits its turn behind them.
   if (sessions.has(nodeId) && (isStarting(nodeId) || (ready(nodeId) && holdsBack(nodeId)))) {
     if (!holdDraft(nodeId)) return false;
@@ -1013,33 +1011,10 @@ export async function sendChat(nodeId: string, text: string, how: How = {}): Pro
 /** How long a line waits for its chat to be able to talk: past it, its sender keeps it. */
 const LINE_WAIT = 60_000;
 
-/** Asks for the removed engine again. True once the chat can talk, however long the download takes. */
-function backAgain(nodeId: string): Promise<boolean> {
-  const standing = () => {
-    const state = chatStore.getState().links[nodeId]?.state;
-    if (state === "ready") return true;
-    return state === undefined || state === "gone" || FAILED.has(state) ? false : null;
-  };
-  // Nothing else does: an open chat is no new one.
-  engineLink.want();
-  const now = standing();
-  if (now !== null) return Promise.resolve(now);
-  return new Promise((resolve) => {
-    const unhear = chatStore.subscribe(() => {
-      const reached = standing();
-      if (reached === null) return;
-      unhear();
-      resolve(reached);
-    });
-  });
-}
-
 /** The chat can talk, opened first if nobody did: false when it cannot be reached, or took too long. */
 function reachable(nodeId: string): Promise<boolean> {
   const payload = sessionOf(nodesStore.getState().nodes[nodeId]);
   if (!sessions.has(nodeId) && payload) openChat(nodeId, payload);
-  // A line is a message too: it asks for a removed engine again.
-  if (chatStore.getState().links[nodeId]?.state === "removed") engineLink.want();
   const standing = () => {
     const state = chatStore.getState().links[nodeId]?.state;
     return state === "connecting" || state === "reconnecting" ? null : state === "ready";

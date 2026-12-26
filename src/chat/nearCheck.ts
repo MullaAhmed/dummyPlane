@@ -18,7 +18,7 @@ export const LOOK_AFTER_MS = 1000;
 export const ONCE_PER_MS = 60_000;
 
 /** The link states in which a chat shows its conversation (`talks`, ./ChatLinkPane.tsx). */
-const TALKING = new Set(["ready", "reconnecting", "removed"]);
+const TALKING = new Set(["ready", "reconnecting"]);
 
 /** What the page says of a chat card's conversation: figures only. */
 export interface FeedFacts {

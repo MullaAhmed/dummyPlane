@@ -48,6 +48,7 @@ pub fn are_the_apps(identity: &str, local: &Path, data: &Path) -> bool {
 
 /// Removes what was downloaded. `local` is the app's local data folder, `data` its data folder. Answers what is still
 /// there because it could not go: nothing when all is gone.
+#[allow(dead_code)] // The uninstaller's program alone calls it.
 pub fn remove_downloads(local: &Path, data: &Path) -> Vec<PathBuf> {
     let mut left = Vec::new();
     clear(&local.join("engine-programs"), is_engine_name, &mut left);
@@ -64,33 +65,6 @@ pub fn remove_downloads(local: &Path, data: &Path) -> Vec<PathBuf> {
     }
     let _ = fs::remove_dir(&browsers);
     left
-}
-
-/// Whether anything of the engine is here for `remove_downloads` to take: a program of its, whole or not, or a browser.
-#[allow(dead_code)] // The app's command alone asks.
-pub fn has_downloads(local: &Path, data: &Path) -> bool {
-    let holds = |folder: &Path, ours: fn(&str) -> bool| {
-        is_folder(folder)
-            && entries(folder).iter().any(|path| {
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(ours)
-                    && fs::symlink_metadata(path).is_ok_and(|found| !found.file_type().is_symlink())
-            })
-    };
-    if holds(&local.join("engine-programs"), is_engine_name) {
-        return true;
-    }
-    let mut browsers = data.to_path_buf();
-    for step in ["engine", "home", "tools", "chrome-headless-shell"] {
-        browsers.push(step);
-        if !is_folder(&browsers) {
-            return false;
-        }
-    }
-    entries(&browsers)
-        .iter()
-        .any(|platform| holds(platform, is_browser_name))
 }
 
 /// A folder that is really there: not a link, not a junction.

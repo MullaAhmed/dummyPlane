@@ -712,3 +712,9 @@ it("opens the shortcuts window from Help's row", async () => {
   await act(async () => content.querySelector<HTMLButtonElement>('[data-setting="keyboard-shortcuts"] button')!.click());
   expect(shortcutsWindowStore.getState().open).toBe(true);
 });
+
+it("offers no way to remove the chat engine", async () => {
+  const content = await show("general");
+  expect(content.textContent).not.toContain("Chat engine");
+  expect(content.querySelector('[data-setting="chat-engine"]')).toBeNull();
+});
