@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::db::projects::{self, Project};
 use crate::error::{AppError, AppResult};
+use crate::local_path::real;
 use crate::studio::{self, OpenedFile, WriteOutcome};
 use crate::worktrees::home;
 
@@ -86,7 +87,8 @@ pub(crate) fn folder_root(project: &Path, folder: &str, create: bool) -> Result<
 }
 
 /// The folder that keeps the project's notes and memory. A project opened from a worktree has its main checkout's, as a
-/// worktree is thrown away with what it holds; its own only where that checkout is gone.
+/// worktree is thrown away with what it holds; its own only where that checkout is gone, or does not know the worktree
+/// (`home::main_named_back`): another project's notes would be read, and written.
 fn kept_in(project: &Path) -> PathBuf {
     let own = || project.to_path_buf();
     let Some(checkout) = project
@@ -95,13 +97,13 @@ fn kept_in(project: &Path) -> PathBuf {
     else {
         return own();
     };
-    let main = home::main_of(checkout);
-    if main == checkout {
+    let Some(main) = home::main_named_back(checkout) else {
         return own();
-    }
+    };
     let inside = project.strip_prefix(checkout).unwrap_or(Path::new(""));
-    let kept = main.join(inside);
-    if kept.is_dir() { kept } else { own() }
+    real(&main.join(inside))
+        .filter(|kept| kept.is_dir() && kept.starts_with(&main))
+        .unwrap_or_else(own)
 }
 
 /// A folder of the notes or of the memory: in the project's main checkout, never in a worktree.
@@ -393,6 +395,8 @@ mod tests {
         std::fs::create_dir_all(main.join("part")).unwrap();
         std::fs::create_dir_all(tree.join("part")).unwrap();
         std::fs::write(tree.join(".git"), format!("gitdir: {}\n", record.display())).unwrap();
+        let back = tree.join(".git");
+        std::fs::write(record.join("gitdir"), format!("{}\n", back.display())).unwrap();
         (main, tree)
     }
 
@@ -409,6 +413,20 @@ mod tests {
         write(&tree.join("part"), "inner", "two", None).unwrap();
         assert!(notes_of(&main.join("part")).join("inner.md").is_file());
         assert!(!tree.join("part").join(".dummyplane").exists());
+    }
+
+    #[test]
+    fn a_folder_that_names_a_checkout_that_does_not_know_it_keeps_its_own_notes() {
+        let at = tempfile::tempdir().unwrap();
+        let (main, tree) = with_worktree(at.path());
+        write(&main, "plan", "theirs", None).unwrap();
+        let fake = at.path().join("fake");
+        std::fs::create_dir_all(&fake).unwrap();
+        std::fs::copy(tree.join(".git"), fake.join(".git")).unwrap();
+        assert!(all(&fake).unwrap().notes.is_empty());
+        assert!(read(&fake, "plan").is_err());
+        write(&fake, "plan", "mine", None).unwrap();
+        assert_eq!(read(&main, "plan").unwrap().text, "theirs");
     }
 
     #[test]

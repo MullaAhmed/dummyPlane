@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::error::{AppError, AppResult};
+use crate::git::judged;
 use crate::repo::{self, LogEntry, RepoState};
 use crate::review::ChangedFile;
 
@@ -8,7 +9,7 @@ use crate::review::ChangedFile;
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> AppResult<T> {
-    tauri::async_runtime::spawn_blocking(work)
+    judged::blocking(work)
         .await
         .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
         .map_err(AppError::InvalidInput)

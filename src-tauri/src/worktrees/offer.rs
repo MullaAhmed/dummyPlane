@@ -202,7 +202,9 @@ pub(crate) fn main_has(root: &Path, main: &str, head: &str) -> Result<bool, Stri
         Some(0) => Ok(String::from_utf8_lossy(&merged.stdout).lines().next() == Some(&tree)),
         // A conflict: main does not have it as it is.
         Some(1) => Ok(false),
-        _ => Err("git could not compare it with main (git 2.38 or later can)".to_string()),
+        _ => Err(crate::git::lacks(&merged.stderr).unwrap_or_else(|| {
+            "git could not compare it with main (git 2.38 or later can)".to_string()
+        })),
     }
 }
 

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::error::{AppError, AppResult};
+use crate::git::judged;
 use crate::mission::{
     self, AgentBranch, Cleanup, HeldOpen, LandOutcome, Landing, Leftovers, LeftoversChosen, Made,
     MergeReport, Probe, ProbeAgent, Selection, SharedCommit, Worktree,
@@ -12,7 +13,7 @@ use crate::tickets::{self, ProjectChecks};
 async fn blocking<T: Send + 'static>(
     job: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> AppResult<T> {
-    tauri::async_runtime::spawn_blocking(job)
+    judged::blocking(job)
         .await
         .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
         .map_err(|err| {

@@ -2,7 +2,7 @@
 //! from the interface. Nothing outside the project is ever read or written,
 //! and never over what an agent wrote meanwhile.
 
-use crate::local_path;
+use crate::local_path::{self, look, plain};
 use crate::review::{self, MAX_FILES};
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hasher};
@@ -125,6 +125,11 @@ pub(crate) fn resolve(root: &Path, file: &str) -> Result<PathBuf, String> {
         return Err(refused(file));
     }
     let base = std::fs::canonicalize(root).map_err(|err| err.to_string())?;
+    // A link in a project of this PC's that leads to another machine is refused before that machine is asked.
+    let here = dunce::simplified(&base).join(file);
+    if here.to_str().and_then(plain).is_some() && look(&here).is_none() {
+        return Err(refused(file));
+    }
     let mut existing = base.join(file);
     let mut missing = Vec::new();
     // The closest ancestor that exists is where a new file would really land.
