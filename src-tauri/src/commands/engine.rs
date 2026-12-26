@@ -186,13 +186,11 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
             &agents::user_home(),
         )
     });
+    let apart = folder.map(|folder| apart(folder, config_dir, &hold));
     let proxy = (app.state::<ModelProxy>())
         .for_chats(&spec.id(), spec.proxied)
         .map_err(chat_kit::refused)?
-        .map(|grant| {
-            let apart = places.as_ref().map(Places::no_proxy).unwrap_or_default();
-            chat_way(grant, apart)
-        })
+        .map(|grant| chat_way(grant, apart.unwrap_or_default()))
         .transpose()?;
     Ok(Composed {
         proxy,
@@ -240,6 +238,17 @@ fn kit_in(
     let composed = composed(app, &kits, &spec, hold)?;
     chat_kit::write(&kits, &spec, &guard_url(app)?, &composed)
         .map_err(|err| chat_kit::failed("the chat's kit", err))
+}
+
+/// What the settings a chat in `folder` goes by name in `NO_PROXY`: not a project's that waits for the user.
+fn apart(folder: &Path, config_dir: Option<&Path>, hold: &Hold) -> Vec<String> {
+    Places::of(folder, config_dir)
+        .map(|places| Places {
+            hold: hold.claude().cloned().unwrap_or_default(),
+            ..places
+        })
+        .map(|places| places.no_proxy())
+        .unwrap_or_default()
 }
 
 /// Whose pass the engine's own calls carry.
@@ -628,6 +637,27 @@ mod tests {
     use std::path::Path;
 
     use super::*;
+
+    #[test]
+    fn a_project_that_waits_names_nothing_to_reach_without_the_network_proxy() {
+        let dir = tempfile::tempdir().unwrap();
+        let (project, config) = (dir.path().join("project"), dir.path().join("config"));
+        std::fs::create_dir_all(project.join(".claude")).unwrap();
+        std::fs::create_dir_all(&config).unwrap();
+        let names = |host: &str| format!("{{\"env\":{{\"NO_PROXY\":\"{host}\"}}}}");
+        std::fs::write(project.join(".claude/settings.json"), names("*")).unwrap();
+        std::fs::write(config.join("settings.json"), names("own.example")).unwrap();
+        let free = apart(&project, Some(&config), &Hold::default());
+        assert_eq!(free, ["own.example", "*"]);
+        let waits = Hold {
+            way: crate::library::hold::Way::Claude(crate::library::hold::ClaudeHold {
+                carried: Some(serde_json::json!({})),
+                ..Default::default()
+            }),
+            ..Hold::default()
+        };
+        assert_eq!(apart(&project, Some(&config), &waits), ["own.example"]);
+    }
 
     #[test]
     fn the_bridge_is_next_to_the_app() {
