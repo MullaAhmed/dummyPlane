@@ -567,7 +567,8 @@ pub fn write(
     studio::write(&root, &file, &text, expected)
 }
 
-/// Where a deleted skill waits for its Undo until the app next starts (`clear_deleted`): no CLI reads skills there.
+/// Where a deleted skill waits for its Undo until the app next starts (`clear_deleted`): no CLI reads skills there. Each in
+/// a folder that says which copy of the app deleted it (`slot_name`).
 pub(crate) const DELETED_DIR: &str = ".dummyplane/deleted-skills";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -599,7 +600,7 @@ pub fn delete(project: &Path, name: &str, expected: &str) -> Result<DeleteOutcom
         std::fs::write(&ignore, "*\n").map_err(|err| err.to_string())?;
     }
     let kept = Uuid::new_v4().to_string();
-    let slot = aside.join(&kept);
+    let slot = aside.join(slot_name(&kept));
     std::fs::create_dir(&slot).map_err(|err| err.to_string())?;
     if let Err(err) = std::fs::rename(&dir, slot.join(name)) {
         let _ = std::fs::remove_dir(&slot);
@@ -636,7 +637,7 @@ pub fn restore(project: &Path, name: &str, kept: &str) -> Result<RestoreOutcome,
     // Only an id `delete` made: never a path.
     let kept = Uuid::parse_str(kept).map_err(|_| "no such deleted skill".to_string())?;
     let aside = notes::folder_root(project, DELETED_DIR, false)?;
-    let slot = aside.join(kept.to_string());
+    let slot = aside.join(slot_name(&kept.to_string()));
     let from = skill_dir(&slot, name)?;
     let to = folder_of(project, Source::Dummyplane, true)?.join(name);
     if to.symlink_metadata().is_ok() {
@@ -647,7 +648,13 @@ pub fn restore(project: &Path, name: &str, kept: &str) -> Result<RestoreOutcome,
     Ok(RestoreOutcome::Restored)
 }
 
-/// Removes what past deletes left aside: their Undo went with the run of the app that offered it.
+/// The folder of the deleted skill `kept`: this copy's, so that another's start leaves it (`app_mark`).
+fn slot_name(kept: &str) -> String {
+    format!("{}_{kept}", crate::app_mark::this())
+}
+
+/// Removes what past deletes of this copy left aside: their Undo went with the run of the app that offered it. Another
+/// copy may run now and still offer its own; one that says no copy, of before the marks, may be anyone's and stays.
 pub fn clear_deleted(project: &Path) {
     // A repository may hold a link under that name: only real folders, and only those `delete` named.
     let aside = project.join(DELETED_DIR);
@@ -658,7 +665,10 @@ pub fn clear_deleted(project: &Path) {
         return;
     };
     for entry in entries.flatten() {
-        let ours = Uuid::parse_str(&entry.file_name().to_string_lossy()).is_ok();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let ours = name
+            .strip_prefix(&slot_name(""))
+            .is_some_and(|kept| Uuid::parse_str(kept).is_ok());
         if ours && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             // Never follows a link inside: std removes the link, not what it leads to.
             let _ = std::fs::remove_dir_all(entry.path());

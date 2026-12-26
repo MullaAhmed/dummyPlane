@@ -1,5 +1,6 @@
 mod accounts;
 mod agents;
+mod app_mark;
 mod background;
 mod browser;
 mod chat_client;
@@ -93,7 +94,9 @@ pub fn run() {
             background::on_window_event(window, event);
         })
         .setup(|app| {
-            // Which copy of the app this is: what its worktrees are marked with, to be told from another's.
+            // Which copy of the app this is: what it leaves beside another's is marked with it, its worktrees with its
+            // data folder. Before anything is swept.
+            app_mark::we_are(&app.config().identifier);
             worktrees::safe::we_are(app.path().app_data_dir()?.to_string_lossy().into_owned());
             // Before the window, whose page asks for the engine as soon as it loads.
             app.manage(commands::engine::depot(app.handle())?);
