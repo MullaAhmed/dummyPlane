@@ -466,11 +466,15 @@ pub fn root(dir: &Path) -> Result<PathBuf, String> {
 
 /// A file of `root`, never outside it; its first `MAX_BYTES` only.
 pub fn read_file(root: &Path, file: &str) -> Result<FileText, String> {
-    let path = inside(root, file)?;
-    let size = std::fs::metadata(&path)
+    read_text(&inside(root, file)?)
+}
+
+/// The start of the file at `path`, which the caller judged.
+pub(crate) fn read_text(path: &Path) -> Result<FileText, String> {
+    let size = std::fs::metadata(path)
         .map_err(|err| err.to_string())?
         .len();
-    let mut bytes = read_start(&path).map_err(|err| err.to_string())?;
+    let mut bytes = read_start(path).map_err(|err| err.to_string())?;
     let truncated = bytes.len() > MAX_BYTES;
     bytes.truncate(MAX_BYTES);
     let text = (!is_binary(&bytes)).then(|| {

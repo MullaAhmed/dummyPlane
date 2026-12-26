@@ -38,6 +38,11 @@ pub fn is_network(text: &str) -> bool {
 /// The real place of `path`, which is there. Each link on the way is read and judged before it is followed: one that
 /// leads to another machine is not.
 pub fn real(path: &Path) -> Option<PathBuf> {
+    look(path)?
+}
+
+/// As `real`, for what may not be there: `Some(None)` when nothing is, None when it may not be looked at.
+pub fn look(path: &Path) -> Option<Option<PathBuf>> {
     let mut at = PathBuf::new();
     let mut left: Vec<OsString> = Vec::new();
     go(&mut at, &mut left, path)?;
@@ -48,7 +53,12 @@ pub fn real(path: &Path) -> Option<PathBuf> {
             continue;
         }
         let next = at.join(&name);
-        if !next.symlink_metadata().ok()?.is_symlink() {
+        let meta = match next.symlink_metadata() {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Some(None),
+            Err(_) => return None,
+        };
+        if !meta.is_symlink() {
             at = next;
             continue;
         }
@@ -60,7 +70,7 @@ pub fn real(path: &Path) -> Option<PathBuf> {
         go(&mut at, &mut left, dunce::simplified(&target))?;
     }
     // No link is left on it: this only gives each name as it is written on the disk.
-    dunce::canonicalize(at).ok()
+    dunce::canonicalize(at).ok().map(Some)
 }
 
 /// From `at`, `path` is next: its names go on `left`, the first one last. None when it leads off this PC's drives.
@@ -166,6 +176,8 @@ mod tests {
         assert_eq!(real(&base.join("two/deep/a.txt")), there);
         assert!(is_file(&base.join("two/deep/a.txt")) && !is_file(&base.join("two")));
         assert_eq!(real(&base.join("two/gone")), None);
+        assert_eq!(look(&base.join("two/gone/a.txt")), Some(None));
+        assert_eq!(look(Path::new("//dp-none.invalid/x")), None);
         assert_eq!(real(Path::new("two")), None);
         // One that leads to itself.
         link(&base.join("round"), &base.join("round"));

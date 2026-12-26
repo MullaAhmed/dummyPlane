@@ -1,53 +1,99 @@
-//! The repository a browser's folder is in, judged before git looks at it. Git finds the repository itself, and it may
-//! stand above the project (a folder of a larger one) or say that its files are elsewhere (`core.worktree`). A browser
-//! gets the files of the known projects alone, and nothing of a repository that names another machine: to look there
-//! would already send it the person's Windows login.
+//! The repository a browser's folder is in, judged before git looks at it. Left to itself git finds the repository on its
+//! own, and it may stand above the project (a folder of a larger one) or say that its files are elsewhere
+//! (`core.worktree`). So git is told instead (`git::judged`): its folder, the one its worktrees share, and where its files
+//! start, all three as judged here, once for each call. A browser gets the files of the known projects alone, and nothing
+//! of a repository that names another machine: to look there would already send it the person's Windows login. What cannot
+//! be read with certainty is refused.
 
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use super::CallError;
+use super::config_text::entries;
 use super::places::{Known, Place, is_shut, outside, parts};
-use crate::local_path::{is_network, real};
+use crate::git::judged::{Judge, Spot, judged};
+use crate::local_path::{is_network, look, real};
 use crate::repo::RepoState;
-use crate::review::{self, ChangedFile, Changes, FileList};
+use crate::review::{self, ChangedFile, Changes, FileList, FileText};
+use crate::sync::lock;
 
 /// A git file read by hand: its first bytes.
 const FILE_MOST: u64 = 1024 * 1024;
 /// Config files that include one another, as deep as git goes.
 const INCLUDES_MOST: usize = 10;
+/// Object folders that name one another (`objects/info/alternates`), as deep as git goes.
+const ALTERNATES_DEEP: usize = 5;
+
+/// What git may be told in one call: each repository is judged once, and stays as it was judged to the call's end.
+struct Bench {
+    known: Known,
+    seen: Mutex<HashMap<Vec<String>, Result<Arc<Spot>, String>>>,
+}
+
+impl Judge for Bench {
+    fn spot(&self, dir: &Path) -> Result<Arc<Spot>, String> {
+        let mut seen = lock(&self.seen);
+        let names = parts(dir);
+        if let Some(judged) = seen.get(&names) {
+            return judged.clone();
+        }
+        let judged = self
+            .known
+            .open_path(dir)
+            .and_then(|dir| find(&self.known, Path::new(&dir)))
+            // Above a project stands only the one the call is about, whose answers are cut to the project's part.
+            .and_then(|spot| match self.known.holds(&spot.root) {
+                true => Ok(spot),
+                false => Err(outside()),
+            })
+            .map(Arc::new)
+            .map_err(|err| err.message);
+        if let Ok(spot) = &judged {
+            // Work in a repository goes on from its root, which may be above the project.
+            seen.entry(parts(&spot.root))
+                .or_insert_with(|| judged.clone());
+        }
+        seen.insert(names, judged.clone());
+        judged
+    }
+}
 
 pub struct Repo {
     known: Known,
     /// The folder the browser named.
     pub dir: String,
-    /// Where the repository's files start; none outside a repository.
-    root: Option<PathBuf>,
+    bench: Arc<Bench>,
+    /// Where the repository's files start.
+    root: PathBuf,
     /// The projects' own parts of it, from its root; none when it is all theirs.
     own: Option<Vec<Vec<String>>>,
 }
 
 impl Repo {
-    /// Off the async runtime: it reads the disk, and may ask git.
+    /// Off the async runtime: it reads the disk.
     pub fn of(known: Known, place: &Place) -> Result<Self, CallError> {
         let dir = known.open(place)?;
-        let root = root_of(Path::new(&dir))?;
-        let mut own = None;
-        if let Some(root) = &root
-            && !known.holds(root)
-        {
-            let top = parts(root);
-            if !parts(Path::new(&dir)).starts_with(&top) {
-                return Err(outside());
-            }
-            own = Some(known.below(&top));
-        }
+        let spot = Arc::new(find(&known, Path::new(&dir))?);
+        let root = spot.root.clone();
+        let own = (!known.holds(&root)).then(|| known.below(&parts(&root)));
+        let seen = [Path::new(&dir), &root].map(|at| (parts(at), Ok(spot.clone())));
         Ok(Self {
+            bench: Arc::new(Bench {
+                known: known.clone(),
+                seen: Mutex::new(HashMap::from(seen)),
+            }),
             known,
             dir,
             root,
             own,
         })
+    }
+
+    /// `work`, whose git is told where to run: here as it was judged, and in another folder once that one is judged too.
+    pub async fn run<F: Future>(&self, work: F) -> F::Output {
+        judged(self.bench.clone(), work).await
     }
 
     /// Whether a browser hears of `path`, a file by its path from the root.
@@ -64,14 +110,20 @@ impl Repo {
         self.keeps(&file.path) && file.old_path.as_deref().is_none_or(|old| self.keeps(old))
     }
 
-    /// A file to be read from the disk: its real place is judged too.
-    pub fn file(&self, path: &str) -> Result<(), CallError> {
-        let root = self.root.as_ref().ok_or_else(outside)?;
+    /// The real place of a file to be read from the disk, judged too.
+    fn file(&self, path: &str) -> Result<PathBuf, CallError> {
         review::relative(path).map_err(|_| outside())?;
         if !self.keeps(path) {
             return Err(outside());
         }
-        self.known.open_path(&root.join(path)).map(|_| ())
+        self.known
+            .open_path(&self.root.join(path))
+            .map(PathBuf::from)
+    }
+
+    /// Off the async runtime. The place that was judged is the one that is read: nothing looks for it again.
+    pub fn read(&self, path: &str) -> Result<FileText, CallError> {
+        review::read_text(&self.file(path)?).map_err(CallError::text)
     }
 
     /// A change to be shown: one of a file that is gone from the disk too.
@@ -113,16 +165,15 @@ pub fn names(path: &str) -> Vec<String> {
         .collect()
 }
 
-/// Where the files of the repository around `dir` start, git asked only where its own files say more than their place.
-fn root_of(dir: &Path) -> Result<Option<PathBuf>, CallError> {
-    let mut asks = false;
+/// The repository around `dir`, a real place. A folder in none gets the places one of its own would have: git finds nothing
+/// there and says so, and goes on up to no other.
+fn find(known: &Known, dir: &Path) -> Result<Spot, CallError> {
     for folder in dir.ancestors() {
         let dot = folder.join(".git");
         if dot.symlink_metadata().is_err() {
-            // A bare repository's folder, which git takes as it stands.
+            // A bare repository's folder, which has no files to show.
             if is_git_folder(folder) {
-                scan(folder)?;
-                return ask(dir);
+                return Err(outside());
             }
             continue;
         }
@@ -131,33 +182,21 @@ fn root_of(dir: &Path) -> Result<Option<PathBuf>, CallError> {
             there
         } else {
             let text = read(&there)?;
-            let named = text.trim().strip_prefix("gitdir:").ok_or_else(outside)?;
-            follow(folder, named.trim())?
+            let named = text.trim_end().strip_prefix("gitdir: ");
+            follow(folder, named.ok_or_else(outside)?)?
         };
-        let moved = scan(&git)?;
+        // Git would pass over it, and take a repository further up.
         if !is_git_folder(&git) {
-            // Git may pass over it and go on up: what it finds is asked once all of them are judged.
-            asks = true;
-            continue;
+            return Err(outside());
         }
-        return if moved || asks {
-            ask(dir)
-        } else {
-            real(folder).map(Some).ok_or_else(outside)
-        };
+        return spot(known, folder, git);
     }
-    if asks { ask(dir) } else { Ok(None) }
-}
-
-/// Git's own word for it, judged as a place before it is looked at.
-fn ask(dir: &Path) -> Result<Option<PathBuf>, CallError> {
-    let Ok(root) = review::root(dir) else {
-        return Ok(None);
-    };
-    if is_network(&root.to_string_lossy()) {
-        return Err(outside());
-    }
-    real(&root).map(Some).ok_or_else(outside)
+    let git = dir.join(".git");
+    Ok(Spot {
+        common: git.clone(),
+        git,
+        root: dir.to_path_buf(),
+    })
 }
 
 fn is_git_folder(folder: &Path) -> bool {
@@ -165,27 +204,89 @@ fn is_git_folder(folder: &Path) -> bool {
     has("HEAD") && (has("commondir") || (has("objects") && has("refs")))
 }
 
-/// Reads what a git folder points to; whether it says where its files are. An error when any of it is on another machine.
-fn scan(git: &Path) -> Result<bool, CallError> {
-    let mut folders = vec![git.to_path_buf()];
-    if let Some(common) = read_there(&git.join("commondir"))? {
-        folders.push(follow(git, common.trim())?);
+/// The repository whose files start at `folder` and whose git folder is `git`, when all it points to is on this PC, and it
+/// is this folder's own: another's, named here, would show what was committed there.
+fn spot(known: &Known, folder: &Path, git: PathBuf) -> Result<Spot, CallError> {
+    let common = match read_there(&git.join("commondir"))? {
+        Some(named) => follow(&git, named.trim_end())?,
+        None => git.clone(),
+    };
+    let linked = common != git;
+    // A linked worktree's is `worktrees/<name>` in the one it shares, and names the worktree in turn.
+    if linked && git.parent().and_then(Path::parent) != Some(&common) {
+        return Err(outside());
     }
-    let mut moved = false;
-    for folder in folders {
-        for name in ["config", "config.worktree"] {
-            moved |= config(&folder.join(name), 0)?;
-        }
-        let alternates = folder.join("objects/info/alternates");
-        let named = read_there(&alternates)?.unwrap_or_default();
-        if named.lines().any(is_network) {
-            return Err(outside());
+    let mut names_it = false;
+    if linked && let Some(back) = read_there(&git.join("gitdir"))? {
+        names_it =
+            follow(&git, back.trim_end())? == real(&folder.join(".git")).ok_or_else(outside)?;
+    }
+    let mut own = config(&git.join("config.worktree"))?;
+    if linked {
+        config(&common.join("config"))?;
+        config(&common.join("config.worktree"))?;
+    } else {
+        own.extend(config(&git.join("config"))?);
+    }
+    for (key, value) in own {
+        match key {
+            // A submodule's says where its files are: here, or it is another's.
+            Key::Files => {
+                if follow(&git, &value)? != folder {
+                    return Err(outside());
+                }
+                names_it = true;
+            }
+            // It has no files, whatever stands around it.
+            Key::Bare => {
+                if !linked && !["false", "no", "off", "0"].contains(&value.as_str()) {
+                    return Err(outside());
+                }
+            }
         }
     }
-    Ok(moved)
+    if !names_it && git != folder.join(".git") && !known.holds(&common) {
+        return Err(outside());
+    }
+    alternates(&common.join("objects"), 0, &mut HashSet::new())?;
+    // The other worktrees' places: git looks whether they are there when it lists them.
+    if let Some(all) = look(&common.join("worktrees")).ok_or_else(outside)? {
+        for one in std::fs::read_dir(all).map_err(|_| outside())?.flatten() {
+            let place = read_there(&one.path().join("gitdir"))?;
+            if place.is_some_and(|place| is_network(&place)) {
+                return Err(outside());
+            }
+        }
+    }
+    Ok(Spot {
+        git,
+        common,
+        root: folder.to_path_buf(),
+    })
 }
 
-/// The path `named` in `folder`, when it is on this PC.
+/// Refuses object folders on another machine, `objects` itself or one it borrows from, or one of theirs in turn. Git also
+/// takes a name in quotes, with escapes: git itself writes none, so a quoted one is refused.
+fn alternates(objects: &Path, deep: usize, seen: &mut HashSet<PathBuf>) -> Result<(), CallError> {
+    let objects = real(objects).ok_or_else(outside)?;
+    if !seen.insert(objects.clone()) {
+        return Ok(());
+    }
+    let named = read_there(&objects.join("info/alternates"))?.unwrap_or_default();
+    for line in named.split('\n').filter(|line| !line.is_empty()) {
+        if line.starts_with('#') {
+            continue;
+        }
+        if deep == ALTERNATES_DEEP || line.starts_with('"') {
+            return Err(outside());
+        }
+        // Windows drops spaces and a carriage return at a name's end, or refuses it: as git would find it, or not at all.
+        alternates(&follow(&objects, line.trim_end())?, deep + 1, seen)?;
+    }
+    Ok(())
+}
+
+/// The path `named` in `folder`, when it is there and on this PC.
 fn follow(folder: &Path, named: &str) -> Result<PathBuf, CallError> {
     if is_network(named) {
         return Err(outside());
@@ -207,59 +308,67 @@ fn read(file: &Path) -> Result<String, CallError> {
 
 /// As `read`; none when there is no such file.
 fn read_there(file: &Path) -> Result<Option<String>, CallError> {
-    if file.symlink_metadata().is_err() {
-        return Ok(None);
-    }
-    read(&real(file).ok_or_else(outside)?).map(Some)
+    let there = look(file).ok_or_else(outside)?;
+    there.map(|file| read(&file)).transpose()
 }
 
-/// Whether a config, with those it includes, says where the files are (`core.worktree`). An error when one of its values is
-/// a path on another machine: git may open any of them as it reads (an ignore list, a mail map). The address of a remote
-/// is none of those.
-fn config(file: &Path, depth: usize) -> Result<bool, CallError> {
+/// What a config says of where the files are.
+enum Key {
+    /// `core.worktree`.
+    Files,
+    /// `core.bare`.
+    Bare,
+}
+
+/// What a config says of where the files are, and nothing more of it. An error when one of its values, or of those it
+/// includes, is a path on another machine: git may open any of them as it reads (an ignore list, a mail map). The address of
+/// a remote is none of those.
+fn config(file: &Path) -> Result<Vec<(Key, String)>, CallError> {
+    let mut found = Vec::new();
+    for entry in config_at(file, 0)? {
+        // Without a value it is true.
+        let value = entry.value.unwrap_or_else(|| "true".into());
+        match (entry.section.as_str(), entry.key.as_str()) {
+            ("core", "worktree") => found.push((Key::Files, value)),
+            ("core", "bare") => found.push((Key::Bare, value.to_lowercase())),
+            _ => {}
+        }
+    }
+    Ok(found)
+}
+
+/// The entries of `file` itself, those it includes judged and left out: git takes neither key from them.
+fn config_at(file: &Path, deep: usize) -> Result<Vec<super::config_text::Entry>, CallError> {
     let Some(text) = read_there(file)? else {
-        return Ok(false);
+        return Ok(Vec::new());
     };
-    if depth > INCLUDES_MOST {
+    if deep > INCLUDES_MOST {
         return Err(outside());
     }
-    let text = text.replace("\r\n", "\n").replace("\\\n", "");
-    let mut section = String::new();
-    let mut moved = false;
-    for line in text.lines() {
-        let mut line = line.trim();
-        if line.starts_with('[') {
-            // A key may follow its section on the same line; a `]` in a quoted name is not its end.
-            let mut quoted = false;
-            let end = line.char_indices().find(|(at, c)| {
-                quoted ^= *c == '"' && !line[..*at].ends_with('\\');
-                *c == ']' && !quoted
-            });
-            let end = end.map_or(line.len(), |(at, _)| at + 1);
-            section = line[..end].to_lowercase();
-            line = line[end..].trim();
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        let key = key.trim().to_lowercase();
-        let address = ["url", "pushurl", "insteadof", "pushinsteadof"].contains(&key.as_str());
-        if !address && is_network(value) {
+    let all = entries(&text).ok_or_else(outside)?;
+    for entry in &all {
+        let Some(value) = &entry.value else { continue };
+        let address = ["url", "pushurl", "insteadof", "pushinsteadof"];
+        if !address.contains(&entry.key.as_str()) && is_network(value) {
             return Err(outside());
         }
-        moved |= key == "worktree";
-        if key == "path" && section.starts_with("[include") {
-            let named = value.replace('"', "").replace("\\\\", "\\");
-            let named = named.split(['#', ';']).next().unwrap_or_default().trim();
-            let included = match named.strip_prefix("~/") {
+        // Whatever its condition: it may hold on the next call.
+        if entry.key == "path" && entry.section.starts_with("include") {
+            let included = match value.strip_prefix("~/") {
                 Some(rest) => crate::commands::agents::user_home().join(rest),
-                None => file.parent().unwrap_or(file).join(named),
+                // Another person's home, or git's own folder.
+                None if value.starts_with(['~', '%']) => return Err(outside()),
+                None => file.parent().unwrap_or(file).join(value),
             };
-            moved |= config(&included, depth + 1)?;
+            config_at(&included, deep + 1)?;
         }
     }
-    Ok(moved)
+    Ok(all)
 }
+
+#[cfg(test)]
+#[path = "repos_tests.rs"]
+mod judged_tests;
 
 #[cfg(test)]
 mod tests {
@@ -268,7 +377,7 @@ mod tests {
     use super::*;
     use crate::db::{Db, projects};
 
-    fn sh(dir: &Path, args: &[&str]) {
+    pub(super) fn sh(dir: &Path, args: &[&str]) {
         let done = Command::new("git").arg("-C").arg(dir).args(args).output();
         let done = done.unwrap();
         assert!(
@@ -278,12 +387,12 @@ mod tests {
         );
     }
 
-    fn put(file: &Path, text: &str) {
+    pub(super) fn put(file: &Path, text: &str) {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, text).unwrap();
     }
 
-    fn repository(at: &Path) {
+    pub(super) fn repository(at: &Path) {
         put(&at.join("a.txt"), "one\n");
         sh(at, &["init", "-q", "-b", "main"]);
         for (key, value) in [
@@ -298,19 +407,19 @@ mod tests {
         sh(at, &["commit", "-q", "-m", "first"]);
     }
 
-    fn known(project: &Path) -> Known {
+    pub(super) fn known(project: &Path) -> Known {
         let db = Db::open_in_memory().unwrap();
         db.with(|conn| projects::create(conn, &project.to_string_lossy()))
             .unwrap();
         Known::of(&db).unwrap()
     }
 
-    fn at(known: &Known, folder: &Path) -> Result<Repo, String> {
+    pub(super) fn at(known: &Known, folder: &Path) -> Result<Repo, String> {
         let place = serde_json::from_value(serde_json::json!(folder.to_string_lossy())).unwrap();
         Repo::of(known.clone(), &place).map_err(|err| err.kind.to_string())
     }
 
-    fn change(path: &str, status: &str) -> ChangedFile {
+    pub(super) fn change(path: &str, status: &str) -> ChangedFile {
         ChangedFile {
             path: path.into(),
             old_path: None,

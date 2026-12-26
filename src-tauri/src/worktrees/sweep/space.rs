@@ -67,9 +67,9 @@ pub fn size_of(root: &Path, path: &Path, fresh: bool) -> Size {
     }
     let until = Instant::now() + SIZING;
     let (bytes, cut) = size(path, until);
-    let build_entries = unsaved(root, path)
-        .map(|found| found.rebuildable)
-        .unwrap_or_default();
+    let read = unsaved(root, path);
+    let whole = read.is_ok();
+    let build_entries = read.map(|found| found.rebuildable).unwrap_or_default();
     let (take, stay) = super::auto_build(path, &build_entries);
     let mut build_cut = false;
     let mut sum = |entries: &[String]| {
@@ -89,7 +89,10 @@ pub fn size_of(root: &Path, path: &Path, fresh: bool) -> Size {
         kept_build,
         at_least: cut || build_cut,
     };
-    crate::sync::lock(&SIZES).insert(key(path), (Instant::now(), found));
+    // One git did not answer for (a browser's call, about a worktree it may not see) is not kept for the window.
+    if whole || crate::git::judged::current().is_none() {
+        crate::sync::lock(&SIZES).insert(key(path), (Instant::now(), found));
+    }
     found
 }
 
