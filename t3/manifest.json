@@ -4048,6 +4048,30 @@
     "apps/web/src/components/preview/PreviewPanel.tsx": {
       "upstreamBlob": "c1c69d941cceea8fe0a40c62a5d00dddac0f00ea",
       "why": "while dummyPlane's own browser is on (Windows), the right panel keeps T3's place, width, edge and close button and holds an empty slot the app lays its own browser over (t3/panelSlot.ts, src/chat/client/FramedBrowser.tsx): one browser, no engine tab behind it"
+    },
+    "apps/web/src/components/promptLinks/copyPromptLink.ts": {
+      "upstreamBlob": "913ec68e0679b930357dd76d9a4682da8efaddd1",
+      "why": "no prompt link (T3's site opens it): 'Copy prompt link' is gone from under a message and from the command palette"
+    },
+    "apps/web/src/components/settings/pairingUrls.ts": {
+      "upstreamBlob": "97e55355d1b27e23f319a9fa1d710cab79118ed8",
+      "why": "no pairing link through T3's hosted app: the server's own is given"
+    },
+    "apps/web/src/components/settings/MultipleAccountsNote.tsx": {
+      "upstreamBlob": "aad091562f0a69aa33de55602be91ea07b71b908",
+      "why": "no link to T3's FAQ"
+    },
+    "apps/web/src/components/GitHubStarPrompt.tsx": {
+      "upstreamBlob": "7c2f05cd0fc41d0cbca4e6d3385651604d6d8258",
+      "why": "never asks for a star on T3's repository"
+    },
+    "apps/web/src/components/InstallT3Commands.tsx": {
+      "upstreamBlob": "0206f22c3b83f4a4b665bd5a12f85cb6aca7e186",
+      "why": "no T3 installer command"
+    },
+    "packages/shared/src/threadLinks.ts": {
+      "upstreamBlob": "f411307c1119d19400520607bb4dd2776d6ae81a",
+      "why": "thread links are written as dummyplane://open/threads/... (t3/links.mjs); those of T3's hosted app are still read"
     }
   },
   "patches": {
@@ -4374,6 +4398,40 @@
         [
           "          <ReadAloudBar />\n",
           "          <ReadAloudBar />\n          {showComposerTopDrawer || pendingApprovals.length > 0 ? null : <DpAskedCard threadRef={routeThreadRef} />}\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/SettingsPanels.tsx": {
+      "upstreamBlob": "f6fa7382496c2198b297e319886bf4a08970eb92",
+      "why": "no T3 privacy policy (its site; dummyPlane sends T3 no usage data)",
+      "edits": [
+        [
+          "        <SettingsRow\n          {...setting(\"privacy-policy\")}\n          description={\n            telemetryOff === undefined\n              ? gt`How we handle your data, including the pseudonymous product usage data T3 Code collects.`\n              : gt`How we handle your data. ${{ telemetryOff }}`\n          }\n          control={\n            <Button\n              render={<a href={PRIVACY_POLICY_URL} target=\"_blank\" rel=\"noreferrer noopener\" />}\n              size=\"sm\"\n              variant=\"outline\"\n            >\n              <T>View policy</T>\n            </Button>\n          }\n        />\n",
+          ""
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/settingsSearch.ts": {
+      "upstreamBlob": "f0605f10dbdab288d760502ffee50ec20c82ed1d",
+      "why": "the privacy policy's row is gone (SettingsPanels.tsx), so the search does not name it",
+      "edits": [
+        [
+          "    id: \"privacy-policy\",\n",
+          "    id: \"privacy-policy\",\n    releaseChannelOnly: true,\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/workflows/WorkflowInbox.tsx": {
+      "upstreamBlob": "0f19cd223321b9ca23f99a6cc9148d4675defba0",
+      "why": "no link to T3's guide",
+      "edits": [
+        [
+          "const WORKFLOWS_GUIDE_URL = \"https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md\";\n",
+          ""
+        ],
+        [
+          "{\" \"}\n              <a\n                href={WORKFLOWS_GUIDE_URL}\n                target=\"_blank\"\n                rel=\"noreferrer\"\n                className=\"underline underline-offset-2 hover:text-foreground\"\n              >\n                Read the guide\n              </a>",
+          ""
         ]
       ]
     }

@@ -421,8 +421,8 @@ export const CURRENT: readonly Command[] = [
       if (text !== null) pasteIntoTerminal(terminalId(ctx), text);
     },
   }),
-  // Its dummyplane:// address, which an agent reads with read_node (the header's ⋯ has the same). A chat's is T3's own
-  // link to its thread (src/links): it opens it in dummyPlane and in T3 Code, and read_node takes it as well.
+  // Its dummyplane:// address, which an agent reads with read_node (the header's ⋯ has the same). A chat's is the
+  // link to its thread (src/links): it opens it in dummyPlane, and read_node takes it as well.
   command("terminal.copyLink", {
     icon: "copyLink",
     section: terminalSection,

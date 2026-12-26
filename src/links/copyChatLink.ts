@@ -5,14 +5,14 @@ import { toastError } from "@/lib/errorToast";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { linkMessages } from "./messages";
 import { engineEnvironmentId } from "./resolve";
-import { t3ThreadLink } from "./t3Link";
+import { threadLink } from "./t3Link";
 
 /** The thread of chat card `nodeId`, if it is a chat that has one. */
 export const threadOfCard = (nodeId: string): string | undefined => terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId || undefined;
 
 /**
- * A chat's "Copy link": T3's own form (`https://app.t3.codes/threads/<environment>/<thread>`), so a link copied here and
- * one copied in T3 Code are the same; pasted in dummyPlane it opens this chat, and read_node and link_agent take it.
+ * A chat's "Copy link": dummyPlane's own (`dummyplane://open/threads/<environment>/<thread>`), the same as the Chat
+ * view's; never one to T3's site (the user, 2026-12-26). Pasted in dummyPlane it opens this chat, and read_node and link_agent take it.
  */
 export async function copyChatLink(nodeId: string): Promise<void> {
   const m = messages(linkMessages).copy;
@@ -21,7 +21,7 @@ export async function copyChatLink(nodeId: string): Promise<void> {
   try {
     const environmentId = await engineEnvironmentId(await connected(20_000));
     if (!environmentId) throw new Error(messages(linkMessages).noEngine);
-    await navigator.clipboard.writeText(t3ThreadLink({ environmentId, threadId }));
+    await navigator.clipboard.writeText(threadLink({ environmentId, threadId }));
     toast.success(m.copied, { description: m.copiedNext });
   } catch (error) {
     toastError(m.failed, { error });
