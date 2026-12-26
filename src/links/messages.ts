@@ -4,7 +4,7 @@ import { defineMessages } from "@/i18n";
 export const linkMessages = defineMessages({
   openFailed: "Could not open this link",
   notALink: "This is not a thread link",
-  notALinkNext: "A thread link looks like https://app.t3.codes/threads/…",
+  notALinkNext: "A thread link looks like dummyplane://open/threads/…",
   noCanvas: "Open a project's canvas first",
   /** Our engine's own thread, but the engine is not reached. */
   noEngine: "The engine could not be reached, so dummyPlane cannot tell whose thread this is",
@@ -52,7 +52,7 @@ export const linkMessages = defineMessages({
     t3: "Copy link",
     dummyPlane: "Copy link for agents",
     copied: "Link copied",
-    copiedNext: "It opens this chat in dummyPlane, and in T3 Code where this engine is reached",
+    copiedNext: "It opens this chat in dummyPlane",
     noThread: "This chat has no thread yet",
     failed: "Could not copy the link",
   },

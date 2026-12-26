@@ -15,6 +15,7 @@ Ours lives beside it: settings, build overrides, slots, and 15 patches at most.
 | `sync.mjs` | Copies the client's source from the pinned commit into `vendor/t3code/` (untracked) | ours |
 | `manifest.json` | `upstream`: every vendored file and its git blob hash. `overrides`, `patches`: ours, each with the upstream blob it was written against | `sync.mjs` writes `upstream`; the rest by hand |
 | `rpc-tags.json` | Every WebSocket RPC method and every `orchestration.dispatchCommand` type of the pinned contracts | `sync.mjs` |
+| `links.mjs` | T3's addresses the build rewrites in the bundle, and the rule its brand scan fails on: no link of ours leads to T3's sites | ours |
 | `gate.json` | The class of each of them for the proxy: `pass`, `gate` or `refuse` | by hand, on every update |
 | `vite.config.ts` | Our build config laid over T3's own (`apps/web/vite.config.ts`, untouched): overrides, licences, cloud off, output | ours |
 | `build.mjs` | Sync if needed, install with T3's pnpm and lockfile, build into `src-tauri/chat-client/` (untracked) | ours |
@@ -198,6 +199,11 @@ rule (`src/engine/browser/sleepRule.ts`, imported as `dp:sleep`): closed as T3 c
 woken where it stood, at the same address, size and profile (T3's `reopenClosedView`). Never a still page, one typed
 into, nor one an agent drives. The code is in the `ChatBannerLane.tsx` override; the `ServerBrowserSurface.tsx` patch
 tells it what it sees. Measured on a scratch engine: 0.83 cores for a hidden moving tab before, 0 asleep.
+
+No link of the client leads to T3's sites (`t3/links.mjs`): a thread's link is `dummyplane://open/threads/<environment>/<thread>`,
+here as on the canvas (`src/links/t3Link.ts`), and the links older messages hold to T3's hosted app still open. What
+only T3's site does is not shown: prompt links, pairing through its hosted app, its star prompt, its privacy policy.
+The brand scan fails the build on any other address of T3's a new release brings: hide it, or list it there.
 
 ### What the client still lacks
 

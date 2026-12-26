@@ -8,7 +8,8 @@
  * - `https://app.t3.codes/threads/<environmentId>/<threadId>`: the link T3's "Copy link" gives;
  * - `http(s)://<host>:<port>/<environmentId>/<threadId>`: a page a T3 server serves itself;
  * - `…/linked/<viaEnvironmentId>/<environmentId>/<threadId>`: a thread of a linked environment, reached through another;
- * - `dummyplane://open?url=<one of those>`: the same, handed over from outside (the browser extension, Windows).
+ * - `dummyplane://open/threads/<environmentId>/<threadId>`: dummyPlane's own, the one every "Copy link" gives;
+ * - `dummyplane://open?url=<one of T3's>`: the same, handed over from outside (the browser extension, Windows).
  */
 
 /** A thread named by a link: the T3 environment (one per engine home) and the thread in it. */
@@ -82,12 +83,18 @@ export function parseT3Link(text: string): T3ThreadRef | null {
   return null;
 }
 
-/** A link from outside: `dummyplane://open?url=<T3 link>`. Every other parameter is ignored; nested hand-offs are refused. */
+/** dummyPlane's own link: `dummyplane://open/threads/<environmentId>/<threadId>`; nothing after it is read. */
+function parseOwnLink(url: URL): T3ThreadRef | null {
+  const parts = segmentsOf(url);
+  return parts?.length === 3 && parts[0] === "threads" ? refOf(parts[1], parts[2]) : null;
+}
+
+/** A link from outside: dummyPlane's own, or `dummyplane://open?url=<T3 link>`. Every other parameter is ignored; nested hand-offs are refused. */
 export function parseOpenLink(text: string): T3ThreadRef | null {
   const url = urlOf(text.trim(), ["dummyplane:"]);
   // `dummyplane://open?…` parses with host "open" in WHATWG URLs; some programs drop the slashes.
   if (!url || !(url.host === "open" || (url.host === "" && url.pathname.replace(/^\/+/, "") === "open"))) return null;
-  if (url.host === "open" && url.pathname !== "" && url.pathname !== "/") return null;
+  if (url.host === "open" && url.pathname !== "" && url.pathname !== "/") return parseOwnLink(url);
   const inner = url.searchParams.getAll("url");
   if (inner.length !== 1) return null;
   return parseT3Link(inner[0]!);
@@ -106,7 +113,11 @@ export function findT3Link(text: string): { link: string; ref: T3ThreadRef } | n
   return null;
 }
 
-/** The link T3's own "Copy link" gives: it opens the same thread in T3 Code, and in dummyPlane. */
+/** The link dummyPlane gives for a thread, here and in the Chat view (t3/links.mjs): never one to T3's site. */
+export const threadLink = ({ environmentId, threadId }: T3ThreadRef): string =>
+  `dummyplane://open/threads/${environmentId}/${encodeURIComponent(threadId).replace(/%3A/g, ":")}`;
+
+/** T3's own form of it, which `openLinkOf` hands over; never given to the person. */
 export const t3ThreadLink = ({ environmentId, threadId }: T3ThreadRef): string =>
   `https://${T3_APP_HOST}/threads/${environmentId}/${encodeURIComponent(threadId).replace(/%3A/g, ":")}`;
 
