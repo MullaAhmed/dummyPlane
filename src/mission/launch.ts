@@ -152,7 +152,7 @@ export function restartIn(nodeId: string, cwd: string, model?: string, permissio
  */
 async function moveChat(nodeId: string, payload: TerminalPayload, cwd: string, model?: string, permission?: Permission, addDirs?: string[], mode?: ChatMode): Promise<void> {
   const own = payload.engine!;
-  const engine = { threadId: crypto.randomUUID(), model: model || own.model, mode: mode ?? (permission ? missionMode(permission) : (own.mode ?? "auto")), ...(own.effort ? { effort: own.effort } : {}) };
+  const engine = { threadId: crypto.randomUUID(), model: model || own.model, mode: mode ?? (permission ? missionMode(permission) : (own.mode ?? "asks")), ...(own.effort ? { effort: own.effort } : {}) };
   stopAgent(nodeId);
   nodesStore.getState().update(nodeId, { cwd, permission, addDirs, engine });
   const moved = terminalOf(nodesStore.getState().nodes[nodeId]);

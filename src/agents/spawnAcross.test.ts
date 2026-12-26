@@ -214,6 +214,52 @@ describe("a chat's sub-agent a level sends to Codex", () => {
   });
 });
 
+describe("what the sub-agent of another tool's agent may do unasked", () => {
+  const openedBy = async (agent: AgentInfo["id"], extra: Partial<TerminalPayload> = {}) => {
+    agentsStore.setState({ loaded: true, agents: available("claude", "codex", "gemini") });
+    geminiExtensionStore.setState({ linked: true });
+    await addAgent("ada", { agent, ...extra });
+    const result = await spawn({ level: "medium" }, "ada");
+    expect(result.isError, textOf(result)).toBeFalsy();
+    return opened();
+  };
+
+  it.each([
+    // Its own CLI's settings, which may ask for everything: the chat asks too, never auto.
+    ["codex", undefined, "asks"],
+    ["gemini", undefined, "asks"],
+    ["codex", "ask", "asks"],
+    ["codex", "edits", "edits"],
+    ["codex", "work", "auto"],
+    // As before: a Claude terminal's chats start as the person's do.
+    ["claude", undefined, "auto"],
+  ] as const)("a %s terminal with permission %s opens a chat that is in %s", async (agent, permission, mode) => {
+    expect(await openedBy(agent, permission ? { permission } : {})).toMatchObject({ agent: "claude", engine: { mode } });
+  });
+
+  it.each(["codex", "claude"] as const)("a terminal of another CLI, opened by a %s terminal with none, asks", async (agent) => {
+    useLadders({ [agent]: { medium: { agent: "gemini" }, moyen: { agent: "gemini" } } });
+    expect(await openedBy(agent)).toMatchObject({ agent: "gemini", permission: "ask" });
+  });
+
+  it("one of its own CLI keeps that CLI's settings, as its opener does", async () => {
+    useLadders({ codex: { moyen: { agent: "codex", model: "gpt-x" }, medium: { agent: "codex", model: "gpt-x" } } });
+    const payload = await openedBy("codex");
+    expect(payload.agent).toBe("codex");
+    expect(payload.permission).toBeUndefined();
+  });
+
+  it("a Codex Fleet's own sub-agent asks", async () => {
+    const session = fleetSession("Fleet", { cwd: CWD, shell: "pwsh" } as never, "codex");
+    await nodesStore.getState().create("f1", { workspaceId: "w1", kind: "fleet", payload: { name: "Fleet", session } });
+    scene.push({ ...createNodeElement("fleet", { x: 0, y: 900 }), id: "f1" } as unknown as ExcalidrawElement);
+    running("f1");
+    const result = await spawn({ level: "medium" }, "f1");
+    expect(result.isError, textOf(result)).toBeFalsy();
+    expect(opened()).toMatchObject({ agent: "claude", engine: { mode: "asks" } });
+  });
+});
+
 describe("a level that sends the sub-agent to Codex", () => {
   it("1. opens it on Codex gpt-x, none of Claude's account, switches or folders carried, and the answer says whose choice that was", async () => {
     useLadders(EXTREME_TO_CODEX);

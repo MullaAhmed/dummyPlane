@@ -53,6 +53,12 @@ it("opens one beside the agent, never above the agent's own mode, and says which
   expect((await call("batman", { thread: "t1", session: "x" })).refused).toBe(true);
 });
 
+it("holds a conversation opened by another tool's agent that names no permission to asking", async () => {
+  await nodesStore.getState().create("cody", { workspaceId: "w1", kind: "terminal", payload: { title: "", name: "Cody", agent: "codex", cwd: "C:/code", shell: "default", command: "" } });
+  await call("cody", { thread: "t1" });
+  expect(openConversation).toHaveBeenCalledWith({ thread: "t1" }, expect.objectContaining({ by: "cody", ceiling: "asks" }));
+});
+
 const ENV = "42918a75-1b2c-4d3e-8f90-0123456789ab";
 const THREAD = "a146d979-0b1c-4d2e-9f30-abcdefabcdef";
 

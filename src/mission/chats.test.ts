@@ -322,6 +322,14 @@ describe("a linked chat", () => {
     expect(payload("new").engine).toMatchObject({ model: "claude-haiku-5-5", mode: "edits" });
   });
 
+  it("asks when its card names no mode, as the card says of it", async () => {
+    const own = chat("Aquaman");
+    delete own.engine!.mode;
+    await node("new", own);
+    await restartIn("new", "C:/w/aquaman");
+    expect(payload("new").engine).toMatchObject({ mode: "asks" });
+  });
+
   it("goes back to its own model and mode at the mission's end", async () => {
     await fleet({ permission: "work", members: [member("new", "Aquaman", { linked: true, ownChat: { model: "claude-opus-5-6", mode: "asks" } })] });
     await node("new", { ...chat("Aquaman", { model: "claude-haiku-5-5", mode: "auto" }), permission: "work" });
