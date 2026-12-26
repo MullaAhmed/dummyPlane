@@ -19,7 +19,7 @@ import { memoryMessages } from "@/memory/messages";
 import { shellMessages } from "@/shell/messages";
 import { useProjects } from "@/store/projects";
 import { settingsMessages } from "../messages";
-import { openSettings } from "../settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { ModelLevels } from "../ModelLevels";
 import { MoreAbout } from "../MoreAbout";
 import { FullAutoGroup } from "./FullAutoGroup";
@@ -96,7 +96,7 @@ export function AgentsSection() {
           {s.presetsPointer}{" "}
           <button
             type="button"
-            onClick={() => void openSettings("agent-presets")}
+            onClick={() => openLibrary("presets")}
             className="rounded-sm text-dp-accent-ink underline underline-offset-2 hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none"
           >
             {s.presetsPointerLink}

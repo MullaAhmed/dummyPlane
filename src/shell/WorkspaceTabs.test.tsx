@@ -567,7 +567,7 @@ describe("+", () => {
       workspacesStore.setState((s) => ({ workspaces: [...s.workspaces, { id: "s1", projectId: "p1", name: "Settings", position: 2, pantheon: null, kind: "settings", folder: null }] }) as never),
     );
     await openPlus();
-    expect(kinds().map((row) => row.dataset.newTabKind)).toEqual(["canvas", "canvas-folder", "code", "notes", "settings"]);
+    expect(kinds().map((row) => row.dataset.newTabKind)).toEqual(["canvas", "canvas-folder", "code", "notes", "library", "settings"]);
     expect(kind("settings").textContent).toContain("Open");
     expect(kind("code").textContent).not.toContain("Open");
   });
@@ -584,6 +584,16 @@ describe("+", () => {
     expect(rows[0].textContent).toBe("Canvas aClosed just now · 1 agent");
     expect(document.querySelector("[data-closed-all]")?.textContent).toBe("All closed canvases…4");
     await act(async () => workspacesStore.setState({ closed: [] }));
+  });
+
+  it("opens the Library as a tab of its own, one for the project", async () => {
+    await act(async () => projectsStore.setState({ view: "project" }));
+    for (let i = 0; i < 2; i++) {
+      await openPlus();
+      await act(async () => kind("library").click());
+    }
+    expect(workspacesStore.getState().workspaces.filter((w) => w.kind === "library")).toHaveLength(1);
+    expect(tabs().at(-1)!.querySelector("[data-library-icon]")).not.toBeNull();
   });
 
   it("makes a canvas, or goes to the code, memory or settings tab", async () => {

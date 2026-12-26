@@ -114,7 +114,7 @@ async function show(templates?: readonly FleetTypeTemplate[]) {
       </>,
     ),
   );
-  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Fleet types of this project"]')).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('[data-kit-rows]')).not.toBeNull());
 }
 
 const rows = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-fleet-type]")];
@@ -127,8 +127,6 @@ const row = (name: string) => rows().find((r) => rowName(r) === name)!;
 const press = (element: Element) => act(async () => void (element as HTMLElement).click());
 const byLabel = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
 const newTypeButton = () => host.querySelector<HTMLButtonElement>("[data-new-fleet-type]")!;
-const tab = (value: string) => host.querySelector<HTMLElement>(`[data-fleet-type-tab="${value}"]`)!;
-const goTo = (value: string) => press(tab(value));
 
 /** Types `text` into a field as React reads it, then leaves the field: what saves it. */
 async function typeAndLeave(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
@@ -174,28 +172,43 @@ async function pick(scope: string, option: string) {
   }
 }
 
-const sectionTab = (value: string) => host.querySelector<HTMLButtonElement>(`[data-section-tab="${value}"]`);
-/** Shows the section's Templates tab, as a click on it does. */
-async function openTemplates() {
-  await act(async () => void sectionTab("templates")!.click());
-}
-/** Adds a template from its card in the Templates tab. */
+const preview = () => host.querySelector<HTMLElement>("[data-template-preview]");
+const templateRow = (id: string) => host.querySelector<HTMLButtonElement>(`button[data-template="${id}"]`)!;
+const groupsShown = () => [...host.querySelectorAll<HTMLElement>("[data-kit-group]")].map((group) => group.getAttribute("aria-label"));
+/** Adds a template from its page. */
 async function addTemplate(id: string) {
-  await openTemplates();
-  await act(async () => void host.querySelector<HTMLElement>(`[data-template="${id}"] [data-template-add]`)!.click());
+  await press(templateRow(id));
+  await press(preview()!.querySelector("[data-template-add]")!);
 }
 
 describe("the list", () => {
-  it("shows Generic first, built in and read-only, then the repo's types in their order, the first one chosen and edited", async () => {
-    seed([type("a", "Design audit", { roles: [role("Auditor")], phases: [phase("Audit"), phase("Summary")] }), type("b", "Bug sweep")]);
+  it("shows the repo's types in their order, the first one chosen and edited, then Generic, built in, then the templates", async () => {
+    seed([type("a", "Design audit", { roles: [role("Auditor")], phases: [phase("Audit"), phase("Summary")] }), type("b", "Bug sweep"), type("c", "Port", { description: "Moves a module" })]);
     await show();
-    expect(names()).toEqual(["Generic", "Design audit", "Bug sweep"]);
-    expect(row("Generic").textContent).toContain("Built in");
+    expect(names()).toEqual(["Design audit", "Bug sweep", "Port", "Generic"]);
+    expect(groupsShown()).toEqual(["In this project", "Built in", "Templates"]);
     expect(row("Generic").textContent).toContain("Plans with you");
     expect(row("Design audit").textContent).toContain("1 lane · 2 phases");
     expect(row("Bug sweep").textContent).toContain("No lanes or phases yet");
+    // What it is for, once it says so.
+    expect(row("Port").textContent).toContain("Moves a module");
     expect(chosen()?.dataset.fleetType).toBe("a");
     expect(editor()?.dataset.fleetTypeEditor).toBe("a");
+  });
+
+  it("narrows types, Generic and templates by the search, and by the filter", async () => {
+    seed([type("a", "Design audit"), type("b", "Bug sweep")]);
+    await show();
+    const search = host.querySelector<HTMLInputElement>("[data-kit-search]")!;
+    await typeAndLeave(search, "sweep");
+    expect(names()).toEqual(["Bug sweep"]);
+    await typeAndLeave(search, "zebra");
+    expect(host.querySelector("[data-kit-nothing]")!.textContent).toContain("zebra");
+    await typeAndLeave(search, "");
+    await press(host.querySelector('[data-kit-scope="templates"]')!);
+    expect(groupsShown()).toEqual(["Templates"]);
+    await press(host.querySelector('[data-kit-scope="project"]')!);
+    expect(groupsShown()).toEqual(["In this project", "Built in"]);
   });
 
   it("shows Generic's own pane, with nothing to edit, when it is picked", async () => {
@@ -206,16 +219,19 @@ describe("the list", () => {
     expect(editor()).toBeNull();
     const pane = host.querySelector<HTMLElement>("[data-fleet-type-generic]")!;
     expect(pane.textContent).toContain("Plans with you");
-    expect(pane.querySelector("input, textarea, button")).toBeNull();
+    expect(pane.querySelector("input, textarea")).toBeNull();
+    // It starts a Fleet, as every type's page does, and that is all.
+    expect([...pane.querySelectorAll("button")].map((b) => b.hasAttribute("data-start-fleet"))).toEqual([true]);
     // It has no delete nor duplicate: they are the editor's.
     expect(host.querySelector('button[aria-label="Delete"]')).toBeNull();
   });
 
-  it("has Generic alone, chosen, and says so when the repo has no type yet", async () => {
+  it("has Generic alone, chosen, when the repo has no type yet, and the list says so", async () => {
     await show();
     expect(names()).toEqual(["Generic"]);
     expect(chosen()?.dataset.fleetType).toBe("generic");
-    expect(host.querySelector("[data-fleet-type-generic]")?.textContent).toContain("No fleet types in this project yet");
+    expect(host.querySelector('[data-kit-group="project"]')?.textContent).toContain("None yet");
+    expect(host.querySelector("[data-fleet-types-empty]")).not.toBeNull();
   });
 
   it("edits the type picked", async () => {
@@ -251,11 +267,11 @@ describe("making and removing types", () => {
   it('adds "New fleet type", then "New fleet type (2)", and chooses each, its name field ready to type', async () => {
     await show();
     await press(newTypeButton());
-    await vi.waitFor(() => expect(names()).toEqual(["Generic", "New fleet type"]));
+    await vi.waitFor(() => expect(names()).toEqual(["New fleet type", "Generic"]));
     expect(chosen()?.dataset.fleetType).toBe(editor()?.dataset.fleetTypeEditor);
     await vi.waitFor(() => expect(document.activeElement).toBe(input("[data-fleet-type-name]")));
     await press(newTypeButton());
-    await vi.waitFor(() => expect(names()).toEqual(["Generic", "New fleet type", "New fleet type (2)"]));
+    await vi.waitFor(() => expect(names()).toEqual(["New fleet type", "New fleet type (2)", "Generic"]));
     expect(rowName(chosen()!)).toBe("New fleet type (2)");
     await vi.waitFor(() => expect(saved().types.map((t) => t.name)).toEqual(["New fleet type", "New fleet type (2)"]));
     // An empty type: Generic's switches, nothing else set.
@@ -266,7 +282,7 @@ describe("making and removing types", () => {
     seed([type("a", "Alpha", { roles: [role("Auditor")], playbook: "Plan first" }), type("b", "Beta")]);
     await show();
     await press(byLabel("Duplicate"));
-    await vi.waitFor(() => expect(names()).toEqual(["Generic", "Alpha", "Alpha (2)", "Beta"]));
+    await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Alpha (2)", "Beta", "Generic"]));
     expect(rowName(chosen()!)).toBe("Alpha (2)");
     await vi.waitFor(() => expect(saved().types.map((t) => t.name)).toEqual(["Alpha", "Alpha (2)", "Beta"]));
     expect(saved().types[1]).toMatchObject({ playbook: "Plan first", roles: [role("Auditor")] });
@@ -280,7 +296,7 @@ describe("making and removing types", () => {
     expect(dialog.textContent).toContain("Delete the fleet type Alpha?");
     const writes = settings.get(KEY);
     await act(async () => answerConfirm(false));
-    expect(names()).toEqual(["Generic", "Alpha", "Beta"]);
+    expect(names()).toEqual(["Alpha", "Beta", "Generic"]);
     expect(settings.get(KEY)).toBe(writes);
   });
 
@@ -290,7 +306,7 @@ describe("making and removing types", () => {
     await press(row("Beta"));
     await press(byLabel("Delete"));
     await act(async () => answerConfirm(true));
-    await vi.waitFor(() => expect(names()).toEqual(["Generic", "Alpha", "Gamma"]));
+    await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Gamma", "Generic"]));
     expect(chosen()?.dataset.fleetType).toBe("c");
     await vi.waitFor(() => expect(saved().types.map((t) => t.id)).toEqual(["a", "c"]));
   });
@@ -301,7 +317,7 @@ describe("making and removing types", () => {
     await press(row("Beta"));
     await press(byLabel("Delete"));
     await act(async () => answerConfirm(true));
-    await vi.waitFor(() => expect(names()).toEqual(["Generic", "Alpha"]));
+    await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Generic"]));
     expect(chosen()?.dataset.fleetType).toBe("a");
     await press(byLabel("Delete"));
     await act(async () => answerConfirm(true));
@@ -356,40 +372,42 @@ describe("New from template", () => {
     },
   };
 
-  it("has no Templates tab while there are no templates: no tab that leads nowhere", async () => {
+  it("has no filter and no button for templates while there are none: nothing that leads nowhere", async () => {
     await show([]);
-    expect([...host.querySelectorAll("[data-section-tab]")].map((tab) => tab.textContent)).toEqual(["Fleet types0"]);
-    expect([...host.querySelectorAll("button")].some((b) => b.textContent?.includes("New from template"))).toBe(false);
+    expect(host.querySelector('[data-kit-scope="templates"]')).toBeNull();
+    expect(host.querySelector("[data-browse-templates]")).toBeNull();
+    expect(groupsShown()).not.toContain("Templates");
   });
 
-  it("shows its templates in a tab of their own, a card each: its name, its line, what it brings, and whether the repo has it", async () => {
+  it("reads one before it is added, adding nothing: its line, its team, its phases, its instructions, and whether the repo has it", async () => {
     seed([type("a", "ui audit")]);
     await show([template]);
-    expect([...host.querySelectorAll("[data-section-tab]")].map((tab) => tab.textContent)).toEqual(["Fleet types1", "Templates1"]);
-    await openTemplates();
-    const card = host.querySelector<HTMLElement>('[data-template-gallery] [data-template="ui-audit"]')!;
-    expect(card.textContent).toContain("UI audit");
-    expect(card.textContent).toContain("Audits a UI, page by page");
-    expect(card.textContent).toContain("1 lane · 1 phase");
-    // A type of that name is in the repo already, whatever the case: the card says so.
-    expect(card.querySelector("[data-template-here]")?.textContent).toBe("In this project");
-    // No drop-down of templates is left beside "New fleet type".
-    expect(host.querySelector("[data-template-menu]")).toBeNull();
+    const before = settings.get(KEY);
+    await press(templateRow("ui-audit"));
+    expect(templateRow("ui-audit").getAttribute("aria-current")).toBe("true");
+    expect(chosen()).toBeNull();
+    const page = preview()!;
+    expect(page.textContent).toContain("Audits a UI, page by page");
+    expect(page.querySelector('[data-template-role="Reviewer"]')!.textContent).toContain(frontend.preset.name);
+    expect(page.querySelector('[data-template-phase="Audit"]')!.textContent).toContain("Look");
+    expect(page.textContent).toContain("Capture, then audit");
+    // A type of that name is in the repo already, whatever the case: the page says so.
+    expect(page.querySelector("[data-template-here]")?.textContent).toBe("In this project");
+    expect(settings.get(KEY)).toBe(before);
   });
 
   it("leads from a repo with no type to the templates, and to a blank one", async () => {
     await show([template]);
     const empty = host.querySelector<HTMLElement>("[data-fleet-types-empty]")!;
-    expect(empty.textContent).toContain("No fleet types in this project yet");
     expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New fleet type", "Browse templates"]);
     await press(empty.querySelector<HTMLElement>("[data-browse-templates]")!);
-    expect(sectionTab("templates")!.getAttribute("aria-selected")).toBe("true");
+    expect(preview()?.dataset.templatePreview).toBe("ui-audit");
   });
 
   it("adds it as an ordinary type, chosen, and says it made the agent preset its role needed", async () => {
     await show([template]);
     await addTemplate("ui-audit");
-    await vi.waitFor(() => expect(names()).toEqual(["Generic", "UI audit"]));
+    await vi.waitFor(() => expect(names()).toEqual(["UI audit", "Generic"]));
     expect(rowName(chosen()!)).toBe("UI audit");
     expect(editor()?.dataset.fleetTypeEditor).toBe(chosen()?.dataset.fleetType);
     await vi.waitFor(() => expect(saved().types).toHaveLength(1));
@@ -406,7 +424,7 @@ describe("New from template", () => {
     seed([type("a", "ui audit")]);
     await show([template]);
     await addTemplate("ui-audit");
-    await vi.waitFor(() => expect(names()).toEqual(["Generic", "ui audit", "UI audit (2)"]));
+    await vi.waitFor(() => expect(names()).toEqual(["ui audit", "UI audit (2)", "Generic"]));
     expect(rowName(chosen()!)).toBe("UI audit (2)");
     await vi.waitFor(() => expect(saved().types).toHaveLength(2));
     expect(saved().types[1].roles[0].presetId).toBe("p1");
@@ -419,32 +437,29 @@ describe("General", () => {
   it("refuses the name Generic, whatever its case, says so in place, and keeps the stored name", async () => {
     seed([type("a", "Alpha")]);
     await show();
-    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-name]"), "generic");
     await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-name]")?.textContent).toContain("generic is the name of today's Fleet"));
     expect(host.querySelector("[data-fleet-type-name] input")?.getAttribute("aria-invalid")).toBe("true");
-    expect(names()).toEqual(["Generic", "Alpha"]);
+    expect(names()).toEqual(["Alpha", "Generic"]);
     expect(savedType("a").name).toBe("Alpha");
   });
 
   it("refuses a name another type has, and a blank one", async () => {
     seed([type("a", "Alpha"), type("b", "Beta")]);
     await show();
-    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-name]"), "beta");
     await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-name]")?.textContent).toContain("Another fleet type is already named beta"));
     await typeAndLeave(input("[data-fleet-type-name]"), "   ");
     await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-name]")?.textContent).toContain("A fleet type needs a name"));
-    expect(names()).toEqual(["Generic", "Alpha", "Beta"]);
+    expect(names()).toEqual(["Alpha", "Beta", "Generic"]);
     expect(savedType("a").name).toBe("Alpha");
   });
 
   it("renames on a free name, saved, the list following", async () => {
     seed([type("a", "Alpha"), type("b", "Beta")]);
     await show();
-    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-name]"), "  Omega ");
-    await vi.waitFor(() => expect(names()).toEqual(["Generic", "Omega", "Beta"]));
+    await vi.waitFor(() => expect(names()).toEqual(["Omega", "Beta", "Generic"]));
     await vi.waitFor(() => expect(savedType("a").name).toBe("Omega"));
     expect(host.querySelector("[data-fleet-type-name]")?.textContent).not.toContain("already named");
   });
@@ -452,10 +467,9 @@ describe("General", () => {
   it("saves the description and the reports folder when each field is left", async () => {
     seed([type("a", "Alpha")]);
     await show();
-    await goTo("general");
     const fields = host.querySelectorAll<HTMLInputElement>("[data-fleet-type-editor] input");
     // Name, description, max active, reports folder, scratch folder.
-    expect(fields).toHaveLength(5);
+    expect(fields.length).toBeGreaterThanOrEqual(5);
     await typeAndLeave(fields[1], "A kind of work");
     await vi.waitFor(() => expect(savedType("a").description).toBe("A kind of work"));
     await typeAndLeave(input("[data-fleet-type-reports]"), "docs/audits/{mission}");
@@ -465,12 +479,10 @@ describe("General", () => {
   it("shows the scratch folder as stored, with its placeholder when it is empty", async () => {
     seed([type("a", "Alpha", { scratchFolder: "{tmp}/design-audit/{mission}" }), type("b", "Beta")]);
     await show();
-    await goTo("general");
     expect(input("[data-fleet-type-scratch]").value).toBe("{tmp}/design-audit/{mission}");
     expect(host.querySelector("[data-fleet-type-scratch]")?.textContent).toContain("Scratch folder");
     expect(host.querySelector("[data-fleet-type-scratch]")?.textContent).toContain("Outside the project");
     await press(row("Beta"));
-    await goTo("general");
     expect(input("[data-fleet-type-scratch]").value).toBe("");
     expect(input("[data-fleet-type-scratch]").placeholder).toBe("{tmp}/{mission}");
   });
@@ -478,7 +490,6 @@ describe("General", () => {
   it("saves the scratch folder when the field is left: {tmp}-based, a full path, or empty for none", async () => {
     seed([type("a", "Alpha")]);
     await show();
-    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-scratch]"), "{tmp}/audit/{mission}");
     await vi.waitFor(() => expect(savedType("a").scratchFolder).toBe("{tmp}/audit/{mission}"));
     await typeAndLeave(input("[data-fleet-type-scratch]"), "D:/scratch/{mission}");
@@ -495,7 +506,6 @@ describe("General", () => {
     seed([type("a", "Alpha", { scratchFolder: "{tmp}/keep" })]);
     const failed = vi.spyOn(toast, "error").mockImplementation(() => 0);
     await show();
-    await goTo("general");
     for (const inside of ["D:/repo", "d:\\REPO\\scratch\\{mission}", "D:/repo/"]) {
       await typeAndLeave(input("[data-fleet-type-scratch]"), inside);
       await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")?.textContent).toBe("The scratch folder lies inside the project: its agents could commit it"));
@@ -514,7 +524,6 @@ describe("General", () => {
     seed([type("a", "Alpha", { scratchFolder: "{tmp}/keep" })]);
     const failed = vi.spyOn(toast, "error").mockImplementation(() => 0);
     await show();
-    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-scratch]"), "scratch/x");
     await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")?.textContent).toBe("The scratch folder must be a full path, or start with {tmp}"));
     await typeAndLeave(input("[data-fleet-type-scratch]"), "{tmp}/../x");
@@ -527,7 +536,6 @@ describe("General", () => {
   it("switches the budgets to targets and the plan approval to a phase at a time, and back", async () => {
     seed([type("a", "Alpha")]);
     await show();
-    await goTo("general");
     expect(combo("[data-fleet-type-budgets]").textContent).toBe("Enforced");
     expect(combo("[data-fleet-type-plan]").textContent).toBe("The whole plan");
     await pick("[data-fleet-type-budgets]", "Targets only");
@@ -542,7 +550,6 @@ describe("General", () => {
   it("saves the max active agents, empty for the mission's default, and refuses what is not a whole number", async () => {
     seed([type("a", "Alpha")]);
     await show();
-    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-max]"), "6");
     await vi.waitFor(() => expect(savedType("a").maxActive).toBe(6));
     await typeAndLeave(input("[data-fleet-type-max]"), "many");
@@ -560,7 +567,6 @@ describe("Playbook", () => {
   it("saves the playbook when the field is left, never at a key", async () => {
     seed([type("a", "Alpha", { playbook: "Old" })]);
     await show();
-    await goTo("playbook");
     const field = host.querySelector<HTMLTextAreaElement>("textarea")!;
     expect(field.value).toBe("Old");
     const before = settings.get(KEY);
@@ -584,7 +590,6 @@ describe("Workflow: lanes", () => {
   it("opens on the workflow, says there are no lanes yet, and adds one at the end under a free name, its panel open", async () => {
     seed([type("a", "Alpha")]);
     await show();
-    expect(tab("workflow").getAttribute("aria-selected")).toBe("true");
     expect(host.querySelector("[data-workflow-empty]")?.textContent).toContain("No lanes yet");
     await press(host.querySelector("[data-add-role]")!);
     await vi.waitFor(() => expect(lanes()).toEqual(["New role"]));

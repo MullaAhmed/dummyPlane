@@ -8,7 +8,7 @@ import type { AgentPreset, AgentPresetPatch } from "./types";
  * Only the user writes a preset (docs/design/agent-presets.md, Decided 1): a preset's permission wins over its parent's,
  * and a carried MCP server is a command run at launch, so an agent that wrote one could start a sub-agent with more than
  * it has itself. An agent therefore proposes; the proposal waits here, in memory only (an app restart forgets it: the
- * agent proposes again), until the user applies or declines it in Settings › Agent presets. Nothing is written before,
+ * agent proposes again), until the user applies or declines it in Library › Presets. Nothing is written before,
  * and nothing anywhere but the presets' own store: never `~/.claude`, the repo's `.claude`, nor anything installed.
  *
  * This module holds the proposals and checks them; what the user is told, and what the agent hears of the answer, is

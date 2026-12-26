@@ -12,7 +12,7 @@ export const libraryMessages = defineMessages({
   useIt: {
     preset: "Add it to yours, and agents can start from it",
     fleet: "Add it to yours, and a Fleet can start from it",
-    plugin: "Install it in Settings, Plugins, to use it",
+    plugin: "Install it in Plugins to use it",
   },
   /** The same, while it is not approved. */
   useAfter: "Approve it first, then add it to yours",
@@ -92,7 +92,7 @@ export const libraryMessages = defineMessages({
   pluginId: "Plugin",
   marketplace: "Marketplace",
   version: "Version",
-  skillFolder: "Its folder is in Settings, Skills",
+  skillFolder: "Its folder is kept in Skills",
   openSkills: "Open Skills",
   openPlugins: "Open in Plugins",
 

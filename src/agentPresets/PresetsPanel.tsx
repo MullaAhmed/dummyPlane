@@ -34,9 +34,9 @@ const NO_PRESETS: readonly AgentPreset[] = [];
 /**
  * The right rail's Presets button and the pop-up it opens, beside it to its left as the Notifications bell's does
  * (the toasts lift clear of it): the repo's agent presets. Click one to start an agent from it, or drag it onto the
- * canvas to start it there. Each row says what the preset is for and what it loads, as Settings' list does; Default and
- * Sub-agent default are marked. "New preset…" opens Settings on the New preset dialog (blank, or a template), "Edit
- * presets" opens Settings on the Agent presets section; the repo's two defaults are set at its foot. It stands over the canvas and holds
+ * canvas to start it there. Each row says what the preset is for and what it loads, as the Library's list does; Default and
+ * Sub-agent default are marked. "New preset" opens the Library on a blank one just made, "Edit
+ * presets" opens the Library on its presets; the repo's two defaults are set at its foot. It stands over the canvas and holds
  * no lane: nothing around it moves. While a preset is dragged it lets the pointer through (it stands over the canvas,
  * where the drop may land), and it goes once the canvas has taken the drop. An error stays inside it.
  */
@@ -228,7 +228,7 @@ function PresetsPanel(props: { onLeave: () => void; onDrag: (on: boolean) => voi
           </IconButton>
         </div>
       </header>
-      {/* Agents' proposals wait for the user's answer in Settings: one line, and Review opens the first. */}
+      {/* Agents' proposals wait for the user's answer in the Library: one line, and Review opens the first. */}
       {projectId && proposals.length > 0 && (
         <div data-presets-proposals className="flex shrink-0 items-center gap-2 border-b border-dp-line px-3 py-2">
           <span className="min-w-0 flex-1 text-(length:--text-ui) leading-5 text-dp-text">{p.proposals(proposals.length)}</span>

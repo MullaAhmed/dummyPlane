@@ -6,7 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { UserActs } from "@/settings/userActs";
 import { projectsStore } from "@/store/projects";
 import SkillsSection from "./SkillsSection";
@@ -17,7 +17,7 @@ import { dropUnsavedSkill } from "./unsavedSkill";
 import { SkillWaits } from "./waiting";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn(async () => {}), closeSettings: vi.fn() }));
+vi.mock("@/libraryPage/libraryPageStore", async (real) => ({ ...(await real<typeof import("@/libraryPage/libraryPageStore")>()), openLibrary: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -114,7 +114,7 @@ async function type(field: HTMLInputElement | HTMLTextAreaElement, value: string
   });
 }
 
-describe("Settings › Skills", () => {
+describe("the Library's Skills", () => {
   it("says what a skill is when the repo has none, and leads to the first one", async () => {
     await show();
     expect($("[data-skills-empty]")).not.toBeNull();
@@ -125,8 +125,8 @@ describe("Settings › Skills", () => {
   it("lists each folder's skills, dummyPlane's own first, and shows the first one read", async () => {
     listed = { skills: [skill("deploy", "dummyplane"), skill("review", "claude")], skipped: 1 };
     await show();
-    const folders = [...document.querySelectorAll<HTMLElement>("[data-skill-folder]")].map((el) => el.dataset.skillFolder);
-    expect(folders).toEqual(["dummyplane", "claude"]);
+    expect([...document.querySelectorAll<HTMLElement>("[data-skill-row]")].map((el) => el.dataset.skillRow)).toEqual(["dummyplane/deploy", "claude/review"]);
+    expect([...document.querySelectorAll<HTMLElement>("[data-kit-group]")].map((el) => el.dataset.kitGroup)).toEqual(["own", "folders"]);
     expect($('[data-skill-detail="dummyplane/deploy"]')).not.toBeNull();
     expect($("[data-skill-body]")?.textContent).toContain("The steps of deploy");
     expect($("[data-skill-edit]")).not.toBeNull();
@@ -297,7 +297,7 @@ describe("Settings › Skills", () => {
     expect(document.body.textContent).toContain("Waiting for your approval. Agents start without it");
     expect(document.body.textContent).not.toContain("Agents get it");
     await click(button("Open the Library"));
-    expect(openSettings).toHaveBeenCalledWith("library");
+    expect(openLibrary).toHaveBeenCalledWith("shared");
     // Another folder's skill of the same state says what it did before.
     await click($('[data-skill-row="claude/review"]'));
     await settle();

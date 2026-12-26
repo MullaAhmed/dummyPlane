@@ -33,6 +33,7 @@ export const shellMessages = defineMessages(
     activityRail: {
       collaborate: { button: "Collaborative canvas, coming soon", title: "Collaborative canvas", soon: "Coming soon" },
       memory: "Memory",
+      library: "Library",
       settings: "Settings",
     },
     workingCount: {
@@ -362,6 +363,7 @@ export const shellMessages = defineMessages(
       newCanvasIn: "Canvas in a folder…",
       newCode: "Code",
       newMemory: "Memory",
+      newLibrary: "Library",
       newSettings: "Settings",
       /** After a row whose tab is one per project and open already: the row goes to it. */
       alreadyOpen: "Open",

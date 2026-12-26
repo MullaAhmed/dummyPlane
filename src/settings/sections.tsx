@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Bot, FolderGit2, Globe, Library, Menu, Network, Palette, Plug, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Bot, FolderGit2, Globe, Menu, Palette, Settings, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import { lazyAhead } from "@/lib/lazyAhead";
@@ -39,17 +39,8 @@ export interface SettingsSection {
   readonly width: "form" | "list";
 }
 
-// Agent presets' own module (card 3 owns `src/agentPresets/`): loaded on its own.
-const AgentPresetsSection = lazyAhead(() => import("@/agentPresets/AgentPresetsSection"));
-// Fleet types' too (`src/fleetTypes/`): it reads the agent presets, so it comes after them.
-const FleetTypesSection = lazyAhead(() => import("@/fleetTypes/FleetTypesSection"));
-// Skills' too (`src/skills/`): the project's skills, dummyPlane's own and the CLIs' folders'.
-const SkillsSection = lazyAhead(() => import("@/skills/SkillsSection"));
-// Plugins' too (`src/plugins/`): the CLIs' plugins and the marketplaces they come from.
-const PluginsSection = lazyAhead(() => import("@/plugins/PluginsSection"));
-// The Library's (`src/library/`): what the project's people share. Loaded on its own, so nothing an agent reaches holds it.
-const LibrarySection = lazyAhead(() => import("@/library/LibrarySection"));
-// Worktrees' too (`src/worktrees/page/`): which may be removed, and what a new one starts from.
+// Presets, fleet types, skills and plugins are the Library's (`@/libraryPage/sections`): the page's list only leads there.
+// Worktrees' (`src/worktrees/page/`): which may be removed, and what a new one starts from.
 const WorktreesSection = lazyAhead(() => import("@/worktrees/page/WorktreesSection"));
 // Web access's too (`src/webAccess/`): the chats in the person's own browser.
 const WebAccessSection = lazyAhead(() => import("@/webAccess/WebAccessSection"));
@@ -60,11 +51,6 @@ export const SETTINGS_SECTIONS = [
   { id: "general", label: (t) => t.sections.general, icon: Settings, description: (t) => t.descriptions.general, component: GeneralSection, layout: "form", width: "form" },
   { id: "themes", label: (t) => t.sections.themes, icon: Palette, description: (t) => t.descriptions.themes, component: ThemesSection, layout: "form", width: "form" },
   { id: "agents", label: (t) => t.sections.agents, icon: Bot, description: (t) => t.descriptions.agents, component: AgentsSection, layout: "form", width: "form" },
-  { id: "agent-presets", label: (t) => t.sections.agentPresets, icon: SlidersHorizontal, description: (t) => t.descriptions.agentPresets, component: AgentPresetsSection, layout: "full", width: "list" },
-  { id: "fleets", label: (t) => t.sections.fleets, icon: Network, description: (t) => t.descriptions.fleets, component: FleetTypesSection, layout: "full", width: "list" },
-  { id: "skills", label: (t) => t.sections.skills, icon: ScrollText, description: (t) => t.descriptions.skills, component: SkillsSection, layout: "full", width: "list" },
-  { id: "plugins", label: (t) => t.sections.plugins, icon: Plug, description: (t) => t.descriptions.plugins, component: PluginsSection, layout: "full", width: "list" },
-  { id: "library", label: (t) => t.sections.library, icon: Library, description: (t) => t.descriptions.library, component: LibrarySection, layout: "full", width: "list" },
   { id: "worktrees", label: (t) => t.sections.worktrees, icon: FolderGit2, description: (t) => t.descriptions.worktrees, component: WorktreesSection, layout: "full", width: "form" },
   { id: "web-access", label: (t) => t.sections.webAccess, icon: Globe, description: (t) => t.descriptions.webAccess, component: WebAccessSection, layout: "form", width: "form" },
   { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full", width: "list" },

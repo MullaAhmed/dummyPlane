@@ -1,9 +1,9 @@
 import { createStore } from "zustand";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import type { SkillDraft, SkillSource } from "./types";
 
 /*
- * What another part of the app asks of Settings › Skills: the section's chosen skill and its editor are its own state
+ * What another part of the app asks of Library › Skills: the section's chosen skill and its editor are its own state
  * (`SkillsSection.tsx`), so the caller leaves a note here and opens the page. The section reads the note when it mounts
  * or when it changes, and clears it: a note is read once, never again.
  */
@@ -18,17 +18,17 @@ export const skillsIntentStore = createStore<{ intent: SkillsIntent | null }>()(
 
 function ask(intent: SkillsIntent) {
   skillsIntentStore.setState({ intent });
-  void openSettings("skills");
+  openLibrary("skills");
 }
 
 /**
- * Settings › Skills on a new skill, its name, description and instructions filled in from `draft`, for the user to save.
+ * Library › Skills on a new skill, its name, description and instructions filled in from `draft`, for the user to save.
  * An editor open there with unsaved changes asks first. `onSaved` is told once the new skill is saved, never when it is
  * cancelled, discarded or left.
  */
 export const showNewSkill = (projectId: string, draft: SkillDraft, onSaved?: () => void) => ask({ kind: "new", projectId, draft, onSaved });
 
-/** Settings › Skills with the skill `name` of `source`'s folder chosen. */
+/** Library › Skills with the skill `name` of `source`'s folder chosen. */
 export const showSkill = (projectId: string, source: SkillSource, name: string) =>
   ask({ kind: "show", projectId, source, name });
 

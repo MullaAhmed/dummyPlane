@@ -10,7 +10,7 @@ const { plugins, marketplaces } = examplePlugins();
 const meta = {
   title: "Plugins/MarketplacesPage",
   component: MarketplacesPage,
-  args: { where: { cli: "claude", projectId: PROJECT_ID }, marketplaces, plugins },
+  args: { places: [{ where: { cli: "claude", projectId: PROJECT_ID }, marketplaces, plugins }] },
   decorators: [inPane(640, 760)],
   parameters: {
     docs: { story: { height: "680px" } },
@@ -28,7 +28,7 @@ const state = (patch: Partial<ReturnType<typeof usePlugins.getState>>) =>
 export const List: Story = {};
 
 /** None yet. */
-export const Empty: Story = { args: { marketplaces: [], plugins: [] } };
+export const Empty: Story = { args: { places: [{ where: { cli: "claude", projectId: PROJECT_ID }, marketplaces: [], plugins: [] }] } };
 
 /** A source typed: Add is live. */
 export const Typed: Story = {

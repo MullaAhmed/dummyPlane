@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plug, type LucideIcon } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AGENTS } from "@/agents/catalog";
 import { installPresetPlugin } from "@/agentPresets/installPlugin";
@@ -9,31 +9,24 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { DETAIL_HEAD, DETAIL_PAGE, DETAIL_TITLE, DetailPart, SETTING_HINT, ToggleRow } from "@/settings/parts";
+import { KIT_COLUMN, KIT_SCROLL, KitHead } from "@/libraryPage/kitParts";
+import { DetailPart, SETTING_HINT, ToggleRow } from "@/settings/parts";
 import type { Brings, PluginAction, Where } from "./ipc";
 import { pluginsMessages } from "./messages";
 import { failedTitle, nameOf, placeKey, subjectOf, usePlugins } from "./pluginsStore";
 import { useRunPlugin } from "./useRunPlugin";
 
-/** The parts the pages of Settings › Plugins are written with. Every name and description here is other people's: plain text. */
+/** The parts the pages of the Library's Plugins are written with. Every name and description here is other people's: plain text. */
 
 /** A page of the right side, and what stands in it, one under the other. */
-export const PAGE = DETAIL_PAGE;
-export const COLUMN = "flex flex-col gap-4";
+export const PAGE = KIT_SCROLL;
+export const COLUMN = KIT_COLUMN;
 /** Rows parted by hairlines, with no box round them, as a settings group's. */
 export const CARD = "flex flex-col divide-y divide-dp-line";
 
 /** The head of the right side: what is shown, a quiet word on it, and what can be done to it. */
-export function Head({ title, aside, children }: { title: string; aside?: ReactNode; children?: ReactNode }) {
-  return (
-    <header className={DETAIL_HEAD}>
-      <h4 title={title} className={DETAIL_TITLE}>
-        {title}
-      </h4>
-      {aside}
-      {children && <span className="ml-auto flex shrink-0 items-center gap-1">{children}</span>}
-    </header>
-  );
+export function Head({ title, icon = Plug, aside, line, children }: { title: string; icon?: LucideIcon; aside?: ReactNode; line?: ReactNode; children?: ReactNode }) {
+  return <KitHead icon={icon} name={title} tags={aside} line={line} actions={children} />;
 }
 
 export const Part = DetailPart;

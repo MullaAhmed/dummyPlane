@@ -9,7 +9,8 @@ import { presetsKey, type AgentPreset, type PresetMissing } from "@/agentPresets
 import { modelLabel } from "@/mission/router";
 import { launchSettingsOf } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
-import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
+import { libraryPageStore } from "@/libraryPage/libraryPageStore";
+import { stopWaitingForSettings } from "@/settings/settingsStore";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -59,7 +60,7 @@ beforeEach(() => {
   savedPresets = storedWith(preset("p1", "Frontend"), preset("p2", "Backend"));
   mockIPC((cmd, args) => {
     if (cmd === "get_setting") return (args as { key: string }).key === presetsKey(PROJECT) ? savedPresets : null;
-    // In a project Settings opens as a workspace tab of its own: the backend creates it, as it does for Notes.
+    // What the backend answers for a tab it keeps, as Notes.
     if (cmd === "create_workspace") {
       const { name, kind } = args as { name: string; kind: Workspace["kind"] };
       return { id: "s1", projectId: PROJECT, name, position: 1, pantheon: null, kind, folder: null };
@@ -77,13 +78,13 @@ beforeEach(() => {
     activeId: "w1",
   });
   agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {}, version: 0 });
-  settingsPageStore.setState({ open: false, section: null });
+  libraryPageStore.setState({ open: false, section: "skills" });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
 });
 afterEach(async () => {
-  // A Settings tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
+  // A tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
   stopWaitingForSettings();
   await act(async () => root.unmount());
   host.remove();
@@ -127,7 +128,7 @@ describe("a terminal's preset in its edit panel", () => {
     expect(presetLine()!.parentElement!.textContent).not.toContain("Edit");
   });
 
-  it("keeps the preset row in a repo with none, where New makes one in Settings and leaves the terminal without", async () => {
+  it("keeps the preset row in a repo with none, where New makes one in the Library and leaves the terminal without", async () => {
     savedPresets = storedWith();
     await show(terminal());
     await vi.waitFor(() => expect(presetLine()).not.toBeNull());
@@ -137,14 +138,14 @@ describe("a terminal's preset in its edit panel", () => {
     const create = [...presetLine()!.parentElement!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "New")!;
     expect(create.getAttribute("aria-label")).toBe("New preset");
     await act(async () => create.click());
-    // A blank preset of the repo, opened in Settings with its name ready to type.
+    // A blank preset of the repo, opened in the Library with its name ready to type.
     await vi.waitFor(() => expect(presetsIntentStore.getState().intent).toMatchObject({ kind: "fresh", projectId: PROJECT }));
     const made = agentPresetsStore.getState().list(PROJECT);
     expect(made).toHaveLength(1);
     // For the CLI this terminal runs: the one whose presets its row offers.
     expect(made[0].agent).toBe("claude");
     expect(presetsIntentStore.getState().intent).toMatchObject({ presetId: made[0].id });
-    expect(settingsPageStore.getState()).toMatchObject({ section: "agent-presets" });
+    expect(libraryPageStore.getState()).toMatchObject({ section: "presets" });
     // The terminal is not given the empty preset: it would switch everything off at its next start.
     expect(nodesStore.getState().nodes.t1?.payload).not.toHaveProperty("presetId");
   });
@@ -252,14 +253,14 @@ describe("a terminal's preset in its edit panel", () => {
     expect(missingItem("X")).toBeNull();
   });
 
-  it("opens Settings on Agent presets from its Edit", async () => {
+  it("opens the Library on its presets from its Edit", async () => {
     await show(terminal({ presetId: "p1" }));
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
     const edit = [...presetLine()!.parentElement!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Edit")!;
     await act(async () => edit.click());
     const { workspaces, activeId } = workspacesStore.getState();
-    expect(workspaces.find((w) => w.id === activeId)?.kind).toBe("settings");
-    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    expect(workspaces.find((w) => w.id === activeId)?.kind).toBe("library");
+    expect(libraryPageStore.getState()).toMatchObject({ open: false, section: "presets" });
     // The preset it names, not the first of the list.
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "edit", projectId: PROJECT, presetId: "p1" });
   });

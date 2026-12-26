@@ -1,7 +1,7 @@
 import type { AgentPreset, CarriedMcpServer } from "./types";
 
 /**
- * What an agent's proposal changes, field by field (`./proposals.ts`), as its card in Settings › Agent presets shows
+ * What an agent's proposal changes, field by field (`./proposals.ts`), as its card in Library › Presets shows
  * it: computed from the preset as it stands now, so the card shows what Apply would save. A new preset is set against
  * nothing: each field it sets is a row.
  */

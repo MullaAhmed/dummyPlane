@@ -7,6 +7,7 @@ import { openWorkWindows } from "@/agents/panelFold";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import type { Workspace } from "@/ipc/db";
 import { reviewStore } from "@/review/reviewStore";
+import { closeLibrary, libraryPageStore } from "@/libraryPage/libraryPageStore";
 import { projectsStore } from "@/store/projects";
 import { useWorkspaces, workspacesStore } from "@/store/workspaces";
 import { readSource } from "@/theme/cssBlocks";
@@ -63,12 +64,10 @@ const rows = () => [...document.querySelectorAll<HTMLElement>('[data-settings-pa
 const chosen = () => document.querySelector<HTMLElement>('[data-settings-page] [role="tab"][aria-selected="true"]');
 
 describe("the section registry", () => {
-  it("lists each section once, by an id, a name and a component, Agent presets among them", () => {
+  it("lists each section once, by an id, a name and a component", () => {
     const ids = SETTINGS_SECTIONS.map((section) => section.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(["general", "themes", "agents", "agent-presets", "fleets", "skills", "plugins", "library", "worktrees", "web-access", "menus"]);
-    expect(settingsSection("agent-presets").layout).toBe("full");
-    expect(settingsSection("fleets").layout).toBe("full");
+    expect(ids).toEqual(["general", "themes", "agents", "worktrees", "web-access", "menus"]);
   });
 
   it("reads an unknown section as the first", () => {
@@ -88,7 +87,7 @@ describe("the floating page, with no project open", () => {
       await act(async () => openSettings());
       expect(page()).not.toBeNull();
       expect(page()!.hasAttribute("data-floating")).toBe(true);
-      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleet types", "Skills", "Plugins", "Library", "Worktrees", "Web access", "Menus"]);
+      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Worktrees", "Web access", "Menus"]);
       expect(chosen()?.dataset.section).toBe("general");
       expect(document.activeElement).toBe(chosen());
       expect(page()!.querySelector("h3")?.textContent).toBe("General");
@@ -100,16 +99,19 @@ describe("the floating page, with no project open", () => {
       expect(rows().filter((row) => row.tabIndex === 0)).toEqual([chosen()]);
     });
 
-    it("opens on the section asked for, a full one laid out by itself", async () => {
-      await act(async () => openSettings("agent-presets"));
-      await vi.waitFor(() => expect(document.querySelector("[data-agent-presets]")).not.toBeNull());
-      expect(chosen()?.dataset.section).toBe("agent-presets");
+    it("opens on the section asked for", async () => {
+      await act(async () => openSettings("themes"));
+      expect(chosen()?.dataset.section).toBe("themes");
     });
 
-    it("opens on the Fleets section too, laid out by itself", async () => {
-      await act(async () => openSettings("fleets"));
-      await vi.waitFor(() => expect(document.querySelector("[data-fleet-types]")).not.toBeNull());
-      expect(chosen()?.dataset.section).toBe("fleets");
+    it("leads to the Library from under its list, and goes: nobody meets two editors for one thing", async () => {
+      await act(async () => openSettings());
+      const way = document.querySelector<HTMLButtonElement>("[data-to-library]")!;
+      expect(way.textContent).toContain("Library");
+      await act(async () => way.click());
+      expect(page()).toBeNull();
+      expect(libraryPageStore.getState().open).toBe(true);
+      closeLibrary();
     });
 
     it("opens again on the section shown last", async () => {
@@ -314,7 +316,7 @@ describe("the project's Settings tab", () => {
     expect(page()).not.toBeNull();
     expect(page()!.closest("[data-settings-workspace]")).not.toBeNull();
     expect(page()!.hasAttribute("data-floating")).toBe(false);
-    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleet types", "Skills", "Plugins", "Library", "Worktrees", "Web access", "Menus"]);
+    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Worktrees", "Web access", "Menus"]);
   });
 
   it("gives the chosen section's row the keyboard once it is drawn", async () => {

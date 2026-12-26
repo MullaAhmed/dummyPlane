@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { CopyPlus, Trash2, TriangleAlert } from "lucide-react";
+import { CopyPlus, SlidersHorizontal, Trash2, TriangleAlert } from "lucide-react";
 import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
 import { can, routedAgents } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
@@ -17,7 +17,8 @@ import type { Permission } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { MODEL_CHOICES, MODEL_ID, modelLabel, type EffortLevel } from "@/mission/router";
 import { permissionHelpFor } from "@/canvas/permissionHelp";
-import { DETAIL, DETAIL_PAGE, DetailPart, PROSE, SETTING_HINT } from "@/settings/parts";
+import { KIT_COLUMN, KIT_DETAIL, KIT_LINE_FIELD, KIT_NAME_FIELD, KIT_SCROLL, KitHead } from "@/libraryPage/kitParts";
+import { DetailPart, PROSE, Rows, SETTING_HINT, ToggleRow } from "@/settings/parts";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { IconButton } from "@/shell/buttons";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
@@ -28,10 +29,10 @@ import { presetTakes } from "./parts";
 import { PresetKit } from "./PresetKit";
 import { PresetNotOn } from "./PresetNotOn";
 import { presetRows } from "./presetLists";
-import { presetErrorText, savePreset } from "./save";
+import { presetErrorText, presetsChange, savePreset } from "./save";
 import { clearSaved } from "./savedStore";
 import { SavedFooter } from "./SavedFooter";
-import type { PresetError } from "./store";
+import { agentPresetsStore, type PresetError } from "./store";
 import { MAX_DESCRIPTION, PRESET_AGENTS, presetPurpose, type AgentPreset, type PresetMissing } from "./types";
 
 const ALL_KINDS: readonly ExtensionKind[] = ["skills", "plugins", "mcp", "agents"];
@@ -69,12 +70,13 @@ export function PresetEditor(props: {
   const { preset } = props;
   return (
     // The next edit takes the footer's "Saved" away: its save says it again.
-    <section aria-label={preset.name} data-preset-editor={preset.id} onInputCapture={() => clearSaved(preset.id)} className={DETAIL}>
-      <div data-preset-scroll className={DETAIL_PAGE}>
-        <div className="flex flex-col">
+    <section aria-label={preset.name} data-preset-editor={preset.id} onInputCapture={() => clearSaved(preset.id)} className={KIT_DETAIL}>
+      <div data-preset-scroll className={KIT_SCROLL}>
+        <div className={KIT_COLUMN}>
           <Head {...props} />
           <PresetKit projectId={props.projectId} preset={preset} cwd={props.cwd} lists={props.lists} onRetryLists={props.onRetryLists} missing={props.missing} />
           <Launch {...props} />
+          <UsedFor {...props} />
           {presetTakes(preset.agent, "instructions") && <Instructions projectId={props.projectId} preset={preset} />}
           <PresetNotOn agent={preset.agent} />
         </div>
@@ -120,9 +122,10 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
     if (next !== (preset.description ?? "")) void savePreset(projectId, preset.id, { description: next });
   };
   return (
-    <header className="flex flex-col gap-1.5 pb-4">
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-        <div data-preset-name="" className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+    <KitHead
+      icon={SlidersHorizontal}
+      name={
+        <div data-preset-name="" className="flex min-w-0 max-w-full flex-col">
           <Input
             // A rename elsewhere (a duplicate, an undo) puts the field back on the stored name.
             key={`name:${preset.id}:${preset.name}`}
@@ -146,7 +149,7 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
             }}
             spellCheck={false}
             // The page's title, written in place: a step over the fields, the field's frame quiet until pointed at.
-            className="-mx-2 h-9 w-[calc(100%+1rem)] border-transparent px-2 text-lg font-medium bg-transparent focus-visible:border-dp-field-edge"
+            className={KIT_NAME_FIELD}
           />
           {nameError ? (
             <p id={nameHint} role="alert" className="text-(length:--text-ui) leading-5 text-dp-danger">
@@ -158,7 +161,20 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
             </span>
           )}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 pt-0.5">
+      }
+      tags={
+        <>
+          <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
+          {missingCount > 0 && (
+            <span data-missing-count className="flex shrink-0 items-center gap-1 text-xs text-dp-text-2">
+              <TriangleAlert aria-hidden className="size-3.5 text-dp-wait" />
+              {t.missing.count(missingCount)}
+            </span>
+          )}
+        </>
+      }
+      actions={
+        <>
           {/* The CLI it runs on: another one clears the model and the effort, which are the old CLI's. */}
           <span data-preset-agent={preset.agent} className="mr-2 flex items-center gap-2">
             <label htmlFor={agentId} className="text-xs text-dp-text-2">
@@ -176,50 +192,56 @@ function Head(props: Parameters<typeof PresetEditor>[0]) {
               {g.agentHint}
             </span>
           </span>
-          <StartButton preset={preset} />
           <IconButton label={t.duplicate} onClick={props.onDuplicate}>
             <CopyPlus />
           </IconButton>
           <IconButton label={t.delete} onClick={props.onDelete} className="hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:ring-dp-danger">
             <Trash2 />
           </IconButton>
-        </div>
-      </div>
-      {/* With none of its own, the field shows the line the lists show for it, and says where it comes from. */}
-      <div data-preset-description="" className="flex flex-col">
-        <Input
-          key={`description:${preset.id}:${preset.description ?? ""}`}
-          aria-label={t.head.description}
-          aria-describedby={derived ? derivedHint : undefined}
-          defaultValue={preset.description ?? ""}
-          placeholder={derived || t.head.descriptionPlaceholder}
-          maxLength={MAX_DESCRIPTION}
-          onBlur={(e) => commitDescription(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") e.currentTarget.value = preset.description ?? "";
-            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-          }}
-          className="-mx-2 w-[calc(100%+1rem)] border-transparent px-2 text-dp-text-2 text-ellipsis bg-transparent focus-visible:border-dp-field-edge focus-visible:text-dp-text"
-        />
-        {derived && (
-          <p id={derivedHint} data-description-derived="" className="text-xs text-dp-text-3">
-            {t.head.descriptionDerived}
-          </p>
-        )}
-      </div>
-      {/* Its marks and what it misses, while it has any. */}
-      {(props.isDefault || props.isSubagentDefault || missingCount > 0) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
-          {missingCount > 0 && (
-            <span data-missing-count className="flex shrink-0 items-center gap-1 text-xs text-dp-text-2">
-              <TriangleAlert aria-hidden className="size-3.5 text-dp-wait" />
-              {t.missing.count(missingCount)}
-            </span>
+          <StartButton preset={preset} />
+        </>
+      }
+      line={
+        // With none of its own, the field shows the line the lists show for it, and says where it comes from.
+        <div data-preset-description="" className="flex flex-col">
+          <Input
+            key={`description:${preset.id}:${preset.description ?? ""}`}
+            aria-label={t.head.description}
+            aria-describedby={derived ? derivedHint : undefined}
+            defaultValue={preset.description ?? ""}
+            placeholder={derived || t.head.descriptionPlaceholder}
+            maxLength={MAX_DESCRIPTION}
+            onBlur={(e) => commitDescription(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") e.currentTarget.value = preset.description ?? "";
+              if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+            }}
+            className={KIT_LINE_FIELD}
+          />
+          {derived && (
+            <p id={derivedHint} data-description-derived="" className="text-xs text-dp-text-3">
+              {t.head.descriptionDerived}
+            </p>
           )}
         </div>
-      )}
-    </header>
+      }
+    />
+  );
+}
+
+/** The repo's two defaults, each a switch on the preset it holds: on here, it leaves the one that had it. Only Claude's go to sub-agents. */
+function UsedFor({ projectId, preset, isDefault, isSubagentDefault }: Parameters<typeof PresetEditor>[0]) {
+  const t = useMessages(agentPresetsMessages);
+  const set = (which: "setDefault" | "setSubagentDefault", on: boolean) => void presetsChange(() => agentPresetsStore.getState()[which](projectId, on ? preset.id : null));
+  return (
+    <DetailPart heading="h4" data-preset-used-for="" label={t.usedFor.title}>
+      <Rows className="-mt-3 border-y-0">
+        <ToggleRow data-default-switch="default" label={t.usedFor.default} hint={t.usedFor.defaultHint} checked={isDefault} onCheckedChange={(on) => set("setDefault", on)} />
+        {(preset.agent === "claude" || isSubagentDefault) && (
+          <ToggleRow data-default-switch="subagent" label={t.usedFor.subagents} hint={t.usedFor.subagentsHint} checked={isSubagentDefault} onCheckedChange={(on) => set("setSubagentDefault", on)} />
+        )}
+      </Rows>
+    </DetailPart>
   );
 }
 
@@ -417,7 +439,7 @@ function ModelName({ id, describedBy, value, placeholder, onChange, className }:
   );
 }
 
-/** A choice among a few, in a Select of the controls' width (`className` sets another: Settings › Fleet types' roster fills its cell). */
+/** A choice among a few, in a Select of the controls' width (`className` sets another: Library › Fleet types' roster fills its cell). */
 export function Choice(props: {
   id: string;
   describedBy?: string;

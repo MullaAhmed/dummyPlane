@@ -7,8 +7,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
-import { cn } from "@/lib/utils";
-import { PROSE, Rows, SETTING_HINT } from "@/settings/parts";
+import { InPresets } from "@/agentPresets/AddToPreset";
+import { Tag } from "@/components/Tag";
+import { KIT_DETAIL } from "@/libraryPage/kitParts";
+import { DetailPart, Rows, SETTING_HINT } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
 import { ChoiceStays } from "./ChoiceStays";
 import type { InstalledPlugin, Marketplace, Where } from "./ipc";
@@ -34,14 +36,20 @@ export function PluginPage({ where, plugin, marketplace, onMarketplaces }: { whe
   const goes = busy?.do === "remove" && busy.id === plugin.id;
   const description = plugin.description?.trim();
   return (
-    <section aria-label={plugin.name} data-plugin-page={plugin.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Head title={plugin.name} aside={plugin.version && <span className="max-w-48 shrink-0 truncate font-mono text-xs text-dp-text-3">{plugin.version}</span>}>
-        {plugin.can.update && (
-          <Button type="button" variant="outline" size="sm" data-plugin-update disabled={busy !== undefined} aria-busy={updating || undefined} onClick={() => void run(where, { do: "update", id: plugin.id, places: plugin.installs })}>
-            {updating && <Spinner />}
-            {updating ? t.updating : t.update}
-          </Button>
-        )}
+    <section aria-label={plugin.name} data-plugin-page={plugin.id} className={KIT_DETAIL}>
+      <div className={PAGE}>
+        <div className={COLUMN}>
+      <Head
+        title={plugin.name}
+        line={description || t.noDescription}
+        aside={
+          <>
+            {plugin.version && <span className="max-w-48 shrink-0 truncate font-mono text-xs text-dp-text-3">{plugin.version}</span>}
+            {plugin.group === "builtIn" && <Tag>{t.groups.builtIn}</Tag>}
+            {where.cli !== "claude" && <Tag data-plugin-tool={where.cli}>{cli}</Tag>}
+          </>
+        }
+      >
         {plugin.can.remove && (
           <Button
             type="button"
@@ -57,12 +65,16 @@ export function PluginPage({ where, plugin, marketplace, onMarketplaces }: { whe
             {goes ? t.removing : t.remove}
           </Button>
         )}
+        {plugin.can.update && (
+          <Button type="button" variant="outline" size="sm" data-plugin-update disabled={busy !== undefined} aria-busy={updating || undefined} onClick={() => void run(where, { do: "update", id: plugin.id, places: plugin.installs })}>
+            {updating && <Spinner />}
+            {updating ? t.updating : t.update}
+          </Button>
+        )}
       </Head>
-      <div className={PAGE}>
-        <div className={COLUMN}>
           <Problem where={where} subject={plugin.id} />
           <State where={where} plugin={plugin} />
-          <p className={cn("text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text", PROSE)}>{description || t.noDescription}</p>
+          {where.projectId !== null && plugin.group !== "elsewhere" && plugin.group !== "builtIn" && <InPresets projectId={where.projectId} kind="plugins" name={plugin.name} ids={[plugin.id]} />}
           {plugin.group !== "builtIn" || plugin.brings.length > 0 ? (
             <Part label={t.brings}>
               <BringsCard key={plugin.id} brings={plugin.brings} />
@@ -139,7 +151,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
   const followsAll = plugin.decidedBy === undefined || plugin.decidedBy === "everywhere";
   const here = turning && (turning.place === "here" || followsAll) ? turning.on : plugin.on;
   return (
-    <Rows data-plugin-state={here ? "on" : "off"}>
+    <DetailPart label={t.onOff}><Rows className="-my-3 border-y-0" data-plugin-state={here ? "on" : "off"}>
       {plugin.can.switchHere && (
         <PlaceSwitch
           data-switch="here"
@@ -163,7 +175,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
           onChange={(on) => void run(where, { do: "switch", id: plugin.id, on, place: "everywhere" })}
         />
       )}
-    </Rows>
+    </Rows></DetailPart>
   );
 }
 

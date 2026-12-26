@@ -1,6 +1,7 @@
 import { useMessages } from "@/i18n";
+import { KIT_FOOT } from "@/libraryPage/kitParts";
 import { SETTING_HINT } from "@/settings/parts";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { useProjects } from "@/store/projects";
 import { pluginsMessages } from "./messages";
 
@@ -12,13 +13,13 @@ export function McpServerLine() {
   const inProject = useProjects((s) => s.view === "project" && s.activeId !== null);
   if (!inProject) return null;
   return (
-    <p data-mcp-server-line className={`${SETTING_HINT} shrink-0 border-t border-dp-line py-3`}>
+    <p data-mcp-server-line className={`${KIT_FOOT} ${SETTING_HINT}`}>
       {t.lead}{" "}
-      <button type="button" data-to="agent-presets" onClick={() => void openSettings("agent-presets")} className={LINK}>
+      <button type="button" data-to="agent-presets" onClick={() => openLibrary("presets")} className={LINK}>
         {t.presets}
       </button>
       ; {t.share}{" "}
-      <button type="button" data-to="library" onClick={() => void openSettings("library")} className={LINK}>
+      <button type="button" data-to="library" onClick={() => openLibrary("shared")} className={LINK}>
         {t.library}
       </button>
     </p>

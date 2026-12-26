@@ -17,8 +17,9 @@ const NO_PRESETS: readonly AgentPreset[] = [];
  * terminal of the repo starts from (of its own CLI), and the preset a sub-agent gets when its spawner gives neither a
  * preset nor lists (Claude's alone: spawn_agent hands only those on). Each is named by what it does, in plain words
  * ("New terminals start from", "Sub-agents given no kit get"), where "Default" and "Sub-agents" floated in a tab bar
- * unexplained; the list's marks keep the short words. The one place they are set: Settings › Agent presets shows it in
- * a bar over its list (`inline`), the Presets pop-up at its foot. Nothing until the presets are read, nor in a repo with none.
+ * unexplained; the list's marks keep the short words. The Presets pop-up shows
+ * them at its foot; in the Library each is a switch on the preset's own page ("Used for"). Nothing until the presets are
+ * read, nor in a repo with none.
  */
 export function DefaultPresetPickers({ projectId, className, selectClassName = "w-44", inline = false }: { projectId: string; className?: string; selectClassName?: string; inline?: boolean }) {
   const t = useMessages(agentPresetsMessages);

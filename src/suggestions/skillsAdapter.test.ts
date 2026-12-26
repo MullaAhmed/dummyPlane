@@ -3,7 +3,7 @@ import { skillsIntentStore } from "@/skills/skillsIntentStore";
 import { isValidSkillName, MAX_SKILL_DESCRIPTION } from "@/skills/types";
 import { openNewSkill } from "./skillsAdapter";
 
-vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn(async () => {}) }));
+vi.mock("@/libraryPage/libraryPageStore", () => ({ openLibrary: vi.fn() }));
 
 beforeEach(() => skillsIntentStore.setState({ intent: null }));
 

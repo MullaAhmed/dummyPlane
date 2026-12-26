@@ -14,6 +14,7 @@ import { ReviewPanel } from "@/review/ReviewPanel";
 import { PlacementGhost } from "@/agents/PlacementGhost";
 import { useProjects } from "@/store/projects";
 import { useWorkspaces } from "@/store/workspaces";
+import { LibraryWorkspace } from "@/libraryPage/LibraryPage";
 import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
 import { ChatWorkspace } from "@/chat/ChatWorkspace";
@@ -52,7 +53,7 @@ const MemoryWorkspace = lazyAhead(() => import("@/memory/MemoryWorkspace"));
 
 const useActiveWorkspace = () => useWorkspaces((s) => s.activeId);
 
-const SCOPES = { canvas: "canvas", code: "code workspace", notes: "notes workspace", settings: "settings workspace", output: "output tab" } as const;
+const SCOPES = { canvas: "canvas", code: "code workspace", notes: "notes workspace", settings: "settings workspace", library: "library workspace", output: "output tab" } as const;
 
 /**
  * The command band's height (the bar, which grows with the field's lines), published as `--dp-bottom-band` for the
@@ -135,6 +136,8 @@ export function ProjectView() {
               )
             ) : kind === "settings" ? (
               <SettingsWorkspace />
+            ) : kind === "library" ? (
+              <LibraryWorkspace />
             ) : (
               outputId !== undefined && <OutputWorkspace nodeId={outputId} />
             )}

@@ -98,7 +98,7 @@ beforeEach(() => {
     activeId: "p1",
     view: "project",
   });
-  usePlugins.setState({ cli: null, byPlace: {}, busy: {}, problem: {}, changes: 0 });
+  usePlugins.setState({ byPlace: {}, busy: {}, problem: {}, changes: 0 });
   resetStaleAgents();
   vi.mocked(installPresetPlugin).mockClear();
   host = document.createElement("div");
@@ -144,17 +144,25 @@ async function type(selector: string, value: string) {
 }
 const switchOf = (place: "here" | "everywhere") => $<HTMLButtonElement>(`[data-switch="${place}"] [role="switch"]`);
 
-describe("Settings › Plugins", () => {
-  it("lists what is on here first, with what each brings, and shows the first one's page", async () => {
+describe("the Library's Plugins", () => {
+  it("lists what is on here first, with what each brings, and shows the first one's page; what comes with the CLI is last", async () => {
     await show();
-    expect(all("[data-plugin-group]").map((el) => el.dataset.pluginGroup)).toEqual(["on", "off", "elsewhere", "builtIn"]);
+    expect(all("[data-kit-group]").map((el) => el.dataset.kitGroup).filter((id) => !id!.startsWith("available"))).toEqual(["on", "off", "elsewhere", "builtIn"]);
     expect($('[data-plugin-row="stripe@tools"]')?.textContent).toContain("2 skills · 1 MCP server");
     expect($('[data-plugin-page="stripe@tools"]')).not.toBeNull();
     expect($('[data-brings="skills"]')?.textContent).toContain("refund");
-    // The ones that come with the CLI stay folded.
-    expect($('[data-plugin-row="verbs@builtin"]')).toBeNull();
-    await click('[data-plugin-group="builtIn"] > button');
-    expect($('[data-plugin-row="verbs@builtin"]')).not.toBeNull();
+    expect($('[data-kit-group="builtIn"] [data-plugin-row="verbs@builtin"]')).not.toBeNull();
+  });
+
+  it("shows what is installed, or what can be, alone; a plugin that is here is not offered again", async () => {
+    await show();
+    await click('[data-kit-scope="installed"]');
+    expect(all("[data-found]")).toEqual([]);
+    expect(all("[data-plugin-row]").length).toBeGreaterThan(0);
+    await click('[data-kit-scope="available"]');
+    expect(all("[data-plugin-row]")).toEqual([]);
+    expect(all("[data-found]").map((el) => el.dataset.found)).toContain("review@tools");
+    expect(all("[data-found]").map((el) => el.dataset.found)).not.toContain("stripe@tools");
   });
 
   it("turns a plugin off for this project alone, or for every project, never both", async () => {
@@ -225,7 +233,7 @@ describe("Settings › Plugins", () => {
     };
     await show();
     await click("[data-add-plugin]");
-    await type("[data-plugin-search]", "review");
+    await type("[data-kit-search]", "review");
     expect(searches[searches.length - 1]).toEqual({ query: "review", marketplace: null });
     // A marketplace's text is text: its markup is shown, never drawn.
     expect($("[data-found]")?.textContent).toContain("<b>Reviews</b>");
@@ -240,13 +248,13 @@ describe("Settings › Plugins", () => {
     expect($('[data-plugin-page="review@tools"]')).not.toBeNull();
   });
 
-  it("keeps the search when coming back from a result", async () => {
+  it("keeps the search and its results beside the one that is read", async () => {
     await show();
-    await click("[data-add-plugin]");
-    await type("[data-plugin-search]", "review");
+    await type("[data-kit-search]", "review");
     await click("[data-found]");
-    await click("[data-find-back]");
-    expect($<HTMLInputElement>("[data-plugin-search]")?.value).toBe("review");
+    expect($('[data-found-page="review@tools"]')).not.toBeNull();
+    expect($<HTMLInputElement>("[data-kit-search]")?.value).toBe("review");
+    expect($("[data-found]")?.getAttribute("aria-current")).toBe("true");
   });
 
   it("shows the command of a plugin that installs by one, and runs it only in a terminal", async () => {
@@ -298,8 +306,9 @@ describe("Settings › Plugins", () => {
     list = { plugins: [], marketplaces: [] };
     await show();
     expect($("[data-plugins-empty]")).not.toBeNull();
-    await click("[data-add-plugin]");
-    expect(document.body.textContent).toContain("No marketplaces yet");
+    expect($("[data-no-marketplace]")?.textContent).toContain("add one to see what it offers");
+    // Said once: no second "None yet" under it.
+    expect($("[data-kit-nothing]")).toBeNull();
     expect(searches).toHaveLength(0);
   });
 
@@ -318,10 +327,13 @@ describe("Settings › Plugins", () => {
     expect($("[data-plugins-no-cli]")).not.toBeNull();
   });
 
-  it("lets the person pick the CLI when two have plugins; one it cannot switch shows its state alone", async () => {
+  it("lists the plugins of two CLIs in one list, each group named by its CLI; one it cannot switch shows its state alone", async () => {
     agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }], loaded: true });
     await show();
-    await click('[data-plugins-cli="codex"]');
+    // Claude's lead; Codex's stand under their own name, no switch between the two.
+    expect($('[data-plugin-page="stripe@tools"]')).not.toBeNull();
+    expect($('[data-kit-group="in-codex"]')?.getAttribute("aria-label")).toContain("Codex");
+    await click('[data-kit-group="in-codex"] [data-plugin-row="browser@bundled"]');
     expect($('[data-plugin-page="browser@bundled"]')).not.toBeNull();
     expect($('[role="switch"]')).toBeNull();
     expect($('[data-plugin-state="on"]')).not.toBeNull();
@@ -352,12 +364,12 @@ describe("asked for by another page", () => {
     expect($('[data-plugin-page="notion@tools"]')).not.toBeNull();
     await act(async () => usePlugins.setState({ asked: { id: "review@tools", name: "review" } }));
     await settle();
-    expect($<HTMLInputElement>("[data-plugin-search]")?.value).toBe("review");
+    expect($<HTMLInputElement>("[data-kit-search]")?.value).toBe("review");
     expect(usePlugins.getState().asked).toBeNull();
   });
 
   it("says where an MCP server for one kind of agent is added", async () => {
     await show();
-    expect($("[data-mcp-server-line]")?.textContent).toBe("An MCP server for one kind of agent goes in Agent presets; to share one, use the Library");
+    expect($("[data-mcp-server-line]")?.textContent).toBe("An MCP server for one kind of agent goes in Presets; to share one, use Shared");
   });
 });

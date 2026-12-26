@@ -18,7 +18,7 @@ import type { AgentPreset } from "./types";
 
 /**
  * What the user is told of an agent's preset proposal (`./proposals.ts`), and what the agent hears of their answer.
- * A proposal is told once: a toast with Review, which opens Settings › Agent presets on it, and an unread entry in the
+ * A proposal is told once: a toast with Review, which opens Library › Presets on it, and an unread entry in the
  * notification panel, as a question an agent asks. The answer is the user's alone, from the proposal's card in the
  * section: Apply saves it (the user's own act, told back with an Undo), Decline drops it. Either way the agent hears it
  * typed into its terminal, when it still runs.

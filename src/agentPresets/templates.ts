@@ -17,7 +17,7 @@ import { uxAuditor } from "./templates/uxAuditor";
 import type { AgentPreset, AgentPresetInput } from "./types";
 
 /**
- * Ready-made agent presets (docs/design/agent-presets.md): what the New preset dialog of Settings, Agent presets offers.
+ * Ready-made agent presets (docs/design/agent-presets.md): the Library's presets list them under their own name.
  * A template is never created by itself: picking one shows what it sets up and what this PC lacks of it, then adds
  * it to the repo as an ordinary preset, the user's to edit (under a free name when its own is taken).
  *

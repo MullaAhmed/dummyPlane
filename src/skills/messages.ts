@@ -1,7 +1,7 @@
 import { defineMessages, plural } from "@/i18n";
 import { clip } from "@/agents/taskSummary";
 
-/** Settings › Skills and the agents' `skills` and `skill` tools (docs/design/skills.md). */
+/** Library › Skills and the agents' `skills` and `skill` tools (docs/design/skills.md). */
 export const skillsMessages = defineMessages({
   /** A source folder's heading in the list, beside its path: what it is to the person. */
   folders: {
@@ -12,6 +12,19 @@ export const skillsMessages = defineMessages({
     gemini: "Project skills",
     grok: "Project skills",
   },
+  /** The list's groups: dummyPlane's own, the project's other skill folders, and what this PC has beside them. */
+  groups: { own: "In this project", folders: "In the project's other folders", pc: "On this PC", plugins: "From plugins" },
+  /** Beside such a skill's name: whose it is. */
+  sources: { user: "Yours", account: "Your account", plugin: "Plugin" },
+  from: "Where it comes from",
+  fromUser: "Your own folder, for every project",
+  fromAccount: "Your claude.ai account",
+  withPlugin: (plugin: string) => `The plugin ${plugin}`,
+  openPlugin: "Open the plugin",
+  followsPlugin: "It is on while its plugin is: a preset takes the plugin",
+  /** Why a skill of another folder has no Edit. */
+  readOnly: "Read only here: another tool keeps this folder. Copy it to .dummyplane/skills to change it",
+  pcFailed: "Could not read the skills on this PC",
   /** Who gets a skill of each folder, under its name in the detail. */
   reach: {
     dummyplane: "Agents get it, unless they start from a preset that does not list it",
@@ -33,7 +46,6 @@ export const skillsMessages = defineMessages({
   emptyTitle: "No skills yet",
   emptyBody: "A skill is a procedure an agent follows for one kind of work. Yours live in .dummyplane/skills; an agent that does not read it takes a copy (Copy to…)",
   newSkill: "New skill",
-  pickSkill: "Pick a skill",
   listLabel: "Skills of this project",
   noneHere: "None yet",
   discardTitle: "Discard your changes?",
@@ -41,8 +53,6 @@ export const skillsMessages = defineMessages({
   discardConfirm: "Discard",
   keepEditing: "Keep editing",
   noDescription: "No description",
-  /** The detail of a skill. */
-  whenToUse: "When to use it",
   instructions: "Instructions",
   noInstructions: "No instructions yet",
   files: (count: number) => `${plural(count, "file", "files")} beside it`,
@@ -52,7 +62,6 @@ export const skillsMessages = defineMessages({
   edit: "Edit",
   copyTo: "Copy to…",
   copyToLabel: "Copy this skill to another folder",
-  copyFolderHint: (folder: string) => `Into ${folder}`,
   delete: "Delete",
   deleteTitle: (name: string) => `Delete the skill ${name}?`,
   deleteBody: "Its folder in .dummyplane/skills is deleted, with every file in it. Undo stays on the message that follows until you close it or dummyPlane restarts. Agents already running keep their copy until they restart",

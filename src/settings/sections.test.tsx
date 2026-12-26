@@ -24,6 +24,8 @@ import { workspacesStore } from "@/store/workspaces";
 import { LANE_TOP } from "@/shell/layout";
 import { messages } from "@/i18n";
 import { settingsMessages } from "./messages";
+import { closeLibrary, libraryPageStore } from "@/libraryPage/libraryPageStore";
+import { FleetAgentRow } from "./sections/FleetAgentRow";
 import { SettingsHost } from "./SettingsPage";
 import { openSettings, settingsPageStore } from "./settingsStore";
 import type { SettingsSectionId } from "./sections";
@@ -321,16 +323,11 @@ describe("Themes", () => {
 });
 
 describe("Agents", () => {
-  it("leaves the Fleet's agent to Settings > Fleet types, where it is a list as the Default agent's is (DS-03, NAV-06, STATE-01)", async () => {
-    expect((await show("agents")).querySelector("[data-fleet-agent]")).toBeNull();
-    // No choice saved: the list still shows the CLI in use, never a value its own question would not tick.
-    await show("fleets");
-    const row = () => document.querySelector<HTMLElement>('[data-section-content="fleets"] [data-fleet-agent]')!;
-    // The Fleets section loads on demand: its first load, on a cold cache or a busy machine, takes more than waitFor's second.
-    await vi.waitFor(() => expect(row()).not.toBeNull(), { timeout: 15_000 });
-    // In one line beside the section's tabs, named for what it is.
-    expect(row().textContent).toContain("Fleets run on");
-    const trigger = row().querySelector<HTMLElement>('[role="combobox"]')!;
+  it("lists the Fleet's agent as the Default agent's is, the CLI in use shown when none was chosen (DS-03, STATE-01)", async () => {
+    await act(async () => root.render(<FleetAgentRow />));
+    const row = document.querySelector<HTMLElement>("[data-fleet-agent]")!;
+    expect(row.textContent).toContain("Fleet agent");
+    const trigger = row.querySelector<HTMLElement>('[role="combobox"]')!;
     expect(trigger.textContent).toBe("Claude");
     await act(async () => void trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
@@ -340,16 +337,18 @@ describe("Agents", () => {
     expect(fleetAgentStore.getState().agent).toBe("codex");
     expect(saved).toContainEqual({ key: "fleet.agent", value: "codex" });
     fleetAgentStore.setState({ agent: null });
-  }, 30_000);
+  });
 
-  it("points from the Default agent to the repo's default presets, in Agent presets (NAV-02)", async () => {
+  it("points from the Default agent to the repo's default presets, in the Library's Presets (NAV-02)", async () => {
     const content = await show("agents");
     const pointer = content.querySelector<HTMLElement>('[data-setting="default-preset-pointer"]')!;
-    expect(pointer.textContent).toBe("The preset new agents start from is set per project in Agent presets");
+    expect(pointer.textContent).toBe("The preset new agents start from is set per project in Library › Presets");
     // Under the Default agent's row.
     expect(content.querySelector('[data-setting="default-agent"]')!.nextElementSibling).toBe(pointer);
     await act(async () => pointer.querySelector("button")!.click());
-    await vi.waitFor(() => expect(settingsPageStore.getState().section).toBe("agent-presets"));
+    await vi.waitFor(() => expect(libraryPageStore.getState()).toEqual({ open: true, section: "presets" }));
+    expect(settingsPageStore.getState().open).toBe(false);
+    closeLibrary();
   });
 
   it("turns the model router off from its row, saved", async () => {

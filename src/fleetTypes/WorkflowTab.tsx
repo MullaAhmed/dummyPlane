@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { DoorClosed, Plus, X } from "lucide-react";
 import type { AgentPreset } from "@/agentPresets/types";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { DETAIL_PAGE, PROSE } from "@/settings/parts";
+import { PROSE } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { fleetTypesMessages } from "./messages";
 import { PhaseCard } from "./PhaseCard";
@@ -25,7 +25,7 @@ type Save = (change: Parameters<typeof saveFleetType>[2], inline?: Parameters<ty
  * it is renamed, moved and removed; "Add a lane" and "Add a phase" stand at the grid's edges. Every change is saved at once,
  * from the type as the store holds it then, as the old Roster and Phases tabs did (their cards are the panel's).
  */
-export function WorkflowTab(props: { projectId: string; type: FleetType; presets: readonly AgentPreset[]; presetsReady: boolean; /** At the page's end, under the grid. */ after?: ReactNode }) {
+export function WorkflowTab(props: { projectId: string; type: FleetType; presets: readonly AgentPreset[]; presetsReady: boolean }) {
   const { projectId, type } = props;
   const t = useMessages(fleetTypesMessages);
   const w = t.workflow;
@@ -49,10 +49,10 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
   const open = role !== undefined || phase !== undefined;
 
   return (
-    // The grid scrolls under a fixed frame; the panel slides over its right side, so the grid keeps its whole width.
+    // The panel stands over the detail's right side (its place is `KIT_DETAIL`'s), so the grid keeps its whole width.
     <div
       data-fleet-workflow
-      className="relative flex min-h-0 flex-1 flex-col"
+      className="flex min-w-0 flex-col"
       onKeyDown={(event) => {
         // An Escape in a menu of the panel (a select's list, in a portal) is that menu's: React bubbles it here all the same.
         if (event.key === "Escape" && open && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
@@ -61,19 +61,17 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
         }
       }}
     >
-      <div className={cn(DETAIL_PAGE, "flex flex-col gap-4 pt-4")}>
-      <p className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{w.lead}</p>
         <div className="flex min-w-0 flex-col gap-3">
           {type.roles.length === 0 && type.phases.length === 0 ? (
             <div data-workflow-empty className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-dp-line p-4">
               <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text-2", PROSE)}>{w.noLanes}</p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-dp-line">
+            <div className="overflow-x-auto border-y border-dp-line">
               <table aria-label={w.grid} className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-dp-line">
-                    <th scope="col" className="w-64 px-3 py-2 align-bottom font-medium">
+                    <th scope="col" className="w-56 px-1.5 py-2 align-bottom font-medium">
                       <span className="dp-label">{w.lanes}</span>
                     </th>
                     {type.phases.length === 0 ? (
@@ -199,9 +197,7 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
               {w.addPhase}
             </Button>
           </div>
-          {props.after}
         </div>
-      </div>
         {open && (
           <aside
             data-workflow-panel={picked?.kind}

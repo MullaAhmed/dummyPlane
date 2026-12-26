@@ -1,8 +1,8 @@
 import { createStore } from "zustand";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 
 /*
- * What another part of the app asks of Settings › Fleet types, as `@/agentPresets/presetsIntentStore` does for the presets:
+ * What another part of the app asks of Library › Fleet types, as `@/agentPresets/presetsIntentStore` does for the presets:
  * the section's chosen type is its own state (`FleetTypesSection.tsx`), so the caller leaves a note here and opens the
  * page. The section reads the note when it mounts or when it changes, and clears it: a note is read once.
  */
@@ -18,7 +18,7 @@ export const fleetTypesIntentStore = createStore<{ intent: FleetTypesIntent | nu
 /** Settings on Fleets with the type `typeId` chosen. */
 export function showFleetType(projectId: string, typeId: string) {
   fleetTypesIntentStore.setState({ intent: { projectId, typeId } });
-  void openSettings("fleets");
+  openLibrary("fleets");
 }
 
 /** The note, left unread and cleared in one go: null when there is none. */

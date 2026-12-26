@@ -2,7 +2,7 @@ import type { Level } from "@/mission/router";
 
 /**
  * Fleet types (docs/design/fleets.md): a Fleet set up in advance for one kind of work, per repo (a dummyPlane project).
- * Only the user writes one (Settings › Fleet types, or a template they pick): they live in dummyPlane's database
+ * Only the user writes one (Library › Fleet types, or a template they pick): they live in dummyPlane's database
  * (`fleetTypesKey`), never in the repo nor in `~/.claude`. A fleet with no `fleetTypeId` is Generic, today's Fleet:
  * Generic is never stored, has no editor and cannot be deleted.
  */
@@ -93,7 +93,7 @@ export interface FleetRoleTemplate extends Omit<FleetRole, "presetId"> {
 }
 
 /**
- * A ready-made fleet type (`FLEET_TYPE_TEMPLATES`, src/fleetTypes/templates/index.ts): never created by itself. Settings ›
+ * A ready-made fleet type (`FLEET_TYPE_TEMPLATES`, src/fleetTypes/templates/index.ts): never created by itself. Library ›
  * Fleets' "New from template" adds it to the repo as an ordinary type, the user's to edit, after making each role's
  * preset the repo lacks from its preset template.
  */

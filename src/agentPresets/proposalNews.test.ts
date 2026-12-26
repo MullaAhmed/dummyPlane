@@ -8,7 +8,7 @@ import { logError, toastError } from "@/lib/errorToast";
 import { presetMessages } from "@/mcp/presetMessages";
 import { notify } from "@/mission/events";
 import { recordNotification } from "@/notifications/capture";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { decideProposal, toldProposed } from "./proposalNews";
@@ -24,7 +24,7 @@ vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
 vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 vi.mock("@/notifications/capture", () => ({ recordNotification: vi.fn() }));
 vi.mock("@/lib/errorToast", () => ({ toastError: vi.fn(), logError: vi.fn() }));
-vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn() }));
+vi.mock("@/libraryPage/libraryPageStore", async (real) => ({ ...(await real<typeof import("@/libraryPage/libraryPageStore")>()), openLibrary: vi.fn() }));
 
 const told = () => messages(presetMessages).told;
 
@@ -78,11 +78,11 @@ describe("toldProposed", () => {
     // It asks, so it stays until answered.
     expect(toast).toHaveBeenCalledExactlyOnceWith(text, expect.objectContaining({ id: "preset-proposal:a1", duration: Infinity, description: "Nothing changes until you apply it", action: { label: "Review", onClick: expect.any(Function) } }));
 
-    expect(openSettings).not.toHaveBeenCalled();
+    expect(openLibrary).not.toHaveBeenCalled();
     const options = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
     options.action.onClick();
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "proposal", projectId: "p1", proposalId: proposal.id });
-    expect(openSettings).toHaveBeenCalledExactlyOnceWith("agent-presets");
+    expect(openLibrary).toHaveBeenCalledExactlyOnceWith("presets");
   });
 
   it("words a change as one, and has no place to point at once the node is gone", () => {

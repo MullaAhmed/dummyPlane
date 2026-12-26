@@ -18,7 +18,7 @@ import { agentPresetsMessages } from "./messages";
 /** A plugin id as Claude names one (`name@marketplace`): only these letters reach the shell, and none starts an option. */
 const PLUGIN_ID = /^[A-Za-z0-9][\w.-]*(@[A-Za-z0-9][\w.-]*)?$/;
 
-/** What the terminal runs: an install for every project (a preset's), for this one alone, or an update (Settings › Plugins). */
+/** What the terminal runs: an install for every project (a preset's), for this one alone, or an update (Library › Plugins). */
 export type PluginCommand = "install" | "installHere" | "update";
 const COMMANDS: Record<PluginCommand, (plugin: string) => string> = {
   install: (plugin) => `claude plugin install ${plugin}`,

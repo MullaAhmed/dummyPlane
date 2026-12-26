@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Check, CircleQuestionMark, Info, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Check, CircleQuestionMark, Info, Network, Plug, ScrollText, SlidersHorizontal, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { confirmAction } from "@/components/confirm";
 import { Tag } from "@/components/Tag";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { CARD, COLUMN, Fact, Facts, Head, PAGE, Part } from "@/plugins/parts";
 import { showPlugin } from "@/plugins/pluginsStore";
 import { SETTING_HINT } from "@/settings/parts";
-import { openSettings } from "@/settings/settingsStore";
+import { KIT_DETAIL } from "@/libraryPage/kitParts";
 import { showSkill } from "@/skills/skillsIntentStore";
 import { AddToMine, canAdd } from "./AddDialog";
 import { libraryMessages } from "./messages";
@@ -30,21 +30,20 @@ export function ItemPage({ projectId, item, items, configDir, onChoose, onStale 
   const missing = missingLines(item);
   const groups = partGroups(item.parts);
   return (
-    <section aria-label={item.name} data-library-item={item.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Head title={item.name} aside={<Tag>{t.kind[item.kind]}</Tag>}>
-        {canAdd(item) && <AddToMine key={item.id} projectId={projectId} item={item} configDir={configDir} onStale={onStale} />}
-      </Head>
+    <section aria-label={item.name} data-library-item={item.id} className={KIT_DETAIL}>
       <div className={PAGE}>
-        <div className={COLUMN}>
-          <div className="flex flex-col gap-2">
-            {item.kind !== "skill" && !item.held && <p className="text-xs text-dp-text-2">{item.kind === "plugin" || canAdd(item) ? t.useIt[item.kind] : t.useAfter}</p>}
+        <div className={cn(COLUMN, "gap-4")}>
+          <Head icon={KIND_ICONS[item.kind]} title={item.name} aside={<Tag>{t.kind[item.kind]}</Tag>} line={item.description.trim() || undefined}>
+            {canAdd(item) && <AddToMine key={item.id} projectId={projectId} item={item} configDir={configDir} onStale={onStale} />}
             {item.kind === "plugin" && item.content && (
-              <Button type="button" variant="outline" size="sm" data-open-plugins onClick={() => showPlugin(item.content!.plugin, item.name)} className="w-fit">
+              <Button type="button" variant="outline" size="sm" data-open-plugins onClick={() => showPlugin(item.content!.plugin, item.name)}>
                 {t.openPlugins}
               </Button>
             )}
+          </Head>
+          <div className="-mt-2 flex flex-col gap-1">
+            {item.kind !== "skill" && !item.held && <p className={SETTING_HINT}>{item.kind === "plugin" || canAdd(item) ? t.useIt[item.kind] : t.useAfter}</p>}
             <p className="font-mono text-xs break-all text-dp-text-2">{item.path}</p>
-            {item.description.trim() && <p className="text-(length:--text-ui) leading-5 text-pretty break-words text-dp-text">{item.description}</p>}
           </div>
           {item.held && <Said kind="held" icon={TriangleAlert} title={t.standing.held} lines={[t.held(item.held)]} />}
           {isPending(item) && <Said kind="approval" icon={TriangleAlert} title={t.approval[item.approval!]} />}
@@ -118,6 +117,9 @@ export function ItemPage({ projectId, item, items, configDir, onChoose, onStale 
     </section>
   );
 }
+
+/** Each kind's mark, the one its own list has. */
+const KIND_ICONS: Record<LibraryItem["kind"], LucideIcon> = { preset: SlidersHorizontal, fleet: Network, skill: ScrollText, plugin: Plug };
 
 /** A shape for each answer, beside its word: never the colour alone. */
 const HERE: Record<ReturnType<typeof hereOf>, { icon: LucideIcon; ink: string }> = {
@@ -228,7 +230,7 @@ function Written({ children, mono = false }: { children: ReactNode; mono?: boole
   );
 }
 
-/** At the end, quiet: the way out of the Library. A skill's is its folder, which Settings › Skills keeps. */
+/** At the end, quiet: the way out of the Library. A skill's is its folder, which Library › Skills keeps. */
 function Out({ projectId, item }: { projectId: string; item: LibraryItem }) {
   const t = useMessages(libraryMessages);
   const unshare = useLibrary((s) => s.unshare);
@@ -239,7 +241,6 @@ function Out({ projectId, item }: { projectId: string; item: LibraryItem }) {
         <span className={SETTING_HINT}>{t.skillFolder}</span>
         <Button type="button" variant="outline" size="sm" data-open-skills onClick={() => {
           showSkill(projectId, "dummyplane", item.key);
-          void openSettings("skills");
         }}>
           {t.openSkills}
         </Button>

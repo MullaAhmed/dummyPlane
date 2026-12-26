@@ -513,7 +513,7 @@ function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayloa
 const CHAT_MODES: readonly ChatMode[] = ["auto", "edits", "asks", "plan"];
 
 /**
- * The agent preset the terminal starts from (Settings, Agent presets): its name, or "Preset deleted" when its repo no
+ * The agent preset the terminal starts from (Library, Presets): its name, or "Preset deleted" when its repo no
  * longer has it (the launch went without one), with a way to the preset's section. Under it, what its last launch went
  * without, by name and why ("2 missing"). Nothing here edits the preset: the panel's settings act on top of it.
  */
@@ -529,7 +529,7 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
   // What stands under the choice: what a preset chosen does here, that the one it named is gone, or that its repo has none yet.
   const about = gone ? t.presetDeleted : session.presetId ? t.presetNote : presets.length === 0 ? t.presetNoneYet(AGENTS[session.agent].label) : null;
   /**
-   * "New": a blank preset of the repo for this terminal's CLI, opened in Settings with its name ready to type (the
+   * "New": a blank preset of the repo for this terminal's CLI, opened in the Library with its name ready to type (the
    * Presets pop-up's own way). The terminal is not given it: an empty preset would switch everything off; it is chosen
    * here once it holds something.
    */
@@ -606,7 +606,7 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
             {t.editPreset}
           </Button>
         )}
-        {/* None chosen: the way to make one, in Settings. A terminal whose project is not found has nowhere to keep it. */}
+        {/* None chosen: the way to make one, in the Library. A terminal whose project is not found has nowhere to keep it. */}
         {(gone || !session.presetId) && projectId && (
           <Hint label={t.presetNewLabel}>
             <Button type="button" variant="secondary" size="sm" aria-label={t.presetNewLabel} onMouseDown={keepCanvasFocus} onClick={() => void createPreset()} className={SIDE_BUTTON}>

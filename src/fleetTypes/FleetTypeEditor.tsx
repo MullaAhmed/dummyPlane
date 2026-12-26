@@ -1,11 +1,11 @@
-import { useEffect, useId, useState } from "react";
-import { Copy, Trash2 } from "lucide-react";
+import { useId } from "react";
+import { CopyPlus, Network, Trash2 } from "lucide-react";
 import { Choice } from "@/agentPresets/PresetEditor";
 import type { AgentPreset } from "@/agentPresets/types";
-import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useMessages } from "@/i18n";
-import { DETAIL, DETAIL_HEAD, DETAIL_PAGE, DETAIL_TITLE, DetailPart, PROSE, SETTING_HINT, SettingRow, SettingsGroup } from "@/settings/parts";
+import { KIT_COLUMN, KIT_DETAIL, KIT_FOOT, KIT_LINE_FIELD, KIT_NAME_FIELD, KIT_SCROLL, KitHead } from "@/libraryPage/kitParts";
+import { DetailPart, PROSE, Rows, SETTING_HINT, SettingRow } from "@/settings/parts";
 import { cn } from "@/lib/utils";
 import { IconButton } from "@/shell/buttons";
 import { useProjects } from "@/store/projects";
@@ -13,13 +13,10 @@ import { CommitField } from "./fields";
 import { fleetTypesMessages } from "./messages";
 import { scratchFolderRefusal } from "./read";
 import { fleetTypeErrorText, saveFleetType } from "./save";
+import { StartFleetButton } from "./StartFleetButton";
 import { FleetTypeError } from "./store";
 import type { FleetType } from "./types";
 import { WorkflowTab } from "./WorkflowTab";
-
-/** Workflow first: what the type is, its lanes across its phases; its settings and its playbook after. */
-export type FleetTypeTab = "workflow" | "general" | "playbook";
-const TABS: readonly FleetTypeTab[] = ["workflow", "general", "playbook"];
 
 /** A setting's control, at the right of its row: one width for all, as in the other sections. */
 const CONTROL = "w-56";
@@ -29,8 +26,9 @@ const NAME_REFUSALS = ["blankName", "reservedName", "nameTaken"] as const;
 const SCRATCH_REFUSALS = ["scratchRelative", "scratchClimbs", "scratchInRepo"] as const;
 
 /**
- * One fleet type, edited in place: its tabs (Workflow: its lanes across its phases; Settings; Playbook), each change
- * saved as it is made. A mission under way never changes: it was told the type when its plan was proposed.
+ * One fleet type, read and edited on one page, as a preset is: its head (name, what it is for; Start a Fleet, Duplicate,
+ * Delete), its team (its lanes across its phases), its missions' rules, its instructions. Each change is saved as it is
+ * made. A mission under way never changes: it was told the type when its plan was proposed.
  */
 export function FleetTypeEditor(props: {
   projectId: string;
@@ -46,62 +44,51 @@ export function FleetTypeEditor(props: {
 }) {
   const { type } = props;
   const t = useMessages(fleetTypesMessages);
-  // A type just made opens on its settings, where its name waits to be typed; any other on its workflow.
-  const [tab, setTab] = useState<FleetTypeTab>(props.fresh ? "general" : "workflow");
-  // The type made may be drawn a render before it is known to be the fresh one (the list shows it first): turn then.
-  useEffect(() => {
-    if (props.fresh) setTab("general");
-  }, [props.fresh]);
+  const refused = async (name: string) => {
+    const error = await saveFleetType(props.projectId, type.id, { name }, NAME_REFUSALS);
+    return error ? fleetTypeErrorText(error) : null;
+  };
   return (
-    <section aria-label={type.name} data-fleet-type-editor={type.id} className={DETAIL}>
-      <header className={cn(DETAIL_HEAD, "flex-nowrap pb-2")}>
-        <div className="flex min-w-0 flex-col">
-          <h4 title={type.name} className={DETAIL_TITLE}>
-            {type.name}
-          </h4>
-          {type.description.trim() !== "" && <p className="min-w-0 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{type.description}</p>}
-        </div>
-        <span className="ml-auto flex shrink-0 items-center gap-1">
-          <IconButton label={t.duplicate} onClick={props.onDuplicate}>
-            <Copy />
-          </IconButton>
-          <IconButton label={t.delete} onClick={props.onDelete} className="hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:ring-dp-danger">
-            <Trash2 />
-          </IconButton>
-        </span>
-      </header>
-      <PanelTabs value={tab} onValueChange={(next) => setTab(next as FleetTypeTab)} className="min-h-0 flex-1">
-        <PanelTabsList look="line" className="w-auto shrink-0 gap-3 @xl/detail:gap-4">
-          {TABS.map((value) => (
-            <PanelTabsTrigger key={value} value={value} data-fleet-type-tab={value}>
-              {t.tabs[value]}
-            </PanelTabsTrigger>
-          ))}
-        </PanelTabsList>
-        {/* Not a scrolling page: the workflow scrolls its grid itself, under the panel that edits a lane or a phase. */}
-        <PanelTabsContent value="workflow" className="flex min-h-0 flex-1 flex-col">
-          <WorkflowTab projectId={props.projectId} type={type} presets={props.presets} presetsReady={props.presetsReady} after={<AppliesNext />} />
-        </PanelTabsContent>
-        <PanelTabsContent value="general" className={cn(DETAIL_PAGE, "pt-6")}>
+    <section aria-label={type.name} data-fleet-type-editor={type.id} className={KIT_DETAIL}>
+      <div className={KIT_SCROLL}>
+        <div className={KIT_COLUMN}>
+          <KitHead
+            icon={Network}
+            name={
+              <div data-fleet-type-name="" className="min-w-0 max-w-full">
+                <CommitField label={t.general.name} value={type.name} fresh={props.fresh} onSettled={props.onFreshDone} onCommit={refused} inputClassName={KIT_NAME_FIELD} />
+              </div>
+            }
+            line={
+              <div data-fleet-type-description="">
+                <CommitField label={t.general.description} placeholder={t.general.descriptionPlaceholder} value={type.description} onCommit={(description) => void saveFleetType(props.projectId, type.id, { description })} inputClassName={KIT_LINE_FIELD} />
+              </div>
+            }
+            actions={
+              <>
+                <IconButton label={t.duplicate} onClick={props.onDuplicate}>
+                  <CopyPlus />
+                </IconButton>
+                <IconButton label={t.delete} onClick={props.onDelete} className="hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:ring-dp-danger">
+                  <Trash2 />
+                </IconButton>
+                <StartFleetButton name={type.name} typeId={type.id} />
+              </>
+            }
+          />
+          <DetailPart heading="h4" label={t.parts.team} hint={<p className={cn(PROSE, SETTING_HINT, "text-dp-text-3")}>{t.workflow.lead}</p>}>
+            <WorkflowTab projectId={props.projectId} type={type} presets={props.presets} presetsReady={props.presetsReady} />
+          </DetailPart>
           <General {...props} />
-          <AppliesNext />
-        </PanelTabsContent>
-        <PanelTabsContent value="playbook" className={cn(DETAIL_PAGE, "pt-6")}>
           <Playbook projectId={props.projectId} type={type} />
-          <AppliesNext />
-        </PanelTabsContent>
-      </PanelTabs>
+        </div>
+      </div>
+      <p className={cn(KIT_FOOT, SETTING_HINT)}>{t.appliesNext}</p>
     </section>
   );
 }
 
-/** When a change counts, at the end of each tab. */
-function AppliesNext() {
-  const t = useMessages(fleetTypesMessages);
-  return <p className={cn("pt-4", PROSE, SETTING_HINT)}>{t.appliesNext}</p>;
-}
-
-function General({ projectId, type, fresh, onFreshDone }: Parameters<typeof FleetTypeEditor>[0]) {
+function General({ projectId, type }: Parameters<typeof FleetTypeEditor>[0]) {
   const t = useMessages(fleetTypesMessages);
   const g = t.general;
   const save = (patch: Parameters<typeof saveFleetType>[2], inline?: Parameters<typeof saveFleetType>[3]) => saveFleetType(projectId, type.id, patch, inline);
@@ -116,27 +103,8 @@ function General({ projectId, type, fresh, onFreshDone }: Parameters<typeof Flee
     return refusal ? Promise.resolve(fleetTypeErrorText(new FleetTypeError(refusal, scratchFolder))) : refusedText({ scratchFolder }, SCRATCH_REFUSALS);
   };
   return (
-    <div className="flex flex-col gap-8">
-      <SettingsGroup label={g.identity}>
-        {/* Both under their names, as wide as the card: a line of text, which a 224 px field at the right cut (FORM-01). */}
-        <SettingRow
-          stacked
-          label={g.name}
-          hint={g.nameHint}
-          data-fleet-type-name=""
-          control={({ id, describedBy }) => (
-            <CommitField id={id} describedBy={describedBy} className="w-full" value={type.name} fresh={fresh} onSettled={onFreshDone} onCommit={(name) => refusedText({ name }, NAME_REFUSALS)} />
-          )}
-        />
-        <SettingRow
-          stacked
-          label={g.description}
-          hint={g.descriptionHint}
-          data-fleet-type-description=""
-          control={({ id, describedBy }) => <CommitField id={id} describedBy={describedBy} className="w-full" value={type.description} onCommit={(description) => void save({ description })} />}
-        />
-      </SettingsGroup>
-      <SettingsGroup label={g.mission}>
+    <DetailPart heading="h4" label={t.parts.missions}>
+      <Rows className="-my-3 border-y-0">
         <SettingRow
           label={g.budgets}
           hint={type.switches.budgets === "targets" ? g.budgetsTargetsHint : g.budgetsEnforcedHint}
@@ -204,18 +172,18 @@ function General({ projectId, type, fresh, onFreshDone }: Parameters<typeof Flee
             <CommitField id={id} describedBy={describedBy} className={CONTROL} placeholder={g.scratchFolderPlaceholder} value={type.scratchFolder} onCommit={scratchText} />
           )}
         />
-      </SettingsGroup>
-    </div>
+      </Rows>
+    </DetailPart>
   );
 }
 
 /** The text added to the Fleet's instructions and its Manager's: saved when the field is left, never at each key. */
 function Playbook({ projectId, type }: { projectId: string; type: FleetType }) {
-  const t = useMessages(fleetTypesMessages).playbook;
+  const { playbook: t, parts } = useMessages(fleetTypesMessages);
   const id = useId();
   const hint = useId();
   return (
-    <DetailPart label={t.label} htmlFor={id} hint={<p id={hint} className={cn(PROSE, SETTING_HINT)}>{t.hint}</p>}>
+    <DetailPart label={parts.instructions} htmlFor={id} hint={<p id={hint} className={cn(PROSE, SETTING_HINT, "text-dp-text-3")}>{t.hint}</p>}>
       <Textarea
         id={id}
         key={`playbook:${type.id}:${type.playbook}`}
@@ -226,7 +194,7 @@ function Playbook({ projectId, type }: { projectId: string; type: FleetType }) {
         onBlur={(e) => {
           if (e.currentTarget.value !== type.playbook) void saveFleetType(projectId, type.id, { playbook: e.currentTarget.value });
         }}
-        className="min-h-60 text-(length:--text-ui) md:text-(length:--text-ui)"
+        className="field-sizing-content min-h-48 max-h-[70vh] text-(length:--text-ui) leading-6 md:text-(length:--text-ui)"
       />
     </DetailPart>
   );

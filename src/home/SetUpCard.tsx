@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { messages, useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { openMemory } from "@/memory/memoryStore";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { projectsStore, recentProject, useProjects } from "@/store/projects";
 import { homeMessages } from "./messages";
 import { SetUpStep } from "./SetUpStep";
@@ -46,7 +46,7 @@ export function useSetUp(hasAgent: boolean | null): SetUp | null {
     { id: "git", done: answers.git!, act: () => void openUrl(GIT_DOWNLOAD) },
     { id: "project", done: true },
     { id: "instructions", done: answers.instructions!, act: () => void inRecentProject(() => openMemory("instructions")) },
-    { id: "preset", done: answers.preset!, act: () => void inRecentProject(() => void openSettings("agent-presets")) },
+    { id: "preset", done: answers.preset!, act: () => void inRecentProject(() => openLibrary("presets")) },
   ];
   const steps = all.filter((step): step is SetUp["steps"][number] => step.done !== null);
   const done = steps.filter((step) => step.done).length;

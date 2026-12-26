@@ -282,54 +282,8 @@ describe("the pickers on their own", () => {
 async function showSection() {
   await act(async () => root.render(<AgentPresetsSection />));
   // Read: the list, or with none yet the one message and its two ways to make one.
-  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Presets of this project"], [data-presets-empty]')).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector('[data-kit-rows], [data-presets-empty]')).not.toBeNull());
 }
-/** The marks of a preset's row in the section's list. */
-const marksOf = (name: string) => {
-  const row = [...host.querySelectorAll<HTMLButtonElement>("button[data-preset]")].find((r) => r.querySelector("[data-row-name]")?.textContent === name)!;
-  return [...row.querySelectorAll<HTMLElement>("[data-mark]")].map((m) => m.dataset.mark);
-};
-
-describe("the pickers in Settings' Agent presets section", () => {
-  it("stand in a bar over the list and the page, in one row, each with its No preset, the marks kept in the list", async () => {
-    seed([preset("a", "Alpha"), preset("b", "Beta"), preset("c", "Codexy", { agent: "codex" })], "a", "b");
-    await showSection();
-    expect(pickers()).not.toBeNull();
-    // Over everything the section shows: a child of the section itself, before the list and its New preset….
-    expect(pickers()!.parentElement!.hasAttribute("data-agent-presets")).toBe(true);
-    expect(pickers()!.compareDocumentPosition(host.querySelector('ul[aria-label="Presets of this project"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pickers()!.compareDocumentPosition(host.querySelector("button[data-new-preset]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pickers()!.className).toContain("flex-wrap");
-    expect(valueOf(DEFAULT)).toBe("Alpha");
-    expect(valueOf(SUBAGENT)).toBe("Beta");
-    expect(await optionsOf(DEFAULT)).toEqual(["No preset", "Alpha", "Beta", "Codexy (Codex)"]);
-    // A sub-agent takes Claude's presets alone.
-    expect(await optionsOf(SUBAGENT)).toEqual(["No preset", "Alpha", "Beta"]);
-    expect(marksOf("Alpha")).toEqual(["default"]);
-    expect(marksOf("Beta")).toEqual(["subagent"]);
-  });
-
-  it("set each default, and No preset clears it; the list's marks follow", async () => {
-    seed([preset("a", "Alpha"), preset("b", "Beta")]);
-    await showSection();
-    expect(valueOf(DEFAULT)).toBe("No preset");
-    await pick(DEFAULT, "Beta");
-    await vi.waitFor(() => expect(saved().defaultId).toBe("b"));
-    await vi.waitFor(() => expect(marksOf("Beta")).toEqual(["default"]));
-    await pick(SUBAGENT, "Alpha");
-    await vi.waitFor(() => expect(saved().subagentDefaultId).toBe("a"));
-    await vi.waitFor(() => expect(marksOf("Alpha")).toEqual(["subagent"]));
-    await pick(DEFAULT, "No preset");
-    await vi.waitFor(() => expect(saved().defaultId).toBeNull());
-    expect(marksOf("Beta")).toEqual([]);
-  });
-
-  it("are not shown in a repo with no presets", async () => {
-    await showSection();
-    expect(pickers()).toBeNull();
-  });
-});
-
 describe("an agent's proposal", () => {
   beforeEach(() => resetProposals());
   const cards = () => [...host.querySelectorAll<HTMLElement>("[data-proposal]")];
@@ -389,7 +343,7 @@ describe("an agent's proposal", () => {
     // The last one answered: its heading goes, and the presets show again.
     expect(proposalRows()).toHaveLength(0);
     expect(host.querySelector('section[aria-label="Proposals"]')).toBeNull();
-    expect(host.querySelector('ul[aria-label="Presets of this project"]')).not.toBeNull();
+    expect(host.querySelector('section[aria-label="In this project"]')).not.toBeNull();
   });
 
   it("re-diffs when the preset changes, and Decline drops it with nothing saved", async () => {

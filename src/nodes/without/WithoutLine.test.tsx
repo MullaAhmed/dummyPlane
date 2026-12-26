@@ -8,7 +8,7 @@ import { actionsOf } from "@/chat/testShape";
 import { useChatShown } from "@/chat/useChatShown";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { chatStore } from "@/engine/chatStore";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { nodesStore, terminalOf, updateSession, useNodes } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { TerminalNode } from "../terminal/TerminalNode";
@@ -18,7 +18,7 @@ import { waitingAsked } from "./waitingAsked";
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/engine/chatSession", () => ({ openChat: vi.fn(() => vi.fn()), retryChat: vi.fn(), sendDraft: vi.fn(), stopChat: vi.fn(), sendAgain: vi.fn(), discardUnsent: vi.fn(), answerChat: vi.fn(), command: vi.fn(), ready: vi.fn(), instanceOf: vi.fn() }));
 vi.mock("../terminal/useTerminalHost", () => ({ useTerminalHost: () => undefined }));
-vi.mock("@/settings/settingsStore", async (real) => ({ ...(await real<object>()), openSettings: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/libraryPage/libraryPageStore", async (real) => ({ ...(await real<object>()), openLibrary: vi.fn() }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NAMES = 'hook "PreToolUse (Bash)" (may refuse a call), skill "review"';
@@ -50,7 +50,7 @@ async function draw(extra: Partial<TerminalPayload>, place: () => React.ReactEle
 
 beforeEach(() => {
   mockIPC(() => undefined);
-  vi.mocked(openSettings).mockClear();
+  vi.mocked(openLibrary).mockClear();
   root = createRoot(document.body.appendChild(document.createElement("div")));
 });
 afterEach(async () => {
@@ -106,7 +106,7 @@ describe.each(PLACES)("what an agent went without, in %s", (_name, kind, place) 
   it("opens the Library at what waits, and goes once the agent has everything", async () => {
     await draw({ ...kind, wentWithout: 'skill "review"' }, place);
     await act(async () => line()!.querySelector<HTMLElement>("[data-see-waiting]")!.click());
-    expect(openSettings).toHaveBeenCalledExactlyOnceWith("library");
+    expect(openLibrary).toHaveBeenCalledExactlyOnceWith("shared");
     expect(waitingAsked.getState()).toEqual({ folder: "C:/example-project" });
     await act(async () => updateSession("n1", { wentWithout: undefined }));
     expect(line()).toBeNull();
@@ -135,7 +135,7 @@ it("marks a minimized card when a check is off, with the whole line in its hint,
   expect(line()).toBeNull();
   expect(mark()!.getAttribute("aria-label")).toBe(`A check of this project is off for this agent: Something waits for your approval, so it works without ${NAMES}`);
   await act(async () => mark()!.click());
-  expect(openSettings).toHaveBeenCalledExactlyOnceWith("library");
+  expect(openLibrary).toHaveBeenCalledExactlyOnceWith("shared");
   await act(async () => updateSession("n1", { withoutRefuses: undefined, withoutFault: true }));
   expect(mark()).toBeNull();
   await act(async () => updateSession("n1", { withoutFault: undefined }));

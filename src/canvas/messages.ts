@@ -284,7 +284,7 @@ export const canvasMessages = defineMessages(
       pickedKind: "Chosen by the agent that opened it: what it left out is off",
       // The same for a terminal started from an agent preset: a fixed set, the switches turn off more on top of it.
       presetKind: "Set by its preset: what the preset leaves out is off",
-      // A row its preset leaves out: no switch here turns it on; the preset does (Settings, Agent presets).
+      // A row its preset leaves out: no switch here turns it on; the preset does (Library, Presets).
       leftOutByPreset: "Not in its preset",
       // Where a row's source would be: a name a preset holds that this folder lacks.
       missingTag: "missing",
@@ -295,7 +295,7 @@ export const canvasMessages = defineMessages(
       presetChooseAnother: "Choose another…",
       // The choices of the Preset row: the repo's presets, and none.
       presetNone: "No preset",
-      // Under the choice while its repo has no preset, and the button beside it that makes one (Settings, Agent presets).
+      // Under the choice while its repo has no preset, and the button beside it that makes one (Library, Presets).
       presetNoneYet: (cli: string) => `No ${cli} presets in this project yet`,
       presetNew: "New",
       presetNewLabel: "New preset",
@@ -303,7 +303,7 @@ export const canvasMessages = defineMessages(
       presetNote: "Its own settings here act on top of the preset",
       // Under the preset: what its last launch went without.
       presetMissing: (count: number) => `${count} missing`,
-      // Beside the preset's name: Settings, on the Agent presets section, where it is edited.
+      // Beside the preset's name: the Library, on its Presets, where it is edited.
       editPreset: "Edit",
       // A launch setting the terminal leaves to its preset: the preset's value, named as such.
       fromPreset: (value: string) => `${value} · preset`,

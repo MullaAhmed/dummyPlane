@@ -9,7 +9,8 @@ import { pendingUiRequest } from "@/commands/uiRequests";
 import { launchAgent } from "@/agents/launchAgent";
 import { toastError } from "@/lib/errorToast";
 import { modelLabel } from "@/mission/router";
-import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
+import { libraryPageStore } from "@/libraryPage/libraryPageStore";
+import { stopWaitingForSettings } from "@/settings/settingsStore";
 import { laneStore } from "@/shell/lane";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
@@ -118,7 +119,7 @@ beforeEach(() => {
   workspacesStore.setState({ projectId: PROJECT, workspaces: [workspace("canvas")], activeId: "w1" });
   agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {}, version: 0 });
   agentsPanelStore.setState({ open: true, filter: "all", held: false });
-  settingsPageStore.setState({ open: false, section: null });
+  libraryPageStore.setState({ open: false, section: "skills" });
   presetsIntentStore.setState({ intent: null });
   laneStore.setState({ occupants: [] });
   host = document.createElement("div");
@@ -126,7 +127,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
-  // A Settings tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
+  // A tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
   stopWaitingForSettings();
   endPresetDrag();
   await act(async () => root.unmount());
@@ -136,7 +137,7 @@ afterEach(async () => {
 });
 
 const panel = () => document.body.querySelector<HTMLElement>("[data-presets-panel]");
-/** The kind of the workspace on screen: "settings" once Settings has opened as the project's tab. */
+/** The kind of the workspace on screen: "library" once the Library has opened as the project's tab. */
 const activeKind = () => workspacesStore.getState().workspaces.find((w) => w.id === workspacesStore.getState().activeId)?.kind;
 const rows = () => [...document.body.querySelectorAll<HTMLButtonElement>("button[data-panel-preset]")];
 const rowOf = (id: string) => document.body.querySelector<HTMLButtonElement>(`button[data-panel-preset="${id}"]`)!;
@@ -227,7 +228,6 @@ describe("the pop-up", () => {
     expect(document.activeElement).toBe(rowOf("a"));
   });
 });
-
 
 describe("the panel's list", () => {
   it("lists the repo's presets in their order, each named for what a click does, with its marks as words", async () => {
@@ -496,7 +496,6 @@ describe("starting an agent from a preset", () => {
   });
 });
 
-
 describe("dragging a preset out of the pop-up", () => {
   /** A frame later: the pop-up goes inert after the dragstart, never in it. */
   const tick = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 5))));
@@ -595,7 +594,6 @@ describe("dragging a preset out of the pop-up", () => {
   });
 });
 
-
 describe("a preset whose CLI is not on this PC", () => {
   beforeEach(() => {
     installedAgents = [
@@ -661,16 +659,16 @@ describe("a preset whose CLI is not on this PC", () => {
 });
 
 describe("with no preset", () => {
-  it("says what presets are in one line, and offers New preset… and Edit presets, nothing more", async () => {
+  it("says what presets are in one line, and offers New preset and Edit presets, nothing more", async () => {
     hold([]);
     await show();
     const empty = document.body.querySelector<HTMLElement>("[data-presets-empty]")!;
     expect(empty.querySelector("p")?.textContent).toBe("Model, skills, plugins, MCP servers and instructions for one kind of agent");
     expect(rows()).toEqual([]);
-    expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset…", "Edit presets"]);
+    expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset", "Edit presets"]);
     expect(empty.querySelector("button[data-new-preset]")).not.toBeNull();
     expect(empty.querySelector("button[data-edit-presets]")).not.toBeNull();
-    // No template menu: the templates are in the dialog New preset… opens.
+    // No template menu: the templates are in the Library's list.
     expect(panel()!.querySelector("[data-template-menu]")).toBeNull();
     expect(panel()!.textContent).not.toContain("New from template");
     // The foot and the defaults wait for a first preset.
@@ -678,24 +676,24 @@ describe("with no preset", () => {
     expect(panel()!.querySelector("[data-default-pickers]")).toBeNull();
   });
 
-  it("opens Settings on Agent presets from Edit presets, and the pop-up goes", async () => {
+  it("opens the Library on Presets from Edit presets, and the pop-up goes", async () => {
     hold([]);
     await show();
     await press(document.body.querySelector("[data-presets-empty] button[data-edit-presets]")!);
-    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
-    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    await vi.waitFor(() => expect(activeKind()).toBe("library"));
+    expect(libraryPageStore.getState()).toMatchObject({ open: false, section: "presets" });
     expect(presetsIntentStore.getState().intent).toBeNull();
     expect(panel()).toBeNull();
   });
 
-  it("opens Settings on the New preset dialog from its New preset…, adds no preset itself, and the pop-up goes", async () => {
+  it("opens the Library for a new preset from its New preset, adds none itself, and the pop-up goes", async () => {
     hold([]);
     await show();
     await press(document.body.querySelector("[data-presets-empty] button[data-new-preset]")!);
-    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
-    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    await vi.waitFor(() => expect(activeKind()).toBe("library"));
+    expect(libraryPageStore.getState()).toMatchObject({ open: false, section: "presets" });
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "new", projectId: PROJECT });
-    // The dialog makes the preset, once it is confirmed there: the pop-up made none and saved nothing.
+    // The Library makes it, its name ready to type: the pop-up made none and saved nothing.
     expect(agentPresetsStore.getState().list(PROJECT)).toEqual([]);
     expect(presetsWritten()).toEqual([]);
     expect(panel()).toBeNull();
@@ -705,22 +703,22 @@ describe("with no preset", () => {
 describe("under a list", () => {
   const footer = () => panel()!.querySelector<HTMLElement>("[data-presets-footer]")!;
 
-  it("keeps its way to Settings, which closes the pop-up", async () => {
+  it("keeps its way to the Library, which closes the pop-up", async () => {
     hold([preset("a", "Alpha")]);
     await show();
     const edit = footer().querySelector<HTMLButtonElement>("button[data-edit-presets]")!;
     expect(edit.textContent).toBe("Edit presets");
     await press(edit);
-    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
-    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    await vi.waitFor(() => expect(activeKind()).toBe("library"));
+    expect(libraryPageStore.getState()).toMatchObject({ open: false, section: "presets" });
     expect(presetsIntentStore.getState().intent).toBeNull();
     expect(panel()).toBeNull();
   });
 
-  it("offers New preset… and Edit presets in its foot only: its header has the one Close, and there is no template menu", async () => {
+  it("offers New preset and Edit presets in its foot only: its header has the one Close, and there is no template menu", async () => {
     hold([preset("a", "Alpha")]);
     await show();
-    expect([...footer().querySelectorAll("button[data-new-preset], button[data-edit-presets]")].map((b) => b.textContent?.trim())).toEqual(["New preset…", "Edit presets"]);
+    expect([...footer().querySelectorAll("button[data-new-preset], button[data-edit-presets]")].map((b) => b.textContent?.trim())).toEqual(["New preset", "Edit presets"]);
     const header = [...panel()!.querySelectorAll<HTMLButtonElement>("header button")];
     expect(header.map((b) => b.getAttribute("aria-label"))).toEqual(["Close presets"]);
     expect(panel()!.querySelectorAll("button[data-new-preset]")).toHaveLength(1);
@@ -729,13 +727,13 @@ describe("under a list", () => {
   });
 });
 
-describe("New preset…", () => {
-  it("opens Settings on the New preset dialog and goes, with the pop-up making no preset and saving nothing", async () => {
+describe("New preset", () => {
+  it("opens the Library for a new preset and goes, with the pop-up making no preset and saving nothing", async () => {
     hold([preset("a", "Alpha")]);
     await show();
     await press(bodyNew());
-    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
-    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    await vi.waitFor(() => expect(activeKind()).toBe("library"));
+    expect(libraryPageStore.getState()).toMatchObject({ open: false, section: "presets" });
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "new", projectId: PROJECT });
     expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Alpha"]);
     expect(savedPresets().presets.map((p) => p.name)).toEqual(["Alpha"]);
@@ -743,7 +741,7 @@ describe("New preset…", () => {
     expect(panel()).toBeNull();
   });
 
-  it("opens Settings once, however often it is pressed: one tab, one dialog asked for, and no preset added", async () => {
+  it("opens the Library once, however often it is pressed: one tab, one new preset asked for, and no preset added", async () => {
     hold([preset("a", "Alpha")]);
     await show();
     const plus = bodyNew();
@@ -751,15 +749,15 @@ describe("New preset…", () => {
       plus.click();
       plus.click();
     });
-    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    await vi.waitFor(() => expect(activeKind()).toBe("library"));
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "new", projectId: PROJECT });
     expect(agentPresetsStore.getState().list(PROJECT)).toHaveLength(1);
     expect(presetsWritten()).toEqual([]);
-    // Settings is one tab of the project, not one for each press (the backend hands back the tab it has, as it does here).
-    expect(workspacesStore.getState().workspaces.filter((w) => w.kind === "settings")).toHaveLength(1);
+    // The Library is one tab of the project, not one for each press.
+    expect(workspacesStore.getState().workspaces.filter((w) => w.kind === "library")).toHaveLength(1);
   });
 
-  it("needs no write: with the disk refusing one it still opens the dialog, and says nothing of a failure", async () => {
+  it("needs no write: with the disk refusing one it still opens the Library, and says nothing of a failure", async () => {
     hold([preset("a", "Alpha")]);
     await show();
     mockIPC((cmd) => {
@@ -768,7 +766,7 @@ describe("New preset…", () => {
       return undefined;
     });
     await press(bodyNew());
-    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    await vi.waitFor(() => expect(activeKind()).toBe("library"));
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "new", projectId: PROJECT });
     expect(toastError).not.toHaveBeenCalled();
     expect(panel()).toBeNull();
@@ -863,7 +861,7 @@ describe("the panel's defaults and proposals", () => {
     expect(panel()!.querySelector("[data-default-pickers]")).toBeNull();
   });
 
-  it("says when agents' proposals wait, and Review opens Settings on the first", async () => {
+  it("says when agents' proposals wait, and Review opens the Library on the first", async () => {
     hold([preset("a", "Alpha")]);
     await show();
     expect(panel()!.querySelector("[data-presets-proposals]")).toBeNull();
@@ -876,7 +874,7 @@ describe("the panel's defaults and proposals", () => {
     expect(line.textContent).toContain("An agent proposes a preset change");
     await press(line.querySelector("button")!);
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "proposal", projectId: PROJECT, proposalId: id });
-    expect(settingsPageStore.getState()).toMatchObject({ section: "agent-presets" });
+    expect(libraryPageStore.getState()).toMatchObject({ section: "presets" });
   });
 
   it("counts several proposals in its line, over the list and under the header", async () => {
