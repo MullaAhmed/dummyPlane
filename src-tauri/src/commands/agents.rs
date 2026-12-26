@@ -481,25 +481,23 @@ impl HookSink for AppSink {
         gate.map_or(Duration::ZERO, |gate| gate.ask(question))
     }
 
-    fn answered(&self, node_id: &str, id: &str) {
-        if let Some(gate) = self.gate(node_id) {
-            gate.answered(id);
-        }
+    fn asks_plainly(&self, node_id: &str) -> Duration {
+        self.gate(node_id)
+            .map_or(Duration::ZERO, |gate| gate.ask_plainly())
     }
 
-    fn opened(&self, node_id: &str, agent: Agent, config: Option<&Path>) {
-        // Codex and Gemini say it at each turn, Claude as each session starts.
-        if agent == Agent::Claude || self.gate(node_id).is_some_and(|gate| !gate.is_open()) {
-            self.0
-                .state::<PtyManager>()
-                .agent_opened(node_id, agent, config);
-        }
+    fn hello(&self, node_id: &str, pid: Option<u32>, config: &Path) -> Option<String> {
+        self.0
+            .try_state::<PtyManager>()?
+            .agent_says_hello(node_id, pid, config)
     }
 
-    fn transcript(&self, node_id: &str, path: &Path) {
-        if let Some(gate) = self.gate(node_id) {
-            gate.transcript(path);
-        }
+    fn heard_back(&self, node_id: &str, key: &str) -> bool {
+        self.gate(node_id).is_some_and(|gate| gate.heard(key))
+    }
+
+    fn over(&self, node_id: &str, id: &str, key: &str) -> bool {
+        self.gate(node_id).is_some_and(|gate| gate.over(id, key))
     }
 
     fn subagent(&self, node_id: &str, hook: SubagentHook) {

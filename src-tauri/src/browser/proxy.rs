@@ -19,9 +19,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
-use std::net::{
-    IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs,
-};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::{self, JoinHandle};
@@ -1362,13 +1360,7 @@ fn peer_is_browser(shared: &Shared, client: &TcpStream) -> bool {
     let Ok(peer) = client.peer_addr() else {
         return false;
     };
-    let mut pid = owner_pid(peer, shared.port);
-    if pid.is_none() {
-        // The table can lag behind a connection that was just made.
-        thread::sleep(Duration::from_millis(25));
-        pid = owner_pid(peer, shared.port);
-    }
-    pid.map(|p| shared.pid_allowed(p)).unwrap_or(false)
+    crate::peer::owner_soon(peer, shared.port).is_some_and(|pid| shared.pid_allowed(pid))
 }
 
 fn connect_any(addrs: &[SocketAddr]) -> io::Result<TcpStream> {
@@ -2142,82 +2134,6 @@ fn parent_map() -> HashMap<u32, u32> {
         CloseHandle(snap);
     }
     map
-}
-
-/// The TCP table of one address family, as the u32 words of the system's own layout.
-fn tcp_table(family: u32) -> Option<Vec<u32>> {
-    use windows_sys::Win32::NetworkManagement::IpHelper::{
-        GetExtendedTcpTable, TCP_TABLE_OWNER_PID_ALL,
-    };
-    const INSUFFICIENT: u32 = 122;
-    let mut size: u32 = 0;
-    for _ in 0..6 {
-        let words = (size as usize).div_ceil(4) + 1024;
-        let mut buf = vec![0u32; words];
-        let mut bytes = (words * 4) as u32;
-        let r = unsafe {
-            GetExtendedTcpTable(
-                buf.as_mut_ptr().cast(),
-                &mut bytes,
-                0,
-                family,
-                TCP_TABLE_OWNER_PID_ALL,
-                0,
-            )
-        };
-        match r {
-            0 => return Some(buf),
-            INSUFFICIENT => size = bytes + 4096,
-            _ => return None,
-        }
-    }
-    None
-}
-
-/// The process that owns the peer end of a connection to the proxy: the row of the TCP table whose local side is
-/// the peer's address and port and whose remote side is the proxy's port.
-fn owner_pid(peer: SocketAddr, proxy_port: u16) -> Option<u32> {
-    use windows_sys::Win32::NetworkManagement::IpHelper::{
-        MIB_TCP6ROW_OWNER_PID, MIB_TCPROW_OWNER_PID,
-    };
-    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
-    let port_of = |dw: u32| u16::from_be((dw & 0xffff) as u16);
-    match peer.ip() {
-        IpAddr::V4(ip) => {
-            let table = tcp_table(AF_INET as u32)?;
-            let n = table[0] as usize;
-            let row_words = std::mem::size_of::<MIB_TCPROW_OWNER_PID>() / 4;
-            let base = table.as_ptr().wrapping_add(1) as *const MIB_TCPROW_OWNER_PID;
-            for i in 0..n.min((table.len() - 1) / row_words) {
-                let row = unsafe { base.add(i).read_unaligned() };
-                if Ipv4Addr::from(row.dwLocalAddr.to_ne_bytes()) == ip
-                    && port_of(row.dwLocalPort) == peer.port()
-                    && port_of(row.dwRemotePort) == proxy_port
-                    && row.dwOwningPid != 0
-                {
-                    return Some(row.dwOwningPid);
-                }
-            }
-            None
-        }
-        IpAddr::V6(ip) => {
-            let table = tcp_table(AF_INET6 as u32)?;
-            let n = table[0] as usize;
-            let row_words = std::mem::size_of::<MIB_TCP6ROW_OWNER_PID>() / 4;
-            let base = table.as_ptr().wrapping_add(1) as *const MIB_TCP6ROW_OWNER_PID;
-            for i in 0..n.min((table.len() - 1) / row_words) {
-                let row = unsafe { base.add(i).read_unaligned() };
-                if Ipv6Addr::from(row.ucLocalAddr) == ip
-                    && port_of(row.dwLocalPort) == peer.port()
-                    && port_of(row.dwRemotePort) == proxy_port
-                    && row.dwOwningPid != 0
-                {
-                    return Some(row.dwOwningPid);
-                }
-            }
-            None
-        }
-    }
 }
 
 #[cfg(test)]

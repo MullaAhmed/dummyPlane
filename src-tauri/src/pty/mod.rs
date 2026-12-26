@@ -22,7 +22,7 @@ pub use portable_pty::PtySize;
 use crate::error::{AppError, AppResult};
 #[cfg(windows)]
 use crate::process::Look;
-use crate::process::{Alive, ProcessTree, ProcessUse};
+use crate::process::{ProcessTree, ProcessUse};
 use crate::sync::lock;
 use browsers::{Gate, Standing};
 use output::Viewer;
@@ -219,28 +219,25 @@ impl PtyManager {
         self.get(node_id).map(|session| session.gate.clone())
     }
 
-    /// The agent of this terminal says its session is open (`browsers::Gate::opened`). `config`: a Claude's folder, where it
-    /// keeps its record of the session; without that record its dialogs cannot be told.
-    pub fn agent_opened(&self, node_id: &str, agent: shell::Agent, config: Option<&Path>) {
-        let Some(session) = self.get(node_id) else {
-            return;
-        };
-        let under = session
-            .pid
-            .map(|root| browsers::agent_under(&watch::processes(), root, agent))
-            .unwrap_or_default();
-        // One that cannot be held cannot be told to have left: none is.
-        let record = config.and_then(|config| {
-            let records = under.iter().map(|pid| record_file(config, *pid));
-            records.into_iter().find(|record| record.is_file())
-        });
-        let held: Option<Vec<Alive>> = under.into_iter().map(Alive::of).collect();
-        let held = held.filter(|_| agent != shell::Agent::Claude || record.is_some());
-        session.gate.opened(held.unwrap_or_default(), record);
+    /// The Claude of this terminal says that its session is open, from its process `pid`: the key it is given
+    /// (`browsers::Gate::hello`). None for a process that is not the terminal's agent, or that nobody could name. `config`:
+    /// its folder, where it keeps its record of the session.
+    pub fn agent_says_hello(
+        &self,
+        node_id: &str,
+        pid: Option<u32>,
+        config: &Path,
+    ) -> Option<String> {
+        let session = self.get(node_id)?;
+        let (pid, root) = (pid?, session.pid?);
+        browsers::agent_under(&watch::processes(), root, shell::Agent::Claude)
+            .contains(&pid)
+            .then(|| session.gate.hello(pid, Some(record_file(config, pid))))?
     }
 
     /// The one way a paired browser types: each part of it through the terminal's gate, under the `turn` it was typed in.
-    /// The last bytes written, or why nothing more was. It may wait for `ENTER_DELAY`.
+    /// The last bytes written, or why nothing more was. It may wait for `ENTER_DELAY`: a message's Enter is dropped when
+    /// any question came since its text, an ordinary one too.
     pub fn type_from_browser(
         &self,
         node_id: &str,
