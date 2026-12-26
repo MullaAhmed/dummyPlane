@@ -6,7 +6,7 @@
 //! local network's as soon as the PC is on another network than the one the person allowed.
 
 use std::net::{Ipv4Addr, TcpListener};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -76,6 +76,27 @@ struct Wifi {
     problem: Option<Problem>,
     /// The looks in a row the router left unanswered.
     silent: u8,
+}
+
+impl Wifi {
+    /// How it stands, one more look at the network counted.
+    fn stand(&mut self, open: Option<Ipv4Addr>, now: Option<&Lan>, allowed: Option<&str>) -> Stand {
+        let before = self.silent;
+        let is_silent = now.is_some_and(|l| l.network == Network::Silent);
+        self.silent = if is_silent {
+            before.saturating_add(1)
+        } else {
+            0
+        };
+        lan::stand(open, now, allowed, before)
+    }
+}
+
+/// The network kept in `file`: none when the person's press found none to keep.
+fn allowed(file: &Path) -> Option<String> {
+    std::fs::read_to_string(file)
+        .ok()
+        .filter(|network| !network.is_empty())
 }
 
 #[derive(Default)]
@@ -354,22 +375,9 @@ impl On {
     fn look_at_wifi(&self) {
         let open = lock(&self.wifi).open.as_ref().map(|(_, ip)| *ip);
         let now = lan::current();
-        let allowed = network_file(&self.app)
-            .ok()
-            .and_then(|file| std::fs::read_to_string(file).ok())
-            .filter(|network| !network.is_empty());
-        let silent = {
-            let mut wifi = lock(&self.wifi);
-            let before = wifi.silent;
-            let is_silent = now.as_ref().is_some_and(|l| l.network == Network::Silent);
-            wifi.silent = if is_silent {
-                before.saturating_add(1)
-            } else {
-                0
-            };
-            before
-        };
-        match lan::stand(open, now.as_ref(), allowed.as_deref(), silent) {
+        let allowed = network_file(&self.app).ok().and_then(|file| allowed(&file));
+        let stand = lock(&self.wifi).stand(open, now.as_ref(), allowed.as_deref());
+        match stand {
             Stand::Keep => {}
             Stand::Open => self.open_wifi(now.as_ref()),
             Stand::NoNetwork => self.put_wifi(None, Some(Problem::NoNetwork)),
@@ -709,6 +717,42 @@ mod tests {
             "a corner's mark: {}",
             &qr.path[..20]
         );
+    }
+
+    /// The person's choice put back at the app's start, a start at sign-in included, on a network that is not theirs. The
+    /// networks are stand-ins: nothing of this PC's is asked, and no port is opened.
+    #[test]
+    fn a_start_on_another_network_leaves_the_wifi_shut() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("web-access-network");
+        let at = |network| Lan {
+            ip: Ipv4Addr::new(192, 168, 1, 20),
+            network,
+        };
+        let known = |name: &str| at(Network::Known(name.into()));
+        let start = |now: Option<&Lan>, looks: usize| {
+            let mut wifi = Wifi {
+                wanted: true,
+                ..Default::default()
+            };
+            let look = |_| wifi.stand(None, now, allowed(&file).as_deref());
+            (0..looks).map(look).collect::<Vec<_>>()
+        };
+        assert_eq!(start(Some(&known("home")), 1), [Stand::OtherNetwork]);
+        std::fs::write(&file, "home").unwrap();
+        assert_eq!(start(Some(&known("home")), 1), [Stand::Open]);
+        for (now, stands) in [
+            (Some(known("cafe")), Stand::OtherNetwork),
+            (Some(at(Network::Unread)), Stand::OtherNetwork),
+            (Some(at(Network::Silent)), Stand::NoNetwork),
+            (None, Stand::NoNetwork),
+        ] {
+            // However long it goes on looking.
+            assert!(start(now.as_ref(), 300).iter().all(|one| *one == stands));
+        }
+        // Pressed where the network could not be known: none is allowed.
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(start(Some(&known("home")), 1), [Stand::OtherNetwork]);
     }
 
     #[test]

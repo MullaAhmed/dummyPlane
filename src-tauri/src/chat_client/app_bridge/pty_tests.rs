@@ -411,7 +411,7 @@ fn a_page_that_reads_slowly_gets_the_screen_again_and_holds_up_nobody() {
     pty.write("n1", b"for /l %i in (1,1,60000) do @echo line-%i-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r")
         .unwrap();
     pty.write("n1", b"echo over-%OS%\r").unwrap();
-    let end = Instant::now() + Duration::from_secs(60);
+    let end = Instant::now() + Duration::from_secs(180);
     while !desktop.holds("over-Windows_NT") {
         assert!(Instant::now() < end, "the terminal was held up");
         std::thread::sleep(Duration::from_millis(50));

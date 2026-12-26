@@ -1174,3 +1174,80 @@ fn live() {
         std::thread::sleep(Duration::from_millis(200));
     }
 }
+
+const EDIT: &str = "0b9a5c1e-3f61-4c0e-9d51-6b7a0e2f4c11";
+
+fn edit(note: usize) -> Value {
+    let args = json!({ "nodeId": "n", "text": note.to_string(), "was": "" });
+    json!({ "t": "edit", "id": EDIT, "edit": "noteText", "args": args })
+}
+
+/// The edits the window heard of so far.
+fn edits(rig: &Rig) -> usize {
+    let told = rig.told.try_iter();
+    told.filter(|t| matches!(t, Told::Edit { .. })).count()
+}
+
+#[test]
+fn an_edit_is_taken_of_no_browser_with_its_chats_alone() {
+    let rig = rig();
+    let cookie = rig.pair();
+    let own = format!("{}{cookie}", rig.origin());
+    let (_, mut page) = app_socket(&rig, &own);
+    page.hear();
+    page.say(&edit(0));
+    page.call(1, "ping", json!({}));
+    assert_eq!(edits(&rig), 1);
+    // Taken back while its page is open.
+    lock(&rig.remote.devices)[0].rights = vec![Right::Chats];
+    page.say(&edit(1));
+    let refused = page.hear();
+    assert_eq!(
+        (&refused["t"], &refused["id"], &refused["error"]["kind"]),
+        (&json!("acted"), &json!(EDIT), &json!("right"))
+    );
+    assert_eq!(edits(&rig), 0);
+    // And it opens no other.
+    let (head, _) = app_socket(&rig, &own);
+    assert!(head.starts_with("HTTP/1.1 403"), "{head}");
+}
+
+/// What it said before it was taken off, and that waits for its turn, is not passed on after it.
+#[test]
+fn an_edit_that_waits_goes_with_the_browser_that_is_taken_off() {
+    let rig = rig();
+    let cookie = rig.pair();
+    let (_, mut page) = app_socket(&rig, &format!("{}{cookie}", rig.origin()));
+    page.hear();
+    // More than a browser says at once: the last wait in the socket, 40 a second.
+    let all = 400;
+    for note in 0..all {
+        page.say(&edit(note));
+    }
+    let until = Instant::now() + Duration::from_secs(10);
+    let mut before = 0;
+    while before < 160 && Instant::now() < until {
+        before += edits(&rig);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let id = rig.remote.devices()[0].id.clone();
+    rig.remote.forget(&id).unwrap();
+    // One may have been on its way at that very moment.
+    before += edits(&rig);
+    std::thread::sleep(Duration::from_millis(1500));
+    let after = edits(&rig);
+    assert!((160..200).contains(&before), "{before} before");
+    assert!(after <= 1, "{after} after");
+    page.0
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut rest = Vec::new();
+    let ended = page.0.read_to_end(&mut rest);
+    assert!(
+        !ended.is_err_and(|err| matches!(
+            err.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+        )),
+        "its socket still stands"
+    );
+}

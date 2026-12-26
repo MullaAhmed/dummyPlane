@@ -797,3 +797,103 @@ fn a_browser_that_lost_the_app_asks_for_nothing_more() {
     assert_eq!(page.hear()["error"]["kind"], "right");
     assert!(told.try_recv().is_err());
 }
+
+const EDIT: &str = "0b9a5c1e-3f61-4c0e-9d51-6b7a0e2f4c11";
+
+#[test]
+fn an_edit_is_no_longer_than_a_word() {
+    let of = |size: usize| {
+        let args = json!({ "nodeId": "n", "cardId": "k", "set": { "notes": "x".repeat(size) }, "was": { "notes": "" } });
+        json!({ "t": "edit", "id": EDIT, "edit": "cardEdit", "args": args }).to_string()
+    };
+    let around = of(0).len();
+    for (size, taken) in [
+        (DOC_FROM_PAGE - around, true),
+        (DOC_FROM_PAGE - around + 1, false),
+        (FROM_PAGE, false),
+    ] {
+        let (pages, _ran, told) = stub();
+        let mut client = page(&pages, ALL);
+        client.hear();
+        told.recv().unwrap();
+        client.raw(ws::TEXT, of(size).as_bytes());
+        if taken {
+            assert!(matches!(told.recv().unwrap(), Told::Edit { .. }), "{size}");
+        } else {
+            assert_eq!(client.closed(), TOO_LONG, "{size}");
+            assert!(matches!(told.recv().unwrap(), Told::Left { .. }), "{size}");
+        }
+    }
+}
+
+/// Counted with its words and its acts, over all its pages, one that is refused too: more pages say no more.
+#[test]
+fn a_browser_s_edits_are_passed_on_at_a_measured_rate() {
+    let (pages, _ran, told) = stub();
+    let mut clients: Vec<Client> = (0..2).map(|_| page(&pages, ALL)).collect();
+    for client in &mut clients {
+        client.hear();
+        told.recv().unwrap();
+    }
+    let burst = (DOCS.words * DOCS.at_once) as usize;
+    let args = json!({ "nodeId": "n", "text": "a", "was": "" });
+    let from = Instant::now();
+    for n in 0..burst + 40 {
+        let edit = match n % 4 {
+            0 => json!({ "t": "doc", "body": n }),
+            1 => json!({ "t": "edit", "id": EDIT, "edit": "deleteNode", "args": {} }),
+            _ => json!({ "t": "edit", "id": EDIT, "edit": "noteText", "args": args }),
+        };
+        clients[n % 2].say(&edit);
+    }
+    let passed = (burst + 40) * 3 / 4;
+    for _ in 0..passed {
+        let one = told.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(
+            matches!(one, Told::Doc { .. } | Told::Edit { .. }),
+            "{one:?}"
+        );
+    }
+    // 40 more than at once, at 40 a second.
+    let took = from.elapsed();
+    assert!(took > Duration::from_millis(700), "{took:?}");
+    let mut other = page_of(&pages, "tablet", ALL);
+    other.hear();
+    let from = Instant::now();
+    other.call(1, "ping", json!({}));
+    assert!(from.elapsed() < Duration::from_millis(500), "held up by it");
+}
+
+/// Whether it keeps running, and starts at sign-in, is set at the PC alone.
+#[test]
+fn a_page_does_not_say_whether_dummyplane_keeps_running() {
+    let (pages, ran, _told) = stub();
+    let mut client = page(&pages, ALL);
+    client.hear();
+    let commands = [
+        "keep_running_state",
+        "keep_running_set",
+        "keep_running_close",
+        "keep_running_hide",
+        "keep_running_show",
+        "keep_running_quit",
+        "sign_in_set",
+    ];
+    // None of them is forgotten here.
+    let there = registered();
+    let named = there
+        .iter()
+        .filter(|name| name.starts_with("keep_running") || name.starts_with("sign_in"));
+    assert_eq!(named.count(), commands.len());
+    for (id, command) in commands.into_iter().enumerate() {
+        for args in [
+            json!({}),
+            json!({ "on": true }),
+            json!({ "onlyIfAway": false }),
+        ] {
+            let answer = client.call(id as u64, command, args);
+            assert_eq!(answer["error"]["kind"], "refused", "{command}: {answer}");
+        }
+    }
+    assert!(ran.try_recv().is_err());
+}
