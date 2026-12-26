@@ -125,9 +125,8 @@ it("gives a list to choose from the width of its choice, and its explanation the
   }
 });
 
-it("writes T3 Code's steps at the card's size, and opens the licences with the app's own chevron", async () => {
+it("opens the licences with the app's own chevron", async () => {
   const content = await show("general");
-  expect(content.querySelector("[data-home-connect] ol")!.className).toContain("text-(length:--text-ui)");
   expect(content.querySelector("[data-licences] summary svg")).not.toBeNull();
   expect(content.querySelector("[data-licences] summary")!.classList.contains("list-none")).toBe(true);
 });

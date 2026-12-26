@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::links::{exe_of_command, same_exe};
+use crate::links::exe_of_command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,6 +44,16 @@ pub fn this_exe() -> PathBuf {
 
 fn command(exe: &Path) -> String {
     format!("\"{}\" {}", exe.display(), super::FLAG)
+}
+
+/// Two paths of a program, as Windows compares them.
+fn same_exe(a: &str, b: &str) -> bool {
+    let norm = |path: &str| {
+        path.replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase()
+    };
+    norm(a) == norm(b)
 }
 
 /// Whose entry stands under `name`: None, this copy's (true) or another's that is still there (false). One whose program is
@@ -290,6 +300,12 @@ mod tests {
             entries.approved.insert(NAME.into(), bytes);
             assert_eq!(state(&entries, NAME, exe()), said);
         }
+    }
+
+    #[test]
+    fn one_program_is_told_from_another_as_windows_does() {
+        assert!(same_exe(r"C:\X\App.exe", "c:/x/app.exe"));
+        assert!(!same_exe(r"C:\X\App.exe", r"C:\Y\App.exe"));
     }
 
     #[test]

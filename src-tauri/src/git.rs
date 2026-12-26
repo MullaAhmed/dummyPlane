@@ -22,7 +22,6 @@ const NO_HOOKS: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 /// A repository's own config may name the program that fetches an object it lacks (a partial clone's
 /// `remote.<name>.uploadpack`, or its address), which a mere diff would run. So nothing is fetched on the way, and for a
 /// git too old for the first of these, no protocol is allowed. In a partial clone a new worktree, a merge or a review may
-<<<<<<< HEAD
 /// need such an object: it then fails, and says what the person can do (`said`).
 const NO_FETCH: [(&str, &str); 2] = [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
 
@@ -46,11 +45,6 @@ pub(crate) fn lacks(stderr: &[u8]) -> Option<String> {
     })
 }
 
-=======
-/// need such an object: it then fails, until the person has fetched the files themselves.
-const NO_FETCH: [(&str, &str); 2] = [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
-
->>>>>>> dbd10c13
 /// A submodule's state is read from its commit, not from its files: git would read those in a git of the
 /// submodule's own, with its own config's filters, which `command` never sees. Its uncommitted changes go unseen.
 const NO_SUBMODULE_STATUS: [&str; 2] = ["-c", "diff.ignoreSubmodules=dirty"];
@@ -307,10 +301,7 @@ fn read_git(
     hide_window(&mut command);
     command
         .envs(env.iter().copied())
-<<<<<<< HEAD
         .envs(judged::places(dir)?)
-=======
->>>>>>> dbd10c13
         .envs(NO_FETCH)
         .arg("-C")
         .arg(dir)
@@ -956,7 +947,6 @@ mod tests {
         );
     }
 
-<<<<<<< HEAD
     /// A worktree, a merge and a review in a partial clone say what is missing and how to have it, and work after that.
     #[test]
     fn a_partial_clone_says_what_to_do_for_the_files_it_lacks() {
@@ -1034,8 +1024,6 @@ mod tests {
         assert_eq!(lacks(b"fatal: other"), None);
     }
 
-=======
->>>>>>> dbd10c13
     fn status_with(dir: &Path, env: &[(&str, &OsStr)]) {
         let out = command_with(dir, Asked::Unasked, env)
             .unwrap()

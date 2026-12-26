@@ -12,7 +12,6 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// The scheme, as Windows keys it.
@@ -120,13 +119,6 @@ pub fn t3_home_environment_id() -> Option<String> {
     environment_id_in(&t3_home()?)
 }
 
-/// Whether Windows opens `dummyplane://` links with an app, and whether with this one.
-#[derive(Serialize, Debug, PartialEq, Eq)]
-pub struct LinkScheme {
-    pub registered: bool,
-    pub ours: bool,
-}
-
 /// The open command Windows runs for a link: `"<exe>" "%1"`.
 pub fn open_command(exe: &Path) -> String {
     format!("\"{}\" \"%1\"", exe.display())
@@ -142,19 +134,9 @@ pub fn exe_of_command(command: &str) -> Option<String> {
     (!exe.is_empty()).then(|| exe.to_string())
 }
 
-/// Two paths of a program, as Windows compares them.
-pub fn same_exe(a: &str, b: &str) -> bool {
-    let norm = |path: &str| {
-        path.replace('/', "\\")
-            .trim_end_matches('\\')
-            .to_lowercase()
-    };
-    norm(a) == norm(b)
-}
-
 #[cfg(windows)]
 mod scheme {
-    use super::{LinkScheme, SCHEME, exe_of_command, open_command, same_exe};
+    use super::{SCHEME, exe_of_command, open_command};
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
 
@@ -172,26 +154,7 @@ mod scheme {
         exe_of_command(&command)
     }
 
-    fn current_exe() -> Result<String, String> {
-        std::env::current_exe()
-            .map(|exe| exe.display().to_string())
-            .map_err(|error| error.to_string())
-    }
-
-    pub fn state() -> LinkScheme {
-        match registered_exe() {
-            None => LinkScheme {
-                registered: false,
-                ours: false,
-            },
-            Some(exe) => LinkScheme {
-                registered: true,
-                ours: current_exe().is_ok_and(|ours| same_exe(&exe, &ours)),
-            },
-        }
-    }
-
-    pub fn register() -> Result<(), String> {
+    fn register() -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|error| error.to_string())?;
         let classes = RegKey::predef(HKEY_CURRENT_USER);
         let (key, _) = classes
@@ -211,19 +174,6 @@ mod scheme {
         Ok(())
     }
 
-    pub fn unregister() -> Result<(), String> {
-        let LinkScheme { registered, ours } = state();
-        if !registered {
-            return Ok(());
-        }
-        if !ours {
-            return Err("Another copy of dummyPlane opens these links: it is left as it is".into());
-        }
-        RegKey::predef(HKEY_CURRENT_USER)
-            .delete_subkey_all(key_path())
-            .map_err(|error| error.to_string())
-    }
-
     /// At the start of an installed build: registers when no app opens these links, or the one that did is gone. Never
     /// takes them from another copy that is still there.
     pub fn claim_if_free() {
@@ -239,20 +189,6 @@ mod scheme {
 
 #[cfg(not(windows))]
 mod scheme {
-    use super::LinkScheme;
-
-    pub fn state() -> LinkScheme {
-        LinkScheme {
-            registered: false,
-            ours: false,
-        }
-    }
-    pub fn register() -> Result<(), String> {
-        Err("Only on Windows".into())
-    }
-    pub fn unregister() -> Result<(), String> {
-        Err("Only on Windows".into())
-    }
     pub fn claim_if_free() {}
 }
 
@@ -261,21 +197,6 @@ pub fn claim_scheme() {
     if cfg!(not(debug_assertions)) {
         scheme::claim_if_free();
     }
-}
-
-#[tauri::command]
-pub fn link_scheme_state() -> LinkScheme {
-    scheme::state()
-}
-
-#[tauri::command]
-pub fn link_scheme_register() -> Result<(), String> {
-    scheme::register()
-}
-
-#[tauri::command]
-pub fn link_scheme_unregister() -> Result<(), String> {
-    scheme::unregister()
 }
 
 #[cfg(test)]
@@ -366,7 +287,5 @@ mod tests {
         );
         assert_eq!(exe_of_command("  "), None);
         assert_eq!(exe_of_command("\"\" \"%1\""), None);
-        assert!(same_exe(r"C:\X\App.exe", "c:/x/app.exe"));
-        assert!(!same_exe(r"C:\X\App.exe", r"C:\Y\App.exe"));
     }
 }
