@@ -5,6 +5,7 @@ use tauri::State;
 use crate::db::Db;
 use crate::db::projects;
 use crate::error::{AppError, AppResult};
+use crate::git::judged;
 use serde::Serialize;
 
 use crate::notes::{self, AgentNote, NoteList, RemoveOutcome};
@@ -26,7 +27,7 @@ fn node_root(db: &Db, node_id: &str) -> AppResult<PathBuf> {
 pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> AppResult<T> {
-    tauri::async_runtime::spawn_blocking(work)
+    judged::blocking(work)
         .await
         .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
         .map_err(AppError::InvalidInput)

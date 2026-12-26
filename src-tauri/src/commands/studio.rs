@@ -5,6 +5,7 @@ use tauri::State;
 use crate::db::Db;
 use crate::db::projects;
 use crate::error::{AppError, AppResult};
+use crate::git::judged;
 use crate::studio::{self, OpenedFile, Tree, WriteOutcome};
 
 /// The project's folder, read here: the interface never names a root.
@@ -17,7 +18,7 @@ pub fn project_root(db: &Db, project_id: &str) -> AppResult<PathBuf> {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> AppResult<T> {
-    tauri::async_runtime::spawn_blocking(work)
+    judged::blocking(work)
         .await
         .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
         .map_err(AppError::InvalidInput)

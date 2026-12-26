@@ -8,6 +8,8 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
+pub(crate) mod judged;
+
 use crate::process::{hide_window, output_within};
 use crate::sync::lock;
 
@@ -99,7 +101,10 @@ pub(crate) enum Asked {
     Clicked,
 }
 
-static DRIVERS_READ: LazyLock<Mutex<HashMap<PathBuf, Drivers>>> = LazyLock::new(Default::default);
+/// By folder, and by the git folder said to git there (`judged`): the one it finds itself may be another.
+type DriversOf = (PathBuf, Option<PathBuf>);
+
+static DRIVERS_READ: LazyLock<Mutex<HashMap<DriversOf, Drivers>>> = LazyLock::new(Default::default);
 
 /// The oldest git that reads config from the environment (`GIT_CONFIG_COUNT`) and gives `rev-parse`'s paths
 /// absolute: an older one would take none of `command`'s overrides, and run the repository's drivers.
@@ -164,6 +169,7 @@ fn command_with(dir: &Path, asked: Asked, env: &[(&str, &OsStr)]) -> Result<Comm
     hide_window(&mut command);
     command
         .envs(env.iter().copied())
+        .envs(judged::places(dir)?)
         .args(NO_FSMONITOR)
         .args(NO_SUBMODULE_STATUS)
         .args(NO_SUBMODULE_DIFF)
@@ -248,7 +254,9 @@ fn local_entries(dir: &Path, env: &[(&str, &OsStr)]) -> Result<Vec<ConfigEntry>,
     if !env.is_empty() {
         return Ok(read_drivers(dir, env)?.entries);
     }
-    if let Some(read) = lock(&DRIVERS_READ).get(dir)
+    let said = judged::places(dir)?.into_iter().next();
+    let of = (dir.to_path_buf(), said.map(|(_, git)| git));
+    if let Some(read) = lock(&DRIVERS_READ).get(&of)
         && read.watched.iter().all(|(path, at)| modified(path) == *at)
     {
         return Ok(read.entries.clone());
@@ -257,7 +265,7 @@ fn local_entries(dir: &Path, env: &[(&str, &OsStr)]) -> Result<Vec<ConfigEntry>,
     let entries = read.entries.clone();
     // A folder that is no repository yet is read again next time: it may become one.
     if !read.watched.is_empty() {
-        lock(&DRIVERS_READ).insert(dir.to_path_buf(), read);
+        lock(&DRIVERS_READ).insert(of, read);
     }
     Ok(entries)
 }
@@ -272,6 +280,7 @@ fn read_git(
     hide_window(&mut command);
     command
         .envs(env.iter().copied())
+        .envs(judged::places(dir)?)
         .envs(NO_FETCH)
         .arg("-C")
         .arg(dir)

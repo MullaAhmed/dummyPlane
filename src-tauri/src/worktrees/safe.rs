@@ -77,13 +77,14 @@ pub(crate) const READ_WORKERS: usize = 6;
 pub(crate) fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Option<R>>> = items.iter().map(|_| Mutex::new(None)).collect();
+    let judge = crate::git::judged::current();
     std::thread::scope(|scope| {
         for _ in 0..READ_WORKERS.min(items.len()) {
             scope.spawn(|| {
                 loop {
                     let at = next.fetch_add(1, Ordering::Relaxed);
                     let Some(item) = items.get(at) else { break };
-                    let answer = work(item);
+                    let answer = crate::git::judged::under(judge.clone(), || work(item));
                     *slots[at]
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(answer);
