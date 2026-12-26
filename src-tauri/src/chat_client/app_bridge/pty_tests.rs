@@ -149,23 +149,24 @@ fn a_page_watches_and_types_beside_the_pc() {
     let (pages, _, _told) = stub_with(pty.clone());
     let mut one = page(&pages, ALL);
     let mut two = page(&pages, ALL);
+    let turn = pty.gate("n1").unwrap().standing().turn;
     for page in [&mut one, &mut two] {
         page.hear();
         watch(page, 7, "n1");
-        assert_eq!(standing_of(page, 7), (0, 0));
+        assert_eq!(standing_of(page, 7), (turn, 0));
         let Frame::Replay(80, 24, screen) = next(page, 7) else {
             panic!("the screen first");
         };
         assert!(String::from_utf8_lossy(&screen).contains('>'));
     }
-    types(&mut one, KEYS, 7, 0, b"echo from-%OS%\r");
+    types(&mut one, KEYS, 7, turn, b"echo from-%OS%\r");
     // What xterm answers to a query is dropped: the PC's answered already.
-    types(&mut one, KEYS, 7, 0, b"\x1b[1;1R");
+    types(&mut one, KEYS, 7, turn, b"\x1b[1;1R");
     read_until(&mut one, 7, "from-Windows_NT");
     read_until(&mut two, 7, "from-Windows_NT");
     until("the PC's own view", || desktop.holds("from-Windows_NT"));
     assert!(!desktop.holds("[1;1R"));
-    types(&mut two, MESSAGE, 7, 0, "echo é-%OS%".as_bytes());
+    types(&mut two, MESSAGE, 7, turn, "echo é-%OS%".as_bytes());
     read_until(&mut one, 7, "é-Windows_NT");
     // The PC changes the size: the page is told.
     pty.resize("n1", pty_size(100, 30)).unwrap();
@@ -180,7 +181,7 @@ fn a_page_watches_and_types_beside_the_pc() {
     // Its end is said.
     pty.kill("n1");
     while next(&mut one, 7) != Frame::Ended(NOT_RUNNING) {}
-    types(&mut one, KEYS, 7, 0, b"x");
+    types(&mut one, KEYS, 7, turn, b"x");
     one.say(&json!({ "t": "call", "id": 1, "command": "ping", "args": {} }));
     assert_eq!(one.hear()["value"], "pong");
     pty.kill("n2");
@@ -194,18 +195,165 @@ fn a_page_without_the_right_watches_alone() {
     let mut page = page(&pages, &[Right::App]);
     page.hear();
     watch(&mut page, 1, "n1");
-    assert_eq!(standing_of(&mut page, 1), (0, 0));
+    let (turn, code) = standing_of(&mut page, 1);
+    assert_eq!(code, 0);
     for (kind, rest) in [
         (KEYS, &b"echo no\r"[..]),
         (MESSAGE, b"echo no"),
         (INTERRUPT, b""),
     ] {
-        types(&mut page, kind, 1, 0, rest);
-        assert_eq!(standing_of(&mut page, 1), (0, NO_RIGHT));
+        types(&mut page, kind, 1, turn, rest);
+        assert_eq!(standing_of(&mut page, 1), (turn, NO_RIGHT));
     }
     pty.write("n1", b"echo pc-%OS%\r").unwrap();
     read_until(&mut page, 1, "pc-Windows_NT");
     assert!(!desktop.holds("echo no"));
+    pty.kill("n1");
+}
+
+/// This test's own process stands for the terminal's agent, its session open.
+fn opens(gate: &Gate) -> String {
+    let key = gate.hello(std::process::id(), None).unwrap();
+    assert!(gate.heard(&key));
+    key
+}
+
+/// A question comes between a message's text and its Enter: a browser may answer an ordinary one, but not with that.
+#[test]
+fn a_message_s_enter_is_dropped_when_a_question_came_since_its_text() {
+    let pty = Arc::new(PtyManager::default());
+    let desktop = terminal(&pty, "n1", Kind::Agent);
+    let gate = pty.gate("n1").unwrap();
+    let key = opens(&gate);
+    let send = |text: &str, meanwhile: &dyn Fn()| {
+        let turn = gate.standing().turn;
+        std::thread::scope(|threads| {
+            let sent = threads.spawn(|| {
+                pty.type_from_browser("n1", turn, &|| true, Typed::Text(text))
+                    .unwrap()
+            });
+            until("the text", || desktop.holds(text));
+            meanwhile();
+            sent.join().unwrap()
+        })
+    };
+    let ordinary = send("echo one-%OS%", &|| {
+        gate.ask_plainly();
+    });
+    assert_eq!(ordinary.unwrap_err().held, None);
+    let kept = send("&echo two-%OS%", &|| {
+        gate.ask(Question {
+            id: Some("t1".into()),
+            by: None,
+        });
+    });
+    assert!(kept.unwrap_err().held.is_some());
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!desktop.holds("one-Windows_NT") && !desktop.holds("two-Windows_NT"));
+    gate.over("t1", &key);
+    assert!(send("&echo three-%OS%", &|| {}).is_ok());
+    until("all of it, sent at last", || {
+        desktop.holds("three-Windows_NT")
+    });
+    pty.kill("n1");
+}
+
+/// A watch that ended takes no keys for the terminal started since under the same name, nor does the one of before's turn.
+#[test]
+fn a_watch_that_is_over_types_into_no_later_terminal() {
+    let pty = Arc::new(PtyManager::default());
+    terminal(&pty, "n1", Kind::Free);
+    let (pages, _, _told) = stub_with(pty.clone());
+    let mut page = page(&pages, ALL);
+    page.hear();
+    watch(&mut page, 1, "n1");
+    let (old, _) = standing_of(&mut page, 1);
+    pty.kill("n1");
+    while next(&mut page, 1) != Frame::Ended(NOT_RUNNING) {}
+    until("the end", || !pty.is_running("n1"));
+    let desktop = terminal(&pty, "n1", Kind::Free);
+    let now = pty.gate("n1").unwrap().standing().turn;
+    assert_ne!(old, now);
+    // Even with the turn of the new one, which this page was never told.
+    for turn in [old, now] {
+        types(&mut page, KEYS, 1, turn, b"echo stale\r");
+        types(&mut page, MESSAGE, 1, turn, b"echo stale");
+    }
+    watch(&mut page, 2, "n1");
+    let (turn, _) = standing_of(&mut page, 2);
+    types(&mut page, KEYS, 2, old, b"echo stale\r");
+    types(&mut page, KEYS, 2, turn, b"echo fresh-%OS%\r");
+    read_until(&mut page, 2, "fresh-Windows_NT");
+    assert!(!desktop.holds("stale"));
+    pty.kill("n1");
+}
+
+/// A page that floods its terminal is read at the browser's rate, and a question is taken at once meanwhile.
+#[test]
+fn a_flood_of_keys_is_read_slowly_and_holds_up_no_question() {
+    let pty = Arc::new(PtyManager::default());
+    terminal(&pty, "n1", Kind::Agent);
+    let gate = pty.gate("n1").unwrap();
+    opens(&gate);
+    let (pages, _, _told) = stub_with(pty.clone());
+    let mut page = page(&pages, ALL);
+    page.hear();
+    watch(&mut page, 1, "n1");
+    let turn = gate.standing().turn;
+    let from = Instant::now();
+    let frame = vec![b'\x1b'; 60 * 1024];
+    for _ in 0..5 {
+        types(&mut page, KEYS, 1, turn, &frame);
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    let asked = Instant::now();
+    gate.ask(Question {
+        id: Some("t1".into()),
+        by: None,
+    });
+    assert!(
+        asked.elapsed() < Duration::from_millis(200),
+        "{:?}",
+        asked.elapsed()
+    );
+    page.say(&json!({ "t": "call", "id": 1, "command": "ping", "args": {} }));
+    // 300 KB, of which 128 are given at once.
+    while page.message().opcode == ws::BINARY {}
+    assert!(
+        from.elapsed() > Duration::from_millis(2000),
+        "{:?}",
+        from.elapsed()
+    );
+    pty.kill("n1");
+}
+
+/// Over all its pages, and however often it opens the same number again.
+#[test]
+fn a_browser_is_shown_so_many_terminals_over_all_its_pages() {
+    let pty = Arc::new(PtyManager::default());
+    terminal(&pty, "n1", Kind::Free);
+    let (pages, _, _told) = stub_with(pty.clone());
+    let mut open: Vec<Client> = (0..3).map(|_| page(&pages, ALL)).collect();
+    for page in &mut open[..2] {
+        page.hear();
+        for stream in 0..WATCHED_MOST as u32 {
+            watch(page, stream, "n1");
+        }
+    }
+    until("viewers", || pty.viewers("n1") == VIEWERS_MOST);
+    let third = &mut open[2];
+    third.hear();
+    watch(third, 1, "n1");
+    assert_eq!(next(third, 1), Frame::Ended(TOO_MANY));
+    drop(open.remove(0));
+    until("the first page's end", || pty.viewers("n1") <= WATCHED_MOST);
+    let third = &mut open[1];
+    let mut most = 0;
+    for _ in 0..90 {
+        watch(third, 1, "n1");
+        most = most.max(pty.viewers("n1"));
+    }
+    assert!(most <= VIEWERS_MOST, "{most}");
     pty.kill("n1");
 }
 
@@ -220,16 +368,12 @@ fn keys_on_their_way_never_reach_what_came_since() {
     watch(&mut page, 1, "n1");
     assert_eq!(standing_of(&mut page, 1).1, 2);
     let gate = pty.gate("n1").unwrap();
-    gate.opened(
-        vec![crate::process::Alive::of(std::process::id()).unwrap()],
-        None,
-    );
+    let key = opens(&gate);
     let (free, code) = standing_of(&mut page, 1);
     assert_eq!(code, 0);
     let question = Question {
         id: Some("t1".into()),
-        agent: None,
-        transcript: None,
+        by: None,
     };
     gate.ask(question);
     types(&mut page, KEYS, 1, free, b"echo early\r");
@@ -238,7 +382,7 @@ fn keys_on_their_way_never_reach_what_came_since() {
     let held = standing_of(&mut page, 1);
     assert_eq!(held.1, 3);
     types(&mut page, KEYS, 1, held.0, b"echo early\r");
-    gate.answered("t1");
+    assert!(gate.over("t1", &key));
     types(&mut page, KEYS, 1, free, b"echo early\r");
     types(&mut page, KEYS, 1, held.0, b"echo early\r");
     let mut now = held;

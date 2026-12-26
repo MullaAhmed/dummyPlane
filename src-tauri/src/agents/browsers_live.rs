@@ -5,7 +5,7 @@
 //! repositories, a `;` between, for the two tests to start in.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -30,6 +30,24 @@ struct Sink {
     pty: Arc<PtyManager>,
     mark: PathBuf,
     asked: AtomicUsize,
+    /// How long the add-on's two words are taken over: the add-on waits 3 s for each.
+    late: Late,
+    /// The keys given, none for a caller that is not the terminal's Claude.
+    keys: Mutex<Vec<Option<String>>>,
+    /// What the browser presses at the last moment it may, before the first question.
+    last: Mutex<Vec<u8>>,
+}
+
+#[derive(Default)]
+struct Late {
+    hello: AtomicU64,
+    heard: AtomicU64,
+}
+
+impl Late {
+    fn wait(of: &AtomicU64) {
+        std::thread::sleep(Duration::from_millis(of.load(Ordering::SeqCst)));
+    }
 }
 
 impl HookSink for Sink {
@@ -46,16 +64,30 @@ impl HookSink for Sink {
     }
     fn asks(&self, node_id: &str, question: Question) -> Duration {
         self.asked.fetch_add(1, Ordering::SeqCst);
+        let last = std::mem::take(&mut *lock(&self.last));
+        if !last.is_empty() {
+            let turn = self.pty.gate(node_id).unwrap().standing().turn;
+            let typed = Typed::Keys(&last);
+            let done = self.pty.type_from_browser(node_id, turn, &|| true, typed);
+            assert!(done.unwrap().is_ok(), "the last keys were written");
+        }
         self.pty.gate(node_id).unwrap().ask(question)
     }
-    fn answered(&self, node_id: &str, id: &str) {
-        self.pty.gate(node_id).unwrap().answered(id);
+    fn asks_plainly(&self, node_id: &str) -> Duration {
+        self.pty.gate(node_id).unwrap().ask_plainly()
     }
-    fn opened(&self, node_id: &str, agent: Agent, config: Option<&Path>) {
-        self.pty.agent_opened(node_id, agent, config);
+    fn hello(&self, node_id: &str, pid: Option<u32>, config: &Path) -> Option<String> {
+        let key = self.pty.agent_says_hello(node_id, pid, config);
+        lock(&self.keys).push(key.clone());
+        Late::wait(&self.late.hello);
+        key
     }
-    fn transcript(&self, node_id: &str, path: &Path) {
-        self.pty.gate(node_id).unwrap().transcript(path);
+    fn heard_back(&self, node_id: &str, key: &str) -> bool {
+        Late::wait(&self.late.heard);
+        self.pty.gate(node_id).unwrap().heard(key)
+    }
+    fn over(&self, node_id: &str, id: &str, key: &str) -> bool {
+        self.pty.gate(node_id).unwrap().over(id, key)
     }
 }
 
@@ -90,6 +122,10 @@ fn model(script: Script) -> u16 {
                     continue;
                 }
                 let events = answer_of(&asked, &script, &ids);
+                if body.contains("SLOWLY") && events.contains("tool_use\"") {
+                    // Time for the test to do something before the call.
+                    std::thread::sleep(Duration::from_secs(3));
+                }
                 let kind = Header::from_bytes(&b"content-type"[..], &b"text/event-stream"[..]);
                 let _ = request.respond(Response::from_string(events).with_header(kind.unwrap()));
             }
@@ -194,14 +230,17 @@ impl HookSink for Shared {
     fn asks(&self, node_id: &str, question: Question) -> Duration {
         self.0.asks(node_id, question)
     }
-    fn answered(&self, node_id: &str, id: &str) {
-        self.0.answered(node_id, id);
+    fn asks_plainly(&self, node_id: &str) -> Duration {
+        self.0.asks_plainly(node_id)
     }
-    fn opened(&self, node_id: &str, agent: Agent, config: Option<&Path>) {
-        self.0.opened(node_id, agent, config);
+    fn hello(&self, node_id: &str, pid: Option<u32>, config: &Path) -> Option<String> {
+        self.0.hello(node_id, pid, config)
     }
-    fn transcript(&self, node_id: &str, path: &Path) {
-        self.0.transcript(node_id, path);
+    fn heard_back(&self, node_id: &str, key: &str) -> bool {
+        self.0.heard_back(node_id, key)
+    }
+    fn over(&self, node_id: &str, id: &str, key: &str) -> bool {
+        self.0.over(node_id, id, key)
     }
 }
 
@@ -211,6 +250,15 @@ fn slashed(path: &Path) -> String {
 
 impl Live {
     fn start(name: &str, work: usize, script: impl FnOnce(&Path) -> Script) -> Self {
+        Self::start_late(name, work, Late::default(), script)
+    }
+
+    fn start_late(
+        name: &str,
+        work: usize,
+        late: Late,
+        script: impl FnOnce(&Path) -> Script,
+    ) -> Self {
         let base = PathBuf::from(std::env::var("BROWSERS_LIVE").expect("a new folder")).join(name);
         assert!(!base.exists(), "a new folder for each run");
         let works = std::env::var("BROWSERS_LIVE_WORK").expect("BROWSERS_LIVE_WORK");
@@ -237,6 +285,9 @@ impl Live {
             pty: pty.clone(),
             mark: hooks.join(format!("{NODE}.guard-loaded")),
             asked: AtomicUsize::new(0),
+            late,
+            keys: Mutex::default(),
+            last: Mutex::default(),
         });
         let server: HookServer = hooks_server::start(Shared(sink.clone())).unwrap();
         std::fs::create_dir_all(&hooks).unwrap();
@@ -547,3 +598,6 @@ fn a_browser_never_answers_for_a_sub_agent_nor_for_what_the_person_keeps() {
     live.wait("its No", || live.raw()[before..].contains("Interrupted"));
     assert_eq!(live.sink.asked.load(Ordering::SeqCst), asked);
 }
+
+#[path = "browsers_attacks.rs"]
+mod attacks;
