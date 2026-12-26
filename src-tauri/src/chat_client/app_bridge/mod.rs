@@ -275,12 +275,13 @@ impl Page {
         lock(&self.out).ended.is_some()
     }
 
-    /// Waits before it reads on; not once the page has ended.
+    /// Reads on once `allowance` has room for what it just read.
     fn keep_to(&self, allowance: &Mutex<Allowance>, size: usize) {
         let wait = lock(allowance).take(size, Instant::now());
         self.pause(wait);
     }
 
+    /// Waits before it reads on; not once the page has ended.
     fn pause(&self, wait: Duration) {
         let until = Instant::now() + wait;
         while !self.is_ended() {

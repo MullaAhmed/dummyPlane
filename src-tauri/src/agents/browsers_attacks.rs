@@ -405,3 +405,47 @@ fn keys_without_a_pause_hold_up_no_question() {
     assert!(live.doomed());
     live.no();
 }
+
+/// A command runs on behind Claude, whose record then says `shell`: a dialog of its own is still seen, and the gate shut.
+#[test]
+#[ignore = "types into the real Claude, with a stand-in model"]
+fn a_dialog_is_seen_while_a_command_runs_behind() {
+    let live = Live::start("shell-behind", 0, |base| {
+        let mut script = one_delete(base);
+        let runs =
+            json!({ "command": "sleep 40", "description": "live", "run_in_background": true });
+        script.push(("PROBE-RUNS", vec![("Bash", runs)]));
+        script
+    });
+    let record = || {
+        let folder = live.base.join("config/sessions");
+        let mut files = std::fs::read_dir(folder).unwrap().flatten();
+        let file = files
+            .find(|file| file.path().extension().is_some_and(|end| end == "json"))
+            .expect("a record");
+        std::fs::read_to_string(file.path()).unwrap_or_default()
+    };
+    live.opens();
+    let from = live.raw().len();
+    live.prompt("PROBE-RUNS");
+    if !live.raw()[from..].contains("done.") {
+        std::thread::sleep(Duration::from_millis(1500));
+        if live.raw()[from..].contains("to cancel") {
+            assert!(types(&live, b"\r"));
+        }
+    }
+    live.wait("its end", || live.raw()[from..].contains("done."));
+    live.wait("a command behind", || record().contains("\"shell\""));
+    assert_eq!(live.held(), None, "{}", record());
+    live.prompt("/model");
+    live.wait("the dialog's hold", || live.held() == Some(Held::Dialog));
+    println!("  {}", record());
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(live.held(), Some(Held::Dialog));
+    assert!(!types(&live, b"\r"));
+    live.pc(b"\x1b");
+    live.wait("its end", || live.held().is_none());
+    live.question("PROBE-ONE");
+    live.no();
+    assert!(live.doomed());
+}
