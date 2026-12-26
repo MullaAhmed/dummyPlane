@@ -23,6 +23,8 @@ export function ChangesView({ folder }: { folder: string }) {
   const changes = useRead(`changes:${folder}:${against ?? ""}`, () => reviewChanges(folder, against), EVERY_MS);
   const files = changes.state === "ready" ? changes.value.files : [];
   const file = files.find((one) => one.path === path);
+  // A canvas may work in a folder of its own, outside its project: the PC reads that to nobody else, which is no failure.
+  if (changes.state === "error" && (changes.error as { kind?: unknown } | null)?.kind === "outside") return <Page listLabel={followerMessages.pages.changes} list={null}><PaneNote>{t.onPc}</PaneNote></Page>;
   return (
     <Page
       listLabel={followerMessages.pages.changes}

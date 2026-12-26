@@ -29,7 +29,10 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
   const said = waiting && activity?.message ? plainText(activity.message) : "";
   const report = payload?.lastReport;
   const words = chat && chat.said.length > 0 ? chat : null;
-  const nothing = !words && !said && !chat && !fleet?.mission && !task && !report;
+  // A turn's failure is told as the chat's error or in its last words: once is enough.
+  const failed = chat?.error ?? activity?.failed;
+  const why = failed && !chat?.said.some(({ text }) => text.includes(failed)) ? failed : undefined;
+  const nothing = !words && !said && !chat && !why && !fleet?.mission && !task && !report;
   return (
     <Card
       mark={<StandMark stand={stand} />}
@@ -42,7 +45,7 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
       <Scroller atEnd={words !== null && !report} className="flex flex-col gap-3 p-4 text-(length:--text-ui) leading-5">
         {nothing && <p className="m-auto text-dp-text-2">{threadId ? t.toRead : t.quiet}</p>}
         {words && <ChatWords chat={words} />}
-        {chat?.error && <p className="rounded-md border border-dp-danger px-3 py-2 break-words whitespace-pre-line">{chat.error}</p>}
+        {why && <p className="rounded-md border border-dp-danger px-3 py-2 break-words whitespace-pre-line">{why}</p>}
         {(said || chat?.wants) && (
           <section className="rounded-md border border-dp-wait px-3 py-2">
             <h4 className="text-xs font-medium text-dp-wait">{t.asks}</h4>

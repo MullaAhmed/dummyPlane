@@ -6,6 +6,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import type { NodeKind } from "@/canvas/nodeElement";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { setHost } from "@/host";
+import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { followerHost } from "../host";
 import { mirrorStore } from "../mirror";
@@ -23,6 +24,7 @@ beforeEach(() => {
   crashed.mockClear();
   nodesStore.setState({ nodes: {} });
   mirrorStore.setState({ chats: {} });
+  agentActivityStore.setState({ activities: {} });
   routeStore.setState({ projectId: "p", canvasId: "c", page: null, threadId: null }, true);
   canvasStore.getState().setView({ ...canvasStore.getState().view, zoom: 1 });
   box = document.body.appendChild(document.createElement("div"));
@@ -77,4 +79,20 @@ it("opens an agent's chat in this browser", async () => {
   );
   await act(async () => box.querySelector("button")!.click());
   expect(routeStore.getState()).toMatchObject({ page: "chats", threadId: "t1", canvasId: "c" });
+});
+
+it("says why a chat's last turn failed, once", async () => {
+  nodesStore.setState({ nodes: { chat: { workspaceId: "c", kind: "terminal", payload: chat } as unknown as NodeRecord } });
+  agentActivityStore.setState({ activities: { chat: { activity: "idle", since: 1, failed: "The model is not there" } } });
+  mirrorStore.setState({ chats: { chat: { said: [{ who: "person", text: "Hello" }] } } });
+  await act(async () =>
+    root.render(
+      <TooltipProvider>
+        <NodeCard nodeId="chat" kind="terminal" />
+      </TooltipProvider>,
+    ),
+  );
+  expect(box.textContent).toContain("The model is not there");
+  await act(async () => mirrorStore.setState({ chats: { chat: { said: [{ who: "agent", text: "API Error: The model is not there" }] } } }));
+  expect(box.textContent!.split("The model is not there")).toHaveLength(2);
 });

@@ -76,6 +76,7 @@ export const followerMessages = defineMessages({
     branch: "The whole branch",
     none: "No change here",
     pick: "Pick a file to see what changed",
+    onPc: "This canvas works in a folder outside its project: see its changes on the PC",
     failed: "The changes could not be read",
     fileFailed: "This change could not be read",
     binary: "A binary file: nothing to show",
