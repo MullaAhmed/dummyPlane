@@ -48,6 +48,7 @@ it("waits for the PC where what others wrote in the project's setup must be look
   });
   const asked = world.ask("launch", { canvasId: "b1", agent: "claude" });
   await vi.waitFor(() => expect(world.said.at(-1)).toMatchObject({ state: "waiting" }));
+  expect(startShownStore.getState().shown).toMatchObject({ projectId: "b", browser: "Chrome on Windows" });
   expect(standing()).toHaveLength(3);
   startShownStore.setState({ shown: null });
   answer("cancelled");

@@ -72,6 +72,7 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
         {/* What it is about, with how much waits, stays over the list as the footer stays under it: a line marks each edge of what scrolls. */}
         <DialogHeader className="-mx-4 border-b border-dp-line px-4 pb-3">
           <DialogTitle className="text-balance">{t.title(project, known)}</DialogTitle>
+          {place.browser !== undefined && <p className="text-(length:--text-ui) font-medium break-words text-dp-text">{t.fromBrowser(place.browser)}</p>}
           <DialogDescription>{place.message ? t.holdsMessage : wholeOnly ? t.needsAnswer(program) : t.asks(program)}</DialogDescription>
           <div className="mt-1">
             <WaitsSummary projectId={place.projectId} folder={place.folder} waiting={{ ...waiting, waits: shown }} />

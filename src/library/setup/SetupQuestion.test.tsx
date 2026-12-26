@@ -147,6 +147,23 @@ describe("the question at a start", () => {
     expect(decisions().map(([command]) => command)).toEqual(["library_start_without"]);
   });
 
+  it("names the browser that asks, and asks anew for one beside the person's own start", async () => {
+    const mine = await start();
+    expect(dialog()!.textContent).not.toContain("paired browser");
+    const theirs: { is?: string } = {};
+    void askBeforeStart({ ...CLAUDE, browser: "Chrome on Windows" }).then((is) => (theirs.is = is));
+    await settle();
+    await click(button("Cancel"));
+    expect(mine.is).toBe("cancelled");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(dialog()?.textContent).toContain("“Chrome on Windows”");
+    });
+    expect(theirs.is).toBeUndefined();
+    await click(button("Cancel"));
+    expect(theirs.is).toBe("cancelled");
+  });
+
   it("says on the row that something of it was not shown, though it can be approved", async () => {
     there = waiting({ ...HOOK, unshown: 1 }, SKILL);
     await start();

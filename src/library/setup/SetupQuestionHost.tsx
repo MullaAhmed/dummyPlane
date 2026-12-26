@@ -56,7 +56,8 @@ export function SetupQuestionHost() {
       return turn;
     };
     answerStartsWith((place) => {
-      const key = placeKey(place.projectId, place);
+      // A browser's is a question of its own: a yes to the person's start is none to it.
+      const key = JSON.stringify([placeKey(place.projectId, place), place.browser ?? null]);
       const same = pending.get(key) ?? question(place).finally(() => pending.delete(key));
       pending.set(key, same);
       return same;

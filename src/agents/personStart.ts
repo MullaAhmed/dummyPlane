@@ -19,7 +19,7 @@ export async function personMayStart(workspaceId: string, agents: readonly Agent
   const projectId = projectOfWorkspace(workspaceId);
   if (!projectId) return !from || from.stays();
   for (const program of new Set(agents.map(programOf))) {
-    if (program && (await askBeforeStart({ projectId, folder: cwd, program, ...(message ? { message } : {}) })) === "cancelled") return false;
+    if (program && (await askBeforeStart({ projectId, folder: cwd, program, ...(message ? { message } : {}), ...(from ? { browser: from.name } : {}) })) === "cancelled") return false;
   }
   return !from || from.stays();
 }

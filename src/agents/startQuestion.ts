@@ -12,6 +12,8 @@ export interface StartPlace {
   program: "claude" | "codex" | "gemini" | "grok";
   /** It holds a message of the person's to a chat that is there, not the start of an agent. */
   message?: boolean;
+  /** The name of the paired browser it is asked from; none: the person at the PC. */
+  browser?: string;
 }
 
 /** Who asks for a start, when it is not the person at the PC: a paired browser of theirs. */
