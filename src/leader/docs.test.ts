@@ -127,6 +127,18 @@ describe("what a browser sees", () => {
     expect(JSON.stringify(page.told)).not.toContain("s3cret");
   });
 
+  it("is told of an element changed in place, as Excalidraw changes those it drags", async () => {
+    const { pages: [page], settle } = world(1);
+    const card = element("card");
+    show("a1", [card]);
+    page.mirror.look("a", "a1");
+    await settle();
+    Object.assign(card, { x: 300, version: 2, versionNonce: 9 });
+    show("a1", [card]);
+    await settle();
+    expect(page.state().canvases.a1.elements).toMatchObject([{ id: "card", x: 300, version: 2 }]);
+  });
+
   it("is all of what it looks at, then each change, and nothing of what it does not", async () => {
     const { pages: [page, other], settle } = world();
     page.mirror.look("a", "a1");

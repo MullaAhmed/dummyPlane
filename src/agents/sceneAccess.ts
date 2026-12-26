@@ -11,7 +11,8 @@ export interface SceneAccess {
   shown: boolean;
   /** Deleted elements included. */
   elements: () => readonly ExcalidrawElement[];
-  write: (elements: readonly ExcalidrawElement[]) => void;
+  /** `undoable` false: no step of its own in the undo history of the person at the PC, who did not do it. */
+  write: (elements: readonly ExcalidrawElement[], how?: { undoable?: boolean }) => void;
 }
 
 /** The canvas of `workspaceId` while it is the one on screen: asked each time, so that an access kept (an Undo's) holds no canvas that left. */
@@ -24,9 +25,9 @@ export function sceneAccess(workspaceId: string): SceneAccess | null {
     return {
       shown: true,
       elements: () => apiOf(workspaceId)?.getSceneElementsIncludingDeleted() ?? cachedElements(workspaceId) ?? [],
-      write: (elements) => {
+      write: (elements, { undoable = true } = {}) => {
         const now = apiOf(workspaceId);
-        if (now) now.updateScene({ elements, ...keptActive(now.getAppState?.(), elements), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+        if (now) now.updateScene({ elements, ...keptActive(now.getAppState?.(), elements), captureUpdate: undoable ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.NEVER });
         else editStoredScene(workspaceId, elements);
       },
     };

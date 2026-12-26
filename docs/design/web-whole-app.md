@@ -61,12 +61,8 @@ browsers.
 ### Two documents, and events
 
 - **Nodes** (`src/store/nodes.ts`): boards, outputs, notes, fleets and agents' records are payloads of nodes, so sharing
-  this one store shares them all. A change travels as `{node, fields, base}`. The window keeps a revision per node. When
-  `base` is old and the same field changed, the window refuses and the browser shows the window's value. A board's cards
-  are merged by card id: its payload holds the whole board, and field by field one person would undo the other.
-- **Canvas elements**: Excalidraw versions each element and exports `reconcileElements`, made for this. Only changed
-  elements travel, at most every 100 ms. The window applies them without a step in its own undo history, or through
-  `editStoredScene` (`src/canvas/sceneCache.ts:121`) when that canvas is not on its screen.
+  this one store shares them all.
+- **Canvas elements**, each with Excalidraw's own version. How both are changed from a browser: "Edits", below.
 - **Where the agents stand** goes from the window too, as a document of its own (built so in 3b): a chat's state, what the
   Decider has in hand and a Fleet's decisions are known there alone, and read from Rust a browser would count otherwise
   than the PC. The end of each chat (three messages) goes with it, for its card.
@@ -76,6 +72,31 @@ browsers.
 A browser gets a snapshot with a sequence number, then changes. After a reconnection it says the last number it has, and
 gets what it missed, or a new snapshot when that is no longer held (T3's `afterSequence`). It tries again as T3 does: after
 250 ms, then from 1 s doubling up to 5 minutes, at once when the page is shown again or the network is back.
+
+### Edits
+
+A browser changes a canvas and a board by **edits** (built in stage 5): 20 kinds, a closed list written three times and
+compared by a test (`src/follower/editWire.ts`, `app_bridge/edits.rs`, `src/leader/edits/all.ts`).
+
+- **An edit is one gesture, sent when it ends**: a drag, a stroke, a card moved. So others see a drag once it is let go, not
+  while it goes on. Sent every 100 ms, as first planned, a drag would run the window's layout rules under the hand, and leave
+  what a cut link interrupted half done.
+- **It names what it changes, and nothing else.** No edit sends a scene or a list of nodes, so none can take away what its
+  page did not know of. None deletes a node but a quick note, by its name and its words. Deleting an agent's card is the act
+  `close`, with its question.
+- **The window alone writes**: it applies the edit to the scene as it is by then, runs its layout rules and saves. It is no step
+  in the undo history of the person at the PC.
+- **Two who change the same**: the first is taken, the second refused whole and told. For an element "the same" is its place,
+  or the rest of it, since the version (`seq`) the hand took it from; for a card or a note, the words the edit replaces
+  (`was`). Different elements, cards and words of one card do not get in each other's way.
+- **On the page** a change shows at once, laid over what the window tells, until the window answers. What a hand holds is not
+  pulled away meanwhile. After a cut what had no answer goes again under its own id, which the window makes once; while the
+  PC is away nothing new is made.
+- **Undo** takes back this browser's own: Excalidraw's history there holds nothing else, and a deleted card, column or note has
+  an Undo of its own.
+- **GitHub**: the edit names the card. The window takes the repository, the issue and the project from its own board.
+- **A running mission** keeps the columns it works with; its cards move.
+- **Not from a browser**: pictures, wires, links, deleting a board, an output or a file, linking a board to GitHub.
 
 ### Each browser its own project
 
@@ -155,7 +176,8 @@ it (`app_bridge/acts.rs`), the window does it (`src/leader/acts/`), the page ask
   installs and worktrees: they stay on the PC. A mode is no field of any act, so a browser starts nothing above what the
   PC would.
 - **Not yet from a browser**: a change to the plan of a running mission, *Land again* after a refusal, stopping a mission,
-  choosing an agent preset (the project's default one is used), and words to a terminal, which wait for its screens (4b).
+  and choosing an agent preset (the project's default one is used). Words to a terminal are no act: they are typed in its
+  large view (`web-access.md`, "Terminals").
 
 ## Inventory
 
@@ -290,8 +312,9 @@ Production builds, measured:
 
 1. **Two people editing one canvas, and layout rules that answer each other** (biggest). Families, groups, notes and wires
    are moved by code after each change. If a follower runs any of it, or applies its own change twice, cards jump or a
-   canvas is damaged. Held by: editing comes only in stage 5; the window alone runs the rules; a browser cannot save; a
-   test drives two pages with random edits and compares both with the database.
+   canvas is damaged. Held by: the window alone runs the rules; a browser cannot save; a test
+   (`src/leader/edits/random.test.tsx`) has two pages and the window edit at random, links cut and restored, and compares
+   all three with the database: 160,000 steps over 4 seeds, no node and no card lost.
 2. **A paired browser with the whole app is close to a person at the PC.** Typing in a terminal is running commands, and
    dummyPlane's delete guard reads agents' commands, not what a person types. The user accepted this for every newly
    paired browser, so pairing is the one door: a borrowed laptop once paired is a keyboard on the PC. Held by the pairing
@@ -321,8 +344,8 @@ Small, medium and large compare the stages with each other. Each ends with somet
 | 3c | Several projects in the window | On the PC too: act on an agent of another project without going there. The chat page lists and starts chats in every project | `src/store/{workspaces,projects,workspaceProjects}.ts`, `src/agents/`, `src/nodes/terminal/`, `src/engine/clientGate.ts`, `src/chat/client/bridge.ts`, the 64 files | Large | 2 |
 | 3b | Look at everything | Any project, each browser its own: canvas, boards, fleets, outputs, memory, code and changes, live and read only; chats work; the small-screen rule | new `src/follower/`, `src/app/boot.ts`, `src/canvas/Canvas.tsx`, `sceneCache.ts`, `src/store/nodes.ts`, `vite.config.ts`, `src/app/assetPath.ts`, `t3/remote.ts` | Large | 2, 3a, 3c |
 | 4a | Several viewers (**built**) | Rust only: a queue for each viewer, tested with a stalled reader; how 4b uses it is at the top of `output.rs` | `src-tauri/src/pty/{output,session,mod}.rs` | Medium | – |
-| 4b | Terminals in the browser (**Rust built**, its screens not) | Watch them and type in them, but never answer the delete guard | `pty/browsers.rs`, `app_bridge/pty.rs`, `src/nodes/terminal/{registry,session}.ts`, `src/ipc/pty.ts` | Medium | 3b, 4a |
-| 5 | Edit canvas and boards | Move, draw, write notes, move cards | `src/follower/`, new `src/leader/docs.ts`, `src/canvas/`, `src/store/nodes.ts`, `src/kanban/` | Large | 3b |
+| 4b | Terminals in the browser (**built**) | Watch them and type in them, but never answer the delete guard | `pty/browsers.rs`, `app_bridge/pty.rs`, `src/nodes/terminal/{registry,session}.ts`, `src/ipc/pty.ts` | Medium | 3b, 4a |
+| 5 | Edit canvas and boards (**built**) | Move, resize, draw, erase, group; write quick notes; change a board's cards and columns | `src/follower/{edits,editing,canvasEdits}.ts`, `src/leader/edits/`, `app_bridge/edits.rs` | Large | 3b |
 | 6 | Acts (**built**) | Launch, stop, restart, close, message; go ahead and land for fleets | new `src/leader/acts/`, `app_bridge/acts.rs`, the buttons that call them | Large | 3b |
 | 7 | Settings, memory, files (**built**) | Change ordinary settings; edit memory, notes, skills and code; commit, push, switch branch, discard | `app_bridge/changes.rs`, `src/leader/{changed,acts/setting}.ts`, `src/follower/` | Medium | 3b |
 | 8 | In the background (**built**) | Two switches in Settings, off at first: closing hides the window and agents go on; and dummyPlane starts at sign-in without one | `src-tauri/src/background/`, `src/app/{keepRunning,bringBack,hiddenFrames}.ts` | Medium | 3c, 6 |

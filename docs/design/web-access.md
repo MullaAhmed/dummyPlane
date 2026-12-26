@@ -149,8 +149,8 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`, and ter
   names the browser from its cookie, logs the browser and the act without its words, and hands it to the window, which
   says how it went in a `doc`. One that Rust refuses is answered `acted`, with the error. The list, and what each is
   judged by, is in docs/design/web-whole-app.md.
-- **Sizes**: a page's frame 1 MB, its `doc` or `act` 64 KB. To a page, 16 MB a frame, and 32 MB waiting: a page too slow for that is
-  closed, and starts again from a snapshot. A browser's `doc`s and `act`s are passed on at 40 a second and 512 KB a second at most,
+- **Sizes**: a page's frame 1 MB, its `doc`, `act` or `edit` 64 KB. To a page, 16 MB a frame, and 32 MB waiting: a page too slow for that is
+  closed, and starts again from a snapshot. A browser's `doc`s, `act`s and `edit`s are passed on at 40 a second and 512 KB a second at most,
   four seconds' worth at once; past that it is read more slowly, and none is lost.
 - **Judged at each call**, in this order: the command's group (`groups.rs`; a test fails when a registered command is in
   none), the browser's rights as the list has them now, the arguments, typed for each command (`reads.rs`). A folder or a
@@ -201,6 +201,11 @@ copying selected text, the canvas's two arrange settings and three of the alerts
 agent waits. Whatever widens what an agent or a browser may do
 is not on it, nor is a key in doubt.
 
+**The canvas and the boards** are changed by an `edit` (`app_bridge/edits.rs`), with the right `app`: `{t: "edit", id, edit, args}`, 20
+kinds, read into a closed list as an act is, which the window makes and answers in a `doc` (`edited`). One that Rust refuses is
+answered `acted`, with the error. The log has its kind and the browser, never its words. A stroke too long for 64 KB goes before
+it in pieces of 1,000 points, 50 at most, numbers alone. What they are and what each is judged by: docs/design/web-whole-app.md, "Edits".
+
 ## Terminals
 `watch` names a terminal and gives it a number; its frames follow in binary (`app_bridge/pty.rs`, `src/host/wire.ts`).
 
@@ -210,6 +215,19 @@ is not on it, nor is a key in doubt.
 - **Typed into** by a browser with the right `terminals`, asked anew at each frame: keys, a message sent with Enter, the
   agent's own interrupt key. All of it passes the terminal's one gate in Rust (`pty/browsers.rs`). A browser is read at 64 KB
   and 200 frames a second at most, with two seconds' worth at once: Claude goes on working, and no question waits for keys.
+
+On the page (`src/follower/terminal/`):
+
+- **On its card** a terminal that runs is watched, never typed into. The PC sends it only while the card is on the screen, its
+  letters at least 5 px high and the page looked at; it is let go a second after.
+- **Opened large** (`/app/<project>/<canvas>/<agent>`, which Back closes) it is typed into, where the PC lets a browser.
+- **Its size is the PC's.** The letters are fitted to the box, up to 20 px, and nothing resizes it from here.
+- **A question that comes as one types**: the PC drops the keys typed under the turn before it and says so again, and the page
+  tells that they were not sent: a message whose text went and whose Enter did not still stands in the prompt.
+- **A key goes at once or never.** While the gate is shut the page says why, and says of each key that it was not sent. One
+  held down through a question types no more until it is pressed again. A text over 64 KB is not pasted at all, as half of
+  one would leave the agent waiting for its end; an image is not either.
+- **A page that draws too slowly** (2 MB behind) drops what it missed and asks for the whole screen anew.
 
 **The gate is shut** for every browser, and the page says why:
 
@@ -275,7 +293,6 @@ Later versions pass over more virtual adapters, repair a Serve route that went s
 strictly.
 
 ## Limits
-- Terminals are not on a page yet: their screens come with stage 4b's second half.
 - A terminal's replay is the last 512 KB it wrote, after the modes in force there. A full-screen program that has cleared
   its screen since is shown whole. One that only redrew what changed comes back with the other rows empty until it draws
   them again. To begin the replay at the clear would mend nothing: where there is one, what came before is wiped already,

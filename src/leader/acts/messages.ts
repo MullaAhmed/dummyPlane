@@ -4,7 +4,7 @@ import { defineMessages, plural } from "@/i18n";
 export const actMessages = defineMessages({
   failed: "It could not be done on the PC",
   gone: "It is not on its canvas any more",
-  terminalLater: "It works in a terminal: write to it on the PC for now",
+  terminalLater: "It works in a terminal: open that to write to it or to interrupt it",
   away: "Its chat cannot be reached now. Try again in a moment.",
   empty: "There is nothing to send",
   notSent: "It was not sent",

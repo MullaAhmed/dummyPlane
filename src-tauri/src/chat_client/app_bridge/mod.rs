@@ -11,6 +11,7 @@ pub mod changes;
 #[cfg(all(windows, feature = "bridge-check"))]
 pub mod check;
 mod config_text;
+pub mod edits;
 pub mod files;
 pub mod groups;
 pub mod places;
@@ -37,6 +38,7 @@ use crate::error::AppError;
 use crate::sync::lock;
 use acts::{Act, ActId};
 use changes::{Change, Done, LATER};
+use edits::Edit;
 use groups::{Group, group_of, right_for};
 use pty::{TYPED_MOST, Terminal, Watched};
 pub use reads::{Answer, Call};
@@ -160,6 +162,14 @@ pub enum Told {
         id: ActId,
         #[serde(flatten)]
         act: Act,
+    },
+    /// A change to a canvas or a board, for the window to make.
+    Edit {
+        page: u64,
+        browser: Named,
+        id: ActId,
+        #[serde(flatten)]
+        edit: Edit,
     },
     /// A change this browser made without the window (`changes`).
     Changed {
@@ -496,6 +506,12 @@ enum FromPage {
         #[serde(default)]
         args: Value,
     },
+    Edit {
+        id: String,
+        edit: String,
+        #[serde(default)]
+        args: Value,
+    },
     /// Shows the terminal `node_id` under the number `stream` from here on (`pty`).
     #[serde(rename_all = "camelCase")]
     Watch {
@@ -707,7 +723,7 @@ impl Pages {
                     watched.watch(page, stream, self.app.terminal(&node_id));
                 }
                 Ok(FromPage::Unwatch { stream }) => watched.unwatch(stream),
-                Ok(FromPage::Doc { .. } | FromPage::Act { .. })
+                Ok(FromPage::Doc { .. } | FromPage::Act { .. } | FromPage::Edit { .. })
                     if message.payload.len() > DOC_FROM_PAGE =>
                 {
                     return Some(TOO_LONG);
@@ -745,6 +761,38 @@ impl Pages {
                             log::info!("the app in a browser: {} refused an act", browser.name);
                             page.send(
                                 json!({ "t": "acted", "id": act_id, "error": error }).to_string(),
+                            );
+                        }
+                    }
+                }
+                Ok(FromPage::Edit {
+                    id: edit_id,
+                    edit,
+                    args,
+                }) => {
+                    let size = message.payload.len();
+                    let wait = lock(&page.browser.docs).take(size, Instant::now());
+                    page.pause(wait);
+                    let Some(made) = ActId::of(&edit_id) else {
+                        return Some(NOT_A_FRAME);
+                    };
+                    // Its name alone in the log: a card and a note are the person's words.
+                    match edits::judge(&edit, args, may) {
+                        Ok(read) => {
+                            if !matches!(read, Edit::Points { .. }) {
+                                log::info!("the app in a browser: {} edits: {edit}", browser.name);
+                            }
+                            self.app.told(Told::Edit {
+                                page: id,
+                                browser: browser.clone(),
+                                id: made,
+                                edit: read,
+                            });
+                        }
+                        Err(error) => {
+                            log::info!("the app in a browser: {} refused an edit", browser.name);
+                            page.send(
+                                json!({ "t": "acted", "id": edit_id, "error": error }).to_string(),
                             );
                         }
                     }

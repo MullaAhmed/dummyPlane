@@ -1,4 +1,4 @@
-import type { ReactElement, SVGProps } from "react";
+import { useId, type ReactElement, type SVGProps } from "react";
 import { Bot, SquareCode, Terminal, type LucideIcon } from "lucide-react";
 import { usePalette } from "@/app/theme";
 import type { AgentId } from "@/ipc/pty";
@@ -22,6 +22,8 @@ export type AgentMarkProps = { agent: AgentId; tone?: MarkTone } & Omit<SVGProps
  */
 export function AgentMark({ agent, tone = "auto", ...props }: AgentMarkProps) {
   const palette = usePalette();
+  // Each mark's own: under one id, all are drawn with the first one's gradients, and with none where that one is not drawn (a covered canvas).
+  const own = useId().replace(/\W/g, "_");
   const spec = MARKS[agent];
   if (!spec) {
     const Glyph = GLYPHS[agent] ?? Terminal;
@@ -33,7 +35,7 @@ export function AgentMark({ agent, tone = "auto", ...props }: AgentMarkProps) {
       {brand &&
         spec.gradients?.map((g) => (
           <defs key={g.id}>
-            <linearGradient id={g.id} gradientUnits="userSpaceOnUse" x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2}>
+            <linearGradient id={`${g.id}${own}`} gradientUnits="userSpaceOnUse" x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2}>
               {g.stops.map((stop) => (
                 <stop key={stop.offset} offset={stop.offset} stopColor={stop.color} stopOpacity={stop.opacity} />
               ))}
@@ -42,7 +44,7 @@ export function AgentMark({ agent, tone = "auto", ...props }: AgentMarkProps) {
         ))}
       {spec.paths.map((path, i) => (
         // Only the first path is drawn in the ink: the others are the colour's gradients, laid over it.
-        <path key={i} d={path.d} fill={brand ? (path.fill ?? spec.brand!) : "currentColor"} display={!brand && i > 0 ? "none" : undefined} />
+        <path key={i} d={path.d} fill={brand ? (path.fill?.replace(/^url\(#(.+)\)$/, `url(#$1${own})`) ?? spec.brand!) : "currentColor"} display={!brand && i > 0 ? "none" : undefined} />
       ))}
     </svg>
   );

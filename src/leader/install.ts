@@ -1,6 +1,6 @@
 /**
  * The window's side of the browsers that look at the whole app: hears what their pages ask, by the bridge in Rust, and tells
- * them the documents (`./docs`), and does the acts they ask for (`./acts`). Does nothing while no page is there.
+ * them the documents (`./docs`), does the acts they ask for (`./acts`) and makes their changes (`./edits`). Does nothing while no page is there.
  */
 import { appBridgeSay, onAppBridgeTold, webAccessState } from "@/ipc/webAccess";
 import type { Asked } from "@/follower/actWire";
@@ -10,6 +10,9 @@ import { actMessages } from "./acts/messages";
 import { createActs } from "./acts/run";
 import { tellDone } from "./acts/tell";
 import { createLeader } from "./docs";
+import { runEdit } from "./edits/all";
+import { createEdits } from "./edits/run";
+import type { Edit } from "@/follower/editWire";
 
 /** By the list as it stands. One that cannot be read says no: what waited is asked again, where a yes could not be taken back. */
 export const isPaired = (browserId: string): Promise<boolean> =>
@@ -36,14 +39,17 @@ export async function installLeader(): Promise<() => void> {
     isPaired,
     dropped: (browser, act) => act !== "became" && tellDone(browser, { workspaceId: "", what: actMessages.asked[act], did: actMessages.told.dropped }),
   });
+  const edits = createEdits({ say, epoch, leader, run: runEdit });
   const unlisten = await onAppBridgeTold((told) => {
     if (told.kind === "changed") browserChanged(told.browser, told.change);
     else if (told.kind === "left") {
       leader.left(told.page);
       acts.left(told.page);
+      edits.left(told.page);
     }
     // Rust read it into the acts there are, each with its fields.
     else if (told.kind === "act") void acts.heard(told.page, told.browser, told.id, { act: told.act, args: told.args } as Asked);
+    else if (told.kind === "edit") void edits.heard(told.page, told.browser, told.id, { edit: told.edit, args: told.args } as Edit);
     else if (told.kind === "doc") void leader.heard(told.page, told.body).catch((error: unknown) => console.warn("a browser's question was not answered", error));
   });
   const deaf = leader.listen();

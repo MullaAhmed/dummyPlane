@@ -42,6 +42,18 @@ describe("the mark of each agent's CLI", () => {
     expect(MARKS.claude!.viewBox).toBe("0 0 24 24");
   });
 
+  it("draws two of a mark each with its own gradients: the first may stand where nothing is drawn", async () => {
+    const root = createRoot(host);
+    await act(async () => root.render(<><AgentMark agent="gemini" tone="brand" /><AgentMark agent="gemini" tone="brand" /></>));
+    const ids = [...host.children].map((mark) => [...mark.querySelectorAll("linearGradient")].map((one) => one.id));
+    expect(new Set(ids.flat()).size).toBe(6);
+    [...host.children].forEach((mark, i) => {
+      const used = [...mark.querySelectorAll("path")].map((path) => /^url\(#(.+)\)$/.exec(path.getAttribute("fill")!)?.[1]).filter(Boolean);
+      expect(used).toEqual(ids[i]);
+    });
+    await act(async () => root.unmount());
+  });
+
   it("keeps a plain glyph for the CLIs that have no mark: Aider's is a wordmark, Shell and Custom are no brand", async () => {
     for (const id of ["aider", "shell", "custom"] as const) {
       const { element, unmount } = await draw(id);

@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 it("is the address, both ways", () => {
-  for (const path of ["/app/", "/app/a", "/app/a/a2", "/app/a/code", "/app/a/chats", "/app/a/chats/t%201"]) expect(pathOf(readPath(path))).toBe(path);
+  for (const path of ["/app/", "/app/a", "/app/a/a2", "/app/a/code", "/app/a/chats", "/app/a/chats/t%201", "/app/a/a2/n%201"]) expect(pathOf(readPath(path))).toBe(path);
   expect(readPath("/app/a/chats/t%201")).toMatchObject({ page: "chats", threadId: "t 1" });
   expect(readPath("/elsewhere/a").projectId).toBeNull();
   expect(readPath("/app/%zz").projectId).toBeNull();
@@ -25,6 +25,16 @@ it("holds to what is there: a canvas or a project gone gives way, one whose fold
   expect(heldTo(PLACES, readPath("/app/gone/g1"))).toMatchObject({ projectId: "a" });
   expect(heldTo(PLACES, readPath("/app/b/memory"))).toMatchObject({ projectId: "b", canvasId: "b1", page: "memory" });
   expect(heldTo([], readPath("/app/a"))).toMatchObject({ projectId: null, canvasId: null });
+});
+
+it("opens a terminal large over its canvas, which Back closes, and drops it with the canvas", () => {
+  expect(heldTo(PLACES, readPath("/app/a/a2/n"))).toMatchObject({ canvasId: "a2", terminalId: "n" });
+  expect(heldTo(PLACES, readPath("/app/a/closed/n")).terminalId).toBeUndefined();
+  go({ projectId: "a", canvasId: "a2" });
+  go({ terminalId: "n" });
+  expect(location.pathname).toBe("/app/a/a2/n");
+  go({ page: "code" });
+  expect([location.pathname, routeStore.getState().terminalId]).toEqual(["/app/a/code", undefined]);
 });
 
 it("comes back to the canvas this browser had open in each project", () => {

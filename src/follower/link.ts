@@ -78,6 +78,7 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
   const docs = new Set<(body: unknown) => void>();
   const arrivals = new Set<() => void>();
   const cuts = new Set<() => void>();
+  const bytes = new Set<(data: ArrayBuffer) => void>();
   const refusals = new Set<(id: string, why: string) => void>();
 
   const set = (state: LinkState) => linkStore.setState(state, true);
@@ -149,6 +150,7 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
       console.warn("no connection to the PC", error);
       return lost("later");
     }
+    mine.binaryType = "arraybuffer";
     socket = mine;
     const late = setTimeout(() => mine.close(), HELLO_MS);
     let over = false;
@@ -165,7 +167,9 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
       );
     };
     mine.onmessage = ({ data }: MessageEvent<unknown>) => {
-      if (socket !== mine || over || typeof data !== "string") return;
+      if (socket !== mine || over) return;
+      if (data instanceof ArrayBuffer) return bytes.forEach((listener) => listener(data));
+      if (typeof data !== "string") return;
       let message: AppFrame;
       try {
         message = JSON.parse(data) as AppFrame;
@@ -233,7 +237,9 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
     },
     /** Asks the window to do something (`./acts`). False when nothing was sent. */
     act: (id: string, act: string, args: object) => send({ t: "act", id, act, args }),
-    /** Hears of an act that Rust refused. */
+    /** Sends a change made here (`./edits`). False when nothing was sent. */
+    edit: (id: string, edit: string, args: object) => send({ t: "edit", id, edit, args }),
+    /** Hears of an act or a change that Rust refused. */
     onRefusal(listener: (id: string, why: string) => void) {
       refusals.add(listener);
       return () => void refusals.delete(listener);
@@ -242,6 +248,19 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
     onCut(listener: () => void) {
       cuts.add(listener);
       return () => void cuts.delete(listener);
+    },
+    /** Shows terminal `nodeId` under the number `stream`, in binary frames from here on (`./terminal/stream`). False when nothing was sent. */
+    watch: (stream: number, nodeId: string) => send({ t: "watch", stream, nodeId }),
+    unwatch: (stream: number) => send({ t: "unwatch", stream }),
+    /** Sends a binary frame, now or never: false when it went nowhere. */
+    bytes(frame: Uint8Array<ArrayBuffer>) {
+      if (!isOpen() || !socket || socket.readyState !== 1) return false;
+      socket.send(frame);
+      return true;
+    },
+    onBytes(listener: (data: ArrayBuffer) => void) {
+      bytes.add(listener);
+      return () => void bytes.delete(listener);
     },
     /** Asks the window for documents. False when nothing could be sent: `onArrival` is the time to ask again. */
     ask: (body: unknown) => send({ t: "doc", body }),

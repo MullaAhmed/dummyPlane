@@ -1,0 +1,246 @@
+// @vitest-environment happy-dom
+/** What the window takes of a browser, one rule at a time; `random.test.tsx` has them all at once. */
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sceneAccess } from "@/agents/sceneAccess";
+import { canvasStore } from "@/canvas/canvasStore";
+import { createNodeElement } from "@/canvas/nodeElement";
+import { forgetScene, rememberScene } from "@/canvas/sceneCache";
+import { forgetReadProjects } from "@/engine/cardsAnywhere";
+import { canvasTopic, nodesTopic, type Said, type Told } from "@/follower/doc";
+import type { Drawing, Edit, EditArgs, Edited, EditName, Spot } from "@/follower/editWire";
+import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { projectsStore, type Project } from "@/store/projects";
+import { workspacesStore } from "@/store/workspaces";
+import { createLeader, EVERY_MS } from "../docs";
+import { runEdit } from "./all";
+import { editMessages as t } from "./messages";
+import { createEdits } from "./run";
+
+vi.mock("@excalidraw/excalidraw", () => ({
+  CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" },
+  newElementWith: (element: { version: number }, change: object) => ({ ...element, ...change, version: element.version + 1 }),
+}));
+
+let commands: { cmd: string; args: Record<string, unknown> }[] = [];
+let ids: Record<"agent" | "other" | "board" | "note", string>;
+let world: ReturnType<typeof open>;
+
+function open() {
+  const answers: { page: number; edited: Edited }[] = [];
+  const said: { page: number; told: Told }[] = [];
+  const leader = createLeader({ say: (page, one: Said) => "piece" in one || said.push({ page, told: one }), epoch: "run" });
+  const edits = createEdits({ say: (page, edited) => answers.push({ page, edited }), epoch: "run", leader, run: runEdit });
+  const off = leader.listen();
+  let count = 0;
+  return {
+    answers,
+    said,
+    edits,
+    off,
+    look: (page: number) => leader.heard(page, { ask: "sync", epoch: null, topics: { [canvasTopic("w")]: null, [nodesTopic("a")]: null } }),
+    seq: () => Math.max(...said.flatMap(({ told }) => (told.topic === canvasTopic("w") && "seq" in told ? [told.seq] : []))),
+    /** Makes an edit from page `page` of browser `browser`; answers what its page is told of it. */
+    async make<Name extends EditName>(edit: Name, args: EditArgs[Name], { page = 1, browser, id = `edit ${++count}` }: { page?: number; browser?: string; id?: string } = {}): Promise<Edited | undefined> {
+      const before = answers.length;
+      const name = browser ?? `browser ${page}`;
+      await edits.heard(page, { id: name, name }, id, { edit, args } as Edit);
+      return answers.slice(before).find(({ edited }) => edited.edited === id)?.edited;
+    },
+  };
+}
+
+const elements = () => sceneAccess("w")!.elements();
+const element = (id: string) => elements().find((e) => e.id === id)!;
+const at = (seq = world.seq()) => ({ canvasId: "w", run: "run", seq });
+const spot = (id: string, more: Partial<Spot> = {}): Spot => {
+  const { x, y, width, height, frameId } = element(id);
+  return { id, x, y, width, height, frame: frameId, ...more };
+};
+const shape = (id: string, more: Partial<Drawing> = {}): Drawing => ({ id, type: "rectangle", x: 0, y: 2000, width: 50, height: 50, frame: null, angle: 0, strokeColor: "#000000", backgroundColor: "transparent", fillStyle: "solid", strokeWidth: 1, strokeStyle: "solid", roughness: 0, opacity: 100, roundness: null, seed: 1, groupIds: [], bound: [], ...more });
+const board = () => (nodesStore.getState().nodes[ids.board] as NodeRecord & { kind: "kanban" }).payload;
+const refused = (why: string) => expect.objectContaining({ state: "refused", why });
+const done = expect.objectContaining({ state: "done" });
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  commands = [];
+  mockIPC((cmd, raw) => {
+    commands.push({ cmd, args: (raw ?? {}) as Record<string, unknown> });
+    if (cmd === "list_workspaces") return [{ id: "w", projectId: "a", name: "w", position: 0, pantheon: null, kind: "canvas", folder: null }];
+    if (cmd === "list_closed_workspaces" || cmd === "agent_nodes") return [];
+    return null;
+  });
+  forgetReadProjects();
+  projectsStore.setState({ projects: [{ id: "a", name: "a", path: "C:/a", lastOpenedAt: 0, missing: false } as Project], activeId: "a", view: "project" });
+  workspacesStore.setState({ projectId: null, workspaces: [], held: {}, closed: [], activeId: null, lastCanvasId: null });
+  await workspacesStore.getState().load("a");
+  const made = { agent: createNodeElement("terminal", { x: 0, y: 0 }), other: createNodeElement("terminal", { x: 2000, y: 0 }), board: createNodeElement("kanban", { x: 4000, y: 0 }), note: createNodeElement("note", { x: 6000, y: 0 }) };
+  ids = { agent: made.agent.id, other: made.other.id, board: made.board.id, note: made.note.id };
+  const agent = { title: "", name: "Zeus", agent: "claude", cwd: "C:/a", shell: "default", command: "" };
+  const payload = { title: "Work", columns: [{ id: "todo", title: "To do", cardIds: ["k1", "k2"] }, { id: "done", title: "Done", cardIds: [] }], cards: { k1: { id: "k1", title: "One", notes: "", priority: "none" }, k2: { id: "k2", title: "Two", notes: "", priority: "none" } } };
+  const line = { ...made.agent, id: "line", type: "rectangle", x: 0, y: 1500, width: 50, height: 50, link: null, customData: undefined };
+  rememberScene("w", [...Object.values(made), line] as unknown as ExcalidrawElement[], {} as never, {}, []);
+  nodesStore.setState({
+    nodes: { [ids.agent]: { workspaceId: "w", kind: "terminal", payload: agent }, [ids.other]: { workspaceId: "w", kind: "terminal", payload: agent }, [ids.board]: { workspaceId: "w", kind: "kanban", payload }, [ids.note]: { workspaceId: "w", kind: "note", payload: { text: "mine" } } } as unknown as Record<string, NodeRecord>,
+  });
+  world = open();
+  await world.look(1);
+  await world.look(2);
+});
+afterEach(() => {
+  world.off();
+  canvasStore.setState({ api: null });
+  forgetScene("w");
+  nodesStore.setState({ nodes: {} });
+  clearMocks();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe("a node is never deleted from a browser", () => {
+  const all = () => elements().filter((e) => !e.isDeleted).map((e) => e.id);
+  it("by an erase that names one, which takes nothing at all", async () => {
+    const before = all();
+    for (const id of [ids.agent, ids.board, ids.note]) expect(await world.make("erase", { ...at(), ids: ["line", id] })).toEqual(refused(t.notYours));
+    expect(all()).toEqual(before);
+    expect(await world.make("erase", { ...at(), ids: ["line"] })).toEqual(done);
+    expect(all()).toEqual(before.filter((id) => id !== "line"));
+  });
+  it("by a drawing that takes its id, nor by a note's delete that names another", async () => {
+    expect(await world.make("draw", { ...at(), drawings: [shape(ids.agent)] })).toEqual(refused(t.notYours));
+    expect(await world.make("noteGone", { nodeId: ids.agent, was: "" })).toEqual(refused(t.gone));
+    expect(await world.make("noteGone", { nodeId: ids.board, was: "" })).toEqual(refused(t.gone));
+    // Nor a note whose words are others by now.
+    expect(await world.make("noteGone", { nodeId: ids.note, was: "older words" })).toEqual(refused(t.differs));
+    expect(all()).toHaveLength(5);
+  });
+  it("by any edit made before it came: what a browser did not know of stays", async () => {
+    const seq = world.seq();
+    const late = createNodeElement("terminal", { x: 0, y: 5000 });
+    await nodesStore.getState().create(late.id, { workspaceId: "w", kind: "terminal", payload: { name: "Late" } } as unknown as NodeRecord);
+    sceneAccess("w")!.write([...elements(), late]);
+    expect(await world.make("place", { ...at(seq), spots: [spot(ids.agent, { x: 9000 })] })).toEqual(done);
+    expect(await world.make("draw", { ...at(seq), drawings: [shape("new")] })).toEqual(done);
+    expect(await world.make("erase", { ...at(seq), ids: ["line"] })).toEqual(done);
+    expect(all()).toContain(late.id);
+    await vi.advanceTimersByTimeAsync(2_000);
+    const saves = commands.filter(({ cmd }) => cmd === "save_scene");
+    expect(saves.length).toBeGreaterThan(0);
+    for (const { args } of saves) expect(args.nodeIds).toEqual(expect.arrayContaining([late.id, ...Object.values(ids)]));
+  });
+});
+
+describe("two who change the same", () => {
+  it("the first is taken, the second refused whole; other elements, and another part of the same one, are not in the way", async () => {
+    const seq = world.seq();
+    expect(await world.make("place", { ...at(seq), spots: [spot("line", { x: 100 })] }, { page: 1 })).toEqual(done);
+    expect(await world.make("place", { ...at(seq), spots: [spot("line", { x: 900 }), spot(ids.agent, { x: 7777 })] }, { page: 2 })).toEqual(refused(t.differs));
+    expect([element("line").x, element(ids.agent).x]).toEqual([100, -360]);
+    expect(await world.make("place", { ...at(seq), spots: [spot(ids.other, { x: 3000 })] }, { page: 2 })).toEqual(done);
+    // The same page goes on from its own change.
+    expect(await world.make("place", { ...at(seq), spots: [spot("line", { x: 200 })] }, { page: 1 })).toEqual(done);
+    expect(element("line").x).toBe(200);
+  });
+  it("one the person at the PC drags is not pulled from under their hand", async () => {
+    const seq = world.seq();
+    Object.assign(element("line"), { x: 40, version: 9 });
+    expect(await world.make("place", { ...at(seq), spots: [spot("line", { x: 900 })] })).toEqual(refused(t.differs));
+    expect(element("line").x).toBe(40);
+  });
+  it("cards are merged by card, and a card by its words", async () => {
+    expect(await world.make("cardEdit", { nodeId: ids.board, cardId: "k1", set: { title: "Uno" }, was: { title: "One" } }, { page: 1 })).toEqual(done);
+    expect(await world.make("cardEdit", { nodeId: ids.board, cardId: "k1", set: { notes: "n" }, was: { notes: "" } }, { page: 2 })).toEqual(done);
+    expect(await world.make("cardEdit", { nodeId: ids.board, cardId: "k1", set: { title: "Eins" }, was: { title: "One" } }, { page: 2 })).toEqual(refused(t.differs));
+    expect(await world.make("cardMove", { nodeId: ids.board, cardId: "k2", columnId: "done", before: null }, { page: 2 })).toEqual(done);
+    expect(board().cards.k1).toMatchObject({ title: "Uno", notes: "n" });
+    expect(board().columns.map((one) => one.cardIds)).toEqual([["k1"], ["k2"]]);
+  });
+  it("a column goes only with the cards its person saw, and a board keeps one", async () => {
+    const gone = (cardIds: string[], columnId = "todo") => world.make("columnGone", { nodeId: ids.board, columnId, cardIds });
+    expect(await gone(["k1"])).toEqual(refused(t.columnFuller));
+    expect(await gone(["k1", "k2"])).toEqual(done);
+    expect(await gone([], "done")).toEqual(refused(t.lastColumn));
+  });
+});
+
+it("an edit sent again is made once, and its page is told again", async () => {
+  const args = { hostId: ids.agent, text: "once" };
+  const first = await world.make("note", args, { id: "same", browser: "phone" });
+  const again = await world.make("note", args, { id: "same", page: 5, browser: "phone" });
+  expect(first).toMatchObject({ state: "done", made: expect.any(String) });
+  expect(again).toEqual(first);
+  expect(Object.values(nodesStore.getState().nodes).filter((one) => one.kind === "note")).toHaveLength(2);
+});
+
+it("a change made before dummyPlane started again is refused", async () => {
+  expect(await world.make("place", { ...at(), run: "older", spots: [spot("line", { x: 1 })] })).toEqual(refused(t.restarted));
+});
+
+it("each takes back their own deletes alone", async () => {
+  await world.make("cardGone", { nodeId: ids.board, cardId: "k1", was: { title: "One", notes: "" } }, { page: 1, id: "gone" });
+  expect(await world.make("undo", { edit: "gone" }, { page: 2 })).toEqual(refused(t.notUndone));
+  expect(board().cards.k1).toBeUndefined();
+  expect(await world.make("undo", { edit: "gone" }, { page: 1 })).toEqual(done);
+  expect(board().cards.k1.title).toBe("One");
+  expect(await world.make("undo", { edit: "gone" }, { page: 1 })).toEqual(refused(t.notUndone));
+});
+
+it("on the canvas on screen, a browser's change is no step of the undo history of the person there", async () => {
+  const updateScene = vi.fn();
+  const shown = elements();
+  workspacesStore.setState({ activeId: "w" });
+  canvasStore.setState({ api: { getSceneElementsIncludingDeleted: () => shown, getAppState: () => ({}), updateScene } as never });
+  expect(await world.make("place", { ...at(), spots: [spot("line", { x: 5 })] })).toEqual(done);
+  expect(updateScene.mock.calls.map(([scene]) => (scene as { captureUpdate: string }).captureUpdate)).toEqual(["never"]);
+});
+
+describe("a long drawing", () => {
+  const points = (piece: number) => ({ drawing: "long", piece, points: [[piece, 0], [piece, 1]] as [number, number][], pressures: [] });
+  const stroke = (pieces: number) => ({ ...at(), drawings: [shape("long", { type: "freedraw", pieces })] });
+  it("is whole or not there", async () => {
+    await world.make("points", points(0), { id: "s" });
+    await world.make("points", points(1), { id: "s" });
+    expect(await world.make("draw", stroke(2), { id: "s" })).toEqual(done);
+    expect((element("long") as unknown as { points: number[][] }).points).toEqual([[0, 0], [0, 1], [1, 0], [1, 1]]);
+    // One piece short; and one whose page was cut meanwhile.
+    await world.make("points", points(0), { id: "s2" });
+    expect(await world.make("draw", stroke(2), { id: "s2" })).toEqual(refused(t.tooLong));
+    await world.make("points", points(0), { id: "s3" });
+    world.edits.left(1);
+    expect(await world.make("draw", stroke(1), { id: "s3" })).toEqual(refused(t.tooLong));
+  });
+});
+
+it("an issue is made in the repository of the board alone", async () => {
+  expect(await world.make("cardIssue", { nodeId: ids.board, cardId: "k1" })).toEqual(refused(t.noRepo));
+  expect(commands.filter(({ cmd }) => cmd.startsWith("github_"))).toEqual([]);
+});
+
+it("the board's own repository is where an issue is made, whatever the browser", async () => {
+  nodesStore.getState().update(ids.board, { github: { repo: "example/project" } } as never);
+  await world.make("cardIssue", { nodeId: ids.board, cardId: "k1" });
+  const made = commands.filter(({ args }) => args.title === "One");
+  expect(made.map(({ args }) => args.repo)).toEqual(["example/project"]);
+});
+
+it("a running mission keeps its columns, and its cards move", async () => {
+  const fleet = { workspaceId: "w", kind: "fleet", payload: { name: "F", mission: { board: ids.board, state: "en_cours", members: [], tasks: [] } } } as unknown as NodeRecord;
+  nodesStore.setState((s) => ({ nodes: { ...s.nodes, fleet } }));
+  const nodeId = ids.board;
+  expect(await world.make("columnGone", { nodeId, columnId: "done", cardIds: [] })).toEqual(refused(t.mission));
+  expect(await world.make("columnMove", { nodeId, columnId: "done", before: "todo" })).toEqual(refused(t.mission));
+  expect(await world.make("cardMove", { nodeId, cardId: "k1", columnId: "done", before: null })).toEqual(done);
+  expect(board().columns.map(({ id }) => id)).toEqual(["todo", "done"]);
+});
+
+it("its page is told of the change before it is told that it was made", async () => {
+  const seen = world.said.length;
+  await world.make("cardMove", { nodeId: ids.board, cardId: "k1", columnId: "done", before: null });
+  expect(world.said.slice(seen).map(({ page, told }) => [page, told.topic])).toEqual([[1, nodesTopic("a")], [2, nodesTopic("a")]]);
+  await vi.advanceTimersByTimeAsync(EVERY_MS * 2);
+  expect(world.said.slice(seen)).toHaveLength(2);
+});
+

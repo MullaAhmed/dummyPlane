@@ -7,11 +7,19 @@
 [data-generated] button:disabled {
   display: none;
 }
-[data-follower] .excalidraw__embeddable-container [data-node-id] :is([data-scrolls], button, a[href], [role="tab"]) {
+[data-follower] .excalidraw__embeddable-container [data-node-id] :is([data-scrolls], button, a[href], textarea, [role="tab"], [data-card-id]) {
   pointer-events: auto;
+}
+/* While the canvas is edited a card's body is what it is dragged by; its buttons and fields still work. */
+[data-follower][data-editing] .excalidraw__embeddable-container [data-node-id] [data-scrolls]:not(:has([data-card-id])) {
+  pointer-events: none;
 }
 
 /* A node's address, which Excalidraw would say over it as a link's: it is none a browser opens. */
 .excalidraw-tooltip {
+  display: none !important;
+}
+/* Its box for a link, over what is selected: a browser sets none. */
+[data-follower] .excalidraw-hyperlinkContainer {
   display: none !important;
 }

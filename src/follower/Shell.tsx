@@ -14,6 +14,7 @@ import { AgentsList, useAgents } from "./AgentsList";
 import { Chats } from "./Chats";
 import { Crash } from "./Crash";
 import { canvasTopic, type Place } from "./doc";
+import { EditNotice, EditSwitch } from "./EditBar";
 import { followerMessages } from "./messages";
 import { mirrorStore } from "./mirror";
 import { LaunchLine, StartAgent } from "./StartAgent";
@@ -24,6 +25,7 @@ import { AwayBand, useStateScreen } from "./states";
 const FollowerCanvas = lazy(() => import("./FollowerCanvas").then((m) => ({ default: m.FollowerCanvas })));
 const CodeView = lazy(() => import("./CodeView").then((m) => ({ default: m.CodeView })));
 const ChangesView = lazy(() => import("./ChangesView").then((m) => ({ default: m.ChangesView })));
+const TerminalView = lazy(() => import("./terminal/TerminalView").then((m) => ({ default: m.TerminalView })));
 const MemoryView = lazy(() => import("./MemoryView").then((m) => ({ default: m.MemoryView })));
 const SettingsView = lazy(() => import("./SettingsView").then((m) => ({ default: m.SettingsView })));
 
@@ -48,6 +50,8 @@ export function Shell() {
   const place = places?.find((one) => one.id === route.projectId);
   // On a screen too small for the canvas, the chats stand over all of it; what was open is under them, as it was.
   const chats = route.page === "chats" || !fits;
+  const terminal = fits && route.page === null ? route.terminalId : undefined;
+  const covered = route.page !== null || chats || terminal !== undefined;
   useEffect(() => {
     document.title = place ? `${place.name} · dummyPlane` : "dummyPlane";
   }, [place]);
@@ -58,9 +62,16 @@ export function Shell() {
     <div className="dp-ambient relative h-dvh w-screen overflow-hidden text-dp-text">
       <main className="absolute inset-0" inert={chats}>
         {/* Laid out but not drawn under what covers it, as the window's is: coming back rebuilds nothing. */}
-        <div inert={route.page !== null || chats} className={cn("absolute inset-0 isolate", (route.page !== null || chats) && "[content-visibility:hidden]")}>
+        <div inert={covered} className={cn("absolute inset-0 isolate", covered && "[content-visibility:hidden]")}>
           <CanvasPlace canvasId={route.canvasId} />
         </div>
+        {terminal !== undefined && (
+          <ErrorBoundary key={terminal} scope="terminal" fallback={(error, retry) => <div className="absolute inset-0 px-6 pt-20"><Crash error={error} retry={retry} /></div>}>
+            <Suspense fallback={<Note title={t.loading} />}>
+              <TerminalView nodeId={terminal} />
+            </Suspense>
+          </ErrorBoundary>
+        )}
         {route.page !== null && route.page !== "chats" && (
           <ErrorBoundary key={`${place.id}:${route.page}`} scope={route.page} fallback={(error, retry) => <div className="absolute inset-0 px-6 pt-20"><Crash error={error} retry={retry} /></div>}>
             <Suspense fallback={<Note title={t.loading} />}>
@@ -74,11 +85,16 @@ export function Shell() {
       </main>
       <Chats shown={chats} fits={fits} />
       {fits && <Bar places={places!} place={place} />}
-      {fits && route.page === null && route.canvasId && (
-        <div className="absolute right-3 bottom-3 z-10">
+      {fits && !covered && route.canvasId && (
+        <div className="absolute right-3 bottom-3 z-10 flex items-center gap-2">
+          <EditSwitch />
           <ZoomControl />
         </div>
       )}
+      {/* Over the bar the canvas is edited with; it speaks of a board and a note too. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-16 z-40 flex justify-center max-[1180px]:bottom-26">
+        <EditNotice />
+      </div>
       <AwayBand />
     </div>
   );
