@@ -69,6 +69,18 @@ impl Said {
     }
 }
 
+/// Hides the window as a close does, for the bridge's own check.
+pub fn away(app: &tauri::AppHandle) {
+    let main = app.clone();
+    app.run_on_main_thread(move || hide(&main)).unwrap();
+}
+
+/// Brings it back as a question does, but for the keyboard, which is left where it is.
+pub fn back(app: &tauri::AppHandle) {
+    let main = app.clone();
+    app.run_on_main_thread(move || bring(&main)).unwrap();
+}
+
 pub fn run(how: String) {
     let dir = std::path::PathBuf::from(std::env::var("DP_HIDE_DIR").expect("DP_HIDE_DIR"));
     let seconds: u64 = std::env::var("DP_HIDE_SECONDS")
