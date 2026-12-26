@@ -15,6 +15,7 @@ import { ReviewPanel } from "@/review/ReviewPanel";
 import { PlacementGhost } from "@/agents/PlacementGhost";
 import { useProjects } from "@/store/projects";
 import { useWorkspaces, workspacesStore } from "@/store/workspaces";
+import { LibraryWorkspace } from "@/libraryPage/LibraryPage";
 import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
 import { ChatWorkspace } from "@/chat/ChatWorkspace";
@@ -53,7 +54,7 @@ const MemoryWorkspace = lazyAhead(() => import("@/memory/MemoryWorkspace"));
 
 const useActiveWorkspace = () => useWorkspaces((s) => s.activeId);
 
-const SCOPES = { canvas: "canvas", code: "code workspace", notes: "notes workspace", settings: "settings workspace", output: "output tab" } as const;
+const SCOPES = { canvas: "canvas", code: "code workspace", notes: "notes workspace", settings: "settings workspace", library: "library workspace", output: "output tab" } as const;
 
 /**
  * The command band's height (the bar, which grows with the field's lines), published as `--dp-bottom-band` for the
@@ -93,11 +94,11 @@ function panelCrash(error: Error, retry: () => void) {
 }
 
 /**
- * What fills the docked frame, between the bar and the rail (`./layout.ts`, Docked): the Chat view, the Code page. One pane,
+ * What fills the docked frame, between the bar and the rail (`./layout.ts`, Docked): the Chat view, the Code page, the Library. One pane,
  * edge to edge, its columns parted by hairlines. `name` is its attribute, which index.css places it by. Closed, it stays
  * drawn while it leaves (index.css, dp-dock-out), as the bars float again.
  */
-function DockFrame({ name, open, children }: { name: "data-chat-frame" | "data-code-frame"; open: boolean; children: ReactNode }) {
+function DockFrame({ name, open, children }: { name: "data-chat-frame" | "data-code-frame" | "data-library-frame"; open: boolean; children: ReactNode }) {
   return (
     <Presence.Root present={open}>
       <div {...{ [name]: "" }} data-state={open ? "open" : "closed"} inert={!open} style={{ "--dp-dock-top": `${DOCK_TOP}px`, "--dp-dock-right": `${DOCK_RIGHT}px` } as CSSProperties} className="dp-glass-strong dp-page">
@@ -121,6 +122,7 @@ export function ProjectView() {
   const projectId = useProjects((s) => s.activeId);
   const canvas = kind === "canvas";
   const code = kind === "code";
+  const library = kind === "library";
   // The floating Settings page takes the whole work area, as the Notes page does, the canvas's floating bars' places
   // too: they hide while it is open, kept mounted (the command bar keeps a draft being written). The Settings tab is a
   // workspace of its own, without them.
@@ -135,9 +137,9 @@ export function ProjectView() {
   }, []);
 
   return (
-    // Docked over the Chat view and the Code page: the bar and the rail stand as an app's frame, the page fills the rest (`./layout.ts`).
+    // Docked over the Chat view, the Code page and the Library: the bar and the rail stand as an app's frame, the page fills the rest (`./layout.ts`).
     // An attribute, never a variable: one here would style the whole canvas anew (rootVariables.test.ts).
-    <div data-docked={chat.open || code ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">
+    <div data-docked={chat.open || code || library ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">
       {status === "ready" && activeId ? (
         <>
           <CanvasLayer chatOpen={chat.open} fallback={workspaceCrash} />
@@ -160,6 +162,11 @@ export function ProjectView() {
               <Suspense fallback={<PanelSkeleton docked label={t.loading} />}>
                 <CodeWorkspace />
               </Suspense>
+            </ErrorBoundary>
+          </DockFrame>
+          <DockFrame name="data-library-frame" open={library}>
+            <ErrorBoundary scope={SCOPES.library} fallback={workspaceCrash}>
+              <LibraryWorkspace />
             </ErrorBoundary>
           </DockFrame>
           <DockFrame name="data-chat-frame" open={chat.open}>

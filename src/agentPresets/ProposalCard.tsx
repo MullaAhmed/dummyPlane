@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { TriangleAlert } from "lucide-react";
+import { SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { openUrl } from "@/host";
 import { AGENTS } from "@/agents/catalog";
 import { canvasMessages } from "@/canvas/messages";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { KIT_COLUMN, KitHead } from "@/libraryPage/kitParts";
+import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
 import { agentPresetsMessages } from "./messages";
 import { proposalDiff, type DiffRow, type ValueField } from "./proposalDiff";
@@ -63,10 +65,26 @@ export function ProposalCard({ proposal, focus, onFocused }: { proposal: PresetP
   };
 
   return (
-    <article aria-labelledby={titleId} data-proposal={proposal.id} className="flex flex-col gap-3 rounded-md border border-dp-line bg-dp-card p-3">
-      <h4 id={titleId} ref={heading} tabIndex={-1} className="text-(length:--text-ui) leading-5 font-medium text-dp-text focus-visible:outline-none">
-        {title}
-      </h4>
+    <article aria-labelledby={titleId} data-proposal={proposal.id} className={cn(KIT_COLUMN, "gap-4")}>
+      <KitHead
+        icon={SlidersHorizontal}
+        name={
+          <h3 id={titleId} ref={heading} tabIndex={-1} className="text-lg leading-6 font-semibold text-pretty text-dp-text focus-visible:outline-none">
+            {title}
+          </h3>
+        }
+        line={t.nothingInstalled}
+        actions={
+          <>
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void decide("decline")} data-proposal-decline>
+              {t.decline}
+            </Button>
+            <Button type="button" size="sm" disabled={busy || !("proposed" in read) || rows.length === 0} onClick={() => void decide("apply")} data-proposal-apply>
+              {busy ? t.applying : t.apply}
+            </Button>
+          </>
+        }
+      />
       {"problem" in read ? (
         <p data-proposal-problem className="flex items-start gap-1.5 text-xs text-dp-text-2">
           <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-dp-wait" />
@@ -77,7 +95,7 @@ export function ProposalCard({ proposal, focus, onFocused }: { proposal: PresetP
           {t.nothingLeft}
         </p>
       ) : (
-        <dl className="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-2">
+        <dl className="grid grid-cols-[9.5rem_minmax(0,1fr)] gap-x-8 gap-y-3 border-t border-dp-line pt-4.5">
           {rows.map((row) => (
             <Row key={row.field} row={row} create={proposal.kind === "create"} />
           ))}
@@ -108,15 +126,6 @@ export function ProposalCard({ proposal, focus, onFocused }: { proposal: PresetP
           </ul>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={busy || !("proposed" in read) || rows.length === 0} onClick={() => void decide("apply")} data-proposal-apply>
-          {busy ? t.applying : t.apply}
-        </Button>
-        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void decide("decline")} data-proposal-decline>
-          {t.decline}
-        </Button>
-        <span className="text-xs text-dp-text-3">{t.nothingInstalled}</span>
-      </div>
     </article>
   );
 }

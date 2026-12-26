@@ -1,10 +1,11 @@
 import { useState, type ComponentProps, type CSSProperties } from "react";
 import { DOCK_TOP } from "./layout";
-import { BookOpen, Code2, Settings, Users } from "lucide-react";
+import { BookOpen, Code2, Library, Settings, Users } from "lucide-react";
 import { PresetsButton } from "@/agentPresets/PresetsPanel";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { useMessages } from "@/i18n";
+import { openLibrary, useLibraryTabOnScreen } from "@/libraryPage/libraryPageStore";
 import { openMemory } from "@/memory/memoryStore";
 import { NotificationsButton } from "@/notifications/NotificationPanel";
 import { useSettingsTabOnScreen } from "@/settings/settingsStore";
@@ -47,6 +48,7 @@ export function ActivityRail() {
   const inProject = useProjects((s) => s.activeId !== null);
   const codeOnScreen = useWorkspaces((s) => isCode(s.workspaces.find((w) => w.id === s.activeId)));
   const notesOnScreen = useWorkspaces((s) => isNotes(s.workspaces.find((w) => w.id === s.activeId)));
+  const libraryOnScreen = useLibraryTabOnScreen();
   const settingsOnScreen = useSettingsTabOnScreen();
   return (
     <nav data-activity-rail="" style={{ "--dp-dock-top": `${DOCK_TOP}px` } as CSSProperties} className="dp-glass absolute z-30 flex -translate-y-1/2 flex-col items-center justify-center gap-0.5 p-1">
@@ -64,6 +66,9 @@ export function ActivityRail() {
       </RailButton>
       <RailButton label={t.memory} active={notesOnScreen} aria-current={notesOnScreen ? "page" : undefined} disabled={!inProject} onClick={() => openMemory()}>
         <BookOpen />
+      </RailButton>
+      <RailButton label={t.library} active={libraryOnScreen} aria-current={libraryOnScreen ? "page" : undefined} disabled={!inProject} onClick={() => openLibrary()}>
+        <Library />
       </RailButton>
       <NotificationsButton />
       <Separator className="my-1 bg-dp-line data-horizontal:w-6" />

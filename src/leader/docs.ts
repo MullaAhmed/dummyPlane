@@ -34,7 +34,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { textQuestionsStore } from "@/store/textQuestions";
 import { holdProject, projectIdOf, workspacesOfProject } from "@/store/places";
 import { projectsStore } from "@/store/projects";
-import { isOutput, workspacesStore } from "@/store/workspaces";
+import { isSessionTab, workspacesStore } from "@/store/workspaces";
 
 /** How often a document that goes on changing is told: a card dragged on the PC moves ten times a second in a browser. */
 export const EVERY_MS = 100;
@@ -93,7 +93,7 @@ function placesNow(): Place[] {
     missing,
     ...(clis.length > 0 ? { clis } : {}),
     tabs: workspacesOfProject(id)
-      .filter((w) => !isOutput(w))
+      .filter((w) => !isSessionTab(w))
       .map((w) => ({ id: w.id, projectId: w.projectId, name: w.name, kind: w.kind, folder: w.folder })),
   }));
 }

@@ -65,14 +65,14 @@ export function stopWaitingForSettings() {
 }
 
 /**
- * Calls `then` with the Settings page, and what `selector` names inside it, once both are drawn: looked for after the
+ * Calls `then` with the page `pageSelector` names, and what `selector` names inside it, once both are drawn: looked for after the
  * next frame (a section asked for has replaced the one shown by then), then as soon as it appears, for `WAIT_MS` at
  * most. The last request alone waits.
  */
-function whenDrawn(selector: string | null, then: (page: HTMLElement, target: HTMLElement) => void) {
+export function whenDrawn(pageSelector: string, selector: string | null, then: (page: HTMLElement, target: HTMLElement) => void) {
   stopWaitingForSettings();
   const find = () => {
-    const page = document.querySelector<HTMLElement>("[data-settings-page]");
+    const page = document.querySelector<HTMLElement>(pageSelector);
     const target = page && selector ? page.querySelector<HTMLElement>(selector) : page;
     return page && target ? { page, target } : null;
   };
@@ -102,7 +102,7 @@ function whenDrawn(selector: string | null, then: (page: HTMLElement, target: HT
  * Nothing took the keyboard since Settings was asked for: it is where it was then, or nowhere. What took it keeps it, a
  * field of the page included (a fresh preset's name, ready to type) and a dialog a section opened (a template's).
  */
-function keyboardFree(opener: HTMLElement | null): boolean {
+export function keyboardFree(opener: HTMLElement | null): boolean {
   const active = document.activeElement;
   return !active || active === document.body || !active.isConnected || active === opener;
 }
@@ -128,7 +128,7 @@ async function showSettings(section: SettingsSectionId | undefined, reveal: stri
   if (tab === null) settingsPageStore.setState({ open: true });
   else closeSettings();
   if (tab === null && reveal === null) return;
-  whenDrawn(reveal, (page, target) => {
+  whenDrawn("[data-settings-page]", reveal, (page, target) => {
     if (tab !== null && keyboardFree(opener)) enterSettings(page);
     if (reveal === null) return;
     target.dispatchEvent(new CustomEvent(REVEAL, { bubbles: true }));
@@ -139,7 +139,7 @@ async function showSettings(section: SettingsSectionId | undefined, reveal: stri
 /**
  * Opens Settings on `section`, or on the one shown last: the project's tab, or the floating page with no project open.
  * Open already, it shows that section. Any code may call it, a section's id being the registry's:
- * `openSettings("agent-presets")`.
+ * `openSettings("agents")`.
  */
 export function openSettings(section?: SettingsSectionId): Promise<void> {
   return showSettings(section, null);

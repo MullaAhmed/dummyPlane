@@ -1,7 +1,7 @@
 import type { OpenedSkill, SkillDraft } from "./types";
 
 /*
- * The skill being written in Settings › Skills and not saved yet, one per project, kept outside the section: the Settings
+ * The skill being written in Library › Skills and not saved yet, one per project, kept outside the section: the Settings
  * tab and its sections are unmounted as soon as another is shown, and a half-written skill went with them. In memory
  * only: closing dummyPlane forgets it. It is also what says an editor holds unsaved changes, so there is one answer to
  * that whether the editor is on screen or not.

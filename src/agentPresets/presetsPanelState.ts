@@ -1,4 +1,4 @@
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 
 /*
  * The right rail's Presets pop-up (`PresetsPanel.tsx`) opens beside its button and holds no lane, so it has no state of
@@ -6,5 +6,5 @@ import { openSettings } from "@/settings/settingsStore";
  * elsewhere closes it, as it does the Notifications panel.
  */
 
-/** Opens Settings on the Agent presets section, where presets are made and edited. */
-export const editPresets = () => openSettings("agent-presets");
+/** Opens the Library on its presets, where they are made and edited. */
+export const editPresets = () => openLibrary("presets");

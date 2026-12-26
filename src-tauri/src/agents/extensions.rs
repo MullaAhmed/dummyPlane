@@ -19,7 +19,7 @@
 //! dummyPlane's own MCP server is listed, fixed (`Fixed::Own`), and never
 //! turned off. Claude Code's built-in plugins, bundled skills and built-in
 //! subagents are not listed: nothing on disk names them (`claude plugin list`
-//! says the built-in plugins since 2.1.351, as `…@builtin`, which Settings ›
+//! says the built-in plugins since 2.1.351, as `…@builtin`, which Library ›
 //! Plugins reads).
 
 use std::collections::{BTreeMap, BTreeSet};

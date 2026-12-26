@@ -29,10 +29,11 @@ const SOFT =
 /**
  * As wide as its label, no side padding: the first label starts on the panel's edge, under its
  * title. The underline is shadcn's line one (the ::after), moved onto the list's hairline; the
- * focus ring stands 2 px off the label.
+ * focus ring stands 2 px off the label: an outline, as a ring's own gap is painted in the surface, which is glass on a
+ * page and lets the ring show through it, twice as heavy.
  */
 const LINE =
-  "h-8 flex-none rounded-sm border-transparent px-0 py-0 text-(length:--text-ui) font-normal text-dp-text-2 transition-[color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:text-dp-text hover:after:opacity-50 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-dp-surface focus-visible:outline-none data-active:bg-transparent data-active:text-dp-text data-active:hover:after:opacity-100 after:bg-dp-accent after:duration-(--dp-dur-fast) after:ease-(--dp-ease-out) motion-reduce:after:transition-none group-data-horizontal/tabs:after:-bottom-px";
+  "h-8 flex-none rounded-sm border-transparent px-0 py-0 text-(length:--text-ui) font-normal text-dp-text-2 transition-[color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:text-dp-text hover:after:opacity-50 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dp-accent/70 data-active:bg-transparent data-active:text-dp-text data-active:hover:after:opacity-100 after:bg-dp-accent after:duration-(--dp-dur-fast) after:ease-(--dp-ease-out) motion-reduce:after:transition-none group-data-horizontal/tabs:after:-bottom-px";
 
 export function PanelTabs({ onValueChange, className, ...props }: ComponentProps<typeof Tabs>) {
   return (

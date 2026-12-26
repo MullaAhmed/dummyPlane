@@ -27,6 +27,7 @@ import { userActs } from "@/library/mine";
 import { SetupActs } from "@/library/setup/acts";
 import { SetupQuestionHost } from "@/library/setup/SetupQuestionHost";
 import { SkillWaits, type ReadSkillWaits } from "@/skills/waiting";
+import { LibraryHost } from "@/libraryPage/LibraryPage";
 import { SettingsHost } from "@/settings/SettingsPage";
 import { UserActs } from "@/settings/userActs";
 import { AppToaster } from "@/shell/AppToaster";
@@ -54,7 +55,7 @@ const FreshChatDialog = lazy(() => import("@/worktrees/fresh/FreshChatDialog"));
 
 /** Approving what others wrote is the user's alone: given here, where no agent tool leads (`SetupActs`). */
 const setupActs: SetupActs = { approve, startWithout, takeBack };
-/** For Settings › Skills, which may not read the Library itself: which skills agents start without. */
+/** For Library › Skills, which may not read the Library itself: which skills agents start without. */
 const readSkillWaits: ReadSkillWaits = async (projectId) =>
   (await setupWaiting(projectId)).waits.filter((one) => one.what === "skill").map((one) => ({ path: one.path, held: one.held !== null }));
 
@@ -109,6 +110,7 @@ export default function App() {
               <>
                 <HomeScreen />
                 <SettingsHost home />
+                <LibraryHost />
               </>
             )}
             {view === "project" && <ProjectView />}

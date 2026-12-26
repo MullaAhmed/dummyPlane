@@ -212,15 +212,6 @@ export function EmptyPane({ icon: Icon, title, children, actions, ...data }: { i
   );
 }
 
-/**
- * The grid of a gallery's cards (the templates of a section): as many columns of 17rem at least as the pane holds, the
- * cards of a row as tall as each other.
- */
-export const CARD_GRID = "grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-3";
-
-/** One card of a gallery: the group's own card (the same edge and radius), padded, its parts in a column. */
-export const GALLERY_CARD = "flex flex-col gap-2 rounded-lg border border-dp-line p-3";
-
 /** The label of a group of rows in a list down a section's side ("Rings", "Lists"): the section label, on the rows' edge. */
 export const LIST_GROUP_LABEL = "dp-label px-2 pt-3 pb-1 first:pt-1";
 

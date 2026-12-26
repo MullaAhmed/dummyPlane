@@ -1953,7 +1953,7 @@ export const agentMessages = defineMessages({
         scratchLater: (shown: string) =>
           `Scratch folder, outside the repo: ${shown}, {mission} being the mission's slug: dummyPlane makes it at the go-ahead and grants it to every Claude session of the mission (--add-dir). What the roles build and nobody keeps goes there, never into the repo.`,
         scratchCodex: "Codex sessions are not granted it: their sandbox may refuse it.",
-        scratchRefused: (template: string, why: string) => `Scratch folder: ${template} cannot be used. ${why} The go-ahead is refused until the user fixes it in Settings › Fleet types.`,
+        scratchRefused: (template: string, why: string) => `Scratch folder: ${template} cannot be used. ${why} The go-ahead is refused until the user fixes it in Library › Fleet types.`,
         deleted: "This fleet was made with a fleet type since deleted: it runs as Generic, with no playbook, roster or phases. Name presets, not roles.",
         unread: "This fleet's type could not be read: it runs as Generic for now, with no playbook, roster or phases. Name presets, not roles.",
       },

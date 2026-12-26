@@ -10,7 +10,7 @@ import LibrarySection from "./LibrarySection";
 import { SetupActs } from "./setup/acts";
 import type { LibraryItem, SetupWaiting } from "./types";
 
-/** Settings › Library: what the project shares, and sharing, taking out and exporting it. */
+/** Library › Shared: what the project shares, and sharing, taking out and exporting it. */
 const meta = {
   title: "Library/LibrarySection",
   component: LibrarySection,

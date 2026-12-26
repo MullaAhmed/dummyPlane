@@ -28,6 +28,7 @@ const OPEN_OVERLAY = [
   '[data-radix-popper-content-wrapper] [data-state="open"]',
   "[data-radial]",
   "[data-settings-page][data-floating]",
+  "[data-library-page][data-floating]",
 ].join(", ");
 
 /** The agents that started waiting and are not yet gone to: the one waiting longest first (the order of `currentWaitingAgents`). */

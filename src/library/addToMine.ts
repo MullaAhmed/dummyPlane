@@ -163,7 +163,7 @@ export async function addToMine({ projectId, kind, presets, fleet }: ToAdd): Pro
   return { projectId, kind, id: added.id, name: added.name, presets: made.map((preset) => preset.name), fill };
 }
 
-/** Its editor, in Settings: what is left to fill in is there, a server's empty value among its variables. */
+/** Its editor, in the Library: what is left to fill in is there, a server's empty value among its variables. */
 export function showAdded({ projectId, kind, id }: Added) {
   if (kind === "preset") showFreshPreset(projectId, id);
   else showFleetType(projectId, id);

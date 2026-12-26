@@ -3,7 +3,7 @@ import { listProjectSkills } from "./ipc";
 import type { SkillList } from "./types";
 
 /*
- * The project's skills as Settings › Skills shows them, read again after each change it makes and whenever the section
+ * The project's skills as Library › Skills shows them, read again after each change it makes and whenever the section
  * opens: the folders are files another tool may change at any time, so nothing here is trusted for long.
  */
 

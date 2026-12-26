@@ -26,8 +26,8 @@ import type { FleetTypeDraft, MemoryItem, PresetDraft, Suggestion } from "./type
 
 /**
  * The user's answers in the Suggestions inbox (docs/design/suggestions.md). Accept opens the right editor pre-filled: a
- * preset becomes a preset proposal shown in Settings › Agent presets, a fleet type is added and shown in Settings ›
- * Fleets (with an Undo), a skill opens Settings › Skills filled in (and counts as accepted once it is saved there, not
+ * preset becomes a preset proposal shown in Library › Presets, a fleet type is added and shown in Library ›
+ * Fleet types (with an Undo), a skill opens Library › Skills filled in (and counts as accepted once it is saved there, not
  * before), a plugin opens its install terminal. A memory edit
  * applies at once through the memory's files, each checked against the version it was suggested from, with an Undo.
  * Dismiss keeps the fingerprint: never suggested again. An agent that suggested hears the answer while it runs.

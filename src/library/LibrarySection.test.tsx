@@ -13,7 +13,7 @@ import { fleetTypesStore } from "@/fleetTypes/store";
 import { errorToasts } from "@/lib/errorToast.testkit";
 import { showWhatWaits } from "@/nodes/without/waitingAsked";
 import { usePlugins } from "@/plugins/pluginsStore";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { takeSkillsIntent } from "@/skills/skillsIntentStore";
 import { projectsStore } from "@/store/projects";
 import { approve, startWithout, takeBack } from "./approve";
@@ -27,7 +27,7 @@ import type { Arriving, Brought, Copied, ExportPreview, FolderWaits, LibraryItem
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./setup/holds", () => ({ STARTS_HOLD_BACK: true }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
-vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn() }));
+vi.mock("@/libraryPage/libraryPageStore", async (real) => ({ ...(await real<typeof import("@/libraryPage/libraryPageStore")>()), openLibrary: vi.fn() }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn(), custom: vi.fn(), dismiss: vi.fn() }) }));
 const { open, save } = await import("@tauri-apps/plugin-dialog");
 
@@ -189,17 +189,17 @@ const commands = (name: string) => calls.filter(([cmd]) => cmd === name).map(([,
 
 it("lists the items by kind with their count, each with its one line, and opens the first", async () => {
   await render();
-  expect(all("[data-library-group] h5").map((h) => h.textContent)).toEqual(["Skills 1", "Presets 2", "Fleet types 1"]);
+  expect(all("[data-kit-group] h4").map((h) => h.textContent)).toEqual(["Skills1", "Presets2", "Fleet types1"]);
   expect(all("[data-library-row]").map((row) => [row.dataset.libraryRow, row.querySelector("[data-row-summary]")?.textContent])).toEqual([
     ["shared:skill:lint", "Run the linter"],
     ["shared:preset:short", "Something is missing"],
     ["shared:preset:broken", "Cannot be checked"],
-    ["shared:fleet:audit", undefined],
+    ["shared:fleet:audit", "Fleet type"],
   ]);
   expect(one("[data-library-item]")!.dataset.libraryItem).toBe("shared:skill:lint");
 });
 
-it("shows a skill's text as text, sends it to Settings, Skills, and says nothing of use", async () => {
+it("shows a skill's text as text, sends it to Skills, and says nothing of use", async () => {
   await render();
   const page = one("[data-library-item]")!;
   expect(page.querySelector("pre")!.textContent).toBe("## Steps\n<b>not markup</b>");
@@ -207,7 +207,7 @@ it("shows a skill's text as text, sends it to Settings, Skills, and says nothing
   expect(page.textContent).not.toContain("cannot be used yet");
   expect(page.querySelector("[data-take-out]")).toBeNull();
   await press("[data-open-skills]");
-  expect(openSettings).toHaveBeenCalledWith("skills");
+  expect(openLibrary).toHaveBeenCalledWith("skills");
   // On the skill it was asked from, not the first of the list.
   expect(takeSkillsIntent()).toMatchObject({ kind: "show", source: "dummyplane", name: "lint" });
 });
@@ -475,7 +475,7 @@ describe("adding a shared preset to one's own", () => {
     expect(mine()).toEqual(["Mine", "Short"]);
     expect(one("[data-add-dialog]")).toBeNull();
     expect(toast.success).toHaveBeenCalledWith("Short is one of yours now", { description: "Its author left out TOKEN (docs). Fill it in before you use it." });
-    expect(openSettings).toHaveBeenCalled();
+    expect(openLibrary).toHaveBeenCalled();
   });
 
   it("says the other name it gets, and opens the one the person has already in place of a second", async () => {
@@ -769,5 +769,5 @@ it("opens a shared plugin in Plugins", async () => {
   await render();
   await press("[data-open-plugins]");
   expect(usePlugins.getState().asked).toEqual({ id: "kit@tools", name: "kit" });
-  expect(openSettings).toHaveBeenCalledWith("plugins");
+  expect(openLibrary).toHaveBeenCalledWith("plugins");
 });

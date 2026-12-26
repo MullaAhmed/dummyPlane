@@ -5,11 +5,11 @@ import { MAX_SKILL_DESCRIPTION, skillNameFrom, type SkillDraft } from "@/skills/
 
 /**
  * The one place suggestions reach the project's skills store (`src/skills/`, docs/design/skills.md): an accepted skill
- * opens Settings › Skills on a new skill filled in, and a suggested name is compared with the skills that exist.
+ * opens Library › Skills on a new skill filled in, and a suggested name is compared with the skills that exist.
  */
 
 /**
- * Opens Settings › Skills on a new skill filled in from `draft`, for the user to save: its name one the format takes and
+ * Opens Library › Skills on a new skill filled in from `draft`, for the user to save: its name one the format takes and
  * its description within its limit, so it can be saved as it opens. `onSaved`: told once the user saves it.
  */
 export const openNewSkill = (projectId: string, draft: SkillDraft, onSaved?: () => void): void =>

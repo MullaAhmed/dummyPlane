@@ -20,7 +20,7 @@ type is used as one of yours, once you press **Add to mine**.
 |---|---|---|
 | Preset | database, `agentPresets.<project>` | `.dummyplane/library/presets/<key>.json` |
 | Fleet type | database, `fleetTypes.<project>` | `.dummyplane/library/fleets/<key>.json` |
-| Plugin | installed by you (Settings › Plugins) | `.dummyplane/library/plugins/<key>.json`: its id, marketplace and version, never its code |
+| Plugin | installed by you (Library › Plugins) | `.dummyplane/library/plugins/<key>.json`: its id, marketplace and version, never its code |
 | Skill | `.dummyplane/skills/<name>/`, written by this app | the same folder, written by anything else |
 
 - One file per item, so two people rarely edit the same one. An unknown field is refused, so nothing in a file goes unshown.
@@ -128,7 +128,7 @@ question for the project, whatever the number of files:
 | What happened | At the next start |
 |---|---|
 | You edit it in your editor | Asked. The app cannot tell your editor from an agent |
-| You save it in this app (Code Studio, Settings › Skills) | Not asked: you made it |
+| You save it in this app (Code Studio, Library › Skills) | Not asked: you made it |
 | An agent of yours edits it | Asked. This is the case that matters: an agent could write a hook that runs without its limits |
 | A `git pull` or a branch brings another version | Asked once, for what is new in it |
 | You go back to a branch you approved, or open a worktree on the same commit | Not asked |
@@ -140,9 +140,9 @@ question, and neither does what another branch or worktree had when you approved
 **What you save in this app** counts as yours only where you changed something, and only over the version your editor showed:
 - What waited in the file before your save still waits, so tidying a settings file cannot let a colleague's new hook through.
 - After a conflict ("keep mine"), nothing counts: the editor may hold what an agent wrote and the disk no longer has.
-- A skill copied between folders in Settings › Skills counts if the one it was copied from was approved.
-- A plugin you switch on in Settings › Plugins counts; that one switch, nothing else of the file.
-- A skill an agent suggested counts once you press Save on it in Settings › Skills: its text is in front of you then.
+- A skill copied between folders in Library › Skills counts if the one it was copied from was approved.
+- A plugin you switch on in Library › Plugins counts; that one switch, nothing else of the file.
+- A skill an agent suggested counts once you press Save on it in Library › Skills: its text is in front of you then.
 
 ### What an agent does while something waits
 
@@ -266,12 +266,12 @@ instead is one rule in one place (`UNCHECKED` in `library/hold.rs`), the same fo
 decided, and a fault of the app's is no question to you: neither would wait. A chat's kit names what is not decided, so that the app can
 ask before the turn that would run without it.
 
-**Where it is found afterwards.** The line on an agent's card opens Settings › Library at the folder that agent works in. The list there has
+**Where it is found afterwards.** The line on an agent's card opens Library › Shared at the folder that agent works in. The list there has
 a row for the project's own folder and one for each other folder in which something waits, a worktree or where an agent runs, with who runs
 there; what you approve on such a page is that folder's version. The line also says when git did not answer which subfolders have skills, as
 an agent may then use one nobody was asked about.
 
-**Taking it back.** "Take back approvals" in Settings › Library takes back, after a question, all you approved in the project by a press. What
+**Taking it back.** "Take back approvals" in Library › Shared takes back, after a question, all you approved in the project by a press. What
 you wrote in the app and what was there on the first day stay, and so does what you started without. An agent at work keeps what it has; its
 next start, and a chat's next message, goes without again.
 
@@ -335,7 +335,7 @@ that day either. A project added later is asked about at its first start.
     found again and not made twice.
   - A value its author left out (a key) comes empty. The editor opens, and you fill it in there.
   - A fleet type whose role lacks its preset is not added: that role would run with everything installed.
-- **A skill** in `.dummyplane/skills` reaches agents by itself once approved. **A plugin** is installed in Settings › Plugins, by you.
+- **A skill** in `.dummyplane/skills` reaches agents by itself once approved. **A plugin** is installed in Library › Plugins, by you.
 - Approving one approves what it names in the Library, listed first.
 - A changed item waits again (the user, 2026-12-20). A copy you added stays as it is until you add the new version. What you make in
   this app needs no approval.

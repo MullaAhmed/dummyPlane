@@ -18,7 +18,7 @@ export function createBlankPreset(projectId: string, agent?: AgentId): Promise<A
 }
 
 /**
- * An ordinary preset made from a template, under a free name when its own is taken: Settings › Agent presets' "New from
+ * An ordinary preset made from a template, under a free name when its own is taken: Library › Presets' "New from
  * template", and a fleet type template's roles (`@/fleetTypes/fromTemplate`). The project's presets are read first, so
  * the free name is free among all of them. A refusal of the store is thrown (`PresetError`): each caller says it its way.
  */

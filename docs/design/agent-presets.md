@@ -24,18 +24,16 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
 - **Right rail:** a Presets button beside Agents, Studio and Notes. It opens a pop-up beside it, to its left, as the
   Notifications bell's does, listing the repo's presets: each row its CLI's mark and name, what the preset is for (two
   lines at most) and what it loads, with its Default and Sub-agent default marks. Click one, or drag it onto the canvas,
-  to open a terminal with it; the pop-up goes once it has. At its foot: the repo's two defaults, then "New preset…",
-  which opens Settings › Agent presets on the New preset dialog, and "Edit presets", which opens the section as it was,
+  to open a terminal with it; the pop-up goes once it has. At its foot: the repo's two defaults, then "New preset",
+  which opens Library › Presets on a blank one just made, and "Edit presets", which opens the section as it was,
   through a note the section reads once (`src/agentPresets/presetsIntentStore.ts`). The pop-up holds no lane and folds
   nothing (`src/agentPresets/PresetsPanel.tsx`).
-- **Settings › Agent presets**, a section of the Settings page (`src/agentPresets/AgentPresetsSection.tsx`, registered in
-  `src/settings/sections.tsx`). Redesigned 2026-12-17 (the user: "still not very usable"; the six tabs hid what a
+- **Library › Presets** (`src/agentPresets/AgentPresetsSection.tsx`, registered in `src/libraryPage/sections.tsx`), in the
+  layout every list of the Library has since 2026-12-26 (docs/design-system.md, Library). Redesigned 2026-12-17 (the user: "still not very usable"; the six tabs hid what a
   preset gives an agent behind five clicks, nothing said what a preset was for, and nothing started one):
-  - A bar under the section's head: the repo's two defaults, each named by what it does (below).
-  - The list on the left: "New preset…", agents' proposals first under "Proposals", then the presets, grouped under
-    their CLI's name when the repo mixes CLIs (the repo's own order within). A row shows the name whole, what the preset
-    is for (its description, else the first line of its instructions: `presetPurpose`) and its facts (its model when it
-    names one, what it loads) and marks, wrapping, never cut.
+  - The list: a search, a filter (All, In this project, Templates), then agents' proposals, the repo's presets in their
+    own order and the templates, each group under its name. A row is its name, its marks and its tool when that is not
+    Claude, and one line: what the preset is for (`presetPurpose`), else what it loads.
   - The chosen preset on one page (`PresetEditor.tsx`), no tabs:
     - Its head: the name as the page's title, written in place (sub-agents ask for it by this name); a description,
       one line on what it is for and when to start one (with none of its own, the field shows the line the lists show,
@@ -55,25 +53,25 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
       capability cell is built (`src/agentPresets/parts.ts`); what it lacks is folded under "Not on <CLI>" at the foot.
     - Instructions: text added to the agent's system prompt, a field that grows with it, its size under it.
   - A proposal chosen in the list shows its card instead (`ProposalCard.tsx`).
-  - "New preset…" opens the New preset dialog (`NewPresetDialog.tsx`): the blank preset and every template in a list
-    on its left (a search over them; the arrows move, Enter adds), and on its right what the chosen one sets up: its
-    line, model and effort, its kit by name, what this PC lacks of it, its instructions, and "In this repo" when the
-    repo has one of that name (it is added as "Name (2)"). It replaced the section's Templates tab and its 23 cards,
-    each with a dialog of its own, and the pop-up's template menu.
-  - No preset yet: an empty state that says what a preset is, with "New blank preset" and "Browse templates" (the
-    dialog on the blank preset, or on the first template).
+  - "Used for", under the head: whether new agents start from this preset, and sub-agents given none (a Claude preset's
+    alone, as sub-agents open on Claude).
+  - "New preset" makes a blank one, its name ready to type, as "New fleet type" does. A template chosen in the list is a
+    page (`TemplatePage.tsx`): its line, model and effort, its kit by name, what this PC lacks of it, its instructions, and
+    "In this project" when the repo has one of that name (it is added as "Name (2)"); "Add to this project" makes it an
+    ordinary preset. They replaced the New preset dialog on 2026-12-26: a second list, with a second search, over the first.
+  - No preset yet: an empty state that says what a preset is, with "New preset" and "Browse templates".
 - **Description** (`AgentPreset.description`, 2026-12-17): one line on what a preset is for and when to use it, 200
   characters at most, optional (a preset saved before it existed reads as it was; none is no key). The Settings list,
   the pop-up and spawn_agent's list of presets show it, else the first line of the instructions (`presetPurpose`). A
   preset added from a template takes the template's line. `list_presets` prints it ("for: …"), `create_preset` and
   `update_preset` take it, and a proposal's card shows it. It changes no launch (`presetFingerprint`).
-- **Templates** (`src/agentPresets/templates.ts`): ready-made presets offered by the New preset dialog, never created
+- **Templates** (`src/agentPresets/templates.ts`): ready-made presets listed under the repo's own, never created
   by themselves. Picking one shows what it sets up and what this PC lacks, then adds it as an ordinary preset. After
   the Frontend reviewer come the presets the fleet type templates' roles run on (docs/design/fleets.md), one per
   kit: Claude on the router's model, their role's skill alone or none, and the role's know-how as instructions.
 - **The two defaults as pickers** (`src/agentPresets/DefaultPresetPickers.tsx`, 2026-12-11, NAV-02 of the Settings
   audit; reworded 2026-12-17): "New terminals start from" (the Default) and "Sub-agents given no kit get" (the
-  Sub-agent default), each a select with a "No preset" row, in a bar over the section's list and at the foot of the
+  Sub-agent default), each a select with a "No preset" row, at the foot of the
   Presets pop-up (the same component). Sub-agents lists Claude's presets alone. The list keeps its Default and
   Sub-agents tags, and Settings › Agents points from its Default agent row to them. The pickers are the one place the
   two are set: the editor's own "Default for new terminals" and "Default for sub-agents" boxes are gone (the user,
@@ -165,7 +163,7 @@ Change:
   preset (Decided 1): a preset's permission wins over its parent's and a carried server is a command run at launch, so a
   write of an agent's would let it start a sub-agent with more than it has. A proposal waits in memory
   (`src/agentPresets/proposals.ts`, one per agent and preset, 20 a project at most), checked as the write will be; the user
-  is told by a toast with Review and a bell entry, and answers on its card, first in the list of Settings › Agent presets
+  is told by a toast with Review and a bell entry, and answers on its card, first in the list of Library › Presets
   (`ProposalCard.tsx`): each field now and proposed against the preset as it stands, the whole instructions, each carried
   server's command line and env, a looser permission flagged, the agent's reason and sources as text. Apply saves it
   (with an Undo while the preset is unchanged since), Decline drops it, and the agent hears either in its terminal. The

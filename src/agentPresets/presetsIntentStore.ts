@@ -1,5 +1,5 @@
 import { createStore } from "zustand";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 
 /*
  * What the Presets pop-up asks of the Settings section: the section's chosen preset, its fresh name field and its
@@ -21,25 +21,25 @@ export type PresetsIntent =
 
 export const presetsIntentStore = createStore<{ intent: PresetsIntent | null }>()(() => ({ intent: null }));
 
-/** Leaves the note, then opens Settings on Agent presets, where the section takes it. */
+/** Leaves the note, then opens the Library on its presets, where the section takes it. */
 function ask(intent: PresetsIntent) {
   presetsIntentStore.setState({ intent });
-  openSettings("agent-presets");
+  openLibrary("presets");
 }
 
-/** Settings on Agent presets with `presetId`, which was just created, chosen and its name field ready to type. */
+/** The Library on its presets with `presetId`, which was just created, chosen and its name field ready to type. */
 export const showFreshPreset = (projectId: string, presetId: string) => ask({ kind: "fresh", projectId, presetId });
 
-/** Settings on Agent presets with `presetId`, an existing preset, chosen in the editor. */
+/** The Library on its presets with `presetId`, an existing preset, chosen in the editor. */
 export const showPreset = (projectId: string, presetId: string) => ask({ kind: "edit", projectId, presetId });
 
-/** Settings on Agent presets with the New preset dialog open on its blank preset. */
+/** The Library on its presets, a blank one made and chosen, its name field ready to type. */
 export const showNewPreset = (projectId: string) => ask({ kind: "new", projectId });
 
-/** Settings on Agent presets with the New preset dialog open on the template `templateId`: what it sets up, what this PC lacks. */
+/** The Library on the template `templateId`: what it sets up, what this PC lacks, before it is added. */
 export const showTemplate = (projectId: string, templateId: string) => ask({ kind: "template", projectId, templateId });
 
-/** Settings on Agent presets with the card of the proposal `proposalId` in view: the toast's Review. */
+/** The Library on its presets with the card of the proposal `proposalId` in view: the toast's Review. */
 export const showProposal = (projectId: string, proposalId: string) => ask({ kind: "proposal", projectId, proposalId });
 
 /** The note, left unread and cleared in one go: null when there is none. */

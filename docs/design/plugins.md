@@ -1,6 +1,6 @@
 # Plugins page
 
-The user (2026-12-17): "i think we needa plugins page too with plugin managent". Settings › Plugins, beside Settings ›
+The user (2026-12-17): "i think we needa plugins page too with plugin managent". Library › Plugins, beside Library ›
 Skills: which plugins there are, what each brings, whether it is on in this project, and the ways to turn it on or off,
 install, update and remove it, and to add, update and remove a marketplace.
 
@@ -16,8 +16,13 @@ shown as plain text.
 | Codex (0.175.0) | list, install, remove, marketplaces | it has no `enable`, `disable` nor `update` command, its switch is a line of `config.toml`, which dummyPlane does not write: on or off is shown, not switched |
 | Gemini CLI, Grok Build | not listed | neither is on this PC: their commands are unverified |
 
-The picker between CLIs shows only when more than one that has plugins is installed. A CLI's plugins are read when it is
-chosen: a cold `codex plugin list` took 2 min 42 s here (it fetches its marketplaces), so it never holds the page.
+A plugin is one row since 2026-12-26, whichever CLIs have it (`src/plugins/onePlugin.ts`): the same name out of the same
+marketplace (its address, however each CLI writes it; else its name). Two that share a name and come from different
+places stay two rows: they are different code. The switch, Install, Update and Remove act in every CLI that has a command
+for it, each through its own run and its own checks, and a failure names its CLI. Codex cannot be switched: when it
+differs, the row and the page say so. "This project only" leaves Codex out, which installs for every project alone.
+"Advanced" holds each CLI's version and state, and Remove or Install for one alone. Each CLI is read by itself: a cold `codex plugin list` took 2 min 42 s here (it
+fetches its marketplaces), so it never holds the page.
 
 ## Commands
 

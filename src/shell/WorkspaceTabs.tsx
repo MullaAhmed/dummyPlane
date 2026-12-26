@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { BookOpen, Check, ChevronDown, Code2, Folder, LayoutPanelTop, Plus, Settings, Shapes, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, Code2, Folder, LayoutPanelTop, Library, Plus, Settings, Shapes, X } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import {
   DropdownMenu,
@@ -17,7 +17,8 @@ import { messages, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useProjects } from "@/store/projects";
 import { ownFolder } from "@/store/workspaceFolder";
-import { canRemove as removable, isCanvas, isCode, isNotes, isOutput, isSettings, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
+import { canRemove as removable, isCanvas, isCode, isLibrary, isNotes, isOutput, isSettings, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { HintedButton, IconButton } from "./buttons";
 import { barMenuOffset } from "./layout";
@@ -40,6 +41,7 @@ function KindIcon({ workspace, className }: { workspace: Workspace; className?: 
   if (isCode(workspace)) return <Code2 data-code-icon aria-hidden className={cn(ICON, className)} />;
   if (isNotes(workspace)) return <BookOpen data-notes-icon aria-hidden className={cn(ICON, className)} />;
   if (isSettings(workspace)) return <Settings data-settings-icon aria-hidden className={cn(ICON, className)} />;
+  if (isLibrary(workspace)) return <Library data-library-icon aria-hidden className={cn(ICON, className)} />;
   if (isOutput(workspace)) return <LayoutPanelTop data-output-icon aria-hidden className={cn(ICON, className)} />;
   return null;
 }
@@ -77,6 +79,7 @@ function WorkspaceTab(props: WorkspaceTabProps) {
   const own = ownFolder(workspace);
   // An output shown large: its title is its agent's, and closing it deletes nothing, the output stays on its canvas.
   const output = isOutput(workspace);
+  const named = !output && !isLibrary(workspace);
   const folder = own ?? projectFolder;
   const chooseFolder = async () => {
     const picked = await pickFolder(folder);
@@ -169,7 +172,7 @@ function WorkspaceTab(props: WorkspaceTabProps) {
         // No press scale: a tab selects at once, inside a frame that does not move.
         className="h-auto gap-0 self-stretch rounded-full px-0 text-(length:--text-ui) font-normal text-inherit hover:bg-transparent hover:text-inherit active:scale-100"
         onClick={() => workspacesStore.getState().select(workspace.id)}
-        onDoubleClick={output ? undefined : () => setEditing(true)}
+        onDoubleClick={named ? () => setEditing(true) : undefined}
         // Alt+←/→: the keyboard's way to reorder (the drag's alternative).
         onKeyDown={(e) => {
           if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
@@ -220,7 +223,7 @@ function WorkspaceTab(props: WorkspaceTabProps) {
           <span aria-hidden className="pointer-events-none absolute inset-0" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          {!output && <DropdownMenuItem onSelect={() => setEditing(true)}>{t.rename}</DropdownMenuItem>}
+          {named && <DropdownMenuItem onSelect={() => setEditing(true)}>{t.rename}</DropdownMenuItem>}
           {/* The code, notes and settings workspaces stay on the project: no folder of their own. */}
           {isCanvas(workspace) && (
             <>
@@ -457,7 +460,7 @@ async function newCanvasIn(projectFolder: string) {
 }
 
 /**
- * "+": every kind a tab can hold. A canvas is new each time; the project's code, memory and settings tabs are one each,
+ * "+": every kind a tab can hold. A canvas is new each time; the project's code, memory, library and settings tabs are one each,
  * so their rows go to the one open, and say so. The canvases closed last are under them, to open again.
  */
 function NewTabMenu({ projectFolder, workspaces }: { projectFolder: string; workspaces: readonly Workspace[] }) {
@@ -467,6 +470,7 @@ function NewTabMenu({ projectFolder, workspaces }: { projectFolder: string; work
   const singles = [
     { kind: "code", icon: Code2, label: t.newCode, open: () => store().openCode(), here: workspaces.some(isCode) },
     { kind: "notes", icon: BookOpen, label: t.newMemory, open: () => store().openNotes(), here: workspaces.some(isNotes) },
+    { kind: "library", icon: Library, label: t.newLibrary, open: async () => openLibrary(), here: workspaces.some(isLibrary) },
     { kind: "settings", icon: Settings, label: t.newSettings, open: () => store().openSettings(), here: workspaces.some(isSettings) },
   ] as const;
   return (

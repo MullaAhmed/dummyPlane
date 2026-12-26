@@ -15,11 +15,6 @@ export const settingsMessages = defineMessages({
     general: "General",
     themes: "Themes",
     agents: "Agents",
-    agentPresets: "Agent presets",
-    fleets: "Fleet types",
-    skills: "Skills",
-    plugins: "Plugins",
-    library: "Library",
     worktrees: "Worktrees",
     webAccess: "Web access",
     menus: "Menus",
@@ -29,11 +24,6 @@ export const settingsMessages = defineMessages({
     general: "Closing the window, alerts, the canvas's layout, updates and help",
     themes: "The colours, the text, the background and the glass",
     agents: "How agents start, how sub-agents run and which model a task gets",
-    agentPresets: "Model, skills, plugins, MCP servers and instructions for one kind of agent",
-    fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this project",
-    skills: "Procedures for one kind of work, for the agents of this project",
-    plugins: "Skills, sub-agents, MCP servers and hooks, packed together. An MCP server for one kind of agent is added in its preset",
-    library: "Plugins, skills, presets and fleet types in this project's files, for everyone on it",
     worktrees: "The folders agents and chats work in apart from yours, and which can be removed",
     webAccess: "Your chats in a browser, on this PC or another device, with the same agents as here",
     /** `key`: the function palette's own shortcut, as the app registers it. */
@@ -98,7 +88,7 @@ export const settingsMessages = defineMessages({
   defaultNotInstalled: "Not installed",
   /** Under "New agents run on": the preset a new terminal starts from is the repo's, set with its own picker. */
   presetsPointer: "The preset new agents start from is set per project in",
-  presetsPointerLink: "Agent presets",
+  presetsPointerLink: "Library › Presets",
   /** The switch of `@/app/selectCopySetting`. */
   copyOnSelect: "Copy selected text",
   /** "Check deletes in Codex terminals": the line in front, its button, and what is behind it, a paragraph each. */

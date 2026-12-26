@@ -997,7 +997,7 @@ describe("the glass chrome's panes read over any background, in each palette (to
       "nodes/output/OutputWorkspace.tsx",
       "settings/SettingsPage.tsx",
       "shell/PanelSkeleton.tsx",
-      // The docked frame, the Chat view's and the Code page's: its columns are parts of this one pane.
+      // The docked frame, the Chat view's, the Code page's and the Library's: its columns are parts of this one pane.
       "shell/ProjectView.tsx",
     ]);
   });

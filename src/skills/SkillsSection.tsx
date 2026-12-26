@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { toast } from "sonner";
-import { ChevronDown, FolderOpen, Plus, ScrollText } from "lucide-react";
+import { ChevronDown, FolderOpen, Plus, ScrollText, Trash2 } from "lucide-react";
 import { confirmAction } from "@/components/confirm";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -19,12 +19,22 @@ import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
 import { NoteReader } from "@/notes/NoteReader";
-import { DETAIL, DETAIL_HEAD, DETAIL_PAGE, DETAIL_TITLE, DetailPart, EmptyPane, LIST_GROUP_LABEL, LIST_PAGE, ListRow, PROSE, SectionActions, SETTING_HINT, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
-import { closeSettings, openSettings } from "@/settings/settingsStore";
+import { InPresets } from "@/agentPresets/AddToPreset";
+import { useClaudeExtensions } from "@/canvas/ExtensionList";
+import { Tag } from "@/components/Tag";
+import type { ExtensionItem } from "@/ipc/claudeExtensions";
+import { KIT_COLUMN, KIT_DETAIL, KIT_PAGE, KIT_SCROLL, KitGroup, KitHead, KitSide, useKitSearch } from "@/libraryPage/kitParts";
+import { closeLibrary, openLibrary } from "@/libraryPage/libraryPageStore";
+import { libraryPageMessages } from "@/libraryPage/messages";
+import { DetailPart, EmptyPane, ListRow, SectionActions, SETTING_HINT } from "@/settings/parts";
+import { IconButton } from "@/shell/buttons";
 import { useUserActs } from "@/settings/userActs";
 import { useProjects } from "@/store/projects";
+import { useActiveFolder } from "@/store/workspaceFolder";
+import { InstalledSkillPage, sourceWord } from "./InstalledSkillPage";
 import { deleteProjectSkill, readProjectSkill } from "./ipc";
 import { offerSkillBack } from "./offerSkillBack";
+import { joinCopies, SkillCopies, type SkillCopy } from "./SkillCopies";
 import { skillsMessages } from "./messages";
 import { skillsIntentStore, takeSkillsIntent } from "./skillsIntentStore";
 import { useSkills } from "./skillsStore";
@@ -35,6 +45,7 @@ import {
   SKILL_SOURCES,
   skillNameFrom,
   type OpenedSkill,
+  type ProjectSkill,
   type SkillDraft,
   type SkillSource,
 } from "./types";
@@ -42,14 +53,14 @@ import { dropUnsavedSkill, keepUnsavedSkill, unsavedSkill, type SkillEditing } f
 import { useSkillWaitsReader, waitOf, type SkillWait } from "./waiting";
 
 /*
- * Settings › Skills (docs/design/skills.md): the repo's skills, grouped by the folder they live in, dummyPlane's own
- * first, down the left; the chosen one read on the right, its instructions rendered, with what can be done to it in
- * words (Edit, Copy to…, Delete). dummyPlane's own are made, edited and deleted here; any skill is copied to another
- * folder, never over one of that name. Plain on purpose: one list, one page, no tabs.
+ * The Library's "Skills" (docs/design/skills.md), laid out as its other lists: the repo's skills, dummyPlane's own first,
+ * then those of its other folders, then what this PC has beside them, to read and to put in a preset. dummyPlane's own
+ * are made, edited and deleted here; any skill of the repo is copied to another folder, never over one of that name.
  */
 
 /** What the right side shows. */
-type Pane = { kind: "skill"; source: SkillSource; name: string } | SkillEditing | null;
+type Pane = { kind: "skill"; source: SkillSource; name: string } | { kind: "installed"; id: string } | SkillEditing | null;
+type Scope = "all" | "project" | "pc";
 
 const EMPTY_DRAFT: SkillDraft = { name: "", description: "", body: "" };
 
@@ -65,7 +76,7 @@ export default function SkillsSection() {
           icon={FolderOpen}
           title={t.noProjectTitle}
           actions={
-            <Button type="button" variant="outline" size="sm" onClick={closeSettings}>
+            <Button type="button" variant="outline" size="sm" onClick={closeLibrary}>
               {t.toProjects}
             </Button>
           }
@@ -81,6 +92,11 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   const t = useMessages(skillsMessages);
   const entry = useSkills((s) => s.byProject[projectId]);
   const load = useSkills((s) => s.load);
+  const l = useMessages(libraryPageMessages);
+  const search = useKitSearch<Scope>("all");
+  // What Claude finds here beside the project's own folders: its lists, as a preset's Edit shows them.
+  const cwd = useActiveFolder().folder;
+  const { lists: found, retry: readAgain } = useClaudeExtensions(cwd, undefined, cwd !== "");
   // Back on the skill left unsaved when another tab or section was shown, if there is one (`./unsavedSkill`).
   const [pane, setPane] = useState<Pane>(() => unsavedSkill(projectId)?.editing ?? null);
   // Each pane chosen is an editor of its own: a second new skill of the same name never keeps the first one's text.
@@ -143,117 +159,136 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   if (!list && entry?.status === "error")
     return <InlineProblem title={t.listFailed} next={t.listNext} error={entry.error} action={{ label: t.retry, onClick: () => void load(projectId) }} />;
 
-  // Nothing anywhere, and nothing being made: what a skill is, and the way to make the first one.
-  if (skills.length === 0 && pane?.kind !== "new")
-    return (
-      <EmptyPane
-        icon={ScrollText}
-        title={t.emptyTitle}
-        data-skills-empty=""
-        actions={
-          <Button type="button" size="sm" onClick={() => void leave({ kind: "new", draft: EMPTY_DRAFT })}>
-            <Plus data-icon="inline-start" />
-            {t.newSkill}
-          </Button>
-        }
-      >
-        {t.emptyBody}
-      </EmptyPane>
-    );
-
-  // The chosen skill, else the first of the list: a pane is never blank while there is a skill to show.
-  const shown: Pane = pane ?? (skills[0] ? { kind: "skill", source: skills[0].source, name: skills[0].name } : null);
+  const onPc = found.state === "ready" ? found.data.skills.filter((skill) => skill.source === "user" || skill.source === "synced" || skill.source === "plugin") : [];
+  // One skill is one row, however many folders keep it: the project's own first, then its other folders', then this PC's.
+  const copies = joinCopies(skills, onPc);
+  const lead = copies[0]?.[0];
+  // The chosen skill, else the first of the project's: a pane is never blank while there is a skill to show.
+  const shown: Pane =
+    pane?.kind === "installed" && !onPc.some((skill) => skill.id === pane.id) ? null : (pane ?? (lead?.in === "project" ? { kind: "skill", source: lead.skill.source, name: lead.name } : null));
   const chosen = shown?.kind === "skill" ? shown : shown?.kind === "edit" ? { source: shown.skill.source, name: shown.skill.name } : null;
-  const groups = SKILL_SOURCES.map((source) => ({ source, skills: skills.filter((skill) => skill.source === source) })).filter(
-    (group) => group.skills.length > 0 || group.source === "dummyplane",
+  const installed = shown?.kind === "installed" ? onPc.find((skill) => skill.id === shown.id) : undefined;
+  const { matches, scope } = search;
+  const wanted = copies.filter((its) => its.some((copy) => matches(copy.name, copy.description)));
+  const firsts = wanted.map((its) => its[0]);
+  const ofProject = scope === "pc" ? [] : firsts.flatMap((copy) => (copy.in === "project" ? [copy.skill] : []));
+  const own = ofProject.filter((skill) => skill.source === "dummyplane");
+  const folders = SKILL_SOURCES.flatMap((source) => (source === "dummyplane" ? [] : ofProject.filter((skill) => skill.source === source)));
+  // Under "On this PC" alone, a skill the project keeps too is still one this PC has.
+  const pcOf = (its: readonly SkillCopy[]) => its.flatMap((copy) => (copy.in === "pc" ? [copy.skill] : [])).slice(0, 1);
+  const pc = scope === "project" ? [] : scope === "pc" ? wanted.flatMap(pcOf) : firsts.flatMap((copy) => (copy.in === "pc" ? [copy.skill] : []));
+  const ofPlugins = scope === "project" ? [] : onPc.filter((skill) => skill.plugin && matches(skill.name, skill.description));
+  const ofPc = [...pc, ...ofPlugins];
+  // The copies of the one on the page: its row is chosen whichever of them is read.
+  const shownCopy = copies.flat().find((copy) => (copy.in === "project" ? chosen !== null && chosen.source === copy.skill.source && chosen.name === copy.skill.name : installed?.id === copy.skill.id));
+  const siblings = shownCopy ? copies.find((its) => its.includes(shownCopy))! : [];
+  const openCopy = (copy: SkillCopy) => void leave(copy.in === "project" ? { kind: "skill", source: copy.skill.source, name: copy.skill.name } : { kind: "installed", id: copy.skill.id });
+  const others = <SkillCopies copies={siblings.filter((copy) => copy !== shownCopy)} waits={waits ?? []} onOpen={openCopy} />;
+  const projectRow = (skill: ProjectSkill) => {
+    const is = siblings.some((copy) => copy.in === "project" && copy.skill === skill);
+    return (
+      <li key={`${skill.source}/${skill.name}`}>
+        <ListRow
+          chosen={is}
+          aria-current={is ? "true" : undefined}
+          name={skill.name}
+          nameAside={skill.source !== "dummyplane" && <span title={SKILL_FOLDERS[skill.source]} className="shrink-0 font-mono text-xs text-dp-text-3">{SKILL_FOLDERS[skill.source].split("/")[0]}</span>}
+          summary={firstLine(skill.description) || t.noDescription}
+          data-skill-row={`${skill.source}/${skill.name}`}
+          onClick={() => void leave({ kind: "skill", source: skill.source, name: skill.name })}
+        />
+      </li>
+    );
+  };
+  const pcRow = (skill: ExtensionItem) => (
+    <li key={skill.id}>
+      <ListRow
+        chosen={installed?.id === skill.id || siblings.some((copy) => copy.skill === skill)}
+        aria-current={installed?.id === skill.id || siblings.some((copy) => copy.skill === skill) ? "true" : undefined}
+        name={skill.name}
+        nameAside={!skill.plugin && <Tag>{sourceWord(skill, t)}</Tag>}
+        summary={firstLine(skill.description ?? "") || t.noDescription}
+        data-installed-row={skill.id}
+        onClick={() => void leave({ kind: "installed", id: skill.id })}
+      />
+    </li>
   );
 
   return (
-    <div className={LIST_PAGE}>
+    <div className={KIT_PAGE}>
       <SectionActions>
-        <Button type="button" variant="outline" size="sm" data-new-skill onClick={() => void leave({ kind: "new", draft: EMPTY_DRAFT })}>
+        <Button type="button" size="sm" data-new-skill onClick={() => void leave({ kind: "new", draft: EMPTY_DRAFT })}>
           <Plus data-icon="inline-start" />
           {t.newSkill}
         </Button>
       </SectionActions>
-      <div className={SIDE_LIST}>
-        <nav aria-label={t.listLabel} className={SIDE_ROWS}>
-          {groups.map((group) => (
-            <section key={group.source} data-skill-folder={group.source} aria-labelledby={`skills-${group.source}`} className="not-first:pt-3">
-              <h5 id={`skills-${group.source}`} className={cn(LIST_GROUP_LABEL, "truncate font-mono")} title={t.folders[group.source]}>
-                {SKILL_FOLDERS[group.source]}
-              </h5>
-              {group.skills.length === 0 ? (
-                <p className="px-2 pb-1 text-xs text-dp-text-3">{t.noneHere}</p>
-              ) : (
-                <ul>
-                  {group.skills.map((skill) => (
-                    <li key={skill.name}>
-                      <ListRow
-                        chosen={chosen?.source === skill.source && chosen.name === skill.name}
-                        aria-current={chosen?.source === skill.source && chosen.name === skill.name ? "true" : undefined}
-                        name={skill.name}
-                        summary={firstLine(skill.description) || t.noDescription}
-                        data-skill-row={`${skill.source}/${skill.name}`}
-                        onClick={() => void leave({ kind: "skill", source: skill.source, name: skill.name })}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ))}
-        </nav>
-        {(list?.skipped ?? 0) > 0 && <p className="shrink-0 border-t border-dp-line px-2 py-2 text-xs text-dp-text-3">{t.skipped(list?.skipped ?? 0)}</p>}
-      </div>
-      <div className={DETAIL}>
-        {shown?.kind === "skill" ? (
-          <SkillDetail
-            key={`${shown.source}/${shown.name}`}
-            projectId={projectId}
-            source={shown.source}
-            name={shown.name}
-            wait={waits && (waitOf(waits, shown.source, shown.name) ?? null)}
-            onEdit={(skill) => setPane({ kind: "edit", skill })}
-            onGone={() => setPane(null)}
-          />
-        ) : shown?.kind === "new" || shown?.kind === "edit" ? (
-          <SkillEditor
-            key={shown.kind === "new" ? `new:${turn}` : `edit:${shown.skill.name}`}
-            projectId={projectId}
-            pane={shown}
-            onSaved={(name) => {
-              dropUnsavedSkill(projectId);
-              setPane({ kind: "skill", source: "dummyplane", name });
-            }}
-            onCancel={async (typed) => {
-              if (typed && !(await mayDiscard())) return;
-              dropUnsavedSkill(projectId);
-              setPane(shown.kind === "edit" ? { kind: "skill", source: "dummyplane", name: shown.skill.name } : null);
-            }}
-          />
-        ) : (
-          <EmptyState>{t.pickSkill}</EmptyState>
-        )}
-      </div>
+      <KitSide
+        label={t.listLabel}
+        searchLabel={l.search.skills}
+        search={search}
+        scopes={[
+          { value: "all", label: l.all },
+          { value: "project", label: l.inProject },
+          { value: "pc", label: l.onThisPc },
+        ]}
+        nothing={ofProject.length + ofPc.length === 0 && (search.query.trim() !== "" || (scope === "pc" && found.state === "ready"))}
+        foot={(list?.skipped ?? 0) > 0 ? <p className="px-2 py-1 text-xs text-dp-text-3">{t.skipped(list?.skipped ?? 0)}</p> : undefined}
+      >
+        <KitGroup id="own" label={t.groups.own} items={own} row={projectRow} none={scope !== "pc" && !search.query.trim() ? t.noneHere : undefined} />
+        <KitGroup id="folders" label={t.groups.folders} items={folders} row={projectRow} />
+        <KitGroup id="pc" label={t.groups.pc} items={pc} row={pcRow} />
+        <KitGroup id="plugins" label={t.groups.plugins} items={ofPlugins} row={pcRow} />
+        {scope !== "project" && found.state === "error" && <InlineProblem place="row" title={t.pcFailed} error={found.message} action={{ label: t.retry, onClick: readAgain }} />}
+      </KitSide>
+      {shown?.kind === "skill" ? (
+        <SkillDetail
+          key={`${shown.source}/${shown.name}`}
+          projectId={projectId}
+          source={shown.source}
+          name={shown.name}
+          wait={waits && (waitOf(waits, shown.source, shown.name) ?? null)}
+          onEdit={(skill) => setPane({ kind: "edit", skill })}
+          onGone={() => setPane(null)}
+          others={others}
+        />
+      ) : installed ? (
+        <InstalledSkillPage key={installed.id} projectId={projectId} skill={installed} others={others} />
+      ) : shown?.kind === "new" || shown?.kind === "edit" ? (
+        <SkillEditor
+          key={shown.kind === "new" ? `new:${turn}` : `edit:${shown.skill.name}`}
+          projectId={projectId}
+          pane={shown}
+          onSaved={(name) => {
+            dropUnsavedSkill(projectId);
+            setPane({ kind: "skill", source: "dummyplane", name });
+          }}
+          onCancel={async (typed) => {
+            if (typed && !(await mayDiscard())) return;
+            dropUnsavedSkill(projectId);
+            setPane(shown.kind === "edit" ? { kind: "skill", source: "dummyplane", name: shown.skill.name } : null);
+          }}
+        />
+      ) : (
+        // None in the project, and nothing being made: what a skill is, and the way to make the first one.
+        <EmptyPane
+          icon={ScrollText}
+          title={t.emptyTitle}
+          data-skills-empty=""
+          actions={
+            <Button type="button" variant="outline" size="sm" onClick={() => void leave({ kind: "new", draft: EMPTY_DRAFT })}>
+              <Plus data-icon="inline-start" />
+              {t.newSkill}
+            </Button>
+          }
+        >
+          {t.emptyBody}
+        </EmptyPane>
+      )}
     </div>
   );
 }
 
 const firstLine = (text: string) => text.split(/\r?\n/, 1)[0].trim();
-
-/** The head of the right side: the skill's name, its folder, and what can be done to it. */
-function Head({ title, folder, children }: { title: string; folder?: string; children?: ReactNode }) {
-  return (
-    <header className={DETAIL_HEAD}>
-      <h4 title={title} className={DETAIL_TITLE}>
-        {title}
-      </h4>
-      {folder && <span className="shrink-0 font-mono text-xs text-dp-text-3">{folder}</span>}
-      {children && <span className="ml-auto flex shrink-0 items-center gap-1">{children}</span>}
-    </header>
-  );
-}
 
 function SkillDetail({
   projectId,
@@ -262,6 +297,7 @@ function SkillDetail({
   wait,
   onEdit,
   onGone,
+  others,
 }: {
   projectId: string;
   source: SkillSource;
@@ -270,6 +306,8 @@ function SkillDetail({
   wait: SkillWait | null | undefined;
   onEdit: (skill: OpenedSkill) => void;
   onGone: () => void;
+  /** Its other copies, folded at the foot. */
+  others: ReactNode;
 }) {
   const t = useMessages(skillsMessages);
   const load = useSkills((s) => s.load);
@@ -323,12 +361,14 @@ function SkillDetail({
   const targets = SKILL_SOURCES.filter((target) => target !== source);
 
   return (
-    <section aria-label={name} data-skill-detail={`${source}/${name}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Head title={name} folder={SKILL_FOLDERS[source]}>
+    <section aria-label={name} data-skill-detail={`${source}/${name}`} className={KIT_DETAIL}>
+      <div className={KIT_SCROLL}>
+      <div className={KIT_COLUMN}>
+      <KitHead icon={ScrollText} name={name} tags={<Tag className="font-mono">{SKILL_FOLDERS[source]}</Tag>} line={skill ? skill.description || t.noDescription : undefined} actions={<>
         {own && skill && (
-          <Button type="button" variant="outline" size="sm" data-skill-edit onClick={() => onEdit(skill)}>
-            {t.edit}
-          </Button>
+          <IconButton label={t.delete} data-skill-delete onClick={() => void remove(skill)} className="hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:ring-dp-danger">
+            <Trash2 />
+          </IconButton>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -348,29 +388,27 @@ function SkillDetail({
           </DropdownMenuContent>
         </DropdownMenu>
         {own && skill && (
-          <Button type="button" variant="ghost" size="sm" data-skill-delete onClick={() => void remove(skill)} className="text-dp-text-2 hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:ring-dp-danger">
-            {t.delete}
+          <Button type="button" variant="outline" size="sm" data-skill-edit onClick={() => onEdit(skill)}>
+            {t.edit}
           </Button>
         )}
-      </Head>
+      </>} />
       {read.state === "loading" ? (
         <EmptyState grace>{t.readingSkill}</EmptyState>
       ) : read.state === "error" ? (
         <InlineProblem title={t.readFailed} next={t.readNext} error={read.error} action={{ label: t.retry, onClick: () => setAttempt((n) => n + 1) }} />
       ) : (
-        <div className={DETAIL_PAGE}>
-            {wait === null && <p className={cn("pb-4", SETTING_HINT)}>{own ? t.reach.dummyplane : t.reach.other}</p>}
+        <>
+            {wait === null && <p className={cn("pb-4", SETTING_HINT)}>{own ? t.reach.dummyplane : t.reach.other}{!own && <span className="block text-dp-text-3">{t.readOnly}</span>}</p>}
             {wait && (
               <div data-skill-waits className="flex flex-wrap items-center gap-2 pb-4">
                 <p className="text-(length:--text-ui) leading-5 text-dp-text">{wait.held ? t.heldBack : t.waiting}</p>
-                <Button type="button" variant="outline" size="sm" onClick={() => void openSettings("library")}>
+                <Button type="button" variant="outline" size="sm" onClick={() => openLibrary("shared")}>
                   {t.openLibrary}
                 </Button>
               </div>
             )}
-            <DetailPart label={t.whenToUse}>
-              <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text", PROSE)}>{read.skill.description || t.noDescription}</p>
-            </DetailPart>
+            <InPresets projectId={projectId} kind="skills" name={name} ids={own ? [`dummyplane:${name}`] : [name]} />
             <DetailPart label={t.instructions}>
               <div
                 data-skill-body
@@ -391,8 +429,11 @@ function SkillDetail({
                 </ul>
               </DetailPart>
             )}
-        </div>
+        </>
       )}
+      {others}
+      </div>
+      </div>
     </section>
   );
 }
@@ -461,15 +502,16 @@ function SkillEditor({
 
   const nameWrong = fresh && (nameTouched || draft.name.length > 0) && !nameOk;
   return (
-    <section aria-label={fresh ? t.newTitle : t.editTitle(start.name)} data-skill-editor={fresh ? "new" : start.name} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Head title={fresh ? t.newTitle : t.editTitle(start.name)} folder={SKILL_FOLDERS.dummyplane} />
+    <section aria-label={fresh ? t.newTitle : t.editTitle(start.name)} data-skill-editor={fresh ? "new" : start.name} className={KIT_DETAIL}>
       <form
-        className={DETAIL_PAGE}
+        className={KIT_SCROLL}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
+        <div className={KIT_COLUMN}>
+          <KitHead icon={ScrollText} name={fresh ? t.newTitle : t.editTitle(start.name)} tags={<Tag className="font-mono">{SKILL_FOLDERS.dummyplane}</Tag>} />
           <DetailPart label={t.nameLabel} htmlFor={ids.name}>
             {fresh ? (
               <>
@@ -542,6 +584,7 @@ function SkillEditor({
             </Button>
             {!descriptionOk && draft.description.trim().length === 0 && nameTouched && <span className="text-xs text-dp-danger">{t.descriptionMissing}</span>}
           </div>
+        </div>
       </form>
     </section>
   );

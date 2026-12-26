@@ -6,6 +6,7 @@ import { closeWindow, minimizeWindow, toggleMaximizeWindow, windowStore } from "
 import { showTroubleshooting } from "@/shell/troubleshoot";
 import { askFresh } from "@/worktrees/fresh/freshStore";
 import { showShortcutsWindow } from "../shortcutsWindow";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { leaveSettings, openSettings, openSettingsAt, settingsShows } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
 import type { Command, CommandContext } from "../command";
@@ -52,19 +53,24 @@ export const APP: readonly Command[] = [
       ["app.settings.general", "general", settingsAvailable],
       ["app.settings.themes", "themes", settingsAvailable],
       ["app.settings.agents", "agents", settingsAvailable],
-      ["app.settings.agentPresets", "agent-presets", inProject],
-      ["app.settings.fleets", "fleets", inProject],
-      ["app.settings.skills", "skills", inProject],
-      ["app.settings.plugins", "plugins", inProject],
-      ["app.settings.library", "library", inProject],
       ["app.settings.worktrees", "worktrees", inProject],
       ["app.settings.webAccess", "web-access", settingsAvailable],
     ] as const
   ).map(([id, section, available]) => command(id, { section: help, available, run: () => void openSettings(section) })),
+  // The Library's lists, each found by its name or what it holds. Their ids are older than the page: menus may keep them.
+  ...(
+    [
+      ["app.settings.agentPresets", "presets"],
+      ["app.settings.fleets", "fleets"],
+      ["app.settings.skills", "skills"],
+      ["app.settings.plugins", "plugins"],
+      ["app.settings.library", "shared"],
+    ] as const
+  ).map(([id, section]) => command(id, { section: help, available: inProject, run: () => openLibrary(section) })),
   command("app.settings.modelRouter", { section: help, available: settingsAvailable, run: () => openSettingsAt("agents", '[data-setting="model-router"]') }),
   command("app.settings.menus", { section: help, available: inProject, run: () => void openSettings("menus") }),
   command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-model-levels]") }),
-  // Opens the choice itself, in its dialog, not Settings: a command opened it, so it shows at once. In Help with the other
+  // Leads to its row, under Advanced, which unfolds for it. In Help with the other
   // settings, not in Agents, where "fleet" would rank it between Fleet and Fleet: <type>, the commands that make one.
   command("app.settings.fleetAgent", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-fleet-agent]") }),
   command("app.shortcuts", { section: help, available: always, run: () => showShortcutsWindow({ instant: true }) }),

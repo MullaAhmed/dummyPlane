@@ -277,7 +277,7 @@ impl Hold {
         match (&self.way, &self.go) {
             (Way::Not(why), _) => Some(why.clone()),
             (_, Go::Waits(checks)) => Some(format!(
-                "{} is off until you approve it as it is now, and this start does not go on without it: open Settings > Library, read it, and approve it or start without it",
+                "{} is off until you approve it as it is now, and this start does not go on without it: open Library > Shared, read it, and approve it or start without it",
                 checks.join(", ")
             )),
             _ => None,
@@ -513,7 +513,7 @@ fn cannot(program: Program, held: Option<&Unit>) -> String {
             unit.path
         ),
         None => format!(
-            "{name} cannot leave out what waits for your approval in this project: open Settings > Library, read it and approve it"
+            "{name} cannot leave out what waits for your approval in this project: open Library > Shared, read it and approve it"
         ),
     }
 }

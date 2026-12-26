@@ -25,6 +25,7 @@ import { LANE_TOP } from "@/shell/layout";
 import { messages } from "@/i18n";
 import { settingsMessages } from "./messages";
 import { toast } from "sonner";
+import { closeLibrary, libraryPageStore } from "@/libraryPage/libraryPageStore";
 import { SettingsHost } from "./SettingsPage";
 import { openSettings, openSettingsAt, settingsPageStore } from "./settingsStore";
 import type { SettingsSectionId } from "./sections";
@@ -378,14 +379,16 @@ describe("Agents", () => {
     done.mockRestore();
   });
 
-  it("points from New agents run on to the repo's default presets, in Agent presets (NAV-02)", async () => {
+  it("points from New agents run on to the repo's default presets, in the Library's Presets (NAV-02)", async () => {
     const content = await show("agents");
     const pointer = content.querySelector<HTMLElement>('[data-setting="default-preset-pointer"]')!;
-    expect(pointer.textContent).toBe("The preset new agents start from is set per project in Agent presets");
+    expect(pointer.textContent).toBe("The preset new agents start from is set per project in Library › Presets");
     // Under the Default agent's row.
     expect(content.querySelector('[data-setting="default-agent"]')!.nextElementSibling).toBe(pointer);
     await act(async () => pointer.querySelector("button")!.click());
-    await vi.waitFor(() => expect(settingsPageStore.getState().section).toBe("agent-presets"));
+    await vi.waitFor(() => expect(libraryPageStore.getState()).toEqual({ open: true, section: "presets" }));
+    expect(settingsPageStore.getState().open).toBe(false);
+    closeLibrary();
   });
 
   it("turns the model router off from its row, saved", async () => {

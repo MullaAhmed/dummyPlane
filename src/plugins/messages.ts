@@ -3,13 +3,12 @@ import { defineMessages, plural } from "@/i18n";
 import type { BringsKind, PluginFailure } from "./ipc";
 
 /**
- * Settings › Plugins (docs/design/plugins.md). `cli` is always the CLI's own label, passed in. A scope is never named as
+ * Library › Plugins (docs/design/plugins.md). `cli` is always the CLI's own label, passed in. A scope is never named as
  * the CLIs do: "Every project" (user), "This project" (local), "the project's shared settings" (project).
  */
 export const pluginsMessages = defineMessages({
   /** The list on the left. */
   listLabel: "Plugins",
-  cliPicker: "Plugins of",
   account: (name: string) => `Account: ${name}`,
   add: "Add a plugin",
   groups: {
@@ -21,9 +20,24 @@ export const pluginsMessages = defineMessages({
     elsewhere: "In other projects",
     builtIn: "Built in",
   },
+  /** One plugin, several tools: what differs between them, and what is done in one alone. */
+  advanced: "Advanced",
+  onIn: (cli: string) => `On in ${cli}`,
+  offIn: (cli: string) => `Off in ${cli}`,
+  /** Under the switch, of a tool that did not follow it. */
+  keeps: (cli: string, on: boolean) => `Still ${on ? "on" : "off"} in ${cli}, which has no command to switch it`,
+  notInstalled: "Not installed",
+  installIn: (cli: string) => `Install in ${cli}`,
+  removeFrom: (cli: string) => `Remove from ${cli}`,
+  /** Under Install: the tools it goes to. */
+  installsIn: (clis: string) => `Installs in ${clis}`,
+  onlyEverywhere: (cli: string) => `Not in ${cli}, which only installs for every project`,
+  /** A change that failed in one tool of several. */
+  inTool: (what: string, cli: string) => `${what} in ${cli}`,
+  onOff: "On or off",
   marketplaces: "Marketplaces",
   /** Where an MCP server with no plugin round it is added: two links in one line. */
-  mcpServer: { lead: "An MCP server for one kind of agent goes in", presets: "Agent presets", share: "to share one, use the", library: "Library" },
+  mcpServer: { lead: "An MCP server for one kind of agent goes in", presets: "Presets", share: "to share one, use", library: "Shared" },
   reading: "Reading the plugins…",
   /** After a few seconds: a CLI that fetches its marketplaces first. */
   readingLong: (cli: string) => `Still reading: ${cli} may be fetching its marketplaces, which can take a few minutes`,
@@ -120,9 +134,6 @@ export const pluginsMessages = defineMessages({
   installs: (n: string) => `${n} installs`,
 
   /** Finding one. */
-  findTitle: "Add a plugin",
-  search: "Search plugins",
-  searchPlaceholder: "Name, or what it does",
   allMarketplaces: "All marketplaces",
   searching: "Reading the marketplaces…",
   searchFailed: "Could not read the marketplaces",
@@ -130,10 +141,8 @@ export const pluginsMessages = defineMessages({
   matches: (shown: number, total: number) => (total > shown ? `${shown} of ${total} matches` : plural(total, "match", "matches")),
   noMatch: (query: string) => `Nothing matches “${query}”`,
   noMatchNext: "Try fewer words, or add the marketplace it is in",
-  noMarketplaceTitle: "No marketplaces yet",
   noMarketplace: "Plugins come from a marketplace: add one to see what it offers",
   toMarketplaces: "Add a marketplace",
-  back: "Results",
 
   /** The marketplaces. */
   marketplacesHint: "Its plugins run code on this PC: add one you trust",
@@ -153,6 +162,9 @@ export const pluginsMessages = defineMessages({
 
   /** Removing a plugin. */
   removeTitle: (name: string) => `Remove ${name}?`,
+  removeTitleFrom: (name: string, clis: string) => `Remove ${name} from ${clis}?`,
+  /** Said of one tool of several. */
+  ofTool: (cli: string, line: string) => `${cli}: ${line}`,
   removeEverywhere: "It goes from every project, with all it brings",
   removeHere: "It goes from this project, with all it brings",
   removeShared: "It also goes from the project's shared settings, for everyone on it",

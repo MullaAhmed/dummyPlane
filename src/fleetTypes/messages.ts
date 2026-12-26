@@ -4,20 +4,20 @@ import type { Level } from "@/mission/router";
 import type { FleetTypeErrorCode } from "./store";
 
 /**
- * Fleet types' words (docs/design/fleets.md): Generic's name and line, and Settings › Fleet types, its editor and its refusals.
+ * Fleet types' words (docs/design/fleets.md): Generic's name and line, and Library › Fleet types, its editor and its refusals.
  * Sub-agents and the plan read "role" and "fleet type" in the same words: a type is what a Fleet is set up as.
  */
 export const fleetTypesMessages = defineMessages({
   /** Generic is today's Fleet: a fleet with no type. Its name is reserved, and shown wherever a fleet's type is. */
   generic: {
     name: "Generic",
-    /** One line, in the picker and on Settings › Fleet types' first row. */
+    /** One line, in the picker and on Library › Fleet types' first row. */
     description: "Plans with you; agents work in lanes, a Manager merges",
     builtIn: "Built in",
     /** Under Generic's line, where its editor would be. */
     readOnly: "Built in, nothing to edit; a Fleet with no type uses it",
     /** How a Generic Fleet runs, drawn as four steps where its editor would be. */
-    flowLabel: "How a Generic Fleet runs",
+    flowLabel: "How it runs",
     flow: [
       { title: "It plans with you", body: "You give it a goal; it asks what it must know, then splits the goal into tasks, each with an owner" },
       { title: "You approve", body: "Nothing starts before you start the plan; later changes come back to you as amendments" },
@@ -25,6 +25,7 @@ export const fleetTypesMessages = defineMessages({
       { title: "The Manager merges", body: "It watches the board, merges finished work, unblocks agents and asks you when it must" },
     ],
     /** Under the steps: what a fleet type adds to it. */
+    yours: "Your own types",
     typesAdd: "A fleet type sets this up in advance for one kind of work: its lanes, their presets, its phases and the gates where you are asked",
   },
   /**
@@ -36,7 +37,7 @@ export const fleetTypesMessages = defineMessages({
     title: "Fleet type",
     /** The group menu's list of types, under its "Link a Fleet". */
     list: "Fleet types",
-    /** A row's line when its type has no description: what it holds, as in Settings › Fleet types. */
+    /** A row's line when its type has no description: what it holds, as in Library › Fleet types. */
     summary: (roles: number, phases: number) => (roles === 0 && phases === 0 ? "No lanes or phases yet" : `${plural(roles, "lane", "lanes")}, ${plural(phases, "phase", "phases")}`),
     /** The palette's lines for a type: the plain "Fleet" and "Link a Fleet" stay Generic's. */
     fleet: (name: string) => `Fleet: ${name}`,
@@ -53,10 +54,16 @@ export const fleetTypesMessages = defineMessages({
   noProject: "Open a project to see its fleet types",
   noProjectTitle: "No project open",
   toProjects: "Go to projects",
-  /** The section's tabs: the repo's types, and what they can start from. */
-  sectionTabs: { types: "Fleet types", templates: "Templates" },
-  /** The Templates tab's cards, and the way to them from a repo with no type. */
-  gallery: { add: "Add", here: "In this project", browse: "Browse templates" },
+  /** A template's page, and the way to them from a repo with no type. */
+  gallery: { add: "Add to this project", tag: "Template", here: "In this project", browse: "Browse templates" },
+  /** Its head: a Fleet of this type, on the last canvas shown. */
+  start: "Start a Fleet",
+  startLabel: (name: string) => `Start a Fleet: ${name}`,
+  startOnLast: "Starts on your last canvas",
+  noCanvas: "Open a canvas to start a Fleet",
+  /** The parts of its page. */
+  parts: { team: "Team", phases: "Phases", missions: "Missions", instructions: "Instructions" },
+  noInstructions: "None",
   reading: "Reading the fleet types…",
   readFailed: "Could not read the fleet types",
   readNext: "Try again. Nothing was changed",
@@ -87,7 +94,6 @@ export const fleetTypesMessages = defineMessages({
   },
   /** A list row's summary when the type holds neither a roster nor phases. */
   emptyType: "No lanes or phases yet",
-  tabs: { workflow: "Workflow", general: "Settings", playbook: "Playbook" },
   /**
    * The Workflow tab: the type's roles as lanes (rows) across its phases (columns), the gates between them. A role is a
    * lane: its agents keep their own tasks and hand tasks to other lanes (docs/design/fleets.md, "Role lanes and hand-off").
@@ -120,12 +126,9 @@ export const fleetTypesMessages = defineMessages({
     close: "Close",
   },
   general: {
-    identity: "Fleet type",
     name: "Name",
-    nameHint: "Shown in the picker and on the Fleet's header",
-    description: "Description",
-    descriptionHint: "One line, in the picker",
-    mission: "Missions",
+    description: "What it is for",
+    descriptionPlaceholder: "What this Fleet is for, in one line",
     budgets: "Budgets",
     budgetsEnforced: "Enforced",
     budgetsTargets: "Targets only",
@@ -147,8 +150,7 @@ export const fleetTypesMessages = defineMessages({
     scratchFolderPlaceholder: "{tmp}/{mission}",
   },
   playbook: {
-    label: "Playbook",
-    hint: "Instructions for the Fleet and its Manager; saved on leaving the field",
+    hint: "Its playbook, read by the Fleet and its Manager",
     placeholder: "Start with a harness, then capture each story, then audit…",
   },
   roster: {

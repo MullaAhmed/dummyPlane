@@ -24,11 +24,12 @@ import { storeMessages } from "./messages";
 export type { WorkspaceKind };
 
 /**
- * A tab of the project: a saved workspace, or an output shown large (`openOutput`), which is the session's alone: the
- * output itself is a node of its canvas, saved there, so its tab has no row and is gone with the project's close.
+ * A tab of the project: a saved workspace, or one of the session's alone, which has no row and is gone with the project's
+ * close: an output shown large (`openOutput`), itself a node of its canvas and saved there, and the Library's page
+ * (`openLibrary`), which holds nothing of its own.
  */
 export interface Workspace extends Omit<SavedWorkspace, "kind"> {
-  kind: WorkspaceKind | "output";
+  kind: WorkspaceKind | "output" | "library";
   /** The output a tab of kind "output" shows, and the canvas it stands on. */
   output?: { nodeId: string; canvasId: string };
 }
@@ -75,6 +76,8 @@ export interface WorkspacesState {
   openNotes: () => Promise<string | null>;
   /** Selects the project's settings tab, creating it the first time; resolves with its id. */
   openSettings: () => Promise<string | null>;
+  /** Selects the project's Library tab, opening it the first time; resolves with its id, null with no project. */
+  openLibrary: () => string | null;
   /** Selects the tab that shows output `nodeId` of canvas `canvasId` large, opening it beside that canvas's the first time. */
   openOutput: (nodeId: string, canvasId: string, title: string) => void;
   /** An output's title changed: its tab takes it. */
@@ -112,6 +115,7 @@ export interface WorkspacesState {
 /** The project's single tabs, one of each at most; every other kind is a canvas. */
 type SingleKind = Exclude<WorkspaceKind, "canvas">;
 
+const LIBRARY_NAME = "Library";
 /** The names the project's single tabs are created with; its keys are the single kinds, read here and by `isCanvas` alike. */
 /** The notes tab is the Memory tab (`@/memory/MemoryWorkspace`): its kind stays `notes`, as saved, and its name is the tab's. */
 const SINGLE_NAMES: Record<SingleKind, string> = { code: "Code", notes: "Memory", settings: "Settings" };
@@ -133,9 +137,13 @@ export const isCode = (w: Workspace | undefined) => w?.kind === "code";
 export const isNotes = (w: Workspace | undefined) => w?.kind === "notes";
 export const isSettings = (w: Workspace | undefined) => w?.kind === "settings";
 export const isOutput = (w: Workspace | undefined): w is Workspace & { kind: "output"; output: { nodeId: string; canvasId: string } } => w?.kind === "output";
+export const isLibrary = (w: Workspace | undefined) => w?.kind === "library";
+/** A tab with no row in the database: nothing of it is saved, renamed nor deleted there. */
+export const isSessionTab = (w: Workspace | undefined) => isOutput(w) || isLibrary(w);
 /** A free whiteboard: what holds terminals, Fleets and drawings, unlike the project's code, notes and settings tabs and an output's. An unknown kind reads as a canvas, as the backend reads it. */
-export const isCanvas = (w: Workspace | undefined): w is Workspace & { kind: "canvas" } => w !== undefined && !isSingleKind(w.kind) && !isOutput(w);
+export const isCanvas = (w: Workspace | undefined): w is Workspace & { kind: "canvas" } => w !== undefined && !isSingleKind(w.kind) && !isSessionTab(w);
 
+const LIBRARY_TAB = "library";
 const outputTabId = (nodeId: string) => `output:${nodeId}`;
 
 /** The last canvas workspace is never deleted; the code, notes, settings and outputs' tabs always may be. */
@@ -199,7 +207,7 @@ const readClosed = (projectId: string): Promise<ClosedCanvas[]> =>
 
 /** `name`, or the first of "name (2)", "name (3)"… that no open tab has. */
 function freeName(name: string, workspaces: readonly Workspace[]): string {
-  const taken = new Set(workspaces.filter((w) => !isOutput(w)).map((w) => w.name.toLowerCase()));
+  const taken = new Set(workspaces.filter((w) => !isSessionTab(w)).map((w) => w.name.toLowerCase()));
   let free = name;
   for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${name} (${n})`;
   return free;
@@ -237,12 +245,13 @@ export function createWorkspacesStore() {
       if (!projectId) return;
       // An output's tab is not there at the next start: its canvas is.
       const active = workspaces.find((w) => w.id === id);
+      if (isLibrary(active)) return;
       setSetting(activeKey(projectId), isOutput(active) ? active.output.canvasId : id).catch((error: unknown) => console.warn("active workspace not saved", error));
     };
 
     /** The order is a convenience: a refused save keeps it for the session. */
     const saveOrder = async (projectId: string) => {
-      const ids = get().workspaces.filter((w) => !isOutput(w)).map((w) => w.id);
+      const ids = get().workspaces.filter((w) => !isSessionTab(w)).map((w) => w.id);
       await setSetting(orderKey(projectId), ids).catch((error: unknown) => console.warn("workspace order not saved", error));
     };
 
@@ -304,10 +313,10 @@ export function createWorkspacesStore() {
 
       load: async (projectId) => {
         const left = get();
-        // The project left stays readable, without its outputs' tabs, which are the session's: its agents go on running.
+        // The project left stays readable, without its outputs' tabs and the Library's, which are the session's: its agents go on running.
         const held =
           left.projectId && left.projectId !== projectId && left.status === "ready"
-            ? { ...left.held, [left.projectId]: { workspaces: left.workspaces.filter((w) => !isOutput(w)), closed: left.closed, lastCanvasId: left.lastCanvasId } }
+            ? { ...left.held, [left.projectId]: { workspaces: left.workspaces.filter((w) => !isSessionTab(w)), closed: left.closed, lastCanvasId: left.lastCanvasId } }
             : left.held;
         set({ held, projectId, workspaces: [], activeId: null, closed: [], lastCanvasId: null, status: "loading", error: undefined });
         try {
@@ -361,6 +370,17 @@ export function createWorkspacesStore() {
       openNotes: () => openSingle("notes"),
       openSettings: () => openSingle("settings"),
 
+      openLibrary: () => {
+        const { workspaces, projectId } = get();
+        if (!projectId) return null;
+        if (!workspaces.some(isLibrary)) {
+          const tab: Workspace = { id: LIBRARY_TAB, projectId, name: LIBRARY_NAME, position: 0, pantheon: null, kind: "library", folder: null };
+          set({ workspaces: [...workspaces, tab] });
+        }
+        get().select(LIBRARY_TAB);
+        return LIBRARY_TAB;
+      },
+
       openOutput: (nodeId, canvasId, title) => {
         const { workspaces, projectId } = get();
         const id = outputTabId(nodeId);
@@ -382,12 +402,12 @@ export function createWorkspacesStore() {
 
       rename: async (id, name) => {
         const trimmed = name.trim();
-        // An output's tab reads its title, which is its agent's to change.
+        // An output's tab reads its title, which is its agent's to change; the Library's is the page's.
         const renamed = findWorkspace(get(), id);
-        if (!trimmed || isOutput(renamed)) return;
+        if (!trimmed || isSessionTab(renamed)) return;
         // Two tabs of one project with the same name cannot be told apart. An output's is no name the project keeps.
         const beside = (renamed && get().held[renamed.projectId]?.workspaces) ?? get().workspaces;
-        const clash = beside.some((w) => w.id !== id && !isOutput(w) && w.name.toLowerCase() === trimmed.toLowerCase());
+        const clash = beside.some((w) => w.id !== id && !isSessionTab(w) && w.name.toLowerCase() === trimmed.toLowerCase());
         if (clash) throw new Error(messages(storeMessages).duplicateName(trimmed));
         await renameWorkspace(id, trimmed);
         set((s) => withChanged(s, id, (w) => ({ ...w, name: trimmed })));
@@ -398,7 +418,7 @@ export function createWorkspacesStore() {
         const at = before.findIndex((w) => w.id === id);
         if (at === -1 || !canRemove(before, before[at])) return;
         const closing = before[at];
-        if (!isOutput(closing)) await deleteWorkspace(id);
+        if (!isSessionTab(closing)) await deleteWorkspace(id);
         leave(closing);
       },
 

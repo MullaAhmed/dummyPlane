@@ -1,5 +1,5 @@
 import { closeTab, deleteCanvas, reopenLast } from "@/shell/workspaceActions";
-import { canRemove, isCanvas, isOutput, workspacesStore } from "@/store/workspaces";
+import { canRemove, isCanvas, isLibrary, isOutput, workspacesStore } from "@/store/workspaces";
 import { openCodeWorkspace } from "@/studio/navigate";
 import type { Command, CommandContext } from "../command";
 import { requestUi } from "../uiRequests";
@@ -35,8 +35,8 @@ export const WORKSPACES: readonly Command[] = [
   }),
   command("workspace.rename", {
     section,
-    // An output's tab reads its output's title: not a name to change here.
-    available: (ctx) => inProject(ctx) && !isOutput(onScreen()),
+    // An output's tab reads its output's title, the Library's is its page's: not names to change here.
+    available: (ctx) => inProject(ctx) && !isOutput(onScreen()) && !isLibrary(onScreen()),
     run: (ctx) => {
       if (ctx.workspaceId) requestUi({ kind: "renameWorkspace", id: ctx.workspaceId });
     },

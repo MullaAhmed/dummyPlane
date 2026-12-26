@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { ShieldQuestion } from "lucide-react";
 import { toast } from "sonner";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
+import { KIT_DETAIL } from "@/libraryPage/kitParts";
+import { cn } from "@/lib/utils";
 import { COLUMN, Head, PAGE } from "@/plugins/parts";
 import { SETTING_HINT } from "@/settings/parts";
 import { AccentButton } from "@/shell/buttons";
@@ -43,10 +46,10 @@ export function WaitingPage({ projectId, at, waiting, onDecided }: { projectId: 
   };
 
   return (
-    <section aria-label={t.waiting} data-library-waiting="" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Head title={t.waiting} />
+    <section aria-label={t.waiting} data-library-waiting="" className={KIT_DETAIL}>
       <div className={PAGE}>
-        <div className={COLUMN}>
+        <div className={cn(COLUMN, "gap-4")}>
+          <Head icon={ShieldQuestion} title={t.waiting} />
           {at && (
             <div data-waiting-in={at.folder}>
               <p className="text-(length:--text-ui) leading-5 text-dp-text">{t.inFolder(at.agents)}</p>

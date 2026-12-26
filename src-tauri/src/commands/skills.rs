@@ -1,4 +1,4 @@
-//! The project's skills (`crate::skills`): by project for Settings › Skills, by node for an agent's `skills` and
+//! The project's skills (`crate::skills`): by project for Library › Skills, by node for an agent's `skills` and
 //! `skill` tools, which only read. Names and folder keys only, never paths.
 
 use std::collections::HashSet;

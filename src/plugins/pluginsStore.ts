@@ -3,13 +3,13 @@ import { create } from "zustand";
 import { messages } from "@/i18n";
 import { logError, toastError } from "@/lib/errorToast";
 import { showWaitToast, sweepQuestionToasts } from "@/mission/missionToasts";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { listPlugins, runPluginAction, type PluginAction, type PluginCli, type PluginResult, type PluginsList, type Where } from "./ipc";
 import { pluginsMessages } from "./messages";
 import { notePluginChange } from "./pluginRestart";
 
 /*
- * The plugins as Settings › Plugins shows them, per CLI, project and account, and the one change a CLI may have under
+ * The plugins as Library › Plugins shows them, per CLI, project and account, and the one change a CLI may have under
  * way. It lives outside the section: a change goes on when the person leaves the page, and a toast then says how it
  * ended. The lists are read again after each change and whenever the section opens, since a session or a terminal may
  * change them at any time.
@@ -34,8 +34,6 @@ export const subjectOf = (action: PluginAction): string =>
   action.do === "addMarketplace" ? ADD_MARKETPLACE : action.do === "updateMarketplace" || action.do === "removeMarketplace" ? action.name : action.id;
 
 interface PluginsState {
-  /** The CLI whose plugins the page shows; null: the first installed. */
-  cli: PluginCli | null;
   /** A plugin another page asked to be shown (`showPlugin`): read once, by the list that opens. */
   asked: { id: string; name: string } | null;
   byPlace: Record<string, PluginsEntry>;
@@ -59,7 +57,6 @@ const reads = new Map<string, number>();
 export const nameOf = (id: string, list: PluginsList | undefined): string => list?.plugins.find((p) => p.id === id)?.name ?? id.split("@")[0];
 
 export const usePlugins = create<PluginsState>()((set, get) => ({
-  cli: null,
   asked: null,
   byPlace: {},
   busy: {},
@@ -158,10 +155,10 @@ export function failedTitle(name: string, action: PluginAction): string {
   }
 }
 
-/** Settings › Plugins on the Claude Code plugin `id`; not installed, on the search with `name` typed. */
+/** Library › Plugins on the Claude Code plugin `id`; not installed, on the search with `name` typed. */
 export function showPlugin(id: string, name: string) {
-  usePlugins.setState({ cli: "claude", asked: { id, name } });
-  void openSettings("plugins");
+  usePlugins.setState({ asked: { id, name } });
+  openLibrary("plugins");
 }
 
 function sayFailed(name: string, action: PluginAction, result: Exclude<PluginResult, { status: "done" }>, cli: PluginCli) {
@@ -169,7 +166,7 @@ function sayFailed(name: string, action: PluginAction, result: Exclude<PluginRes
   if (result.status === "needsTerminal") {
     // It waits for the person: the toast stays until they are on the page that says it, or the change is another one.
     const stands = () => !usePlugins.getState().shown && usePlugins.getState().problem[cli]?.action === action;
-    showWaitToast(`plugin-terminal:${cli}`, t.goAhead(name), stands, { description: t.goAheadNext, action: { label: t.showPage, onClick: () => void openSettings("plugins") } });
+    showWaitToast(`plugin-terminal:${cli}`, t.goAhead(name), stands, { description: t.goAheadNext, action: { label: t.showPage, onClick: () => openLibrary("plugins") } });
     const stop = usePlugins.subscribe(() => {
       if (stands()) return;
       stop();

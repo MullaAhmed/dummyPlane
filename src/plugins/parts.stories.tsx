@@ -62,10 +62,10 @@ export const PlaceSwitches: Story = {
 };
 
 /** Install, with where it goes. */
-export const Install: Story = { render: () => <InstallLine where={WHERE} id="release-bot@example-plugins" name="release-bot" /> };
+export const Install: Story = { render: () => <InstallLine targets={[{ where: WHERE, id: "release-bot@example-plugins" }]} name="release-bot" /> };
 
 /** With no project, only everywhere. */
-export const InstallEverywhere: Story = { render: () => <InstallLine where={{ cli: "codex", projectId: null }} id="release-bot@example-plugins" name="release-bot" /> };
+export const InstallEverywhere: Story = { render: () => <InstallLine targets={[{ where: { cli: "codex", projectId: null }, id: "release-bot@example-plugins" }]} name="release-bot" /> };
 
 /** A failure said on the page. */
 export const Failure: Story = {

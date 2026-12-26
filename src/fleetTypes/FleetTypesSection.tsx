@@ -1,42 +1,44 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, Plus } from "lucide-react";
+import { FolderOpen, Network, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useStore } from "zustand";
-import { MARK } from "@/agentPresets/Marks";
 import { agentPresetsStore, useAgentPresets } from "@/agentPresets/store";
 import type { AgentPreset } from "@/agentPresets/types";
 import { confirmAction } from "@/components/confirm";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
+import { Tag } from "@/components/Tag";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { KIT_COLUMN, KIT_DETAIL, KIT_FOOT, KIT_PAGE, KIT_SCROLL, KitGroup, KitHead, KitSide, useKitSearch } from "@/libraryPage/kitParts";
+import { closeLibrary } from "@/libraryPage/libraryPageStore";
+import { libraryPageMessages } from "@/libraryPage/messages";
 import { cn } from "@/lib/utils";
-import { PanelTabsContent } from "@/components/PanelTabs";
-import { DETAIL, DETAIL_PAGE, DETAIL_TITLE, EmptyPane, LIST_PAGE, ListRow, PAGE_EDGE, PROSE, SECTION_TAB_PANEL, SectionActions, SectionTabs, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
-import { closeSettings } from "@/settings/settingsStore";
+import { DetailPart, EmptyPane, ListRow, PROSE, SectionActions, SETTING_HINT } from "@/settings/parts";
 import { useProjects } from "@/store/projects";
-import { FleetTemplateGallery } from "./FleetTemplateGallery";
+import { FleetTemplatePage } from "./FleetTemplatePage";
 import { FleetTypeEditor } from "./FleetTypeEditor";
 import { fleetTypesIntentStore, takeFleetTypesIntent } from "./fleetTypesIntentStore";
 import { createFromTemplate } from "./fromTemplate";
 import { fleetTypesMessages } from "./messages";
 import { freeTypeName } from "./rosterEdit";
 import { fleetTypesChange } from "./save";
+import { StartFleetButton } from "./StartFleetButton";
 import { fleetTypesStore, useFleetTypes } from "./store";
 import { FLEET_TYPE_TEMPLATES } from "./templates";
 import type { FleetType, FleetTypeTemplate } from "./types";
 
 const NO_TYPES: readonly FleetType[] = [];
-type SectionTab = "types" | "templates";
+type Scope = "all" | "project" | "templates";
+const templateRow = (id: string) => `template:${id}`;
 const NO_PRESETS: readonly AgentPreset[] = [];
 /** The list's first row, Generic: today's Fleet, which is no stored type. */
 const GENERIC_ROW = "generic";
 
 /**
- * The Settings page's "Fleets" section (docs/design/fleets.md): the repo's fleet types, listed down its left like the
- * agent presets (Generic first, read-only: it is today's Fleet), the chosen one edited on its right in tabs. A "full"
- * section of the registry (`src/settings/sections.tsx`): under the page's head, which names it, it lays out the whole
- * right side and scrolls its parts. `templates`: what "New from template" offers, the registry's unless a test gives its own.
+ * The Library's "Fleet types" (docs/design/fleets.md), laid out as the presets are (`libraryPage/kitParts.tsx`): the
+ * repo's types, Generic (today's Fleet, nothing to edit) and the templates in one list; the chosen one on one page at the
+ * right. `templates`: the registry's unless a test gives its own.
  */
 export default function FleetTypesSection({ templates = FLEET_TYPE_TEMPLATES }: { templates?: readonly FleetTypeTemplate[] }) {
   const t = useMessages(fleetTypesMessages);
@@ -46,20 +48,18 @@ export default function FleetTypesSection({ templates = FLEET_TYPE_TEMPLATES }: 
       {projectId ? (
         <ProjectFleetTypes key={projectId} projectId={projectId} templates={templates} />
       ) : (
-        <>
-          {/* Fleet types are a repo's: with none open, say so and lead to the projects, which stand under this page. */}
+        // Fleet types are a repo's: with none open, say so and lead to the projects, which stand under this page.
           <EmptyPane
             icon={FolderOpen}
             title={t.noProjectTitle}
             actions={
-              <Button type="button" variant="outline" size="sm" onClick={closeSettings}>
+              <Button type="button" variant="outline" size="sm" onClick={closeLibrary}>
                 {t.toProjects}
               </Button>
             }
           >
             {t.noProject}
           </EmptyPane>
-        </>
       )}
     </div>
   );
@@ -74,9 +74,11 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
   const [attempt, setAttempt] = useState(0);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
-  const [tab, setTab] = useState<SectionTab>("types");
+  const l = useMessages(libraryPageMessages);
+  const search = useKitSearch<Scope>("all");
   // Generic only when asked for, or when the repo has no type of its own; else the first type.
-  const chosen = chosenId === GENERIC_ROW ? undefined : (types.find((type) => type.id === chosenId) ?? types[0]);
+  const template = templates.find((x) => templateRow(x.id) === chosenId);
+  const chosen = chosenId === GENERIC_ROW || template ? undefined : (types.find((type) => type.id === chosenId) ?? types[0]);
 
   useEffect(() => {
     void fleetTypesStore.getState().load(projectId);
@@ -90,23 +92,21 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
     if (!intent) return;
     const note = takeFleetTypesIntent();
     if (!note || note.projectId !== projectId) return;
-    setTab("types");
     setChosenId(note.typeId);
   }, [intent, projectId]);
 
   const create = async () => {
     const type = await fleetTypesChange(() => fleetTypesStore.getState().create(projectId, { name: freeTypeName(t.newName, fleetTypesStore.getState().list(projectId)) }));
     if (!type) return;
-    // The page's button makes one from the Templates tab too: the new one shows among the types.
-    setTab("types");
+    search.reset();
     setChosenId(type.id);
     setFreshId(type.id);
   };
   const addTemplate = async (from: FleetTypeTemplate) => {
     const made = await fleetTypesChange(() => createFromTemplate(projectId, from));
     if (!made) return;
-    // Added from the Templates tab: it is one of the repo's types now, shown among them, chosen.
-    setTab("types");
+    // One of the repo's types now, shown among them, chosen.
+    search.reset();
     setChosenId(made.type.id);
     // The presets it made are the repo's from now on, and the user did not ask for them one by one: say so.
     if (made.createdPresets.length > 0) toast.success(t.added.withPresets(made.type.name, made.createdPresets.length));
@@ -134,137 +134,142 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
 
   if (status === "error") {
     return (
-      <div className={PAGE_EDGE}>
+      <div className="p-6">
         <InlineProblem place="pane" title={t.readFailed} next={t.readNext} action={{ label: t.retry, onClick: () => setAttempt((n) => n + 1) }} />
       </div>
     );
   }
   if (status !== "ready") return <EmptyState grace>{t.reading}</EmptyState>;
 
+  const summary = (roles: number, phases: number) => (roles + phases === 0 ? t.emptyType : [t.counts.roles(roles), t.counts.phases(phases)].join(" · "));
+  const { matches } = search;
+  const shownTypes = search.scope === "templates" ? [] : types.filter((type) => matches(type.name, type.description));
+  const generic = search.scope !== "templates" && matches(t.generic.name, t.generic.description) ? [t.generic] : [];
+  const shownTemplates = search.scope === "project" ? [] : templates.filter((x) => matches(x.type.name, x.description()));
   return (
-    <SectionTabs
-      value={tab}
-      onValueChange={setTab}
-      tabs={[
-        { value: "types", label: t.sectionTabs.types, count: types.length },
-        // With no template there is no tab: nothing to offer, and no empty one that leads nowhere.
-        ...(templates.length > 0 ? [{ value: "templates" as const, label: t.sectionTabs.templates, count: templates.length }] : []),
-      ]}
-    >
-      {/* A blank one from here; one from a template in the Templates tab, where each can be read first. */}
+    <>
       <SectionActions>
-        <Button type="button" variant="outline" size="sm" data-new-fleet-type onClick={() => void create()}>
+        <Button type="button" size="sm" data-new-fleet-type onClick={() => void create()}>
           <Plus data-icon="inline-start" />
           {t.newType}
         </Button>
       </SectionActions>
-      <PanelTabsContent value="types" className={SECTION_TAB_PANEL}>
-    <div className={LIST_PAGE}>
-      <div className={SIDE_LIST}>
-        <ul aria-label={t.list} className={SIDE_ROWS}>
-          <li>
-            <TypeRow id={GENERIC_ROW} name={t.generic.name} summary={t.generic.description} mark={t.generic.builtIn} chosen={chosen === undefined} onPick={() => setChosenId(GENERIC_ROW)} />
-          </li>
-          {types.map((type) => (
-            <li key={type.id}>
-              <TypeRow
-                id={type.id}
-                name={type.name}
-                summary={type.roles.length + type.phases.length === 0 ? t.emptyType : [t.counts.roles(type.roles.length), t.counts.phases(type.phases.length)].join(" · ")}
-                chosen={type.id === chosen?.id}
-                onPick={() => setChosenId(type.id)}
-              />
-            </li>
-          ))}
-        </ul>
+      <div className={KIT_PAGE}>
+        <KitSide
+          label={t.list}
+          searchLabel={l.search.fleets}
+          search={search}
+          scopes={[
+            { value: "all", label: l.all },
+            { value: "project", label: l.inProject },
+            // With no template there is no such filter: nothing to offer.
+            ...(templates.length > 0 ? [{ value: "templates" as const, label: l.templates }] : []),
+          ]}
+          nothing={shownTypes.length + generic.length + shownTemplates.length === 0}
+        >
+          <KitGroup
+            id="project"
+            label={l.inProject}
+            items={shownTypes}
+            none={types.length === 0 && search.scope !== "templates" && !search.query.trim() ? l.noneYet : undefined}
+            row={(type) => (
+              <li key={type.id}>
+                <TypeRow id={type.id} name={type.name} summary={type.description.trim() || summary(type.roles.length, type.phases.length)} chosen={type.id === chosen?.id} onPick={() => setChosenId(type.id)} />
+              </li>
+            )}
+          />
+          <KitGroup
+            id="built-in"
+            label={t.generic.builtIn}
+            items={generic}
+            row={(g) => (
+              <li key={GENERIC_ROW}>
+                <TypeRow id={GENERIC_ROW} name={g.name} summary={g.description} chosen={chosen === undefined && !template} onPick={() => setChosenId(GENERIC_ROW)} />
+              </li>
+            )}
+          />
+          <KitGroup
+            id="templates"
+            label={l.templates}
+            items={shownTemplates}
+            row={(x) => (
+              <li key={x.id}>
+                <ListRow data-template={x.id} aria-current={template?.id === x.id} chosen={template?.id === x.id} name={x.type.name} summary={x.description()} onClick={() => setChosenId(templateRow(x.id))} />
+              </li>
+            )}
+          />
+        </KitSide>
+        {template ? (
+          <FleetTemplatePage key={template.id} template={template} types={types} onAdd={() => void addTemplate(template)} />
+        ) : chosen ? (
+          <FleetTypeEditor
+            key={chosen.id}
+            projectId={projectId}
+            type={chosen}
+            presets={presets}
+            presetsReady={presetsReady}
+            fresh={chosen.id === freshId}
+            onFreshDone={() => setFreshId(null)}
+            onDuplicate={() => void duplicate(chosen)}
+            onDelete={() => void remove(chosen)}
+          />
+        ) : (
+          <GenericPane hasTypes={types.length > 0} onNew={() => void create()} onBrowse={templates.length > 0 ? () => setChosenId(templateRow(templates[0].id)) : undefined} />
+        )}
       </div>
-      {chosen ? (
-        <FleetTypeEditor
-          key={chosen.id}
-          projectId={projectId}
-          type={chosen}
-          presets={presets}
-          presetsReady={presetsReady}
-          fresh={chosen.id === freshId}
-          onFreshDone={() => setFreshId(null)}
-          onDuplicate={() => void duplicate(chosen)}
-          onDelete={() => void remove(chosen)}
-        />
-      ) : (
-        <GenericPane hasTypes={types.length > 0} onNew={() => void create()} onBrowse={templates.length > 0 ? () => setTab("templates") : undefined} />
-      )}
-    </div>
-      </PanelTabsContent>
-      <PanelTabsContent value="templates" className={SECTION_TAB_PANEL}>
-        <FleetTemplateGallery templates={templates} types={types} onPick={(from) => void addTemplate(from)} />
-      </PanelTabsContent>
-    </SectionTabs>
+    </>
   );
 }
 
-/** A type in the list: its name (and a mark beside it), then what it holds in a quiet line. The page's list row (`ListRow`, `src/settings/parts.tsx`). */
-function TypeRow(props: { id: string; name: string; summary: string; mark?: string; chosen: boolean; onPick: () => void }) {
-  return (
-    <ListRow
-      data-fleet-type={props.id}
-      aria-current={props.chosen}
-      chosen={props.chosen}
-      onClick={props.onPick}
-      name={props.name}
-      nameAside={
-        props.mark && (
-          <span data-mark="built-in" className={cn("shrink-0", MARK)}>
-            {props.mark}
-          </span>
-        )
-      }
-      summary={props.summary}
-    />
-  );
+/** A type in the list: its name, then what it is for, else what it holds. */
+function TypeRow(props: { id: string; name: string; summary: string; chosen: boolean; onPick: () => void }) {
+  return <ListRow data-fleet-type={props.id} aria-current={props.chosen} chosen={props.chosen} onClick={props.onPick} name={props.name} summary={props.summary} />;
 }
 
 /** Generic, shown where an editor would be: it is today's Fleet, built in, and has nothing to edit. */
 function GenericPane({ hasTypes, onNew, onBrowse }: { hasTypes: boolean; onNew: () => void; onBrowse?: () => void }) {
   const t = useMessages(fleetTypesMessages);
   return (
-    <section aria-label={t.generic.name} data-fleet-type-generic className={DETAIL}>
-      <div className={cn(DETAIL_PAGE, "flex flex-col gap-3")}>
-      <h4 className={DETAIL_TITLE}>{t.generic.name}</h4>
-      <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text", PROSE)}>{t.generic.description}</p>
-      <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text-2", PROSE)}>{t.generic.readOnly}</p>
-      {/* How it runs, in four steps: the picture a user with no type has of what a Fleet is. */}
-      <ol aria-label={t.generic.flowLabel} data-generic-flow className="mt-1 grid shrink-0 grid-cols-1 gap-2 @xl/detail:grid-cols-2 @4xl/detail:grid-cols-4">
-        {t.generic.flow.map((step, index) => (
-          <li key={step.title} className="flex flex-col gap-1 rounded-lg border border-dp-line p-3">
-            <span className="flex items-center gap-2 text-(length:--text-ui) font-medium text-dp-text">
-              <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-dp-accent-soft text-xs tabular-nums text-dp-accent-ink">
-                {index + 1}
-              </span>
-              {step.title}
-            </span>
-            <span className="text-xs leading-5 text-pretty text-dp-text-2">{step.body}</span>
-          </li>
-        ))}
-      </ol>
-      <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text-2", PROSE)}>{t.generic.typesAdd}</p>
-      {/* A repo with no type of its own: say so in the reading size, with the two ways to make the first one under it. */}
-      {!hasTypes && (
-        <div data-fleet-types-empty className="mt-2 flex flex-col gap-3 border-t border-dp-line pt-4.5">
-          <p className={cn("text-(length:--text-ui) leading-5 text-pretty text-dp-text-2", PROSE)}>{t.empty}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onNew}>
-              <Plus data-icon="inline-start" />
-              {t.newType}
-            </Button>
-            {onBrowse && (
-              <Button type="button" variant="ghost" size="sm" data-browse-templates onClick={onBrowse} className="text-dp-text-2 hover:text-dp-text">
-                {t.gallery.browse}
-              </Button>
+    <section aria-label={t.generic.name} data-fleet-type-generic className={KIT_DETAIL}>
+      <div className={KIT_SCROLL}>
+        <div className={KIT_COLUMN}>
+          <KitHead icon={Network} name={t.generic.name} tags={<Tag data-mark="built-in">{t.generic.builtIn}</Tag>} line={t.generic.description} actions={<StartFleetButton name={t.generic.name} />} />
+          {/* How it runs, in four steps: the picture a user with no type has of what a Fleet is. */}
+          <DetailPart heading="h4" label={t.generic.flowLabel}>
+            <ol aria-label={t.generic.flowLabel} data-generic-flow className="flex flex-col gap-4">
+              {t.generic.flow.map((step, index) => (
+                <li key={step.title} className="flex gap-3">
+                  <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-dp-accent-soft text-xs text-dp-accent-ink tabular-nums">
+                    {index + 1}
+                  </span>
+                  <span className={cn("flex flex-col text-(length:--text-ui) leading-5", PROSE)}>
+                    <span className="font-medium text-dp-text">{step.title}</span>
+                    <span className="text-pretty text-dp-text-2">{step.body}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </DetailPart>
+          <DetailPart heading="h4" label={t.generic.yours}>
+            <p className={cn(SETTING_HINT, PROSE)}>{t.generic.typesAdd}</p>
+            {/* A repo with no type of its own: the two ways to make the first one. */}
+            {!hasTypes && (
+              <div data-fleet-types-empty className="flex flex-wrap items-center gap-2 pt-1">
+                <Button type="button" variant="outline" size="sm" onClick={onNew}>
+                  <Plus data-icon="inline-start" />
+                  {t.newType}
+                </Button>
+                {onBrowse && (
+                  <Button type="button" variant="ghost" size="sm" data-browse-templates onClick={onBrowse} className="text-dp-text-2 hover:text-dp-text">
+                    {t.gallery.browse}
+                  </Button>
+                )}
+              </div>
             )}
-          </div>
+          </DetailPart>
         </div>
-      )}
       </div>
+      <p className={cn(KIT_FOOT, SETTING_HINT)}>{t.generic.readOnly}</p>
     </section>
   );
 }

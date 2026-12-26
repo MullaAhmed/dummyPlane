@@ -933,7 +933,7 @@ fn gemini_and_grok_do_not_start_while_something_of_theirs_waits() {
         Way::Not(why) => Some(why),
         _ => None,
     };
-    assert!(why(Program::Gemini).unwrap().contains("Settings > Library"));
+    assert!(why(Program::Gemini).unwrap().contains("Library > Shared"));
     assert_eq!(why(Program::Grok), None);
     // Grok Build reads all of Claude Code's.
     pc.put(".claude/skills/a/SKILL.md", SKILL);

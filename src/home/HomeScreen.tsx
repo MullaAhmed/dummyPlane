@@ -10,6 +10,7 @@ import { useNow } from "@/lib/useNow";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "@/notifications/store";
 import { IconButton } from "@/shell/buttons";
+import { useLibraryPage } from "@/libraryPage/libraryPageStore";
 import { shellMessages } from "@/shell/messages";
 import { SearchField } from "@/shell/SearchField";
 import { TitleBar } from "@/shell/TitleBar";
@@ -71,6 +72,8 @@ export function HomeScreen() {
   const projects = useProjects((s) => s.projects);
   const hasAgent = useHasAgent();
   const settingsOpen = useSettingsPage((s) => s.open);
+  const libraryOpen = useLibraryPage((s) => s.open);
+  const covered = settingsOpen || libraryOpen;
   const view = useHomeView();
   const setUp = useSetUp(hasAgent);
   const now = useNow(15_000);
@@ -111,7 +114,7 @@ export function HomeScreen() {
       />
       {/* The scroller starts below the title bar: scrolled cards never slide under it. */}
       {/* Settings opened from here stands over the page: the page is hidden under it, so no cut sliver of it shows around the card (audit 3 F-69). */}
-      <div className={cn("min-h-0 flex-1 overflow-auto", settingsOpen && "invisible")} inert={settingsOpen}>
+      <div className={cn("min-h-0 flex-1 overflow-auto", covered && "invisible")} inert={covered}>
         <div className="relative mx-auto max-w-6xl px-8 pb-12 pt-8">
           <header className="mb-4 flex items-center justify-between gap-4">
             <h1 id={heading} data-home-title className="min-w-0 text-2xl font-medium text-dp-text">

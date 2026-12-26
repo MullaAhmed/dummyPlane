@@ -71,7 +71,7 @@ const MAY_ASK: Record<string, string> = {
 };
 
 /** The window itself: its bars, its pages and its commands, whose every read is of what it shows. The stores are where the answer is kept. */
-const WINDOW = /^(app|commands|home|radial|settings|shell|store|studio)\/|^App\.tsx$/;
+const WINDOW = /^(app|commands|home|libraryPage|radial|settings|shell|store|studio)\/|^App\.tsx$/;
 
 /** What does something to a store, or reads the list of all projects: no question about the screen. */
 const NOT_A_READ =

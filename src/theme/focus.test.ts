@@ -215,8 +215,8 @@ describe("hover and focus are found on tabs, toggle groups and the Edit panel's 
   it("draws a line tab's underline at half under the pointer, and keeps the chosen tab's whole: its label alone steps too little to see", () => {
     const line = /const LINE =\s*"([^"]*)"/.exec(readSource("components/PanelTabs.tsx"))![1].split(/\s+/);
     expect(line).toEqual(expect.arrayContaining(["hover:text-dp-text", "hover:after:opacity-50", "data-active:hover:after:opacity-100"]));
-    // Written in the keyboard's terms too: the ring stands off the label.
-    expect(line).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-dp-accent/70"]));
+    // Written in the keyboard's terms too: the ring stands off the label, an outline, whose gap is empty on glass.
+    expect(line).toEqual(expect.arrayContaining(["focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-dp-accent/70"]));
   });
 
   it("rings every toggle-group item for the keyboard: the zero-pixel readings of a group are its container, which draws nothing", () => {

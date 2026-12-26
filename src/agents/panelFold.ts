@@ -1,15 +1,16 @@
 import { foldEditPanel } from "@/canvas/editPanel";
 import { chatViewStore } from "@/chat/chatViewStore";
 import { gitWindowStore } from "@/git/gitWindowStore";
+import { libraryPageStore } from "@/libraryPage/libraryPageStore";
 import { reviewStore } from "@/review/reviewStore";
 import { settingsOpen, settingsPageStore } from "@/settings/settingsStore";
 import { screenTabId, screenWorkspaces } from "@/store/screen";
-import { isCanvas, isCode, isNotes, isOutput, workspacesStore } from "@/store/workspaces";
+import { isCanvas, isCode, isLibrary, isNotes, isOutput, workspacesStore } from "@/store/workspaces";
 import { holdAgentsPanel, releaseAgentsPanel } from "./agentsPanelState";
 
-const WINDOWS = ["review", "git", "code", "notes", "settings", "output", "chat"] as const;
+const WINDOWS = ["review", "git", "code", "notes", "library", "settings", "output", "chat"] as const;
 
-/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, Settings (its tab or its floating page), an output shown large in its tab, and the chat view (its list stands at its left: the panel can be opened again beside it). */
+/** Which work windows are on screen: the review panel, the git window, the Code Studio, Notes and Library workspaces, Settings (its tab or its floating page), an output shown large in its tab, and the chat view (its list stands at its left: the panel can be opened again beside it). */
 export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
   const workspaces = screenWorkspaces();
   const activeId = screenTabId();
@@ -19,6 +20,7 @@ export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
     git: gitWindowStore.getState().path !== null,
     code: isCode(active),
     notes: isNotes(active),
+    library: isLibrary(active) || libraryPageStore.getState().open,
     settings: settingsOpen(),
     output: isOutput(active),
     chat: chatViewStore.getState().open && isCanvas(active),

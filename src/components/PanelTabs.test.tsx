@@ -75,7 +75,7 @@ it("draws line tabs on a hairline, the chosen one underlined in the accent, as w
   await mount("line");
   expect(classes(document.body.querySelector('[role="tablist"]')!)).toEqual(expect.arrayContaining(["border-b", "border-dp-line"]));
   expect(classes(tab("One"))).toEqual(
-    expect.arrayContaining(["h-8", "px-0", "after:bg-dp-accent", "after:duration-(--dp-dur-fast)", "after:ease-(--dp-ease-out)", "focus-visible:ring-2", "focus-visible:ring-dp-accent/70", "hover:text-dp-text", "transition-[color]"]),
+    expect.arrayContaining(["h-8", "px-0", "after:bg-dp-accent", "after:duration-(--dp-dur-fast)", "after:ease-(--dp-ease-out)", "focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-dp-accent/70", "hover:text-dp-text", "transition-[color]"]),
   );
   expect(classes(tab("One")).join(" ")).not.toContain("transition-all");
 });

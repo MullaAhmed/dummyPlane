@@ -5,7 +5,7 @@ description: How to research better skills, plugins, MCP servers and models for 
 
 # Researching a preset
 
-The goal is a proposal the user can judge in a minute. It names the few extras the preset's role needs, each checked, each with a source. You change nothing yourself. create_preset and update_preset only propose: the user applies or declines in Settings › Agent presets, and the answer is typed into your terminal.
+The goal is a proposal the user can judge in a minute. It names the few extras the preset's role needs, each checked, each with a source. You change nothing yourself. create_preset and update_preset only propose: the user applies or declines in Library › Presets, and the answer is typed into your terminal.
 
 ## Never
 

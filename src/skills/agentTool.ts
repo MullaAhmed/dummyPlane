@@ -7,7 +7,7 @@ import { SKILL_FOLDERS, SKILL_SOURCES, type SkillSource } from "./types";
 
 /*
  * The agents' `skills` and `skill` tools (docs/design/skills.md): the project's skills, every folder's, listed and read
- * in the project of the caller's own node. Read-only: writing a skill is the user's, in Settings › Skills or by
+ * in the project of the caller's own node. Read-only: writing a skill is the user's, in Library › Skills or by
  * accepting a suggestion. They are how a CLI that cannot take dummyPlane's skills as a plugin of its session reads them.
  */
 

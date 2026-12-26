@@ -51,18 +51,6 @@ export const ThemesOverPicture: Story = { parameters: on("themes"), globals: { g
 /** Agents: what a launch starts, sub-agents, the model router. */
 export const Agents: Story = { parameters: on("agents") };
 
-/** Agent presets, the Default on its page. */
-export const AgentPresets: Story = { parameters: on("agent-presets") };
-
-/** Fleet types. */
-export const Fleets: Story = { parameters: on("fleets") };
-
-/** The project's skills. */
-export const Skills: Story = { parameters: on("skills") };
-
-/** The CLIs' plugins. */
-export const Plugins: Story = { parameters: on("plugins") };
-
 /** The menus' editor. */
 export const Menus: Story = { parameters: on("menus") };
 

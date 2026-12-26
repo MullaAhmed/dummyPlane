@@ -1,30 +1,48 @@
-import { useId, useState } from "react";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { RefreshCw, Store, Trash2 } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { confirmAction } from "@/components/confirm";
 import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMessages } from "@/i18n";
-import { PROSE, SETTING_HINT } from "@/settings/parts";
+import { KIT_DETAIL } from "@/libraryPage/kitParts";
+import { SETTING_HINT } from "@/settings/parts";
 import { Hint } from "@/shell/buttons";
 import { cn } from "@/lib/utils";
 import type { InstalledPlugin, Marketplace, Where } from "./ipc";
 import { pluginsMessages } from "./messages";
-import { CARD, COLUMN, Head, PAGE, Problem, SourceText, Spinner } from "./parts";
+import { CARD, COLUMN, Head, PAGE, Part, Problem, SourceText, Spinner } from "./parts";
 import { ADD_MARKETPLACE, usePlugins } from "./pluginsStore";
 
 /**
  * The marketplaces plugins come from: one is added by its address, typed by the person; each is updated or removed. A
  * removal takes its plugins with it, so it says which first.
  */
-export function MarketplacesPage({ where, marketplaces, plugins }: { where: Where; marketplaces: Marketplace[]; plugins: InstalledPlugin[] }) {
+export function MarketplacesPage({ places }: { places: readonly { where: Where; marketplaces: Marketplace[]; plugins: InstalledPlugin[] }[] }) {
+  const t = useMessages(pluginsMessages);
+  return (
+    <section aria-label={t.marketplaces} data-marketplaces className={KIT_DETAIL}>
+      <div className={PAGE}>
+        <div className={COLUMN}>
+          <Head icon={Store} title={t.marketplaces} line={t.marketplacesHint} />
+          {places.map((place) => (
+            // Several tools: each under its name, as each keeps its own.
+            <Part key={place.where.cli} data-marketplaces-of={place.where.cli} label={places.length > 1 ? AGENTS[place.where.cli].label : t.sourceLabel}>
+              <Marketplaces {...place} />
+            </Part>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Marketplaces({ where, marketplaces, plugins }: { where: Where; marketplaces: Marketplace[]; plugins: InstalledPlugin[] }) {
   const t = useMessages(pluginsMessages);
   const busy = usePlugins((s) => s.busy[where.cli]);
   const run = usePlugins((s) => s.run);
   const [source, setSource] = useState("");
-  const field = useId();
-  const hint = useId();
   const adding = busy?.do === "addMarketplace";
 
   const add = async () => {
@@ -47,10 +65,7 @@ export function MarketplacesPage({ where, marketplaces, plugins }: { where: Wher
   };
 
   return (
-    <section aria-label={t.marketplaces} data-marketplaces className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Head title={t.marketplaces} />
-      <div className={PAGE}>
-        <div className={COLUMN}>
+        <div className="flex flex-col gap-4">
           <form
             className="flex flex-col gap-2"
             onSubmit={(event) => {
@@ -58,18 +73,14 @@ export function MarketplacesPage({ where, marketplaces, plugins }: { where: Wher
               void add();
             }}
           >
-            <label htmlFor={field} className="dp-label">
-              {t.sourceLabel}
-            </label>
             <div className="flex gap-2">
               <Input
-                id={field}
                 data-marketplace-source
                 value={source}
                 spellCheck={false}
                 autoComplete="off"
                 placeholder={t.sourcePlaceholder}
-                aria-describedby={hint}
+                aria-label={t.sourceLabel}
                 onChange={(e) => setSource(e.currentTarget.value)}
                 className="min-w-0 flex-1"
               />
@@ -78,9 +89,6 @@ export function MarketplacesPage({ where, marketplaces, plugins }: { where: Wher
                 {adding ? t.adding : t.addSource}
               </Button>
             </div>
-            <p id={hint} className={cn(PROSE, SETTING_HINT)}>
-              {t.marketplacesHint}
-            </p>
             <Problem where={where} subject={ADD_MARKETPLACE} />
           </form>
           {marketplaces.length === 0 ? (
@@ -150,7 +158,5 @@ export function MarketplacesPage({ where, marketplaces, plugins }: { where: Wher
             </ul>
           )}
         </div>
-      </div>
-    </section>
   );
 }

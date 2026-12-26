@@ -365,7 +365,7 @@ pub const LISTING_FRESH: Duration = Duration::from_secs(60);
 type Slot = Arc<Mutex<Option<(Instant, String)>>>;
 static LISTINGS: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Mutex::default);
 
-/// Forgets every kept listing, one being read now included: a plugin or a marketplace changed (Settings › Plugins).
+/// Forgets every kept listing, one being read now included: a plugin or a marketplace changed (Library › Plugins).
 pub fn forget_listings() {
     LISTINGS
         .lock()

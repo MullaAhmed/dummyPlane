@@ -1,11 +1,13 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { Settings, X } from "lucide-react";
+import { ArrowUpRight, Library, Settings, X, type LucideIcon } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { useMessages } from "@/i18n";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
+import { libraryPageMessages } from "@/libraryPage/messages";
 import { returnFocus, useOpener } from "@/lib/focusReturn";
 import { cn } from "@/lib/utils";
 import { reviewStore } from "@/review/reviewStore";
@@ -82,6 +84,25 @@ export function SettingsWorkspace() {
  */
 export function SettingsPage({ home = false }: { home?: boolean }) {
   const t = useMessages(settingsMessages);
+  return (
+    <FloatingPage data-settings-page="" title={t.title} icon={Settings} closeLabel={t.close} close={closeSettings} enter={enterSettings} home={home}>
+      <SettingsSections />
+    </FloatingPage>
+  );
+}
+
+/** What a page that floats over Home, or over a project whose tab could not open, does alike: Settings and the Library. */
+export function FloatingPage({ title, icon: Icon, closeLabel, close, enter, home, className, children, ...data }: {
+  title: string;
+  icon: LucideIcon;
+  closeLabel: string;
+  close: () => void;
+  /** Gives the page the keyboard. */
+  enter: (page: HTMLElement | null) => void;
+  home: boolean;
+  className?: string;
+  children: ReactNode;
+} & { [key: `data-${string}`]: string | undefined }) {
   const place = useWorkWindowPlace();
   // What opened it (the gear menu's "All settings…", the palette, a link): Escape and Close give the keyboard back to it.
   const opener = useOpener();
@@ -92,27 +113,27 @@ export function SettingsPage({ home = false }: { home?: boolean }) {
   // Closed first, at once: what opened it may stand under it (the command bar's field, hidden while it is open).
   const dismiss = useCallback(() => {
     const surface = frame.current;
-    flushSync(closeSettings);
+    flushSync(close);
     returnFocus(opener, surface) || returnFocus(document.querySelector<HTMLElement>("[data-settings-toggle]"), surface);
-  }, [opener]);
+  }, [opener, close]);
 
   // Whatever gives the canvas the keyboard (Ctrl+Tab, Go to, a row of the Agents panel, Shift+Tab past the rail) closes
   // the page: nothing could be worked on under it. Not Excalidraw focusing its own container, which it does by itself.
   useEffect(() => {
     const onFocusIn = (e: FocusEvent) => {
       const target = e.target;
-      if (target instanceof Element && target.closest("[data-canvas-view]") && !target.matches(".excalidraw")) closeSettings();
+      if (target instanceof Element && target.closest("[data-canvas-view]") && !target.matches(".excalidraw")) close();
     };
     document.addEventListener("focusin", onFocusIn);
     return () => document.removeEventListener("focusin", onFocusIn);
-  }, []);
+  }, [close]);
 
   // Opened, it takes the keyboard: the chosen section's row. Not when something else took it meanwhile.
   useEffect(() => {
     const active = document.activeElement;
     if (active && active !== document.body && active !== opener && !frame.current?.contains(active)) return;
-    enterSettings(frame.current);
-  }, [opener]);
+    enter(frame.current);
+  }, [opener, enter]);
 
   useEffect(() => {
     // An Escape a menu, a dialog or a field already used is theirs, as in the git window.
@@ -128,21 +149,21 @@ export function SettingsPage({ home = false }: { home?: boolean }) {
   return (
     <section
       ref={frameRef}
-      data-settings-page
+      {...data}
       // Over the canvas: Go to agents that ask waits for it, as for a dialog (agents/followWaiting.ts). The tab does not.
       data-floating
-      aria-label={t.title}
-      className="dp-glass-strong dp-page absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text"
+      aria-label={title}
+      className={cn("dp-glass-strong dp-page absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text", className)}
       style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}
     >
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line pr-1.5 pl-3">
-        <Settings aria-hidden className="size-4 shrink-0 text-dp-text-2" />
-        <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{t.title}</h2>
-        <IconButton label={t.close} onClick={dismiss}>
+        <Icon aria-hidden className="size-4 shrink-0 text-dp-text-2" />
+        <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h2>
+        <IconButton label={closeLabel} onClick={dismiss}>
           <X />
         </IconButton>
       </header>
-      <SettingsSections />
+      {children}
     </section>
   );
 }
@@ -150,6 +171,7 @@ export function SettingsPage({ home = false }: { home?: boolean }) {
 /** The sections listed down the left (`SETTINGS_SECTIONS`, `sections.tsx`), the chosen one's content on the right: the floating page's and the tab's alike. */
 function SettingsSections() {
   const t = useMessages(settingsMessages);
+  const library = useMessages(libraryPageMessages);
   const current = settingsSection(useSettingsPage((s) => s.section));
   return (
     <TabsPrimitive.Root
@@ -158,11 +180,12 @@ function SettingsSections() {
       onValueChange={(next) => showSettingsSection(settingsSection(next as typeof current.id).id)}
       className="flex min-h-0 flex-1"
     >
+      <div className="flex w-52 shrink-0 flex-col gap-2 overflow-y-auto border-r border-dp-line p-2">
       <TabsPrimitive.List
         aria-label={t.sectionList}
         // No stop of its own, which drew no ring: Tab lands on the chosen row, and the arrows walk from there.
         tabIndex={-1}
-        className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
+        className="flex shrink-0 flex-col gap-0.5">
         {SETTINGS_SECTIONS.map((section) => (
           // The list's row is the one every list of the page uses (`ListRow`); Radix makes it a tab.
           <TabsPrimitive.Trigger key={section.id} value={section.id} asChild>
@@ -170,6 +193,11 @@ function SettingsSections() {
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>
+      {/* No section of its own: what an agent starts from is browsed and edited in one place, the Library's page. */}
+      <div className="border-t border-dp-line pt-2">
+        <ListRow data-to-library="" chosen={false} icon={Library} name={library.title} summary={library.settingsHint} nameAside={<ArrowUpRight className="text-dp-text-3" />} onClick={() => openLibrary()} />
+      </div>
+      </div>
       {SETTINGS_SECTIONS.map((section) => (
         // No tab stop of its own (Radix gives a panel one, for a panel with nothing to focus in it): every section holds
         // controls, so from the list Tab goes to the first of them, not to a ring round half the window that does

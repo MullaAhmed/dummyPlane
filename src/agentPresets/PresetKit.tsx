@@ -8,7 +8,7 @@ import { useMessages } from "@/i18n";
 import type { ExtensionItem } from "@/ipc/claudeExtensions";
 import { cn } from "@/lib/utils";
 import { DetailPart, PROSE, SETTING_HINT } from "@/settings/parts";
-import { openSettings } from "@/settings/settingsStore";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { Hint } from "@/shell/buttons";
 import { CarriedServers } from "./CarriedServers";
 import { canInstallPlugin, installPresetPlugin } from "./installPlugin";
@@ -90,9 +90,9 @@ function KitKind(props: Parameters<typeof PresetKit>[0] & { kind: ExtensionKind 
             {t.missing.count(missingNames.size)}
           </span>
         )}
-        {/* Which plugins there are to turn on is Settings › Plugins' to say: the way there, while the list is open. */}
+        {/* Which plugins there are to turn on is Library › Plugins' to say: the way there, while the list is open. */}
         {kind === "plugins" && editing && (
-          <Button type="button" variant="ghost" size="sm" data-manage-plugins onClick={() => void openSettings("plugins")} className="ml-auto text-dp-text-2 hover:text-dp-text">
+          <Button type="button" variant="ghost" size="sm" data-manage-plugins onClick={() => openLibrary("plugins")} className="ml-auto text-dp-text-2 hover:text-dp-text">
             {t.kit.managePlugins}
           </Button>
         )}

@@ -9,7 +9,7 @@ export const suggestMessages = defineMessages({
   tool: {
     description:
       "Suggest that something become part of this project's harness, for the user to accept or dismiss in the Suggestions inbox (Memory tab): nothing is created until they accept. " +
-      "kind preset: a kit (skills, plugins, mcp_servers, instructions) you or the user keep spawning by hand; it becomes a preset proposal in Settings › Agent presets. " +
+      "kind preset: a kit (skills, plugins, mcp_servers, instructions) you or the user keep spawning by hand; it becomes a preset proposal in Library › Presets. " +
       "kind fleet_type: a team you keep spawning (roles, phases). kind skill: a multi-step procedure you keep repeating, as a SKILL.md body. " +
       "kind plugin: an installable plugin (name@marketplace) that would have saved work. kind memory: edits to the project's memory (facts to add, to merge, to forget, and instructions the user keeps repeating, which only the user adds). " +
       "Read the memory and list_presets first: a suggestion already waiting, dismissed by the user, or already in place is refused.",
@@ -52,7 +52,7 @@ export const suggestMessages = defineMessages({
     preset: (why: string) => `The preset would be refused: ${why}`,
   },
   filed: (title: string) => `Suggested: "${title}". It waits in the user's Suggestions inbox; their answer is typed here.`,
-  filedPreset: (title: string) => `Suggested: "${title}". It waits in the user's Suggestions inbox; on Accept it becomes a preset proposal in Settings › Agent presets, and their answer to it is typed here.`,
+  filedPreset: (title: string) => `Suggested: "${title}". It waits in the user's Suggestions inbox; on Accept it becomes a preset proposal in Library › Presets, and their answer to it is typed here.`,
   told: {
     accepted: (title: string) => `[dummyPlane] The user accepted your suggestion "${title}".`,
     dismissed: (title: string) => `[dummyPlane] The user dismissed your suggestion "${title}": do not suggest it again.`,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Library as LibraryIcon, Plus } from "lucide-react";
 import { useStore } from "zustand";
 import { loadAccounts, useAccounts } from "@/accounts/store";
@@ -19,7 +19,9 @@ import {
 import { fleetTypesStore, useFleetTypes } from "@/fleetTypes/store";
 import { useMessages } from "@/i18n";
 import { listPlugins } from "@/plugins/ipc";
-import { DETAIL, EmptyPane, LIST_GROUP_LABEL, LIST_PAGE, ListRow, SectionActions, SIDE_LIST, SIDE_ROWS } from "@/settings/parts";
+import { KIT_DETAIL, KIT_PAGE, KitGroup, KitSide, useKitSearch } from "@/libraryPage/kitParts";
+import { libraryPageMessages } from "@/libraryPage/messages";
+import { EmptyPane, ListRow, SectionActions } from "@/settings/parts";
 import { waitingAsked } from "@/nodes/without/waitingAsked";
 import { useProjects } from "@/store/projects";
 import { ExportDialog } from "./ExportDialog";
@@ -40,7 +42,7 @@ import { LIBRARY_KINDS, type FolderWaits, type ItemRef, type LibraryItem } from 
 import { myFleets, myPlugins, myPresets, rowLine, toShare, type Mine, type PluginsRead, type Yours } from "./view";
 
 /*
- * Settings › Library (docs/design/library.md): what the project's people share as its files, down the left, one item's
+ * The Library's "Shared" (docs/design/library.md), laid out as its other lists: what the project's people share as its files, down the left, one item's
  * page on the right. First, what of the project's setup waits for the person's approval. Only their own clicks approve,
  * share, take out and export. Nothing here uses an item yet.
  */
@@ -178,19 +180,16 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
           {t.what}
         </EmptyPane>
       ) : (
-        <div className={LIST_PAGE}>
+        <div className={KIT_PAGE}>
           <SectionActions>{menu}</SectionActions>
-          <div className={SIDE_LIST}>
-            <ItemRows items={items} waiting={waits?.waits.length ?? 0} folders={others} chosen={folder !== null ? chosen : atWaiting ? WAITING : (shown?.id ?? null)} onChoose={setChosen} />
-            <div className="shrink-0 border-t border-dp-line py-2">
+            <ItemRows items={items} waiting={waits?.waits.length ?? 0} folders={others} chosen={folder !== null ? chosen : atWaiting ? WAITING : (shown?.id ?? null)} onChoose={setChosen} foot={<>
               <ImportButton projectId={projectId} onBrought={brought} className="w-full" />
               <TakeBack projectId={projectId} approved={approved} onTaken={again} />
               <Button type="button" variant="ghost" size="sm" data-library-export onClick={() => setExporting(true)} className="w-full justify-start text-dp-text-2 hover:text-dp-text">
                 {t.export}
               </Button>
-            </div>
-          </div>
-          <div className={DETAIL}>
+            </>} />
+          <div className={KIT_DETAIL}>
             {atWaiting && waiting && <WaitingPage projectId={projectId} waiting={waiting} onDecided={again} />}
             {folder !== null &&
               (there?.waiting ? (
@@ -213,10 +212,14 @@ function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir
 /** The first row of the list, as it is drawn: by kind, in the kinds' order. */
 const firstOf = (items: readonly LibraryItem[]): LibraryItem | undefined => LIBRARY_KINDS.flatMap<LibraryItem>((kind) => ofKind(items, kind))[0];
 
-function ItemRows({ items, waiting, folders, chosen, onChoose }: { items: readonly LibraryItem[]; waiting: number; folders: readonly FolderWaits[]; chosen: string | null; onChoose: (id: string) => void }) {
+function ItemRows({ items, waiting, folders, chosen, onChoose, foot }: { items: readonly LibraryItem[]; waiting: number; folders: readonly FolderWaits[]; chosen: string | null; onChoose: (id: string) => void; foot: ReactNode }) {
   const t = useMessages(libraryMessages);
+  const l = useMessages(libraryPageMessages);
+  const search = useKitSearch("all");
+  const shown = items.filter((item) => search.matches(item.name, item.description, t.kind[item.kind]));
   return (
-    <nav aria-label={t.listLabel} className={SIDE_ROWS}>
+    // What waits for the person stays in sight whatever is searched for.
+    <KitSide label={t.listLabel} searchLabel={l.search.shared} search={search} nothing={shown.length === 0 && (search.query.trim() !== "" || (waiting === 0 && folders.length === 0))} foot={foot}>
       {waiting > 0 && (
         <ListRow
           chosen={chosen === WAITING}
@@ -228,50 +231,41 @@ function ItemRows({ items, waiting, folders, chosen, onChoose }: { items: readon
           onClick={() => onChoose(WAITING)}
         />
       )}
-      {folders.length > 0 && (
-        <section data-waiting-folders="" aria-labelledby="library-folders" className="not-first:pt-3">
-          <h5 id="library-folders" className={LIST_GROUP_LABEL}>
-            {setupMessages.otherFolders}
-          </h5>
-          <ul>
-            {folders.map(({ folder, waits, agents }) => {
-              const here = chosen !== null && sameFolder(folderOf(chosen) ?? "", folder);
-              return (
-                <li key={folder}>
-                  <ListRow
-                    chosen={here}
-                    aria-current={here ? "true" : undefined}
-                    name={folderName(folder)}
-                    nameAside={<span className="font-mono text-xs text-dp-text-2 tabular-nums">{waits}</span>}
-                    summary={setupMessages.runsThere(agents.map(({ name }) => name))}
-                    data-waiting-folder={folder}
-                    onClick={() => onChoose(waitingIn(folder))}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-      {LIBRARY_KINDS.map((kind) => {
-        const list = ofKind(items, kind);
-        if (list.length === 0) return null;
-        return (
-          <section key={kind} data-library-group={kind} aria-labelledby={`library-${kind}`} className="not-first:pt-3">
-            <h5 id={`library-${kind}`} className={LIST_GROUP_LABEL}>
-              {t.kinds[kind]} <span className="ml-1 font-mono font-normal text-dp-text-3 tabular-nums">{list.length}</span>
-            </h5>
-            <ul>
-              {list.map((item) => (
-                <li key={item.id}>
-                  <ListRow chosen={chosen === item.id} aria-current={chosen === item.id ? "true" : undefined} name={item.name} summary={rowLine(item)} data-library-row={item.id} onClick={() => onChoose(item.id)} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-    </nav>
+      <KitGroup
+        id="folders"
+        label={setupMessages.otherFolders}
+        items={folders}
+        row={({ folder, waits, agents }) => {
+          const here = chosen !== null && sameFolder(folderOf(chosen) ?? "", folder);
+          return (
+            <li key={folder}>
+              <ListRow
+                chosen={here}
+                aria-current={here ? "true" : undefined}
+                name={folderName(folder)}
+                nameAside={<span className="font-mono text-xs text-dp-text-2 tabular-nums">{waits}</span>}
+                summary={setupMessages.runsThere(agents.map(({ name }) => name))}
+                data-waiting-folder={folder}
+                onClick={() => onChoose(waitingIn(folder))}
+              />
+            </li>
+          );
+        }}
+      />
+      {LIBRARY_KINDS.map((kind) => (
+        <KitGroup
+          key={kind}
+          id={kind}
+          label={t.kinds[kind]}
+          items={ofKind(shown, kind)}
+          row={(item) => (
+            <li key={item.id}>
+              <ListRow chosen={chosen === item.id} aria-current={chosen === item.id ? "true" : undefined} name={item.name} summary={rowLine(item) ?? t.kind[item.kind]} data-library-row={item.id} onClick={() => onChoose(item.id)} />
+            </li>
+          )}
+        />
+      ))}
+    </KitSide>
   );
 }
 
@@ -290,7 +284,7 @@ function ShareMenu({ projectId, items, yours, plugins, onShare }: { projectId: s
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" size="sm" data-library-share>
+        <Button type="button" size="sm" data-library-share>
           <Plus data-icon="inline-start" />
           {t.shareOwn}
         </Button>

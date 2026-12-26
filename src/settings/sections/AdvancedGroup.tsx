@@ -15,6 +15,7 @@ import { useMessages } from "@/i18n";
 import { AGENT_IDS, type AgentId } from "@/ipc/pty";
 import { isWindows } from "@/lib/platform";
 import { hasOwnLadder, MAPPED_CLIS, type MappedCli } from "@/mission/router";
+import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { modelProxyMessages } from "@/modelProxy/messages";
 import { refreshSignedIn, servesTool, useModelProxy } from "@/modelProxy/store";
 import { shellMessages } from "@/shell/messages";
@@ -22,7 +23,6 @@ import { settingsMessages } from "../messages";
 import { LadderRows } from "../ModelLevels";
 import { MoreAbout } from "../MoreAbout";
 import { FoldedGroup, GROUP_HEADING, GroupBlock, SETTING_HINT, SettingRow, ToggleRow } from "../parts";
-import { openSettings } from "../settingsStore";
 import { FleetAgentRow } from "./FleetAgentRow";
 import { ToolRow } from "./ToolRow";
 
@@ -79,7 +79,7 @@ export function AdvancedGroup() {
           {s.presetsPointer}{" "}
           <button
             type="button"
-            onClick={() => void openSettings("agent-presets")}
+            onClick={() => openLibrary("presets")}
             className="rounded-sm text-dp-accent-ink underline underline-offset-2 hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none"
           >
             {s.presetsPointerLink}

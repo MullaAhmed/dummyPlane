@@ -4,7 +4,7 @@ import type { PresetErrorCode } from "./store";
 import type { PresetMissingReason } from "./types";
 
 /**
- * Agent presets' words (docs/design/agent-presets.md): the Settings page's section, its templates, the right rail's
+ * Agent presets' words (docs/design/agent-presets.md): the Library's presets, their templates, the right rail's
  * pop-up and what a preset's launch goes without. "Agent presets" in the interface; the team presets of `@/presets`
  * keep their name.
  */
@@ -24,33 +24,14 @@ export const agentPresetsMessages = defineMessages({
   gallery: { here: "In this project", browse: "Browse templates" },
   /** Under "No presets in this repo yet": what one is. */
   emptyLine: "A preset sets up one kind of agent in advance: its model, the skills, plugins and MCP servers it loads, and its instructions",
-  /** The empty state's first way: the New preset dialog on its blank preset. */
-  emptyBlank: "New blank preset",
-  /** The section's and the pop-up's button: it opens the New preset dialog (blank, or a template). */
-  newPresetOpen: "New preset…",
-  /**
-   * The New preset dialog (`NewPresetDialog`): a blank preset or a template on its left, what it sets up on its right,
-   * read before anything is added.
-   */
+  /** The section's and the pop-up's button: it makes a blank one, its name ready to type. */
+  newPresetOpen: "New preset",
+  /** A template's page, and a preset that names nothing. */
   create: {
-    title: "New preset",
-    description: "Start blank, or from a template you can change after",
-    search: "Search templates",
-    noMatch: (query: string) => `No template matches “${query}”`,
-    choices: "Blank or a template",
-    blank: "Blank preset",
     blankShort: "nothing loads but what you pick",
-    blankBody: "Nothing loads but what you pick. Name it, then choose its model, what it loads and its instructions.",
-    /** The blank preset's kit, where a template names its own. */
-    blankKit: "Empty until you pick",
-    createBlank: "Create blank preset",
     add: "Add to this project",
     /** A template whose name the repo already has: it is added under a free name. */
     hereNext: (name: string) => `Already in this project: it is added as ${name}`,
-    instructions: "Instructions",
-    clearSearch: "Clear the search",
-    /** What is chosen, read before it is added: the pane's name to a screen reader. */
-    preview: "What it sets up",
     noKit: "No skills, plugins or MCP servers: its instructions do the work",
   },
   reading: "Reading the presets…",
@@ -61,7 +42,6 @@ export const agentPresetsMessages = defineMessages({
   /** The name a new preset gets, made free ("New preset (2)") when it is taken. */
   newName: "New preset",
   empty: "No presets in this project yet",
-  pickOne: "Pick a preset to edit it",
   // The marks, as words beside a name (docs/design-system.md, Marks): never a dot.
   defaultMark: "Default",
   subagentMark: "Sub-agents",
@@ -93,6 +73,14 @@ export const agentPresetsMessages = defineMessages({
   },
   /** The kit's four kinds, each a part of the preset's page. */
   kinds: { skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Sub-agents" },
+  /** What the project uses the preset for by itself: the two defaults, each a switch. */
+  usedFor: {
+    title: "Used for",
+    default: "New agents start from it",
+    defaultHint: "One preset at a time",
+    subagents: "Sub-agents with no preset start from it",
+    subagentsHint: "One preset at a time",
+  },
   /** The preset page's head: its name, what it is for, and what it can do. */
   head: {
     description: "What it is for",
@@ -279,9 +267,11 @@ export const agentPresetsMessages = defineMessages({
     "docs-checker": "lists where a doc and the code disagree",
     "docs-fixer": "fixes the drift a checker found",
   } as Readonly<Record<string, string>>,
-  /** The list's headings: the presets for any repo, the roles of each fleet type by its name, and a role no type names. */
-  templateGroups: { general: "General", fleet: (name: string) => `${name} Fleet`, roles: "Fleet roles" },
   templates: {
+    /** Beside a template's name. */
+    tag: "Template",
+    /** The fleet type whose roles use it. */
+    fleet: "For the Fleet",
     model: "Model",
     effort: "Effort",
     kit: "What it loads",
@@ -364,7 +354,7 @@ export const agentPresetsMessages = defineMessages({
     title: "Presets",
     close: "Close presets",
     edit: "Edit presets",
-    /** Over the list while agents' proposals wait (`./proposals.ts`): Review opens the first in Settings. */
+    /** Over the list while agents' proposals wait (`./proposals.ts`): Review opens the first in the Library. */
     proposals: (n: number) => (n === 1 ? "An agent proposes a preset change" : `Agents propose ${n} preset changes`),
     start: (name: string) => `Start an agent from ${name}`,
     dragHint: "Click to start an agent, or drag it onto the canvas",

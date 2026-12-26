@@ -80,8 +80,8 @@ describe("what agents can reach", () => {
     expect(reachedFrom(entry).filter((file) => file.startsWith("library/"))).toEqual([]);
   });
 
-  it("shows the Library in Settings with nothing that decides", () => {
-    const reached = reachedFrom("settings/sections.tsx");
+  it("shows what is shared, in the Library, with nothing that decides", () => {
+    const reached = reachedFrom("libraryPage/sections.tsx");
     expect(reached).toContain("library/LibrarySection.tsx");
     expect(reached.filter((file) => DECIDE.includes(file))).toEqual([]);
     // Nor by a name in its own folder: the Library's screens get the decisions from the app's root.
@@ -124,14 +124,14 @@ describe("what agents can reach", () => {
   it("is read by screens only", () => {
     // No start, mission nor tool: one that asks goes through `agents/startQuestion.ts`, which knows nothing of the Library.
     const importers = [...files].filter((file) => !file.startsWith("library/") && named(file).some((name) => name.startsWith("library/")));
-    expect(importers.sort()).toEqual(["App.tsx", "settings/sections.tsx", "studio/CodeWorkspace.tsx", "studio/QuitPrompt.tsx"]);
+    expect(importers.sort()).toEqual(["App.tsx", "libraryPage/sections.tsx", "studio/CodeWorkspace.tsx", "studio/QuitPrompt.tsx"]);
     expect(reachedFrom("agents/startQuestion.ts")).toEqual(["agents/startQuestion.ts"]);
   });
 
   it("is told of every screen that saves as the user through what the root gives", () => {
     const using = (name: RegExp) => [...files].filter((file) => !file.startsWith("library/") && name.test(textOf(file))).sort();
     expect(using(/\buseUserActs\b/)).toEqual(["plugins/useRunPlugin.ts", "settings/userActs.ts", "skills/SkillsSection.tsx"]);
-    expect(using(/\buseRunPlugin\b/)).toEqual(["plugins/PluginPage.tsx", "plugins/parts.tsx", "plugins/useRunPlugin.ts"]);
+    expect(using(/\buseRunPlugin\b/)).toEqual(["plugins/PerTool.tsx", "plugins/PluginPage.tsx", "plugins/parts.tsx", "plugins/useRunPlugin.ts"]);
     // What such a save writes is what the user typed, or was shown in the editor: nobody else fills either.
     expect(using(/\beditFile\(/)).toEqual(["studio/CodeWorkspace.tsx", "studio/studioStore.ts"]);
     expect(using(/\bkeepUnsavedSkill\(/)).toEqual(["skills/SkillsSection.tsx"]);
