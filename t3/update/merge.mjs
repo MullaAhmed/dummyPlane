@@ -1,4 +1,4 @@
-// Our layers over T3's files, carried to a new release: patches re-applied by a 3-way merge, overrides listed with
+// Our layers over upstream's files, carried to a new release: patches re-applied by a 3-way merge, overrides listed with
 // the upstream diff of the file each one replaces. Everything runs in the upstream clone's object store (a scratch
 // index and `git merge-tree`): no checkout, nothing written to the work tree.
 import { execFileSync, spawnSync } from "node:child_process";

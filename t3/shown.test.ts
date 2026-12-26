@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { commandHidden, HIDDEN, HIDDEN_IN_APP, pageHidden, PLACES, placeOf, settingHidden } from "./shown";
 
 const SETTINGS = path.join(__dirname, "../vendor/t3code/apps/web/src/components/settings");
-/** T3's source is fetched by the build (`t3/build.mjs`), not kept in the repo. */
+/** Upstream's source is fetched by the build (`t3/build.mjs`), not kept in the repo. */
 const theirs = (() => {
   try {
     return readdirSync(SETTINGS)
@@ -16,8 +16,8 @@ const theirs = (() => {
   }
 })();
 
-describe("what T3's settings show here", () => {
-  it.skipIf(theirs === null)("names only rows and sections T3 has", () => {
+describe("what the page's settings show here", () => {
+  it.skipIf(theirs === null)("names only rows and sections the page has", () => {
     expect([...HIDDEN, ...HIDDEN_IN_APP].filter((id) => !theirs!.includes(`"${id}"`))).toEqual([]);
   });
 

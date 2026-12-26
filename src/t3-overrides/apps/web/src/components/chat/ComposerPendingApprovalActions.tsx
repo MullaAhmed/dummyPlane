@@ -1,4 +1,4 @@
-// dummyPlane override of apps/web/src/components/chat/ComposerPendingApprovalActions.tsx: T3's own Approve and Decline,
+// dummyPlane override of apps/web/src/components/chat/ComposerPendingApprovalActions.tsx: the page's own Approve and Decline,
 // except on a request that is dummyPlane's guard's question (a delete outside the chat's folder, a tool of the engine
 // that writes outside it). That one is answered in dummyPlane's own window alone, where the person sees whose it is:
 // the proxy's gate refuses its answer from here (N6 of the review of f09e28b7). In its place one button opens the

@@ -182,7 +182,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
-      # The Chat view's client (t3/README.md): the pinned commit of T3 Code's source and T3's own pnpm, cached by the
+      # The Chat view's client (t3/README.md): the pinned commit of upstream's source and upstream's own pnpm, cached by the
       # pin, so a later build fetches nothing. A build that fails leaves no client: the app ships on its present Chat view.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

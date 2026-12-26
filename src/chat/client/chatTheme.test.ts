@@ -5,8 +5,8 @@ import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, paletteL
 import { clientColours } from "./colours";
 
 /**
- * The colours T3's client is given (`clientColours`), in every palette, plain and under glass at its default and its least
- * opacity, read as the page reads them: every text T3 writes on each surface it draws holds 4.5:1.
+ * The colours the chat page is given (`clientColours`), in every palette, plain and under glass at its default and its least
+ * opacity, read as the page reads them: every text the page writes on each surface it draws holds 4.5:1.
  */
 const tokens = readSource("theme/tokens.css");
 const PALETTES = { calm: ':root[data-palette="calm"]', expressive: ':root, :root[data-palette="expressive"]' } as const;
@@ -31,7 +31,7 @@ const LOOKS = [
   { name: "glass, least opacity", look: { opacity: GLASS_OPACITY_MIN } },
 ];
 
-/** Text on surface, as T3 pairs its roles. */
+/** Text on surface, as the page pairs its roles. */
 const PAIRS: [string, string][] = [
   ...["canvas", "surface", "surface-raised", "surface-overlay", "chrome", "toolbar", "secondary", "muted", "accent-surface", "code-background", "message-surface"].flatMap((bg) => [
     ["text", bg] as [string, string],
@@ -61,7 +61,7 @@ const PAIRS: [string, string][] = [
   ]),
 ];
 
-describe("the colours of T3's client", () => {
+describe("the colours of the chat page", () => {
   for (const [palette, selector] of Object.entries(PALETTES))
     for (const { name, look } of LOOKS)
       it(`hold 4.5:1 for every text on every surface: ${palette}, ${name}`, () => {
@@ -74,11 +74,11 @@ describe("the colours of T3's client", () => {
           return other ? token(other[1]!) : value;
         };
         const colours = clientColours(token);
-        // T3's sidebar and header stand on the ground of the docked bar and rail round the page: one frame.
+        // The page's sidebar and header stand on the ground of the docked bar and rail round the page: one frame.
         for (const role of ["sidebar", "toolbar", "chrome"]) expect(colours[`--app-theme-${role}`]).toBe(token("--dp-page-solid"));
         const role = (r: string) => colours[`--app-theme-${r}`];
         const canvas = solid(role("canvas")!, "#000000");
-        // Every role T3 has is given, so none keeps T3's own theme.
+        // Every role the page has is given, so none keeps the page's own theme.
         expect(Object.keys(colours).filter((k) => k.startsWith("--app-theme-")).length).toBeGreaterThanOrEqual(52);
         for (const [ink, bg] of PAIRS) {
           const ground = solid(role(bg)!, canvas);

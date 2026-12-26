@@ -1,5 +1,5 @@
 /*
- * How the person set the Chat view's page up (T3's own settings: how it looks and behaves), kept by the app for the client.
+ * How the person set the Chat view's page up (the page's own settings: how it looks and behaves), kept by the app for the client.
  * The page keeps them in its storage, and it is a new origin at every start (`./layout.ts` says why its columns are kept
  * the same way): without this, every one went back to its default each time the app opened. A new address each time is
  * the safer of the two ways: whatever else a page left in its storage is gone with it.
@@ -8,7 +8,7 @@
  * theme (the app's own is laid over the page), nothing the app sets itself.
  */
 
-/** T3's settings of one browser (`ClientSettings`), those carried over. */
+/** The page's settings of one browser (`ClientSettings`), those carried over. */
 export const CARRIED_SETTINGS = [
   "appearanceContrast",
   "boringSidebarEnabled",
@@ -65,10 +65,10 @@ export const CARRIED_SETTINGS = [
   "wordWrap",
 ] as const;
 
-/** Where T3 keeps them, all in one. */
+/** Where the page keeps them, all in one. */
 export const T3_SETTINGS_KEY = "t3code:client-settings:v1";
 
-/** What T3 keeps under a key of its own: open or shut, on or off. */
+/** What the page keeps under a key of its own: open or shut, on or off. */
 const SWITCH_KEYS = [
   "t3code:typography-advanced",
   "t3code:sidebar:settled-expanded",
@@ -98,7 +98,7 @@ const fieldsOf = (value: unknown, names: readonly string[]): string | null => {
   return Object.keys(kept).length === 0 ? null : JSON.stringify(kept);
 };
 
-/** What is carried of `raw`, T3's text under `key`: only what is named above, or null for nothing. */
+/** What is carried of `raw`, the page's text under `key`: only what is named above, or null for nothing. */
 export function readSetting(key: unknown, raw: unknown): string | null {
   if (typeof key !== "string" || typeof raw !== "string" || raw.length > 4 * LONGEST) return null;
   if ((SWITCH_KEYS as readonly string[]).includes(key)) return raw === "true" || raw === "false" ? raw : null;
@@ -120,7 +120,7 @@ export function readSetting(key: unknown, raw: unknown): string | null {
   return kept !== null && kept.length <= LONGEST ? kept : null;
 }
 
-/** Those of `raw` that are carried, by T3's key: a page's, a storage's or an address's, read the same way. */
+/** Those of `raw` that are carried, by the page's key: a page's, a storage's or an address's, read the same way. */
 export function readSettings(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   return Object.fromEntries(

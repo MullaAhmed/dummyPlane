@@ -44,7 +44,7 @@ export function timeOf(at: string | undefined): string | null {
 export const CARD_TIME =
   "transition-opacity duration-(--dp-dur-fast) ease-(--dp-ease-out) in-data-[chat]:opacity-0 group-hover/said:opacity-100 group-focus-within/said:opacity-100 group-data-[under-pointer]/said:opacity-100 group-focus-visible/log:opacity-100";
 
-/** An agent's mark: its initial on its tint (`agentMark`), the same in the T3 client. "?" for one only said to be. */
+/** An agent's mark: its initial on its tint (`agentMark`), the same in the chat page. "?" for one only said to be. */
 export function AgentMark({ name }: { name: string | null }) {
   const marks = useContext(ChatMarks);
   const mark = name ? (marks[name] ?? agentMark(name)) : null;
@@ -61,7 +61,7 @@ export function AgentMark({ name }: { name: string | null }) {
 }
 
 /**
- * dummyPlane's own words: one small quiet line across the feed, as T3 draws its notices. `short`, when given, is the
+ * dummyPlane's own words: one small quiet line across the feed, as the page draws its notices. `short`, when given, is the
  * line written for the person ("dummyPlane stopped this turn"), the full words to the agent behind it; else the line is
  * the words' start. What does not fit opens on a press.
  */

@@ -1,5 +1,5 @@
 /*
- * dummyPlane's own, beyond T3 Code. The engine (t3 0.1.16) closes a chat's browser tabs when the chat is deleted, but not
+ * dummyPlane's own, beyond the chat engine. The engine (t3 0.1.16) closes a chat's browser tabs when the chat is deleted, but not
  * when it is archived: an archived chat's tab went on drawing its page, with nothing left to show it (a moving page,
  * measured: 2 to 3 cores until the app closed). Both reach the list of chats as the same news, `thread.removed`, so at
  * that news the chat's tabs are closed here; a deleted chat has none left, and the call finds nothing to close.

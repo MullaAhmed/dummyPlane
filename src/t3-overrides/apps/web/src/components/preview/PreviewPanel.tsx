@@ -1,8 +1,8 @@
 // dummyPlane override of apps/web/src/components/preview/PreviewPanel.tsx: while dummyPlane's own browser is on
-// (Windows, its switch on), the right panel keeps T3's place, width, resize edge and close button, and in place of T3's
+// (Windows, its switch on), the right panel keeps the page's place, width, resize edge and close button, and in place of the page's
 // browser (the engine's tab, streamed) holds an empty slot. The app lays its own browser over it, its tabs, address bar
 // and native view (src/chat/client/FramedBrowser.tsx), where the page says the slot is (t3/panelSlot.ts): one browser,
-// no engine tab loading behind it. Off, or outside the app: T3's own panel, as upstream.
+// no engine tab loading behind it. Off, or outside the app: the page's own panel, as upstream.
 import { type ComponentProps, useEffect, useRef, useSyncExternalStore } from "react";
 import { PreviewPanel as Upstream } from "t3-upstream:apps/web/src/components/preview/PreviewPanel.tsx";
 

@@ -10,7 +10,7 @@ fn main() {
     tauri_build::build()
 }
 
-/// The Chat view's client (T3 Code's, t3/README.md) must go with the app: without it, the app quietly shows its old
+/// The Chat view's client (the chat engine's, t3/README.md) must go with the app: without it, the app quietly shows its old
 /// Chat view. Only CI may build without one (`t3/build.mjs --optional`).
 fn chat_client_or_stop() {
     println!("cargo:rerun-if-changed=chat-client/index.html");

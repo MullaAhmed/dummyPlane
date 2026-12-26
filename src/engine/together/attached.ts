@@ -3,7 +3,7 @@
  * (`[Attached image "a.png" is saved at: ...]`, t3 0.1.16 attachmentPrompt.ts), the CLI keeps that text, and an import
  * gives it back with no files: the path would be shown as if the person had written it.
  *
- * Only an imported message is read so (`../reducer.ts`; for T3's page, `@/chat/client/bridge` answers it), and only lines at its very end, in the engine's exact words, that
+ * Only an imported message is read so (`../reducer.ts`; for the chat page, `@/chat/client/bridge` answers it), and only lines at its very end, in the engine's exact words, that
  * name a file of the engine's own attachments folder by its own naming. The path itself is never opened: the picture is
  * asked of the engine by its id, which it looks up in that folder alone.
  * - `files`: this app sent those words with files of those names (`./handed.ts`), so the lines are the engine's.

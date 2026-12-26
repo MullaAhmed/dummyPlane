@@ -10,7 +10,7 @@ const manifest = JSON.parse(read("t3/manifest.json")) as {
   patches: Record<string, { edits: [string, string][] }>;
 };
 
-describe("no report reaches T3's team", () => {
+describe("no report reaches upstream's team", () => {
   it("every feedback or telemetry method of the engine is refused, a new release's too", () => {
     const named = JSON.stringify(tags).match(/"[^"]*(feedback|telemetry\.|analytics|report(Bug|Issue))[^"]*"/gi) ?? [];
     expect(named).toContain('"agentFeedback.answerRequest"');

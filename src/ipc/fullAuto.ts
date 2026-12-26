@@ -2,7 +2,7 @@
  * Full auto's commands (src-tauri/src/commands/full_auto.rs). Its state is held by the running app alone and is off at
  * every start. Turning it on puts a native question of Rust's own before the person, which no page can answer: what
  * comes back is what they chose. Only the Settings row and the title bar's mark call these; no MCP tool, no page of
- * T3's client and nothing under src/mcp reaches them (`fullAuto.test.ts`).
+ * The chat page and nothing under src/mcp reaches them (`fullAuto.test.ts`).
  */
 import { call } from "./invoke";
 

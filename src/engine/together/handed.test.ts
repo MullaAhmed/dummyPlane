@@ -58,7 +58,7 @@ describe("the marks of what dummyPlane handed", () => {
 });
 
 describe("who reads the marks", () => {
-  /** Every source file of the app and of the T3 page's bridge, by its path from the repo. */
+  /** Every source file of the app and of the chat page's bridge, by its path from the repo. */
   const sources = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
       const at = path.join(dir, entry.name);
@@ -68,11 +68,11 @@ describe("who reads the marks", () => {
   const using = (pattern: RegExp) => [...sources("src"), ...sources("t3").filter((file) => !file.startsWith("t3/.cache") && !file.startsWith("t3/vendor"))].filter((file) => pattern.test(readFileSync(file, "utf8"))).sort();
 
   it("is only who shows a message: never the guard, the gate, held messages or the board", () => {
-    // What dummyPlane handed, read: the sender's reading, and the answer to the T3 page's question.
+    // What dummyPlane handed, read: the sender's reading, and the answer to the chat page's question.
     expect(using(/\bhandedAs\b/)).toEqual(["src/chat/client/bridge.ts", "src/engine/together/handed.ts", "src/engine/together/sender.ts"]);
     // What went with a message, read: the import's reading of its files alone.
     expect(using(/\bsentWithFiles\b/)).toEqual(["src/engine/together/attached.ts", "src/engine/together/handed.ts"]);
-    // Who sent a message, read: the feed, the queue list, the marks the app sends the T3 page, that page's bridge, and a chat's card in a browser: all only draw it.
+    // Who sent a message, read: the feed, the queue list, the marks the app sends the chat page, that page's bridge, and a chat's card in a browser: all only draw it.
     expect(using(/\b(?:whoSent|senderOf)\b/)).toEqual(["src/chat/ChatFeed.tsx", "src/chat/QueueList.tsx", "src/chat/client/bridge.ts", "src/engine/together/sender.ts", "src/leader/docs.ts", "t3/bridge.ts", "t3/vite.config.ts"]);
   });
 });

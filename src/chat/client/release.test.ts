@@ -64,14 +64,14 @@ it("stops listening when it is unhooked", () => {
   expect(released(posted)).toEqual([]);
 });
 
-it("keeps the width the page says it saved for one of T3's columns, and no other", async () => {
+it("keeps the width the page says it saved for one of the page's columns, and no other", async () => {
   const { splitStore } = await import("@/lib/split");
   splitStore.setState({ sizes: {}, dragging: null });
   const { iframe } = frame();
   off = connectClient(iframe, PAGE, "env");
   fromPage(iframe, { ready: true });
   fromPage(iframe, { layout: { key: "chat_thread_sidebar_width", width: 412 } });
-  // Not a column of T3's, not a width, out of range: nothing is kept for them.
+  // Not a column of the page's, not a width, out of range: nothing is kept for them.
   fromPage(iframe, { layout: { key: "t3code:settings", width: 300 } });
   fromPage(iframe, { layout: { key: "t3code:preview-panel-width", width: "wide" } });
   fromPage(iframe, { layout: { key: "t3code:diff-file-tree-width", width: 99999 } });
@@ -82,7 +82,7 @@ it("keeps the width the page says it saved for one of T3's columns, and no other
   splitStore.setState({ sizes: {}, dragging: null });
 });
 
-it("opens the next page with the widths kept for T3's columns, in its address, and with none when none is kept", async () => {
+it("opens the next page with the widths kept for the page's columns, in its address, and with none when none is kept", async () => {
   const { splitStore } = await import("@/lib/split");
   const { pageOf } = await import("./ChatClientWorkspace");
   const { layoutOf } = await import("./layout");
@@ -92,7 +92,7 @@ it("opens the next page with the widths kept for T3's columns, in its address, a
   const url = new URL(pageOf("http://dp-1.localhost:5555/?dpk=s", "env", "thread-1"));
   expect(url.pathname).toBe("/env/thread-1");
   expect(url.search).toBe("?dpk=s");
-  // Only T3's columns travel to the page: not the app's own sizes.
+  // Only the page's columns travel to the page: not the app's own sizes.
   expect(layoutOf(url.hash)).toEqual({ chat_thread_sidebar_width: 412, "t3code:preview-panel-width": 600 });
   splitStore.setState({ sizes: {}, dragging: null });
 });

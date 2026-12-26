@@ -27,7 +27,7 @@
     }
   },
   "include": ["src", ".storybook"],
-  // T3 Code's modules we swap in its build (t3/vite.config.ts): checked against its own types there, not ours.
+  // Upstream's modules we swap in its build (t3/vite.config.ts): checked against its own types there, not ours.
   "exclude": ["src/t3-overrides"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

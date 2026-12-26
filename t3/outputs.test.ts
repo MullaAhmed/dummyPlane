@@ -53,7 +53,7 @@ describe("where outputs stand in the app's own frame", () => {
       ["a", `${PLACE}one`],
       ["c", `${PLACE}two`],
     ]);
-    // Nothing moved: the same map, so T3 reads nothing again.
+    // Nothing moved: the same map, so the page reads nothing again.
     expect(outputs.placesIn("t", [...rows, other("s")])).toBe(places);
     await tick();
     expect(tell).toHaveBeenCalledOnce();

@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 const keep = (win: ReturnType<typeof page>) => keepColumns(win as unknown as Window, (message) => told.push(message));
 
-it("writes the widths of the last run into the storage before T3 reads it, and takes them out of the address", () => {
+it("writes the widths of the last run into the storage before the page reads it, and takes them out of the address", () => {
   const win = page(`/env/thread?x=1${layoutHash({ chat_thread_sidebar_width: 356, "t3code:preview-panel-width": 600 })}`);
   keep(win);
   expect(win.localStorage.getItem("chat_thread_sidebar_width")).toBe("356");
@@ -66,7 +66,7 @@ it("carries the folded groups over a start, and tells the app each change", () =
   expect(told).toEqual([{ folds: ["active:group-1"] }, { folds: [] }]);
 });
 
-it("keeps T3's sidebar hidden over a start, and tells the app each change", () => {
+it("keeps the page's sidebar hidden over a start, and tells the app each change", () => {
   const win = page(`/env/thread${layoutHash({}, [], true)}`);
   keep(win);
   expect(win.localStorage.getItem(T3_SIDEBAR_KEY)).toBe("false");
@@ -89,11 +89,11 @@ it("carries the page's own settings over a start, and tells the app each it may 
   win.localStorage.setItem("t3code:client-settings:v1", '{"chatWidth":"full","voiceMicrophone":"desk"}');
   win.localStorage.setItem("t3code:composer-drafts:v1", '{"draft":"mine"}');
   expect(told).toEqual([{ setting: { key: "t3code:client-settings:v1", value: '{"chatWidth":"full"}' } }]);
-  // T3's own write stays whole.
+  // The page's own write stays whole.
   expect(win.localStorage.getItem("t3code:client-settings:v1")).toContain("voiceMicrophone");
 });
 
-it("seeds nothing it should not: a width of no column of T3's, or no width", () => {
+it("seeds nothing it should not: a width of no column of the page's, or no width", () => {
   const win = page(`/env/thread#dp-layout=${encodeURIComponent(JSON.stringify({ "t3code:settings": 300, chat_thread_sidebar_width: "wide" }))}`);
   keep(win);
   expect(win.localStorage.length).toBe(0);
@@ -105,7 +105,7 @@ it("leaves an address that is not its own alone", () => {
   expect(win.location.hash).toBe("#section");
 });
 
-it("tells the app each width T3 saves, after T3's own write, and nothing else T3 saves", () => {
+it("tells the app each width the page saves, after the page's own write, and nothing else the page saves", () => {
   const win = page("/env/thread");
   keep(win);
   win.localStorage.setItem("chat_thread_sidebar_width", "412");
@@ -115,6 +115,6 @@ it("tells the app each width T3 saves, after T3's own write, and nothing else T3
   win.localStorage.setItem("chat_thread_sidebar_width", "not a width");
   win.sessionStorage.setItem("chat_thread_sidebar_width", "300");
   expect(told).toEqual([{ layout: { key: "chat_thread_sidebar_width", width: 412 } }, { layout: { key: "t3code:preview-panel-width", width: 540 } }]);
-  // The write itself is T3's: even what is not told is kept.
+  // The write itself is the page's: even what is not told is kept.
   expect(win.localStorage.getItem("t3code:settings")).toBe('{"theme":"dark"}');
 });

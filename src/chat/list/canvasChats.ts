@@ -9,7 +9,7 @@ import { rowOfNode } from "./terminalRows";
 /**
  * The card of each chat that has one on a canvas of the open project, by the chat's id in the engine; and those whose
  * thread was never launched, which the engine does not know yet. The canvas and the Chat view are two views of the same
- * agents: this is the one list both read (the own list, `./useChatList.ts`, and T3's client, `../client/bridge.ts`). A
+ * agents: this is the one list both read (the own list, `./useChatList.ts`, and the chat page, `../client/bridge.ts`). A
  * chat whose card was closed is in neither; its conversation stays in the engine, to be opened again.
  */
 export function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClosed: (id: string) => boolean, workspaces: readonly Workspace[]): { cards: Record<string, ChatCardFacts>; unlaunched: ReadonlySet<string> } {

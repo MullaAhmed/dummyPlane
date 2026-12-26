@@ -32,7 +32,7 @@ pub const FLAG: &str = "--background";
 /// How long the page has to answer a Quit before the app ends without it: hidden, nobody sees that it hangs.
 const PAGE_ANSWERS: Duration = Duration::from_secs(10);
 
-/// What WebView2 is started with: wry's own arguments, and a hidden page's timers left as they are, as T3 Code has its
+/// What WebView2 is started with: wry's own arguments, and a hidden page's timers left as they are, as upstream's desktop app has its
 /// window (`backgroundThrottling: false`). Without them they ran once a minute from 90 s after the window was hidden,
 /// and the missions, the loops and the alerts run on them (`check`). The main window and the widget share one WebView2,
 /// which refuses a second one with other arguments: both take these.

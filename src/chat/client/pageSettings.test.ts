@@ -6,7 +6,7 @@ import { CARRIED_SETTINGS, keepSetting, keptSettings, readSetting, readSettings,
 
 beforeEach(() => localStorage.clear());
 
-it("keeps the settings it names, and drops every other T3 writes beside them", () => {
+it("keeps the settings it names, and drops every other the page writes beside them", () => {
   const raw = JSON.stringify({ chatWidth: "wide", sendShortcut: "mod-enter", browserCustomSearchUrl: "https://example.com/?q=", voiceMicrophones: [{ label: "Desk" }], onboardingCompletedAt: "2026-01-01" });
   expect(JSON.parse(readSetting(T3_SETTINGS_KEY, raw)!)).toEqual({ chatWidth: "wide", sendShortcut: "mod-enter" });
 });
@@ -27,7 +27,7 @@ it("keeps nothing secret or written by the person: no draft, history, consent, t
     expect(readSetting(key, "true")).toBeNull();
 });
 
-it("reads a switch, a list of links and the Usage page's choices as T3 writes them, and nothing else", () => {
+it("reads a switch, a list of links and the Usage page's choices as the page writes them, and nothing else", () => {
   expect(readSetting("t3code.renderMarkdown", "false")).toBe("false");
   expect(readSetting("t3code.renderMarkdown", '{"a":1}')).toBeNull();
   expect(readSetting("t3code.hiddenNavigationEntries", '["usage","pull-requests"]')).toBe('["usage","pull-requests"]');
@@ -57,7 +57,7 @@ it("reads no harm from an address of anyone's making", () => {
   expect(readSettings("text")).toEqual({});
 });
 
-it("names settings T3 has, at the version it is built from", () => {
+it("names settings the page has, at the version it is built from", () => {
   let source: string;
   try {
     source = readFileSync("vendor/t3code/packages/contracts/src/settings.ts", "utf8");

@@ -1,4 +1,4 @@
-//! The engine: the official T3 Code program (`t3`, MIT), run hidden in the background so dummyPlane can show its
+//! The engine: the official upstream program (`t3`, MIT), run hidden in the background so dummyPlane can show its
 //! Claude chats on the canvas. The user only ever sees dummyPlane: in text, "the engine".
 //!
 //! `EngineState::start` runs it once (a later call answers the same facts while it lives), inside a job that ends it
@@ -892,7 +892,7 @@ fn is_session_var(name: &OsStr) -> bool {
     name == "CLAUDECODE" || name.starts_with("CLAUDE_CODE_") || name.starts_with("DUMMYPLANE_")
 }
 
-/// The engine's name for itself (`T3CODE_ENVIRONMENT_LABEL`, t3 0.1.16): T3's client says it where it would name the
+/// The engine's name for itself (`T3CODE_ENVIRONMENT_LABEL`, t3 0.1.16): the chat page says it where it would name the
 /// machine (its reconnect banner, a thread's run context), so it never shows the PC's name. A label only: the
 /// environment's id, which links and routes use, is its own.
 pub const ENVIRONMENT_LABEL: &str = "dummyPlane";
@@ -1174,7 +1174,7 @@ mod tests {
         }
     }
 
-    /// T3's `record` sends nothing with these: no usage data, and no feedback report.
+    /// The engine's `record` sends nothing with these: no usage data, and no feedback report.
     #[test]
     fn the_engine_runs_with_its_telemetry_off() {
         let mut command = Command::new("engine");
@@ -2034,7 +2034,7 @@ mod tests {
         assert_eq!(starts(dir.path()), tried);
     }
 
-    /// T3's own case is for macOS and Linux, where a process outlives the one that started it: ours is not held there.
+    /// Upstream's own case is for macOS and Linux, where a process outlives the one that started it: ours is not held there.
     #[cfg(windows)]
     #[test]
     fn an_app_that_dies_takes_its_engine_with_it() {

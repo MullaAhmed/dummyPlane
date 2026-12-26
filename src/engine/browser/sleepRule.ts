@@ -1,5 +1,5 @@
 /*
- * dummyPlane's own, beyond T3 Code. The engine's browser draws every page in software (t3 0.1.16 starts it with
+ * dummyPlane's own, beyond the chat engine. The engine's browser draws every page in software (t3 0.1.16 starts it with
  * --disable-gpu), and it has no way to freeze a page: a moving page costs several cores whether anyone looks at it or
  * not. Measured with a WebGL page: 4 to 5 cores watched, paused or unwatched, none once its tab is closed.
  *
@@ -8,7 +8,7 @@
  * What the page held (typed text, scroll, history) is lost, so a page the person typed into stays awake, and so does
  * a still page, which costs nothing, and a tab an agent opened or was driving: it may be working there.
  *
- * The rule alone, with no tie to the app's engine link: the Chat view's client (T3's) sleeps its tabs by it too.
+ * The rule alone, with no tie to the app's engine link: the Chat view's client (the page's) sleeps its tabs by it too.
  */
 import type { ViewportSetting } from "./devices";
 

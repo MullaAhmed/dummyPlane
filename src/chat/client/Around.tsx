@@ -15,7 +15,7 @@ import { clientTiedStore, onAroundPress, tellClient } from "./bridge";
 const MOST_ASKED = 160;
 
 /**
- * What the canvas shows around the agent of the thread on the page's screen, said to the page: T3's own header draws it
+ * What the canvas shows around the agent of the thread on the page's screen, said to the page: the page's own header draws it
  * before its panel toggles, as its own toggles (the PanelLayoutControls.tsx patch, `t3/bridge.ts`), so the app draws no
  * bar of its own over the page. Where its work stands, its notes and boards (a press opens the app's panel beside the
  * page, `../side/ChatSide.tsx`), the way to its card, and another agent that waits for the person. Draws nothing itself.

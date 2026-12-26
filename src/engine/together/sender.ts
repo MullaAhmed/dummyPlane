@@ -1,10 +1,10 @@
 /**
  * Who a message of a chat came from: the person, another agent, or dummyPlane itself. One reading for the canvas card's
- * feed and for T3's own Chat view (`t3/bridge.ts`, built from this file).
+ * feed and for the page's own Chat view (`t3/bridge.ts`, built from this file).
  *
  * Words alone never decide it: anyone can type "[dummyPlane] Message from ...". What decides is a mark only dummyPlane
  * writes. Live, the engine keeps where each message was sent from (`creationSource`, `../reducer.ts`): "mcp" for the
- * app's lines alone (`by`), the T3 page being held to "web" by the gate. Read back from a saved session the engine knows
+ * app's lines alone (`by`), the chat page being held to "web" by the gate. Read back from a saved session the engine knows
  * nothing of it (`origin` "unknown"), and the app's own marks of what it handed answer (`./handed.ts`). A message with
  * neither mark that opens as the app's lines do is said to be "claimed": it says it is from an agent, nobody checked.
  *
@@ -62,7 +62,7 @@ function split(text: string): { note: string | null; rest: string } {
 }
 
 /**
- * Who sent `message`. `handed`: what the app marked of its words, when the caller knows it already (the T3 page asks the
+ * Who sent `message`. `handed`: what the app marked of its words, when the caller knows it already (the chat page asks the
  * app); else it is looked up here, only for a message whose sender the engine does not know, or that opens with a note.
  */
 export function whoSent({ text, by, origin }: Pick<ChatMessage, "text" | "by" | "origin">, handed?: Handed | null): Who {

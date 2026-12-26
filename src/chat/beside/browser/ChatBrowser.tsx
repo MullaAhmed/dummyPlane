@@ -111,7 +111,7 @@ export function ChatBrowser({
   zoom?: number;
   /** Stands in the bars' place, over the last picture: a node too far to read names its page there. */
   cover?: ReactNode;
-  /** Something the app cannot see lies over the page (T3's menus, in the framed client): its picture shows. */
+  /** Something the app cannot see lies over the page (the page's menus, in the framed client): its picture shows. */
   covered?: boolean;
   /** The tab on screen, for a frame that names it. */
   onTab?: (tab: BrowserTab | null) => void;

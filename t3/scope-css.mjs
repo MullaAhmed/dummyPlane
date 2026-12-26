@@ -1,7 +1,7 @@
-// The stylesheet of the outputs drawn in the Chat view's page (src/outputPage), made to reach nothing but them. T3's page has
+// The stylesheet of the outputs drawn in the Chat view's page (src/outputPage), made to reach nothing but them. The chat page has
 // Tailwind too, with the same class names, layers and animations on other tokens: ours would restyle its page, and its page ours.
 // - every rule holds under `.dp-outputs` alone, at the weight it had (`:where`); what our sheet says of the root element is said of `.dp-outputs`;
-// - all of it stands in one layer, `dp-page-outputs`, declared after T3's own (the page loads it last): ours wins inside `.dp-outputs`;
+// - all of it stands in one layer, `dp-page-outputs`, declared after upstream's own (the page loads it last): ours wins inside `.dp-outputs`;
 // - animations have names of their own. Fonts and registered properties are the document's, as CSS has it.
 import { createRequire } from "node:module";
 

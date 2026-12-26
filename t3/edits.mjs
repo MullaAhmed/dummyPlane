@@ -1,4 +1,4 @@
-// Our patches on T3's files are edits: [find, replace] pairs, each find present exactly once in the upstream file.
+// Our patches on upstream's files are edits: [find, replace] pairs, each find present exactly once in the upstream file.
 // The build applies them as it reads a module (t3/vite.config.ts); an update re-applies them on the new release's
 // file (t3/update/merge.mjs `reapplyEdits`). One rule for both.
 

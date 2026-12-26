@@ -88,7 +88,7 @@ export const chatMessages = defineMessages({
     you: "You",
   },
   agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent" },
-  /** T3's client: what its search says of a chat whose card was closed (opening it brings the card back). */
+  /** The chat page: what its search says of a chat whose card was closed (opening it brings the card back). */
   client: {
     closed: "Closed",
     /** An MCP server's sign-in, pressed in the full view: done in the terminal, where Claude signs in to its servers. */
@@ -271,7 +271,7 @@ export const chatMessages = defineMessages({
     notSignedIn: (cli: string) => ({ title: `${cli} is not signed in`, next: "Press Terminal on this card, type /login there, then send your message again" }),
     details: "Details",
   },
-  /** A build made without T3's client (scripts/build-test-app.mjs makes it, or t3/build.mjs alone). */
+  /** A build made without the chat page (scripts/build-test-app.mjs makes it, or t3/build.mjs alone). */
   clientMissing: {
     title: "This build has no full Chat view",
     next: "The older one is shown. Build again with node scripts/build-test-app.mjs",

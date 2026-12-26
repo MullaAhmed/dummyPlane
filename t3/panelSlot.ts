@@ -1,9 +1,9 @@
-// The built-in browser's slot in T3's right panel (Windows, the app's switch on): the PreviewPanel override
-// (src/t3-overrides) renders an empty box in place of T3's browser, and this tells the app where it is, whether it is
-// shown and whether something of T3's lies over it. The app checks each of these wishes and lays its own browser there
+// The built-in browser's slot in the page's right panel (Windows, the app's switch on): the PreviewPanel override
+// (src/t3-overrides) renders an empty box in place of the page's browser, and this tells the app where it is, whether it is
+// shown and whether something of the page's lies over it. The app checks each of these wishes and lays its own browser there
 // (src/chat/client/framedBrowserStore.ts). The page never reaches the browser itself.
 
-/** What of T3's can lie over the panel: menus, popovers, selects, dialogs and their backdrops, tooltips, the command menu, toasts. */
+/** What of the page's can lie over the panel: menus, popovers, selects, dialogs and their backdrops, tooltips, the command menu, toasts. */
 export const OVER_SLOT = [
   '[data-slot$="-popup"]',
   '[data-slot$="-positioner"]',
@@ -26,7 +26,7 @@ export interface Box {
 
 const meets = (a: Box, b: DOMRect | Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/** Something of T3's that is drawn over the slot (not the slot itself, nor what holds it). */
+/** Something of the page's that is drawn over the slot (not the slot itself, nor what holds it). */
 export function coveredAt(doc: Document, slot: Element, box: Box): boolean {
   for (const over of doc.querySelectorAll(OVER_SLOT)) {
     if (over === slot || slot.contains(over) || over.contains(slot)) continue;
@@ -38,7 +38,7 @@ export function coveredAt(doc: Document, slot: Element, box: Box): boolean {
 
 export type Tell = (message: Record<string, unknown>) => void;
 
-/** How often the slot is looked at, besides its own resizes and T3's pop-ups coming and going. */
+/** How often the slot is looked at, besides its own resizes and the page's pop-ups coming and going. */
 export const LOOK_MS = 100;
 
 /**

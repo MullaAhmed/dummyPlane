@@ -155,7 +155,7 @@ describe("a closed chat opened from the client's search", () => {
   let off = () => {};
   afterEach(() => off());
 
-  it("comes back to the canvas, and nothing is placed for T3's own sub-agents or a chat with a card", async () => {
+  it("comes back to the canvas, and nothing is placed for the page's own sub-agents or a chat with a card", async () => {
     workspacesStore.setState({ projectId: "p", activeId: "w", workspaces: [{ id: "w", kind: "canvas", name: "w" } as unknown as Workspace] });
     nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: { title: "", name: "boss", agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: "boss", model: "m" } } } as NodeRecord } });
     engine.chats = { closed: { inside: false }, inner: { inside: true }, boss: { inside: false } };
@@ -255,7 +255,7 @@ describe("what a chat waits on, said once", () => {
     return (agentsMessage().agents[0] as { waiting?: string }).waiting;
   };
 
-  it("leaves an approval to T3's own card, and says what dummyPlane alone asks", () => {
+  it("leaves an approval to the page's own card, and says what dummyPlane alone asks", () => {
     nodesStore.setState({ nodes: { a: card } });
     chatStore.setState({ chats: { a: asks } } as never);
     const line = waitingLine(asks);

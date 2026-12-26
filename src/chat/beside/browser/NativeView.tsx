@@ -38,7 +38,7 @@ interface Props {
   place: "pane" | "node";
   /** The pane or node is in sight and the window shown. */
   visible: boolean;
-  /** Something the app cannot see lies over the view (T3's menus in the framed client): the picture shows. */
+  /** Something the app cannot see lies over the view (the page's menus in the framed client): the picture shows. */
   covered?: boolean;
   /** The chat's name and its project's, said with a page's sign-in request. */
   chat?: string;

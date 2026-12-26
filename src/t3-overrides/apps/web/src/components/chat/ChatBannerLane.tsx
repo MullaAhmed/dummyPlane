@@ -1,10 +1,10 @@
-// dummyPlane override of apps/web/src/components/chat/ChatBannerLane.tsx: T3's own banners, then dummyPlane's slot for
+// dummyPlane override of apps/web/src/components/chat/ChatBannerLane.tsx: the page's own banners, then dummyPlane's slot for
 // what the person must see in the thread itself: what waits on them in dummyPlane (the Library's question, a setup to
 // approve), and that a thread an agent in terminal view writes is read only (its composer off, and Back to chat view for
 // a chat in terminal view). With neither there is no slot: who the agent is, its state, its work and Show on canvas stand
 // in the app's own bar over the page (src/chat/side/SideBar.tsx).
 // Here too, as they belong to the thread: the card of a question its last reply ends on (`DpAskedCard`, which the
-// ChatComposer.tsx patch places over the field), and the end of T3's error banner once what it said is over (`useErrorOver`).
+// ChatComposer.tsx patch places over the field), and the end of the page's error banner once what it said is over (`useErrorOver`).
 // What it shows comes from the app over the bridge (t3/bridge.ts). The slot stays: it stands in the banner lane's own
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
@@ -58,7 +58,7 @@ const zero = () => 0;
 
 /**
  * An agent's output where it was shown (the TimelineAssistantRows.tsx patch): an empty element the bridge puts it in
- * (`t3/outputs.ts`), which T3 draws nothing into.
+ * (`t3/outputs.ts`), which the page draws nothing into.
  */
 export function DpOutput({ place, title }: { place: string; title: string }) {
   const at = useRef<HTMLDivElement>(null);
@@ -71,7 +71,7 @@ const RESERVE = "--dp-slot-reserve";
 if (typeof document !== "undefined" && !document.getElementById("dp-slot-reserve")) {
   const style = document.createElement("style");
   style.id = "dp-slot-reserve";
-  // T3's lane stands in ours, above the slot: each at the top by itself, the slot lay over T3's error and its close button.
+  // The page's lane stands in ours, above the slot: each at the top by itself, the slot lay over the page's error and its close button.
   style.textContent = `[data-chat-canvas] .messages-timeline-scroll { padding-top: var(${RESERVE}, 0px); } [data-dp-lane] > .chat-banner-lane { position: static; }`;
   document.head.append(style);
 }
@@ -106,7 +106,7 @@ function useComposerOff(off: boolean) {
     const hold = () => document.querySelectorAll<HTMLElement>(COMPOSER).forEach((form) => (form.inert = true));
     root.classList.add("dp-composer-off");
     hold();
-    // T3 draws its composer again as the thread changes: each new one is held too.
+    // The page draws its composer again as the thread changes: each new one is held too.
     const observer = new MutationObserver(hold);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => {
@@ -227,7 +227,7 @@ function AskedCard({ asked: { ask, words, failed }, threadRef, answer }: { asked
   );
 }
 
-/** T3 keeps a refused command's words until they are closed: they go once the thread went on, as on the canvas card. */
+/** The page keeps a refused command's words until they are closed: they go once the thread went on, as on the canvas card. */
 function useErrorOver({ environmentId, threadId, setThreadError }: Pick<ComponentProps<typeof Upstream>, "environmentId" | "threadId" | "setThreadError">) {
   const shell = useQuietThreadShell(scopeThreadRef(environmentId, threadId));
   const run = shell?.runtime?.activeRunId ?? null;
@@ -239,7 +239,7 @@ function useErrorOver({ environmentId, threadId, setThreadError }: Pick<Componen
     const now = { threadId, run, approval, question };
     before.current = now;
     if (was && bridge()?.errorOver?.(was, now)) setThreadError(threadId, null);
-    // T3 makes its setter anew at each draw: the one of the draw the thread moved in is the one to call.
+    // The page makes its setter anew at each draw: the one of the draw the thread moved in is the one to call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadId, run, approval, question]);
 }
@@ -247,9 +247,9 @@ function useErrorOver({ environmentId, threadId, setThreadError }: Pick<Componen
 // ---------------------------------------------------------------------------------------------------------------------
 // Sleeping tabs. The engine's browser cannot freeze a page: a moving page costs its cores watched or not, none once its
 // tab is closed. So a tab the person opened, left out of sight on a moving page for a while, sleeps by the app's own
-// rule (`dp:sleep`, src/engine/browser/sleepRule.ts): closed in the engine as T3 closes a tab (`closePreviewSession`,
-// which keeps it in T3's closed views too), and kept in the tab strip with a sleeping mark; pressed, it opens again as
-// T3 reopens a closed tab (`reopenClosedView`: the same address, size, profile, zoom and colours), back in its place.
+// rule (`dp:sleep`, src/engine/browser/sleepRule.ts): closed in the engine as the page closes a tab (`closePreviewSession`,
+// which keeps it in the page's closed views too), and kept in the tab strip with a sleeping mark; pressed, it opens again as
+// The page reopens a closed tab (`reopenClosedView`: the same address, size, profile, zoom and colours), back in its place.
 // Never a still page, one typed into, nor one an agent drives or opened; when that cannot be told (the stream never
 // said who holds the tab), it does not sleep. The surface (`ServerBrowserSurface.tsx`, a
 // patch) tells what it sees through `useDpSleep`, `dpSleepFrame` and `dpSleepInput`.

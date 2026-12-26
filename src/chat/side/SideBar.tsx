@@ -25,8 +25,8 @@ const BUTTON =
 
 /**
  * A line over the conversation, never on it: where the agent's work stands, and the way to what the canvas shows around
- * it (`./ChatSide.tsx`). The same over T3's client and over the app's own chat. Opaque, as T3's page under it is. `agent`:
- * over T3's client it says first who the agent is, as the app's own chat does in its head.
+ * it (`./ChatSide.tsx`). The same over the chat page and over the app's own chat. Opaque, as the chat page under it is. `agent`:
+ * over the chat page it says first who the agent is, as the app's own chat does in its head.
  */
 export function SideBar({ nodeId, side, agent = false }: { nodeId: string | null; side: Side; agent?: boolean }) {
   const t = useMessages(chatSideMessages);

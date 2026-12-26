@@ -5,7 +5,7 @@ const key = (threadId: string) => `env\u0000${threadId}`;
 const listed: Listed = { threads: new Set(["boss", "quill"]), sessions: new Set(["s-1"]), parents: new Map([["quill", "boss"]]) };
 
 describe("the client's lists show the canvas's agents alone", () => {
-  it("hides every thread with no card, and keeps T3's own hidden tasks hidden", () => {
+  it("hides every thread with no card, and keeps the page's own hidden tasks hidden", () => {
     const hidden = offCanvas(new Set([key("task")]), listed);
     expect(hidden.size).toBeGreaterThan(0);
     expect(hidden.has(key("boss"))).toBe(false);
@@ -20,7 +20,7 @@ describe("the client's lists show the canvas's agents alone", () => {
     expect(isListed(listed, "import:claudeAgent:s-2")).toBe(false);
   });
 
-  it("hides nothing more than T3 does until the app said what is on the canvas", () => {
+  it("hides nothing more than the page does until the app said what is on the canvas", () => {
     const delegated = new Set([key("task")]);
     expect(offCanvas(delegated, null)).toBe(delegated);
   });

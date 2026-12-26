@@ -1,7 +1,7 @@
 /*
- * The built-in browser in the Chat view's client (Windows): T3's right panel keeps its place, width and close button,
- * and in place of T3's browser the page shows an empty slot (the PreviewPanel override, src/t3-overrides). The page says
- * where that slot is, whether it is shown and whether something of T3's lies over it (a menu, a dialog, a tooltip, the
+ * The built-in browser in the Chat view's client (Windows): the page's right panel keeps its place, width and close button,
+ * and in place of the page's browser the page shows an empty slot (the PreviewPanel override, src/t3-overrides). The page says
+ * where that slot is, whether it is shown and whether something of the page's lies over it (a menu, a dialog, a tooltip, the
  * command menu, a toast); the app lays its own browser there (`./FramedBrowser.tsx`). What the page says is a wish,
  * checked here like any other: the thread must be the one the frame shows, the rectangle is clipped to the frame, and a
  * flood is cut off (the place stays for a second, then its last wish). The page reaches none of the browser's commands. Design:
@@ -21,7 +21,7 @@ export interface PanelWish {
   threadId: string;
   rect: PanelRect;
   visible: boolean;
-  /** Something of T3's is over the slot: the picture shows, not the live page. */
+  /** Something of the page's is over the slot: the picture shows, not the live page. */
   covered: boolean;
 }
 

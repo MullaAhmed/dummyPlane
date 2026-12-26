@@ -1,8 +1,8 @@
-// No link of dummyPlane's client leads to T3's sites (the user, 2026-12-26: a copy gave an app.t3.codes link). One list
+// No link of dummyPlane's client leads to upstream's sites (the user, 2026-12-26: a copy gave an app.t3.codes link). One list
 // for the build, which rewrites what is left in the built chunks (t3/vite.config.ts), and the scan, which fails on any
 // other (t3/brand-check.mjs). A link that opened something is dealt with where it is shown: src/t3-overrides, patches.
 
-/** dummyPlane's own form of T3's hosted app: `dummyplane://open/threads/<environment>/<thread>` (src/links/t3Link.ts). */
+/** dummyPlane's own form of upstream's hosted app: `dummyplane://open/threads/<environment>/<thread>` (src/links/t3Link.ts). */
 export const OWN_APP = "dummyplane://open";
 const REPO = "https://github.com/MullaAhmed/dummyPlane";
 
@@ -12,7 +12,7 @@ export const LINKS = [
   // The page shown when the client fails to start.
   [/https:\/\/github\.com\/pingdotgg\/t3code\/issues\/new/g, `${REPO}/issues/new`],
   [/https:\/\/t3\.codes\/download/g, `${REPO}/releases/latest`],
-  // Screens that never open here (T3 Connect, onboarding): in the bundle all the same.
+  // Screens that never open here (upstream Connect, onboarding): in the bundle all the same.
   [/https:\/\/t3\.chat\/settings\/subscription/g, "about:blank"],
   [/https:\/\/t3\.codes\/privacy-policy/g, "about:blank"],
   [/https:\/\/github\.com\/pingdotgg\/t3code\/blob\/main\/docs\/user\/t3-connect-troubleshooting\.md/g, "about:blank"],

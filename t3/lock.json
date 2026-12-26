@@ -1,5 +1,5 @@
 {
-  "comment": "One pin for the engine and the Chat view's client: both come from this T3 Code release, never one without the other (the wire protocol changes between versions). t3/update.mjs rewrites it; src-tauri/engine.json must match its engine block (t3/lock.test.ts).",
+  "comment": "One pin for the engine and the Chat view's client: both come from this upstream release, never one without the other (the wire protocol changes between versions). t3/update.mjs rewrites it; src-tauri/engine.json must match its engine block (t3/lock.test.ts).",
   "version": "0.1.16",
   "tag": "v0.1.16",
   "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff",
@@ -55,7 +55,7 @@
   },
   "pnpm": {
     "version": "12.26.0",
-    "comment": "T3's pnpm (its packageManager), its native binary by sha256 per platform: from @pnpm/exe.<platform>@12.26.0 on the npm registry. build.mjs runs no other.",
+    "comment": "upstream's pnpm (its packageManager), its native binary by sha256 per platform: from @pnpm/exe.<platform>@12.26.0 on the npm registry. build.mjs runs no other.",
     "sha256": {
       "win32-x64": "a121fbe80676cc0c336895792a7a5903c97ad5721bdef048821966552c3282b9",
       "win32-arm64": "0097af61b70d88e2eef3c2f67268d132a0d8ece0e7ec23fa04bf786d01cf04c2",

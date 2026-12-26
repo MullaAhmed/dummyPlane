@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Ctrl+B puts the Chat view's list away and back, as T3's client has it for its sidebar: heard wherever the keyboard is
- * in the view (T3's own page hears its own), never in a terminal or an editor, whose key it is.
+ * Ctrl+B puts the Chat view's list away and back, as the chat page has it for its sidebar: heard wherever the keyboard is
+ * in the view (the chat page hears its own), never in a terminal or an editor, whose key it is.
  */
 export function useListKey(toggle: () => void) {
   const now = useRef(toggle);

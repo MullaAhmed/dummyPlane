@@ -1,4 +1,4 @@
-// The engine's protocol as T3's contracts package declares it, read from source text (never run), and the
+// The engine's protocol as upstream's contracts package declares it, read from source text (never run), and the
 // difference between two releases: RPC methods, dispatchCommand types, orchestration events, settings keys and
 // auth scopes, each with a signature that changes when its schema or anything it uses changes.
 //

@@ -1,6 +1,6 @@
 //! The commands of Full auto (`agents::full_auto`). Turning it on takes the person's click in the app's main window and
 //! then their yes in a native dialog of Rust's own, which no page can answer: a script that reached this command would
-//! only put the question before them. Turning it off takes nothing. No MCP tool, hook or page of T3's client leads here.
+//! only put the question before them. Turning it off takes nothing. No MCP tool, hook or page of the chat page leads here.
 
 use std::collections::HashMap;
 

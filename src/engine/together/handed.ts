@@ -12,7 +12,7 @@
  * `files`: the person's words went with files of these names (`./attached.ts`): the lines the engine wrote after them for the
  * agent are not the person's.
  *
- * Only for showing who wrote an imported message, never a permission: nothing but `./sender.ts` and the T3 page's
+ * Only for showing who wrote an imported message, never a permission: nothing but `./sender.ts` and the chat page's
  * question (`@/chat/client/bridge`) reads them (handed.test.ts holds it). Three limits, accepted (2026-12-23):
  * - a line dummyPlane did hand, repeated whole (pasted again, in that chat or another, or put back whole into an edited
  *   transcript), still reads as handed: the marks are global, not per chat; it repeats words, never makes new ones;

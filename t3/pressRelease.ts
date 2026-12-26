@@ -1,9 +1,9 @@
 // Inside the Chat view's client (bundled with t3/bridge.ts). A press that began in the page and is released outside it,
 // over the app's own surface around the frame, is never heard by the page: the browser sends that release to the
-// app. T3's drags (the sidebar's edge, a panel's) then never end: they follow the pointer with no button down, and
+// app. The page's drags (the sidebar's edge, a panel's) then never end: they follow the pointer with no button down, and
 // cancel the size they had. So the page tells the app a press is on (`pressed`), the app tells the page where it saw
 // the release (`dp: "release"`), and the page ends the press itself: a `pointerup` at that place, on the element that
-// holds the pointer (T3's handles hold it from their press). A press released outside the window ends the same way at
+// holds the pointer (the page's handles hold it from their press). A press released outside the window ends the same way at
 // the pointer's first move back with no button down.
 
 export interface PressTracker {

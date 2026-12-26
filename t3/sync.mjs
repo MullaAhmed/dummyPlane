@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Copies T3 Code's client source, exactly as it stands at the pinned tag, into vendor/t3code.
+// Copies the chat page's upstream source, exactly as it stands at the pinned tag, into vendor/t3code.
 //
 //   node t3/sync.mjs [--repo <path to a t3code git clone>] [--check] [--update]
 //
 // What is copied (t3/lock.json "client"):
 // - every workspace package the roots need (workspace:* dependencies, followed), whole;
-// - every other workspace package's package.json only, so T3's own lockfile still matches;
+// - every other workspace package's package.json only, so upstream's own lockfile still matches;
 // - the listed root files and folders.
 // Files are read from git's objects (never a checkout), so they are byte for byte upstream,
 // and each one's blob hash is written to t3/manifest.json ("upstream"). The "overrides" and
@@ -160,7 +160,7 @@ const visit = (dir, withDev) => {
 };
 for (const r of lock.client.roots) visit(r, true);
 
-// The notice files T3's licence manifest reads, wherever they stand (some beside apps the client does not need).
+// The notice files upstream's licence manifest reads, wherever they stand (some beside apps the client does not need).
 const licenceConfig = tree.get("third-party-licenses.config.json");
 const notices = new Set();
 if (licenceConfig) {
@@ -218,7 +218,7 @@ for (const [p, e] of wanted) {
 }
 
 // Its own repository's root, empty: tools that walk up to a git root and read its ignores (Tailwind's source scan)
-// stop here and read T3's own .gitignore, not ours, which ignores this whole folder (and makes the scan take node_modules).
+// stop here and read upstream's own .gitignore, not ours, which ignores this whole folder (and makes the scan take node_modules).
 if (!fs.existsSync(path.join(vendor, ".git"))) execFileSync("git", ["init", "-q"], { cwd: vendor });
 
 const previous = readManifest();

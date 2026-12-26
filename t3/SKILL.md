@@ -1,11 +1,11 @@
 ---
 name: t3-update
-description: Move dummyPlane's built-in engine and its Chat view client to another T3 Code release with node t3/update.mjs, then read its report and hand the person what only they can decide. Use when asked to update, bump or port T3 Code, or when a new stable T3 release is out.
+description: Move dummyPlane's built-in engine and its Chat view client to another upstream release with node t3/update.mjs, then read its report and hand the person what only they can decide. Use when asked to update, bump or port upstream, or when a new stable upstream release is out.
 ---
 
-# Update T3 Code in dummyPlane
+# Update upstream in dummyPlane
 
-The engine (the `t3` program) and the Chat view's client (T3's web app, built from source) always move together, from
+The engine (the `t3` program) and the Chat view's client (upstream's web app, built from source) always move together, from
 one release. `node t3/update.mjs` does the whole move on a branch of its own and writes `t3/UPDATE-REPORT.md`; your
 work is to run it, read the report, and bring the person the decisions that are theirs. Background: `t3/README.md`.
 
@@ -27,7 +27,7 @@ work is to run it, read the report, and bring the person the decisions that are 
    node t3/update.mjs 0.1.18       # a given release (a nightly only when named)
    ```
    It took 14 minutes for 0.1.16 to 0.1.17 with warm caches (about 2 more to download the archives, more with a cold
-   Rust build), most of it the checks. Useful options: `--base <ref>`, `--branch <name>`, `--pnpm <T3's pnpm>`,
+   Rust build), most of it the checks. Useful options: `--base <ref>`, `--branch <name>`, `--pnpm <upstream's pnpm>`,
    `--skip rust,vitest` (a quick look only: a skipped check is never "ready"), `--cold` (no copy of compiled Rust
    dependencies). Exit 0 means ready, 3 needs a person, 1 failed before the branch was made (nothing changed).
 3. **Read `t3/UPDATE-REPORT.md`** on the new branch, from the top: the verdict and its numbered list come first.

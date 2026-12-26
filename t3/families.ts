@@ -1,11 +1,11 @@
 // A family of agents in the client's list: a parent, then its sub-agents, each followed by its own. On the canvas a
 // sub-agent always joins its parent's group (src/agents/spawn.ts), which is a thread group here (src/chat/chatGroups.ts),
-// so T3's own group heading folds the family. T3 orders a group's members by its order keys, the oldest first when none
-// was set; this puts each family's members in the order of the family tree, in the places T3 gave them, so the group
+// so the page's own group heading folds the family. The page orders a group's members by its order keys, the oldest first when none
+// was set; this puts each family's members in the order of the family tree, in the places the page gave them, so the group
 // stays where it is. A group the person arranged by dragging (a member with an order key) keeps their order.
 
 /**
- * The sub-agents under a thread, the nearest first, each with the thread that spawned it: what T3's Subagents panel lists
+ * The sub-agents under a thread, the nearest first, each with the thread that spawned it: what the page's Subagents panel lists
  * beside the engine's own (the patch of `useDescendantSubagentShells`). The engine knows a dummyPlane sub-agent as a chat
  * like any other; only the app knows who spawned it.
  */
@@ -33,7 +33,7 @@ interface Row {
 
 /**
  * `parents`: each sub-agent's thread → the thread of the agent that spawned it, as the app says (`./listed.ts`). The same
- * array when nothing moves, so T3 draws nothing again.
+ * array when nothing moves, so the page draws nothing again.
  */
 export function inFamilyOrder<T extends Row>(rows: readonly T[], parents: ReadonlyMap<string, string>): readonly T[] {
   if (parents.size === 0) return rows;

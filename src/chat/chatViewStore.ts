@@ -70,7 +70,7 @@ export function openChatView(nodeId?: string) {
   chatViewStore.setState((s) => ({ open: true, ...(asked ? { nodeId: asked, askedIn: screenProjectId() } : {}), asked: s.asked + 1 }));
 }
 
-/** The view follows to chat `nodeId`, of any project, without being opened or asked for (T3's client went there). */
+/** The view follows to chat `nodeId`, of any project, without being opened or asked for (the chat page went there). */
 export const followChat = (nodeId: string) => chatViewStore.setState({ nodeId, askedIn: screenProjectId() });
 
 export const closeChatView = () => chatViewStore.setState({ open: false });

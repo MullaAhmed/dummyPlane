@@ -1,4 +1,4 @@
-//! The Chat view's client: T3 Code's own web client (MIT), built from its source at the engine's tag
+//! The Chat view's client: the chat engine's own web client (MIT), built from its source at the engine's tag
 //! (`t3/build.mjs`, rebranded by overrides), served by our proxy (`proxy`) and framed by the app.
 //!
 //! `chat_client_open` starts the proxy, with its own session on the engine (`SCOPES`: no relay, no access writes, no

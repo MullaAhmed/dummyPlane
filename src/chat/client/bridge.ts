@@ -157,7 +157,7 @@ export function agentsMessage() {
         // Its agents' marks, as the card draws them: two agents of one chat differ (`agentMarks`).
         ...(chat ? { marks: marksOf(chat.entries) } : {}),
         // What waits on the person in dummyPlane alone (the Library's question, a setup to approve, the Decider's ask), as the
-        // card says. What the chat itself asks, an approval, a question or a secret, T3's own card asks: never twice.
+        // card says. What the chat itself asks, an approval, a question or a secret, the page's own card asks: never twice.
         ...(activity === "waiting" && !(chat && asksInPage(chat, activities[nodeId]?.message)) ? { waiting: activities[nodeId]?.message ?? words.waiting } : {}),
         // The question its last reply ends on, as the card asks it.
         ...(asks ? { asks } : {}),
@@ -222,7 +222,7 @@ function folderOfThread(threadId: string): string | undefined {
  * The card of a chat the canvas closed, placed again when the client opens it (its search still finds it, marked
  * Closed): the canvas and the Chat view show the same agents. It goes on a canvas of
  * its own project, on screen or not; a chat of another project that has its card is only read. Only a chat of the engine's list: never a sub-agent of
- * T3's own (seen inside its parent), nor a terminal's imported conversation. `show`: the app's own Chat view goes to it.
+ * The page's own (seen inside its parent), nor a terminal's imported conversation. `show`: the app's own Chat view goes to it.
  */
 export async function bringBack(threadId: string, show = true) {
   const chat = chatChanges.view()[threadId];
@@ -245,7 +245,7 @@ export async function bringBack(threadId: string, show = true) {
 export const nodeOfThread = (threadId: string) =>
   Object.entries(nodesStore.getState().nodes).find(([id, record]) => !nodesStore.getState().isClosed(id) && terminalOf(record)?.engine?.threadId === threadId)?.[0];
 
-/** Whether the page's right panel shows the app's own browser (Windows, its switch on) in place of T3's. */
+/** Whether the page's right panel shows the app's own browser (Windows, its switch on) in place of the page's. */
 export const browserMessage = () => ({ dp: "browser", native: backendStore.getState().native === true });
 
 /** The thread a path of the client names (`/<environmentId>/<threadId>`). */
@@ -328,7 +328,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     tellClient({ dp: "release", x: clientX - frameAt.left, y: clientY - frameAt.top });
   };
   window.addEventListener("pointerup", onRelease, true);
-  // The built-in browser over T3's right panel (`./framedBrowserStore.ts`): the thread the frame shows, and the page's wishes.
+  // The built-in browser over the page's right panel (`./framedBrowserStore.ts`): the thread the frame shows, and the page's wishes.
   let onScreen: string | undefined;
   const wishes = createWishTaker(() => {
     const { width, height } = iframe.getBoundingClientRect();
@@ -341,7 +341,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
     if (typeof message.pressed === "boolean") pressed = message.pressed;
-    // The groups folded in T3's list now: kept as its widths are.
+    // The groups folded in the page's list now: kept as its widths are.
     const folds = message.folds === undefined ? null : readFolds(message.folds);
     if (folds) keepFolds(folds);
     // Its sidebar hidden, or shown again: kept as well.
@@ -351,7 +351,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.setting !== undefined) keepSetting(message.setting);
     const pressedAround = AROUND.find((what) => what === message.around);
     if (pressedAround) aroundPressed?.(pressedAround);
-    // A column of T3's the person resized: its width is kept here, for the next page (`./layout.ts`).
+    // A column of the page's the person resized: its width is kept here, for the next page (`./layout.ts`).
     if (message.layout && isWidthKey(message.layout.key) && readWidth(message.layout.width) !== null) {
       setSplit(splitKeyOf(message.layout.key), readWidth(message.layout.width));
       for (const old of panelWidthsToDrop(splitStore.getState().sizes)) setSplit(old, null);
@@ -369,7 +369,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
       late = setTimeout(() => clientTiedStore.setState({ tied: frame !== null }), DRAWN_LATEST);
     }
-    // T3's shell is in the page, in the app's colours: a frame later it is what the person sees.
+    // The page's shell is in the page, in the app's colours: a frame later it is what the person sees.
     if (message.drawn === true && frame) requestAnimationFrame(() => clientTiedStore.setState({ tied: frame !== null }));
     if (message.browser !== undefined) wishes.take(message.browser);
     if (typeof message.route === "string") {

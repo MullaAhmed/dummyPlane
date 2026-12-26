@@ -1,7 +1,7 @@
-// Inside the Chat view's client (bundled with t3/bridge.ts, ahead of T3's own code). T3 keeps the widths of its columns,
+// Inside the Chat view's client (bundled with t3/bridge.ts, ahead of the page's own code). The page keeps the widths of its columns,
 // which groups of its list are folded and whether its sidebar shows, in this page's storage, and the page is a new origin at every start of the app: every column went back to its default
 // each time. The app keeps them instead (src/chat/client/layout.ts): the page opens with them in its address
-// (`#dp-layout=…`), written here into the storage before T3 reads it, and says each width T3 saves. Its settings go the
+// (`#dp-layout=…`), written here into the storage before the page reads it, and says each width the page saves. Its settings go the
 // same way, those the app names and no other (src/chat/client/pageSettings.ts).
 
 import { foldsOf, hasLayout, isWidthKey, layoutOf, readFolds, readSidebar, readWidth, settingsOf, sidebarHiddenOf, T3_FOLDS_KEY, T3_SIDEBAR_KEY } from "../src/chat/client/layout";
@@ -9,7 +9,7 @@ import { readSetting } from "../src/chat/client/pageSettings";
 
 export function keepColumns(win: Window, tell: (message: Record<string, unknown>) => void) {
   const { location, history, localStorage: store } = win;
-  // The widths of the last run, before T3's first read; the address loses them, so the router never sees them.
+  // The widths of the last run, before the page's first read; the address loses them, so the router never sees them.
   if (hasLayout(location.hash)) {
     const folds = foldsOf(location.hash);
     const kept: [string, string][] = Object.entries(layoutOf(location.hash)).map(([key, width]) => [key, String(width)]);
@@ -20,12 +20,12 @@ export function keepColumns(win: Window, tell: (message: Record<string, unknown>
       try {
         store.setItem(key, value);
       } catch {
-        // No storage: the columns keep T3's defaults.
+        // No storage: the columns keep the page's defaults.
       }
     }
     history.replaceState(history.state, "", location.pathname + location.search);
   }
-  // Each width T3 saves, told to the app. The wrapper only watches: T3's own write is done first and as it was.
+  // Each width the page saves, told to the app. The wrapper only watches: the page's own write is done first and as it was.
   const proto = win.Storage.prototype;
   const save = proto.setItem;
   proto.setItem = function (this: Storage, key: string, value: string) {

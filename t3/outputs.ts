@@ -3,7 +3,7 @@
 // The page knows a thread's calls (their title and program are in its history), not which output each made or changed: the engine
 // keeps a tool's answer out of the history. The app reads it and says so, with the output as its node holds it now
 // (src/chat/client/outputs.ts). So an output stands once, at the first call that showed it, and a later call changes that one block;
-// the other calls stay T3's grey lines, as every call does until the app has answered.
+// the other calls stay the page's grey lines, as every call does until the app has answered.
 //
 // In a browser of web access the app says nothing of outputs: the block is drawn from the thread's own calls, which that browser
 // reads anyway, its buttons off (`guessed`).
@@ -11,7 +11,7 @@
 // What draws them (src/outputPage: OpenUI's kit in the app's look) is a script of the page's own, loaded with the first block.
 import type { OutputDoors, OutputLook, OutputState, OutputView } from "../src/outputPage/shown";
 
-/** The place a block takes among T3's rows: T3's own row for a page an agent renders (`HtmlRenderReference`), by an id it never makes. */
+/** The place a block takes among the page's rows: the page's own row for a page an agent renders (`HtmlRenderReference`), by an id it never makes. */
 export interface Place {
   readonly attachmentId: string;
   readonly title: string;
@@ -19,7 +19,7 @@ export interface Place {
 }
 export const PLACE = "dp-output:";
 
-/** What is read of T3's projected turn item. */
+/** What is read of the page's projected turn item. */
 export interface Row {
   readonly sourceThreadId?: string;
   readonly sourceItemId?: string;
@@ -259,7 +259,7 @@ export function outputsOf({ win, tell, remote, changed, load }: Host) {
       drawer?.setLook(next);
     },
     /**
-     * Puts block `place` in `at`, a row of T3's; the returned function takes it out. T3's list draws only the rows near the
+     * Puts block `place` in `at`, a row of the page's; the returned function takes it out. The page's list draws only the rows near the
      * screen: a block scrolled away is kept as it was left and comes back the same, at the same height.
      */
     mount(place: string, title: string, at: HTMLElement): () => void {

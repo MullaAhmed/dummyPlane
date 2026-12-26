@@ -1,6 +1,6 @@
 /*
  * The page inside dummyPlane's own frame (src/chat/client/ChatClientWorkspace.tsx): `html[data-dp-framed]`, set by
- * ./bridge.ts once the app answered. T3's layout, sizes and controls stay as they are. Only what the app's bar right
+ * ./bridge.ts once the app answered. The page's layout, sizes and controls stay as they are. Only what the app's bar right
  * above the page already says is not said again. In a browser of the person's (web access) nothing here applies.
  */
 
@@ -10,8 +10,8 @@ html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
 }
 
 /*
- * dummyPlane's own controls in T3's header (the PanelLayoutControls.tsx patch): where the agent's work stands, its notes
- * and its boards, another agent that waits. T3's toggles draw them; these only lay them out.
+ * dummyPlane's own controls in the page's header (the PanelLayoutControls.tsx patch): where the agent's work stands, its notes
+ * and its boards, another agent that waits. The page's toggles draw them; these only lay them out.
  */
 .dp-around {
   pointer-events: auto;
@@ -93,7 +93,7 @@ html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
 }
 
 /*
- * The page's ground follows the theme, in web access too. T3 copies a surface's colour onto it (useTheme.ts
+ * The page's ground follows the theme, in web access too. The page copies a surface's colour onto it (useTheme.ts
  * syncBrowserChromeTheme), and when the theme changes it reads that surface while its colour still fades: the last
  * theme's shade stayed, seen as a line beside the sidebar.
  */
