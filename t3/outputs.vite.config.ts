@@ -1,6 +1,7 @@
 // Builds src/outputPage, what draws agents' outputs in the Chat view's page: the app's own parts with the app's own dependencies
 // (the chat page has others), as files of the page's bundle. t3/build.mjs runs it before upstream's build, into DP_OUTPUTS_OUT, and tells
 // that build their names (told.json): the page's bridge loads them with the first output, never before.
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,19 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const at = (file: string) => path.join(root, file).replace(/\\/g, "/");
 const out = process.env.DP_OUTPUTS_OUT;
 if (!out) throw new Error("run through t3/build.mjs: DP_OUTPUTS_OUT is unset");
+
+/**
+ * Names of its own, `dp-` first. A paired browser takes the app's build and this one from one address, the page's files first
+ * (src-tauri/src/chat_client/proxy.rs `serve_file`), and both make some of the same files: under the app's name, the sheet scoped below
+ * was given for the app's own, and its outputs had no style (t3/same-names.mjs looks for that at every app build).
+ * The hash is Vite's, taken before the sheet is scoped, so what scopes it is in a sheet's name too: a browser keeps these a year.
+ */
+const scoper = createHash("sha256").update(fs.readFileSync(at("t3/scope-css.mjs"), "utf8").replaceAll("\r\n", "\n")).digest("hex").slice(0, 6);
+const NAMES = {
+  entryFileNames: "assets/dp-[name]-[hash].js",
+  chunkFileNames: "assets/dp-[name]-[hash].js",
+  assetFileNames: ({ names }: { names: readonly string[] }) => `assets/dp-[name]-[hash]${names.some((name) => name.endsWith(".css")) ? `-${scoper}` : ""}[extname]`,
+};
 
 /** What an output is drawn with: the classes written there are in the sheet, no other of the app's. */
 const DRAWN = ["src/outputPage", "src/openui", "src/nodes/output/VerdictMark.tsx", "src/shell/buttons.tsx", "src/shell/GreyedHint.tsx", "src/components/ui/button.tsx", "src/components/ui/tooltip.tsx", "src/components/ui/dialog.tsx", "src/studio/markdown.tsx"];
@@ -98,10 +112,10 @@ export default defineConfig({
     sourcemap: false,
     modulePreload: { polyfill: false },
     rolldownOptions: {
-      input: { "dp-outputs": at("src/outputPage/page.tsx") },
+      input: { outputs: at("src/outputPage/page.tsx") },
       preserveEntrySignatures: "strict",
       // The kit names any icon of lucide's: one file for them, not 1,600.
-      output: { codeSplitting: { groups: [{ name: "dp-icons", test: /lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]/ }] } },
+      output: { ...NAMES, codeSplitting: { groups: [{ name: "icons", test: /lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]/ }] } },
     },
   },
 });
