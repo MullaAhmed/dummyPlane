@@ -1,6 +1,8 @@
 //! The door of the person's browsers, over the real server and a stand-in engine that answers every call.
 
 use super::*;
+use crate::chat_client::app_bridge::Told;
+use crate::chat_client::app_bridge::tests::{Client, stub};
 use crate::chat_client::gate;
 use crate::chat_client::proxy::{Door, Engine, Judge, Proxy, Settings, Verdict, start_on};
 use std::io::Read;
@@ -49,6 +51,9 @@ struct Rig {
     host: String,
     port: u16,
     heard: Receiver<(u64, Value)>,
+    /// What a page of the whole app had run, and what the window was told of it.
+    ran: Receiver<String>,
+    told: Receiver<Told>,
     dir: tempfile::TempDir,
 }
 
@@ -77,6 +82,7 @@ fn rig_with(way: Way, dir: tempfile::TempDir, engine: u16) -> Rig {
     let port = listener.local_addr().unwrap().port();
     let (tx, heard) = channel();
     let tx = Mutex::new(tx);
+    let (pages, ran, told) = stub();
     let origin = match way {
         Way::Pc => format!("http://dp.localhost:{port}"),
         Way::Wifi => format!("http://192.168.7.9:{port}"),
@@ -87,6 +93,7 @@ fn rig_with(way: Way, dir: tempfile::TempDir, engine: u16) -> Rig {
         Box::new(move |page, message| {
             let _ = lock(&tx).send((page, message));
         }),
+        pages,
     ));
     let entrance = Arc::new(Entrance::new(
         remote.clone(),
@@ -106,6 +113,8 @@ fn rig_with(way: Way, dir: tempfile::TempDir, engine: u16) -> Rig {
         entrance,
         port,
         heard,
+        ran,
+        told,
         dir,
     }
 }
@@ -191,6 +200,15 @@ impl Rig {
     }
 }
 
+const SOCKET: &str = "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
+
+/// Asks for the whole app's socket: the answer's head, and the page's side of it.
+fn app_socket(rig: &Rig, extra: &str) -> (String, Client) {
+    let mut conn = rig.connect();
+    let head = ask_on(rig, &mut conn, "/dp/app", &format!("{SOCKET}{extra}"));
+    (head, Client(conn))
+}
+
 /// The next answer of a kept connection: its head, once its body was read too.
 fn answer_on(conn: &mut TcpStream) -> String {
     let mut head = Vec::new();
@@ -242,7 +260,7 @@ fn a_kept_connection_lets_nobody_in_for_the_request_before() {
         let mut conn = rig.connect();
         for cookie in [&one, &two, &one] {
             let answer = ask_on(&rig, &mut conn, "/dp/me", cookie);
-            assert!(answer.starts_with("HTTP/1.1 204"), "{way:?}: {answer}");
+            assert!(answer.starts_with("HTTP/1.1 200"), "{way:?}: {answer}");
             assert!(answer.contains("Connection: keep-alive"), "{answer}");
         }
         // Then with no cookie, from another site, by another name: as if it were the first.
@@ -253,7 +271,7 @@ fn a_kept_connection_lets_nobody_in_for_the_request_before() {
         ] {
             let mut conn = rig.connect();
             let before = ask_on(&rig, &mut conn, "/dp/me", &one);
-            assert!(before.starts_with("HTTP/1.1 204"), "{before}");
+            assert!(before.starts_with("HTTP/1.1 200"), "{before}");
             let answer = ask_on(&rig, &mut conn, "/dp/me", &extra);
             assert!(
                 answer.starts_with(&format!("HTTP/1.1 {status}")),
@@ -278,9 +296,9 @@ fn a_right_taken_back_counts_from_the_next_request_on() {
     let rig = rig();
     let cookie = rig.pair();
     let mut conn = rig.connect();
-    assert!(ask_on(&rig, &mut conn, "/dp/me", &cookie).starts_with("HTTP/1.1 204"));
+    assert!(ask_on(&rig, &mut conn, "/dp/me", &cookie).starts_with("HTTP/1.1 200"));
     lock(&rig.remote.devices)[0].rights = vec![Right::App];
-    assert!(ask_on(&rig, &mut conn, "/dp/me", &cookie).starts_with("HTTP/1.1 403"));
+    assert!(ask_on(&rig, &mut conn, "/dp/events", &cookie).starts_with("HTTP/1.1 403"));
     let mut conn = rig.connect();
     ask_on(&rig, &mut conn, "/app.js", "");
     assert!(ask_on(&rig, &mut conn, "/api/auth/session", &cookie).starts_with("HTTP/1.1 403"));
@@ -299,7 +317,7 @@ fn remove_cuts_a_connection_that_waits_and_not_one_another_device_uses() {
     ask_on(&rig, &mut shared, "/dp/me", &two);
     rig.remote.forget(&first).unwrap();
     assert!(is_cut(&mut its) && is_cut(&mut its_page));
-    assert!(ask_on(&rig, &mut shared, "/dp/me", &two).starts_with("HTTP/1.1 204"));
+    assert!(ask_on(&rig, &mut shared, "/dp/me", &two).starts_with("HTTP/1.1 200"));
     assert!(ask_on(&rig, &mut shared, "/dp/me", &one).starts_with("HTTP/1.1 401"));
 }
 
@@ -556,12 +574,12 @@ fn a_browser_taken_off_loses_what_it_has_open_and_the_others_do_not() {
     );
     assert!(
         rig.ask("GET", "/dp/me", &two, "")
-            .starts_with("HTTP/1.1 204")
+            .starts_with("HTTP/1.1 200")
     );
     // The list outlives the run.
     let file = rig.dir.path().join("devices.json");
     assert_eq!(Remote::listed(&file).len(), 1);
-    let again = Remote::new(file.clone(), Box::new(|_, _| {}));
+    let again = Remote::new(file.clone(), Box::new(|_, _| {}), stub().0);
     assert_eq!(again.devices().len(), 1);
     Remote::forget_in(&file, &again.devices()[0].id).unwrap();
     assert!(Remote::listed(&file).is_empty());
@@ -571,7 +589,7 @@ fn a_browser_taken_off_loses_what_it_has_open_and_the_others_do_not() {
 fn a_browser_not_seen_for_long_pairs_again() {
     let rig = rig();
     let cookie = rig.pair();
-    lock(&rig.remote.devices)[0].seen -= Way::Pc.life_ms() + 1;
+    lock(&rig.remote.devices)[0].seen -= LIFE_MS + 1;
     assert!(
         rig.ask("GET", "/dp/me", &cookie, "")
             .starts_with("HTTP/1.1 401")
@@ -714,7 +732,7 @@ fn a_browser_of_before_the_other_ways_is_this_pc_s() {
     std::fs::write(dir.path().join("devices.json"), old.to_string()).unwrap();
     let rig = rig_in(Way::Pc, dir);
     let answer = rig.ask("GET", "/dp/me", "Cookie: __Host-dp_device=s\r\n", "");
-    assert!(answer.starts_with("HTTP/1.1 204"), "{answer}");
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
     assert_eq!(lock(&rig.remote.devices)[0].rights, [Right::Chats]);
 }
 
@@ -728,7 +746,7 @@ fn a_browser_is_given_every_right_and_one_without_the_chats_gets_none_of_them() 
     let read: Vec<Right> = serde_json::from_str("[\"chats\",\"later\"]").unwrap();
     assert_eq!(read, [Right::Chats, Right::Unknown]);
     lock(&rig.remote.devices)[0].rights = vec![Right::App];
-    for path in ["/api/auth/session", "/dp/me"] {
+    for path in ["/api/auth/session", "/dp/events"] {
         let answer = rig.ask("GET", path, &cookie, "");
         assert!(answer.starts_with("HTTP/1.1 403"), "{path}: {answer}");
     }
@@ -854,6 +872,87 @@ fn one_address_cannot_fill_the_wifi_door() {
     assert!(held.iter().all(|h| matches!(h, Ok(None))));
 }
 
+#[test]
+fn the_whole_app_s_socket_opens_for_a_browser_that_may_and_its_own_page_alone() {
+    for way in [Way::Pc, Way::Wifi, Way::Tailscale] {
+        let rig = rig_of(way);
+        let cookie = rig.pair();
+        let own = format!("{}{cookie}", rig.origin());
+        let (head, mut page) = app_socket(&rig, &own);
+        assert!(head.starts_with("HTTP/1.1 101"), "{way:?}: {head}");
+        assert_eq!(page.hear()["rights"], json!(["chats", "app", "terminals"]));
+        assert_eq!(page.call(1, "ping", json!({}))["value"], "pong");
+        for (extra, status) in [
+            (rig.origin(), "401"),
+            (cookie.clone(), "403"),
+            (format!("Origin: https://evil.test\r\n{cookie}"), "403"),
+            (format!("{own}Sec-Fetch-Site: cross-site\r\n"), "403"),
+            (format!("{own}Content-Length: 2\r\n"), "400"),
+        ] {
+            let (head, _) = app_socket(&rig, &extra);
+            assert!(
+                head.starts_with(&format!("HTTP/1.1 {status}")),
+                "{way:?} {extra}: {head}"
+            );
+        }
+        let plain = rig.ask("GET", "/dp/app", &own, "");
+        assert!(plain.starts_with("HTTP/1.1 400"), "{plain}");
+    }
+}
+
+#[test]
+fn a_browser_paired_before_has_its_chats_and_no_more_until_it_pairs_again() {
+    let rig = rig();
+    let cookie = rig.pair();
+    let file = rig.dir.path().join("devices.json");
+    // As it was kept before rights were.
+    let mut kept: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    kept[0].as_object_mut().unwrap().remove("rights");
+    *lock(&rig.remote.devices) = serde_json::from_value(kept).unwrap();
+    assert_eq!(rig.remote.devices()[0].rights, [Right::Chats]);
+    let own = format!("{}{cookie}", rig.origin());
+    let (head, _) = app_socket(&rig, &own);
+    assert!(head.starts_with("HTTP/1.1 403"), "{head}");
+    let me = rig.ask("GET", "/dp/me", &cookie, "");
+    assert!(me.ends_with(r#"{"rights":["chats"]}"#), "{me}");
+    assert!(
+        rig.ask("GET", "/api/auth/session", &cookie, "")
+            .starts_with("HTTP/1.1 200")
+    );
+    let again = rig.pair();
+    let me = rig.ask("GET", "/dp/me", &again, "");
+    assert!(
+        me.ends_with(r#"{"rights":["chats","app","terminals"]}"#),
+        "{me}"
+    );
+}
+
+#[test]
+fn a_right_taken_back_and_a_browser_taken_off_count_at_once_on_an_open_socket() {
+    let rig = rig();
+    let (one, two) = (rig.pair(), rig.pair());
+    let open = |cookie: &str| {
+        let (_, mut page) = app_socket(&rig, &format!("{}{cookie}", rig.origin()));
+        page.hear();
+        page
+    };
+    let (mut first, mut second) = (open(&one), open(&two));
+    assert_eq!(first.call(1, "ping", json!({}))["ok"], true);
+    lock(&rig.remote.devices)[0].rights = vec![Right::Chats];
+    let refused = first.call(2, "ping", json!({}));
+    assert_eq!(refused["error"]["kind"], "right", "{refused}");
+    assert_eq!(rig.ran.try_iter().count(), 1);
+    let id = rig.remote.devices()[0].id.clone();
+    rig.remote.forget(&id).unwrap();
+    assert!(is_cut(&mut first.0));
+    let left = rig.told.iter().find(|t| matches!(t, Told::Left { .. }));
+    assert_eq!(left, Some(Told::Left { page: 1 }));
+    assert_eq!(second.call(3, "ping", json!({}))["ok"], true);
+    // The way closed: every page of it.
+    rig.entrance.close();
+    assert!(is_cut(&mut second.0));
+}
+
 /// Not a test: serves a built client to a browser against a running engine, for a live check by hand. DP_LIVE_ENGINE_PORT,
 /// DP_LIVE_TOKEN, DP_LIVE_BUNDLE, DP_LIVE_KIT (the instance a launch is put on), DP_LIVE_SECONDS, DP_LIVE_DIR: there, the
 /// pairing link is written to `link.txt`, and each line put in `say.jsonl` before the start is said to the pages.
@@ -905,6 +1004,7 @@ fn live() {
     let remote = Arc::new(Remote::new(
         dir.join("devices.json"),
         Box::new(|page, message| eprintln!("told by {page}: {message}")),
+        stub().0,
     ));
     let entrance = Arc::new(entrance_of(&remote));
     let settings = Settings {

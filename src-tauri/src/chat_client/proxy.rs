@@ -344,7 +344,7 @@ impl Conn {
 /// Ends a connection. Closed at once, Windows may reset it (it does with something of the client's unread, as after a
 /// refusal), and the answer may be lost on its way: the client is told that no more comes and is left to close, and what
 /// it still sends is read and thrown away for a moment.
-fn let_go(stream: &mut TcpStream) {
+pub(super) fn let_go(stream: &mut TcpStream) {
     let until = Instant::now() + LET_GO_WITHIN;
     let mut chunk = [0u8; 16 * 1024];
     let mut left = LET_GO_MOST;
@@ -887,10 +887,10 @@ fn file_for(files: &bundle::Files, path: &str) -> Option<PathBuf> {
     {
         return None;
     }
-    if !parts.iter().any(|p| p.contains(':')) {
-        if let Some(file) = files.file(&parts) {
-            return Some(file);
-        }
+    if !parts.iter().any(|p| p.contains(':'))
+        && let Some(file) = files.file(&parts)
+    {
+        return Some(file);
     }
     let last = parts.last().copied().unwrap_or("");
     (!last.contains('.')).then(|| files.page())

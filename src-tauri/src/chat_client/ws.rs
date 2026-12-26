@@ -69,7 +69,7 @@ fn read_frame(from: &mut impl Read, limit: usize) -> io::Result<Frame> {
     };
     if len > limit as u64 {
         return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
+            io::ErrorKind::FileTooLarge,
             "a WebSocket message too large",
         ));
     }
@@ -93,7 +93,12 @@ fn read_frame(from: &mut impl Read, limit: usize) -> io::Result<Frame> {
 
 /// Reads the next message.
 pub fn read_message(from: &mut impl Read) -> io::Result<Message> {
-    let mut first = read_frame(from, MESSAGE_LIMIT)?;
+    read_message_within(from, MESSAGE_LIMIT)
+}
+
+/// As `read_message`; one of more than `most` bytes is a `FileTooLarge`.
+pub fn read_message_within(from: &mut impl Read, most: usize) -> io::Result<Message> {
+    let mut first = read_frame(from, most)?;
     if first.opcode >= CLOSE || first.fin {
         return Ok(Message {
             opcode: first.opcode,
@@ -103,7 +108,7 @@ pub fn read_message(from: &mut impl Read) -> io::Result<Message> {
     let opcode = first.opcode;
     let mut payload = std::mem::take(&mut first.payload);
     loop {
-        let next = read_frame(from, MESSAGE_LIMIT - payload.len())?;
+        let next = read_frame(from, most.saturating_sub(payload.len()))?;
         if next.opcode >= CLOSE {
             // A control frame between fragments: answered by the caller after the message, which this cannot return yet.
             continue;

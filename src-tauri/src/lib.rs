@@ -53,6 +53,12 @@ fn focus_main_window(app: &AppHandle) {
 }
 
 /// The built-in browser's check: its own window and control port, driving the real host, guard proxy and commands.
+/// A dev tool (`cargo run -j 4 --features bridge-check --bin bridge-check`), off by default and never in a release.
+#[cfg(all(windows, feature = "bridge-check"))]
+pub fn bridge_check() {
+    chat_client::app_bridge::check::run();
+}
+
 /// A dev tool (`cargo run -j 4 --features browser-check --bin browser-check`), off by default and never in a release.
 #[cfg(all(windows, feature = "browser-check"))]
 pub fn browser_check() {
@@ -193,6 +199,7 @@ pub fn run() {
             chat_client::web_access::web_access_link,
             chat_client::web_access::web_access_forget,
             chat_client::web_access::web_access_say,
+            chat_client::web_access::app_bridge_say,
             browser::commands::browser_native_available,
             browser::commands::browser_native_setting,
             browser::commands::browser_native_counters,

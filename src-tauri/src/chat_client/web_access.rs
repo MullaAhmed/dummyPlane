@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use super::app_bridge::{Hearing, Pages, Running};
 use super::lan::{self, Lan, Network, Stand};
 use super::proxy::{self, Door, Proxy};
 use super::remote::{CODE_LIFE, DeviceInfo, Entrance, Remote, Way};
@@ -40,6 +41,8 @@ pub struct WebAccessState {
 struct On {
     app: AppHandle,
     remote: Arc<Remote>,
+    /// The app's events, passed on to the pages of the whole app.
+    _hearing: Hearing,
     pc: Mutex<Option<Open>>,
     wifi: Mutex<Wifi>,
     tailscale: Mutex<Tailnet>,
@@ -218,9 +221,11 @@ fn start(app: &AppHandle) -> Result<(), String> {
             let _ = app.emit("web-access-told", Told { page, message });
         })
     };
+    let pages = Arc::new(Pages::new(Box::new(Running(app.clone()))));
     let on = Arc::new(On {
         app: app.clone(),
-        remote: Arc::new(Remote::new(devices_file(app)?, heard)),
+        _hearing: Hearing::start(app, &pages),
+        remote: Arc::new(Remote::new(devices_file(app)?, heard, pages)),
         pc: Mutex::default(),
         wifi: Mutex::default(),
         tailscale: Mutex::default(),
@@ -633,6 +638,18 @@ pub fn web_access_say(state: State<'_, WebAccessState>, message: Value, page: Op
             None => on.remote.say(&message),
         }
     }
+}
+
+/// A word of the window's to `page`, a page of the whole app in a browser, or to every one of them (`src/host/wire.ts`,
+/// `BridgeSay`). One that left is said nothing.
+#[tauri::command]
+pub fn app_bridge_say(
+    state: State<'_, WebAccessState>,
+    page: Option<u64>,
+    body: Value,
+) -> Result<(), String> {
+    let on = lock(&state.on).clone();
+    on.map_or(Ok(()), |on| on.remote.app.say(page, &body))
 }
 
 async fn blocking<T: Send + 'static>(

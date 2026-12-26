@@ -1,0 +1,550 @@
+//! The socket a page of the whole app in a browser speaks over (`/dp/app`; its frames are in `src/host/wire.ts`): it reads
+//! what the commands of `reads` answer, hears the events of `EVENTS`, and talks with the app's window, whose words are
+//! carried unread (`doc`).
+//!
+//! The door (`remote`) lets the page in, and cuts the socket when its browser is taken off. Each call is judged anew: its
+//! command's group (`groups`), then what the browser may do as it stands on the list now, then its arguments. Nothing a
+//! page sends reaches the app but through `App::run`, with a `Call` that names what it is.
+
+#[cfg(all(windows, feature = "bridge-check"))]
+pub mod check;
+pub mod groups;
+pub mod places;
+pub mod reads;
+
+use std::collections::{HashMap, VecDeque};
+use std::io::{self, BufReader, Read, Write};
+use std::net::{Shutdown, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, EventId, Listener};
+
+use super::proxy::let_go;
+use super::remote::Right;
+use super::ws;
+use crate::error::AppError;
+use crate::sync::lock;
+use groups::{Group, group_of, right_for};
+pub use reads::{Answer, Call};
+
+/// As `WIRE_VERSION` of `src/host/wire.ts`.
+const WIRE: u32 = 1;
+/// The events a page hears, as the window does: `APP_EVENTS` of `src/host/wire.ts`.
+pub const EVENTS: [&str; 15] = [
+    "agent-activity",
+    "agent-background",
+    "agent-memory",
+    "agent-process",
+    "agent-subagent",
+    "agent-subagents",
+    "agent-unheard",
+    "agent-workplace",
+    "subagent-output",
+    "subagent-session-ended",
+    "pty-exit",
+    "claude-status",
+    "codex-usage",
+    "gemini-usage",
+    "full-auto",
+];
+
+/// A page's message at most, and a word of its for the window.
+const FROM_PAGE: usize = 1024 * 1024;
+const DOC_FROM_PAGE: usize = 64 * 1024;
+/// A message to a page at most, and what may wait for one that reads slowly.
+const TO_PAGE: usize = 16 * 1024 * 1024;
+const WAITING_MOST: usize = 32 * 1024 * 1024;
+/// Calls of one page under way at once.
+const CALLS_MOST: usize = 32;
+const PING_EVERY: Duration = Duration::from_secs(20);
+/// A page answers each ping: one that says nothing for so long is gone.
+const SILENT_MOST: Duration = Duration::from_secs(70);
+/// How often a read that waits looks whether its socket was cut: on Windows a cut does not wake it.
+const LOOK_EVERY: Duration = Duration::from_secs(1);
+/// A page that takes nothing for so long is gone.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+const PIECE: usize = 64 * 1024;
+
+const NOT_TEXT: u16 = 1003;
+const NOT_A_FRAME: u16 = 1007;
+const TOO_LONG: u16 = 1009;
+const TOO_SLOW: u16 = 1013;
+
+/// Why a call failed: the command's own error, or the door's (`DOOR_ERRORS` of `src/host/wire.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CallError {
+    pub kind: &'static str,
+    pub message: String,
+}
+
+impl CallError {
+    pub fn door(kind: &'static str, message: &str) -> Self {
+        Self {
+            kind,
+            message: message.to_string(),
+        }
+    }
+
+    /// Of a command whose error is words alone.
+    pub fn text(message: String) -> Self {
+        Self {
+            kind: "text",
+            message,
+        }
+    }
+}
+
+impl From<AppError> for CallError {
+    fn from(err: AppError) -> Self {
+        Self {
+            kind: err.kind(),
+            message: err.to_string(),
+        }
+    }
+}
+
+/// What the window hears of a page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Told {
+    Arrived { page: u64 },
+    Left { page: u64 },
+    Doc { page: u64, body: Value },
+}
+
+/// The app behind the socket.
+pub trait App: Send + Sync {
+    fn version(&self) -> String;
+    /// Runs `call` and answers it by `asked`, whatever the time it takes; the caller does not wait.
+    fn run(&self, call: Call, asked: Asked);
+    fn told(&self, told: Told);
+}
+
+/// The browsers' pages of the whole app.
+pub struct Pages {
+    app: Box<dyn App>,
+    open: Mutex<HashMap<u64, Arc<Page>>>,
+    next: AtomicU64,
+}
+
+/// What a page is sent, in the order it is said.
+#[derive(Default)]
+struct Outbox {
+    frames: VecDeque<Vec<u8>>,
+    size: usize,
+    /// Nothing more goes in; the code it ends with, once what is before has gone. None when it is gone already.
+    ended: Option<Option<u16>>,
+}
+
+struct Page {
+    out: Mutex<Outbox>,
+    more: Condvar,
+    calls: AtomicUsize,
+}
+
+impl Page {
+    fn send(&self, text: String) {
+        let mut out = lock(&self.out);
+        if out.ended.is_some() {
+            return;
+        }
+        if out.size + text.len() > WAITING_MOST {
+            // It could never catch up: it starts again from a snapshot.
+            out.frames.clear();
+            out.ended = Some(Some(TOO_SLOW));
+        } else {
+            out.size += text.len();
+            out.frames.push_back(text.into_bytes());
+        }
+        self.more.notify_all();
+    }
+
+    fn end(&self, code: Option<u16>) {
+        lock(&self.out).ended.get_or_insert(code);
+        self.more.notify_all();
+    }
+
+    /// Writes what is said to the page until it ends.
+    fn write(&self, to: &mut TcpStream) -> io::Result<()> {
+        let mut ping = Instant::now() + PING_EVERY;
+        loop {
+            let next = {
+                let mut out = lock(&self.out);
+                loop {
+                    if let Some(frame) = out.frames.pop_front() {
+                        out.size -= frame.len();
+                        break Some(frame);
+                    }
+                    if let Some(code) = out.ended {
+                        drop(out);
+                        return match code {
+                            Some(code) => frame(to, ws::CLOSE, &code.to_be_bytes()),
+                            None => Ok(()),
+                        };
+                    }
+                    let left = ping.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break None;
+                    }
+                    out = self
+                        .more
+                        .wait_timeout(out, left)
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .0;
+                }
+            };
+            if let Some(text) = next {
+                frame(to, ws::TEXT, &text)?;
+            }
+            if Instant::now() >= ping {
+                frame(to, ws::PING, b"")?;
+                ping = Instant::now() + PING_EVERY;
+            }
+        }
+    }
+}
+
+/// Written in pieces, each within `WRITE_TIMEOUT`.
+fn frame(to: &mut TcpStream, opcode: u8, payload: &[u8]) -> io::Result<()> {
+    let mut whole = Vec::with_capacity(payload.len() + 14);
+    ws::write_frame(&mut whole, opcode, payload, false)?;
+    whole
+        .chunks(PIECE)
+        .try_for_each(|piece| to.write_all(piece))
+}
+
+/// What a page sends, `early` being what came with its request.
+struct Incoming<'a> {
+    early: &'a [u8],
+    stream: BufReader<TcpStream>,
+}
+
+impl Read for Incoming<'_> {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        if self.early.is_empty() {
+            self.stream.read(into)
+        } else {
+            self.early.read(into)
+        }
+    }
+}
+
+impl Incoming<'_> {
+    /// Waits for the start of a message; false when none comes any more.
+    fn wait(&self) -> io::Result<bool> {
+        if !self.early.is_empty() || !self.stream.buffer().is_empty() {
+            return Ok(true);
+        }
+        let until = Instant::now() + SILENT_MOST;
+        let stream = self.stream.get_ref();
+        stream.set_read_timeout(Some(LOOK_EVERY))?;
+        let comes = loop {
+            match stream.peek(&mut [0]) {
+                Ok(n) => break n > 0,
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) && Instant::now() < until => {}
+                Err(err) => return Err(err),
+            }
+        };
+        // The rest of a message that has begun.
+        stream.set_read_timeout(Some(SILENT_MOST))?;
+        Ok(comes)
+    }
+}
+
+/// A call under way: answered once, and with an error when whoever ran it never did.
+pub struct Asked {
+    page: Arc<Page>,
+    id: u64,
+    answered: bool,
+}
+
+impl Asked {
+    pub fn answer(mut self, answer: Result<Answer, CallError>) {
+        self.say(answer);
+    }
+
+    fn say(&mut self, answer: Result<Answer, CallError>) {
+        if std::mem::replace(&mut self.answered, true) {
+            return;
+        }
+        let id = self.id;
+        let text = match answer {
+            Ok(Answer::Value(value)) => {
+                json!({ "t": "answer", "id": id, "ok": true, "value": value })
+            }
+            Ok(Answer::Bytes(bytes)) => {
+                let bytes = base64::engine::general_purpose::STANDARD.encode(bytes);
+                json!({ "t": "answer", "id": id, "ok": true, "bytes": bytes })
+            }
+            Err(error) => failure(id, &error),
+        }
+        .to_string();
+        self.page.calls.fetch_sub(1, Ordering::SeqCst);
+        if text.len() <= TO_PAGE {
+            return self.page.send(text);
+        }
+        let error = CallError::door("tooLarge", "The answer is too large to send to a browser.");
+        self.page.send(failure(id, &error).to_string());
+    }
+}
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        self.say(Err(CallError::text(
+            "The call ended with no answer.".into(),
+        )));
+    }
+}
+
+fn failure(id: u64, error: &CallError) -> Value {
+    json!({ "t": "answer", "id": id, "ok": false, "error": error })
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase")]
+enum FromPage {
+    Call {
+        id: u64,
+        command: String,
+        #[serde(default)]
+        args: Value,
+    },
+    Doc {
+        body: Value,
+    },
+}
+
+/// Whether `command` may be called by a browser with these rights, and what it is then.
+fn judge(command: String, args: Value, may: &dyn Fn(Right) -> bool) -> Result<Call, CallError> {
+    let group = group_of(&command)
+        .ok_or_else(|| CallError::door("unknown", "dummyPlane has no such command."))?;
+    if matches!(group, Group::Window | Group::Never | Group::Desktop) {
+        log::info!("the app in a browser: refused {command}");
+        return Err(CallError::door(
+            "refused",
+            "This is not done from a browser.",
+        ));
+    }
+    if !may(right_for(&command)) {
+        return Err(CallError::door("right", "This browser may not do this."));
+    }
+    if group != Group::Read {
+        return Err(CallError::door(
+            "later",
+            "This cannot be done from a browser yet.",
+        ));
+    }
+    let args = if args.is_null() { json!({}) } else { args };
+    serde_json::from_value(json!({ "command": command, "args": args })).map_err(|err| CallError {
+        kind: "arguments",
+        message: err.to_string(),
+    })
+}
+
+impl Pages {
+    pub fn new(app: Box<dyn App>) -> Self {
+        Self {
+            app,
+            open: Mutex::default(),
+            next: AtomicU64::new(1),
+        }
+    }
+
+    /// Serves one page's socket until it ends. `key`: its `Sec-WebSocket-Key`; `early`: what it sent already; `may`:
+    /// what its browser may do, asked at each call.
+    pub fn serve(
+        &self,
+        stream: TcpStream,
+        key: &str,
+        early: &[u8],
+        rights: &[Right],
+        may: &dyn Fn(Right) -> bool,
+    ) -> io::Result<()> {
+        stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
+        let mut to = stream.try_clone()?;
+        write!(
+            to,
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+            ws::accept_key(key)
+        )?;
+        let id = self.next.fetch_add(1, Ordering::SeqCst);
+        let page = Arc::new(Page {
+            out: Mutex::default(),
+            more: Condvar::new(),
+            calls: AtomicUsize::new(0),
+        });
+        page.send(
+            json!({ "t": "hello", "wire": WIRE, "page": id, "version": self.app.version(), "rights": rights })
+                .to_string(),
+        );
+        let mut whole = stream.try_clone()?;
+        let read_ended = Arc::new(AtomicBool::new(false));
+        let writing = {
+            let (page, read_ended) = (page.clone(), read_ended.clone());
+            std::thread::Builder::new()
+                .name("app-bridge-write".into())
+                .spawn(move || {
+                    let _ = page.write(&mut to);
+                    page.end(None);
+                    // Its reader, when it still waits, hears of it.
+                    if !read_ended.load(Ordering::SeqCst) {
+                        let _ = to.shutdown(Shutdown::Both);
+                    }
+                })?
+        };
+        lock(&self.open).insert(id, page.clone());
+        self.app.told(Told::Arrived { page: id });
+        let from = Incoming {
+            early,
+            stream: BufReader::new(stream),
+        };
+        let code = self.read(id, &page, from, may);
+        lock(&self.open).remove(&id);
+        self.app.told(Told::Left { page: id });
+        read_ended.store(true, Ordering::SeqCst);
+        page.end(code);
+        let _ = writing.join();
+        let_go(&mut whole);
+        Ok(())
+    }
+
+    /// Takes what the page says until it ends; the code it is told then.
+    fn read(
+        &self,
+        id: u64,
+        page: &Arc<Page>,
+        mut from: Incoming,
+        may: &dyn Fn(Right) -> bool,
+    ) -> Option<u16> {
+        loop {
+            if !from.wait().unwrap_or(false) {
+                return None;
+            }
+            let message = match ws::read_message_within(&mut from, FROM_PAGE) {
+                Ok(message) => message,
+                Err(err) if err.kind() == io::ErrorKind::FileTooLarge => return Some(TOO_LONG),
+                Err(_) => return None,
+            };
+            match message.opcode {
+                ws::TEXT => {}
+                ws::PING | ws::PONG => continue,
+                ws::CLOSE => return Some(1000),
+                _ => return Some(NOT_TEXT),
+            }
+            match serde_json::from_slice(&message.payload) {
+                Ok(FromPage::Call { id, command, args }) => {
+                    // Counted before it is judged: a refusal is an answer too.
+                    let busy = page.calls.fetch_add(1, Ordering::SeqCst) >= CALLS_MOST;
+                    let asked = Asked {
+                        page: page.clone(),
+                        id,
+                        answered: false,
+                    };
+                    if busy {
+                        let words = "Too many calls are under way.";
+                        asked.answer(Err(CallError::door("busy", words)));
+                        continue;
+                    }
+                    match judge(command, args, may) {
+                        Ok(call) => self.app.run(call, asked),
+                        Err(error) => asked.answer(Err(error)),
+                    }
+                }
+                Ok(FromPage::Doc { .. }) if message.payload.len() > DOC_FROM_PAGE => {
+                    return Some(TOO_LONG);
+                }
+                Ok(FromPage::Doc { body }) => self.app.told(Told::Doc { page: id, body }),
+                Err(_) => return Some(NOT_A_FRAME),
+            }
+        }
+    }
+
+    /// A word of the window's to `to`, or to every page.
+    pub fn say(&self, to: Option<u64>, body: &Value) -> Result<(), String> {
+        let text = json!({ "t": "doc", "body": body }).to_string();
+        if text.len() > TO_PAGE {
+            return Err("app-bridge-too-large: a word to a page has 16 MB at most".into());
+        }
+        let open = lock(&self.open);
+        match to {
+            Some(id) => {
+                if let Some(page) = open.get(&id) {
+                    page.send(text);
+                }
+            }
+            None => open.values().for_each(|page| page.send(text.clone())),
+        }
+        Ok(())
+    }
+
+    /// Passes on an event of the app's, its payload as the app wrote it.
+    pub fn event(&self, name: &str, payload: &str) {
+        let open = lock(&self.open);
+        if open.is_empty() {
+            return;
+        }
+        let payload = if payload.is_empty() { "null" } else { payload };
+        let text = format!(r#"{{"t":"event","name":"{name}","payload":{payload}}}"#);
+        open.values().for_each(|page| page.send(text.clone()));
+    }
+}
+
+/// dummyPlane itself.
+pub struct Running(pub AppHandle);
+
+impl App for Running {
+    fn version(&self) -> String {
+        self.0.package_info().version.to_string()
+    }
+
+    fn run(&self, call: Call, asked: Asked) {
+        let app = self.0.clone();
+        tauri::async_runtime::spawn(async move { asked.answer(reads::run(&app, call).await) });
+    }
+
+    fn told(&self, told: Told) {
+        let _ = self.0.emit_to("main", "app-bridge-told", told);
+    }
+}
+
+/// The app's events passed on to the pages, for as long as this is held.
+pub struct Hearing {
+    app: AppHandle,
+    heard: Vec<EventId>,
+}
+
+impl Hearing {
+    pub fn start(app: &AppHandle, pages: &Arc<Pages>) -> Self {
+        let heard = EVENTS
+            .iter()
+            .map(|name| {
+                let pages = pages.clone();
+                app.listen_any(*name, move |event| pages.event(name, event.payload()))
+            })
+            .collect();
+        Self {
+            app: app.clone(),
+            heard,
+        }
+    }
+}
+
+impl Drop for Hearing {
+    fn drop(&mut self) {
+        for id in self.heard.drain(..) {
+            self.app.unlisten(id);
+        }
+    }
+}
+
+#[cfg(test)]
+pub mod tests;

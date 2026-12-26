@@ -1,4 +1,5 @@
 import { listen } from "@/host";
+import { BRIDGE_TOLD, type BridgeSay, type BridgeTold, type Right } from "@/host/wire";
 import { call } from "./invoke";
 
 /** How a browser reaches this PC: from itself, over the local network, or over the person's tailnet. */
@@ -26,6 +27,8 @@ export interface PairedBrowser {
   id: string;
   name: string;
   way: Way;
+  /** What it may use. One paired before the whole app was served has its chats alone. */
+  rights: (Right | "unknown")[];
   paired: number;
   seen: number;
   connected: boolean;
@@ -58,3 +61,9 @@ export const webAccessSay = (message: object, page?: number) => call<void>("web_
 
 /** What a page said; page 0 is the server's own word (a browser was paired, a network changed). */
 export const onWebAccessTold = (heard: (told: { page: number; message: unknown }) => void) => listen<{ page: number; message: unknown }>("web-access-told", ({ payload }) => heard(payload));
+
+/** Says `body` to a page of the whole app in a browser, or to every one of them (`page` null). At most 16 MB. */
+export const appBridgeSay = ({ page, body }: BridgeSay) => call<void>("app_bridge_say", { page, body });
+
+/** What the pages of the whole app say, and when each arrives and leaves. */
+export const onAppBridgeTold = (heard: (told: BridgeTold) => void) => listen<BridgeTold>(BRIDGE_TOLD, ({ payload }) => heard(payload));
