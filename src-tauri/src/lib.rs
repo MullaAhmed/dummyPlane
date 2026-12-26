@@ -9,6 +9,7 @@ mod git;
 mod github;
 mod library;
 mod links;
+mod local_path;
 mod logging;
 mod memory;
 mod mission;

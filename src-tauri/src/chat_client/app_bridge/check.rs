@@ -24,6 +24,7 @@ impl Client {
         std::thread::spawn(move || {
             pages.serve(
                 server,
+                "check",
                 "dGhlIHNhbXBsZSBub25jZQ==",
                 b"",
                 &[Right::App],

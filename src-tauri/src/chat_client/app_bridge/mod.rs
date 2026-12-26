@@ -12,12 +12,13 @@ pub mod files;
 pub mod groups;
 pub mod places;
 pub mod reads;
+mod repos;
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, BufReader, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -60,8 +61,13 @@ const DOC_FROM_PAGE: usize = 64 * 1024;
 /// A message to a page at most, and what may wait for one that reads slowly.
 const TO_PAGE: usize = 16 * 1024 * 1024;
 const WAITING_MOST: usize = 32 * 1024 * 1024;
-/// Calls of one page under way at once.
+/// Calls of one browser under way at once, over all its pages: each counts until its work has ended, its page gone or not.
 const CALLS_MOST: usize = 32;
+/// A browser's words for the window, over all its pages: so many a second, and so many bytes, with a few seconds' worth at
+/// once. One that says more is read more slowly.
+const DOCS_A_SECOND: f64 = 40.0;
+const DOC_BYTES_A_SECOND: f64 = 512.0 * 1024.0;
+const DOCS_AT_ONCE: f64 = 4.0;
 const PING_EVERY: Duration = Duration::from_secs(20);
 /// A page answers each ping: one that says nothing for so long is gone.
 const SILENT_MOST: Duration = Duration::from_secs(70);
@@ -70,6 +76,8 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// A page that takes nothing for so long is gone.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const PIECE: usize = 64 * 1024;
+/// How soon a page that is kept waiting is seen to have ended.
+const PAUSE: Duration = Duration::from_millis(100);
 
 const NOT_TEXT: u16 = 1003;
 const NOT_A_FRAME: u16 = 1007;
@@ -130,7 +138,43 @@ pub trait App: Send + Sync {
 pub struct Pages {
     app: Box<dyn App>,
     open: Mutex<HashMap<u64, Arc<Page>>>,
+    /// The browsers that have a page, or work under way, by their id on the list.
+    browsers: Mutex<HashMap<String, Weak<Browser>>>,
     next: AtomicU64,
+}
+
+/// What a browser has asked for, whatever its pages.
+struct Browser {
+    calls: AtomicUsize,
+    docs: Mutex<Allowance>,
+}
+
+/// Words and bytes left to say, as time gives them back.
+struct Allowance {
+    words: f64,
+    bytes: f64,
+    at: Instant,
+}
+
+impl Allowance {
+    fn new(at: Instant) -> Self {
+        Self {
+            words: DOCS_A_SECOND * DOCS_AT_ONCE,
+            bytes: DOC_BYTES_A_SECOND * DOCS_AT_ONCE,
+            at,
+        }
+    }
+
+    /// Counts a word of `size` bytes said at `now`: how long to wait before it is passed on.
+    fn take(&mut self, size: usize, now: Instant) -> Duration {
+        let past = now.saturating_duration_since(self.at).as_secs_f64();
+        self.at = now;
+        let back = |left: f64, rate: f64| (left + past * rate).min(rate * DOCS_AT_ONCE);
+        self.words = back(self.words, DOCS_A_SECOND) - 1.0;
+        self.bytes = back(self.bytes, DOC_BYTES_A_SECOND) - size as f64;
+        let owed = (-self.words / DOCS_A_SECOND).max(-self.bytes / DOC_BYTES_A_SECOND);
+        Duration::from_secs_f64(owed.max(0.0))
+    }
 }
 
 /// What a page is sent, in the order it is said.
@@ -145,7 +189,7 @@ struct Outbox {
 struct Page {
     out: Mutex<Outbox>,
     more: Condvar,
-    calls: AtomicUsize,
+    browser: Arc<Browser>,
 }
 
 impl Page {
@@ -163,6 +207,22 @@ impl Page {
             out.frames.push_back(text.into_bytes());
         }
         self.more.notify_all();
+    }
+
+    fn is_ended(&self) -> bool {
+        lock(&self.out).ended.is_some()
+    }
+
+    /// Waits before it reads on; not once the page has ended.
+    fn pause(&self, wait: Duration) {
+        let until = Instant::now() + wait;
+        while !self.is_ended() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            std::thread::sleep(left.min(PAUSE));
+        }
     }
 
     fn end(&self, code: Option<u16>) {
@@ -269,6 +329,11 @@ pub struct Asked {
 }
 
 impl Asked {
+    /// The page has left: nobody hears the answer.
+    pub fn gone(&self) -> bool {
+        self.page.is_ended()
+    }
+
     pub fn answer(mut self, answer: Result<Answer, CallError>) {
         self.say(answer);
     }
@@ -289,7 +354,7 @@ impl Asked {
             Err(error) => failure(id, &error),
         }
         .to_string();
-        self.page.calls.fetch_sub(1, Ordering::SeqCst);
+        self.page.browser.calls.fetch_sub(1, Ordering::SeqCst);
         if text.len() <= TO_PAGE {
             return self.page.send(text);
         }
@@ -356,15 +421,31 @@ impl Pages {
         Self {
             app,
             open: Mutex::default(),
+            browsers: Mutex::default(),
             next: AtomicU64::new(1),
         }
     }
 
-    /// Serves one page's socket until it ends. `key`: its `Sec-WebSocket-Key`; `early`: what it sent already; `may`:
+    fn browser(&self, id: &str) -> Arc<Browser> {
+        let mut browsers = lock(&self.browsers);
+        if let Some(there) = browsers.get(id).and_then(Weak::upgrade) {
+            return there;
+        }
+        browsers.retain(|_, browser| browser.strong_count() > 0);
+        let new = Arc::new(Browser {
+            calls: AtomicUsize::new(0),
+            docs: Mutex::new(Allowance::new(Instant::now())),
+        });
+        browsers.insert(id.to_string(), Arc::downgrade(&new));
+        new
+    }
+
+    /// Serves one page's socket until it ends. `browser`: the paired browser it is of, by its id on the list; `key`: its `Sec-WebSocket-Key`; `early`: what it sent already; `may`:
     /// what its browser may do, asked at each call.
     pub fn serve(
         &self,
         stream: TcpStream,
+        browser: &str,
         key: &str,
         early: &[u8],
         rights: &[Right],
@@ -381,7 +462,7 @@ impl Pages {
         let page = Arc::new(Page {
             out: Mutex::default(),
             more: Condvar::new(),
-            calls: AtomicUsize::new(0),
+            browser: self.browser(browser),
         });
         page.send(
             json!({ "t": "hello", "wire": WIRE, "page": id, "version": self.app.version(), "rights": rights })
@@ -437,14 +518,16 @@ impl Pages {
             };
             match message.opcode {
                 ws::TEXT => {}
-                ws::PING | ws::PONG => continue,
+                // It answers each ping: an open page is a use of the browser's, and one that is off the list ends.
+                ws::PING | ws::PONG if may(Right::App) => continue,
+                ws::PING | ws::PONG => return None,
                 ws::CLOSE => return Some(1000),
                 _ => return Some(NOT_TEXT),
             }
             match serde_json::from_slice(&message.payload) {
                 Ok(FromPage::Call { id, command, args }) => {
                     // Counted before it is judged: a refusal is an answer too.
-                    let busy = page.calls.fetch_add(1, Ordering::SeqCst) >= CALLS_MOST;
+                    let busy = page.browser.calls.fetch_add(1, Ordering::SeqCst) >= CALLS_MOST;
                     let asked = Asked {
                         page: page.clone(),
                         id,
@@ -463,7 +546,12 @@ impl Pages {
                 Ok(FromPage::Doc { .. }) if message.payload.len() > DOC_FROM_PAGE => {
                     return Some(TOO_LONG);
                 }
-                Ok(FromPage::Doc { body }) => self.app.told(Told::Doc { page: id, body }),
+                Ok(FromPage::Doc { body }) => {
+                    let size = message.payload.len();
+                    let wait = lock(&page.browser.docs).take(size, Instant::now());
+                    page.pause(wait);
+                    self.app.told(Told::Doc { page: id, body });
+                }
                 Err(_) => return Some(NOT_A_FRAME),
             }
         }
@@ -509,7 +597,7 @@ impl App for Running {
 
     fn run(&self, call: Call, asked: Asked) {
         let app = self.0.clone();
-        tauri::async_runtime::spawn(async move { asked.answer(reads::run(&app, call).await) });
+        tauri::async_runtime::spawn(async move { reads::answer(&app, call, asked).await });
     }
 
     fn told(&self, told: Told) {

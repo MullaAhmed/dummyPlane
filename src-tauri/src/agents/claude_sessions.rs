@@ -203,13 +203,15 @@ fn holds_words(path: &Path, words: &[String]) -> bool {
 /// The sessions saved under `config`: those started in `cwd` when given (as Claude names its folder), else all; those
 /// whose transcript holds all `words` when given. Newest first, `limit` at most. Never an engine's own (`engine`): those
 /// are its chats, and once every agent is a chat they would fill the list before any terminal's. With `engines`, only
-/// those: for the person who continues a thread of their own T3 Code in dummyPlane (`src/links/homeThread.ts`).
+/// those: for the person who continues a thread of their own T3 Code in dummyPlane (`src/links/homeThread.ts`). With `keep`,
+/// those alone whose own folder passes it: the name of Claude's folder may stand for several.
 pub fn sessions(
     config: &Path,
     cwd: Option<&Path>,
     words: &str,
     limit: usize,
     engines: bool,
+    keep: Option<&dyn Fn(&str) -> bool>,
 ) -> Vec<ClaudeSession> {
     let wanted = cwd.and_then(project_folder);
     if cwd.is_some() && wanted.is_none() {
@@ -239,6 +241,10 @@ pub fn sessions(
     found.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
     found
         .into_iter()
+        // Before their words are looked for: whether one holds a word is an answer about it too.
+        .filter(|(path, ..)| {
+            keep.is_none_or(|keep| head_of(path).cwd.is_some_and(|cwd| keep(&cwd)))
+        })
         .filter(|(path, ..)| words.is_empty() || holds_words(path, &words))
         .map(|(path, id, modified, size)| session_at(&path, id, modified, size))
         .filter(|session| session.engine == engines)
@@ -530,6 +536,7 @@ mod tests {
             "",
             10,
             false,
+            None,
         );
         assert_eq!(
             listed.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
@@ -537,8 +544,41 @@ mod tests {
         );
         assert_eq!(listed[1].first.as_deref(), Some("Fix the login"));
         assert_eq!(listed[1].cwd.as_deref(), Some("C:\\code\\example-project"));
-        assert_eq!(sessions(config.path(), None, "", 10, false).len(), 3);
-        assert_eq!(sessions(config.path(), None, "", 1, false).len(), 1);
+        assert_eq!(sessions(config.path(), None, "", 10, false, None).len(), 3);
+        assert_eq!(sessions(config.path(), None, "", 1, false, None).len(), 1);
+    }
+
+    /// Claude makes every sign of a path a dash: `app/secrets` and `app-secrets` are one folder of its own.
+    #[test]
+    fn a_folder_that_stands_for_two_projects_gives_the_one_s_alone() {
+        let config = tempfile::tempdir().unwrap();
+        let folder = "C--code-app-secrets";
+        let mine = "11111111-1111-4111-8111-111111111111";
+        let theirs = "22222222-2222-4222-8222-222222222222";
+        put(
+            config.path(),
+            folder,
+            mine,
+            &[user("mine", "C:\\code\\app\\secrets")],
+        );
+        put(
+            config.path(),
+            folder,
+            theirs,
+            &[user("PRIVATE", "C:\\code\\app-secrets")],
+        );
+        let cwd = Some(Path::new("C:\\code\\app\\secrets"));
+        let all = sessions(config.path(), cwd, "", 10, false, None);
+        assert_eq!(all.len(), 2);
+        let keep = |cwd: &str| cwd == "C:\\code\\app\\secrets";
+        let ids = |words: &str| -> Vec<String> {
+            sessions(config.path(), cwd, words, 10, false, Some(&keep))
+                .into_iter()
+                .map(|session| session.id)
+                .collect()
+        };
+        assert_eq!(ids(""), [mine]);
+        assert!(ids("private").is_empty());
     }
 
     #[test]
@@ -551,7 +591,7 @@ mod tests {
             &[user("Fix the login page", "C:\\code")],
         );
         put(config.path(), "C--code", B, &[user("Exports", "C:\\code")]);
-        let found = sessions(config.path(), None, "LOGIN fix", 10, false);
+        let found = sessions(config.path(), None, "LOGIN fix", 10, false, None);
         assert_eq!(found.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), [A]);
     }
 
@@ -580,13 +620,13 @@ mod tests {
             None
         );
         // A list leaves the engine's own out, before its limit: a terminal's session older than many chats still shows.
-        let listed = sessions(config.path(), None, "", 1, false);
+        let listed = sessions(config.path(), None, "", 1, false, None);
         assert_eq!(
             listed.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
             [B]
         );
         // And only the engines' own when asked for them.
-        let engines = sessions(config.path(), None, "", 10, true);
+        let engines = sessions(config.path(), None, "", 10, true, None);
         assert!(!engines.is_empty() && engines.iter().all(|s| s.engine));
     }
 

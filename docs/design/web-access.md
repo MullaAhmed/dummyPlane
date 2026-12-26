@@ -40,7 +40,7 @@ Any program and any web page that reaches a port can call it, so being there is 
 - It then holds a secret in an `HttpOnly` cookie; the PC keeps its SHA-256 only (`web-access.json` in the app's data).
 - A secret is good for the way it was paired by, and no other. On the Wi-Fi it is good for the address and the network it was
   paired at alone: another network can have the same address, and a browser would send its cookie there.
-- One not used for 30 days pairs again, as with T3 Code.
+- One not used for 30 days pairs again, as with T3 Code. An open page is a use.
 - At most 20 browsers. One dropped to make room, or for not being used, loses what it has open, as with Remove.
 - On the Wi-Fi an address may hold 16 connections that no paired browser is behind, of the door's 64, and a request's
   head or a pairing's body has 10 seconds in all. Several machines together can still fill the door for a while: they get
@@ -137,20 +137,29 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`. Binary 
 - **Opened** by a paired browser with the right `app`, from this origin, through the door as any call.
 - **`hello`** is the first frame of each connection: the wire's version, the page's number, dummyPlane's version, the rights.
 - **`call`** names a command and gives its arguments, as the app's own calls do. **`answer`** carries its id and the value,
-  or an error `{kind, message}`: the command's own, or the door's for a call it did not run. In any order, 32 at once.
+  or an error `{kind, message}`: the command's own, or the door's for a call it did not run. In any order. A browser has
+  32 under way at once, over all its pages; each counts until its work has ended, its page gone or not. The reads that
+  keep the PC busy (changes, file lists, conversations, the worktrees' space) run one at a time of each.
 - **`event`** passes on one of 15 events, from the hello on. None is kept: after a reconnection the page reads again.
 - **`doc`** carries a word between the page and the window, both ways, unread and unkept by Rust. The window gets a page's by
   the event `app-bridge-told`, with its `arrived` and `left`, and speaks by the command `app_bridge_say`. What is in it, the
   snapshots, the sequence numbers and what a page missed are the window's (`src/leader/docs.ts`). Those to one page keep
   their order.
 - **Sizes**: a page's frame 1 MB, its `doc` 64 KB. To a page, 16 MB a frame, and 32 MB waiting: a page too slow for that is
-  closed, and starts again from a snapshot.
+  closed, and starts again from a snapshot. A browser's `doc`s are passed on at 40 a second and 512 KB a second at most,
+  four seconds' worth at once; past that it is read more slowly, and none is lost.
 - **Judged at each call**, in this order: the command's group (`groups.rs`; a test fails when a registered command is in
   none), the browser's rights as the list has them now, the arguments, typed for each command (`reads.rs`). A folder or a
   file must be on a drive of this PC and, its links followed, inside a known project or its worktrees (`places.rs`); a
   path of another machine is refused by its text alone, as looking at it would send that machine the Windows login. A
   canvas that works in a folder of its own outside its project is so not read. A setting is read only when its key is on
   the list there: not the agent presets, whose servers may hold secrets, nor what was typed, nor web access's own.
+- **Never read from a browser**: a `.git` folder, whose config may hold a token, and files that hold keys by their name
+  (`.env`, `.npmrc`, `*.pem`, `.ssh/`…: `studio::is_loose_secret`), committed or not, in files, changes, diffs and lists
+  alike; the command of a custom agent. The name is all there is to tell by: a key in a file of another name is read.
+- **A repository is judged before git looks at it** (`repos.rs`). Git may find it above the project, in a larger one: a
+  browser then has the project's own part. One that says its files are elsewhere (`core.worktree`), or whose git files
+  name another machine, is refused. Its history and branches are shown whole.
 - **An end says little**, as a browser tells a page nothing of a refused or cut socket (code 1006). The page asks `/dp/me`:
   401, it was removed, so it goes to pair; 200, with its rights, it tries again; no answer, the PC is gone, and it tries
   again: after 250 ms, then from 1 s doubling up to 5 minutes, and at once when it is shown again or the

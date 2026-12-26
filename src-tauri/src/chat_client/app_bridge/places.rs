@@ -1,7 +1,7 @@
 //! Where a browser may look: inside the projects dummyPlane knows and their worktrees, and at the settings named here.
 //! What a browser sends is a `Place` or a `Word`, whose text comes out by the check alone.
 
-use std::path::{Component, Path, PathBuf, Prefix};
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde::de::{Deserializer, Error as _};
@@ -9,12 +9,21 @@ use serde::de::{Deserializer, Error as _};
 use super::CallError;
 use crate::db::{Db, projects};
 use crate::error::AppResult;
+use crate::local_path::{plain, real};
+use crate::studio;
 use crate::worktrees::home;
 
 /// A folder or a file, as a browser named it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(transparent)]
 pub struct Place(String);
+
+/// One the app knows itself, judged all the same.
+impl From<&Path> for Place {
+    fn from(path: &Path) -> Self {
+        Self(path.to_string_lossy().into_owned())
+    }
+}
 
 /// A word that goes to a program (a branch, a search): never one of its options.
 #[derive(Debug, Clone)]
@@ -36,8 +45,9 @@ impl From<Word> for String {
     }
 }
 
-/// The folders of the known projects and of their worktrees, by their real place.
-pub struct Known(Vec<PathBuf>);
+/// The folders of the known projects and of their worktrees, by the names of their real place (`parts`).
+#[derive(Clone)]
+pub struct Known(Vec<Vec<String>>);
 
 impl Known {
     pub fn of(db: &Db) -> AppResult<Self> {
@@ -51,15 +61,21 @@ impl Known {
             roots
                 .iter()
                 .filter_map(|root| dunce::canonicalize(root).ok())
+                .map(|root| parts(&root))
                 .collect(),
         ))
     }
 
-    /// The place's real path, when it is there and inside one of them.
+    /// The place's real path, when it is there, inside one of them, and no secret of theirs (`is_shut`).
     pub fn open(&self, place: &Place) -> Result<String, CallError> {
-        plain(&place.0)
-            .and_then(|path| dunce::canonicalize(path).ok())
-            .filter(|real| self.holds(real))
+        self.open_path(Path::new(&place.0))
+    }
+
+    pub fn open_path(&self, path: &Path) -> Result<String, CallError> {
+        path.to_str()
+            .and_then(plain)
+            .and_then(real)
+            .filter(|real| self.inside(real).is_some_and(|names| !is_shut(&names)))
             .and_then(|real| real.into_os_string().into_string().ok())
             .ok_or_else(outside)
     }
@@ -73,22 +89,49 @@ impl Known {
         self.open(&Place(folder.to_string())).is_ok()
     }
 
-    fn holds(&self, real: &Path) -> bool {
-        let parts = |path: &Path| -> Vec<String> {
-            path.components()
-                .map(|part| {
-                    let text = part.as_os_str().to_string_lossy();
-                    if cfg!(windows) {
-                        text.to_lowercase()
-                    } else {
-                        text.into_owned()
-                    }
-                })
-                .collect()
-        };
-        let asked = parts(real);
-        self.0.iter().any(|root| asked.starts_with(&parts(root)))
+    pub fn holds(&self, real: &Path) -> bool {
+        self.inside(real).is_some()
     }
+
+    /// The names of `real` from the folder of theirs it is in.
+    fn inside(&self, real: &Path) -> Option<Vec<String>> {
+        let asked = parts(real);
+        self.0
+            .iter()
+            .filter_map(|root| asked.strip_prefix(root.as_slice()))
+            .min_by_key(|rest| rest.len())
+            .map(<[String]>::to_vec)
+    }
+
+    /// Those that are inside the folder `top`, by their names from there.
+    pub fn below(&self, top: &[String]) -> Vec<Vec<String>> {
+        self.0
+            .iter()
+            .filter_map(|root| root.strip_prefix(top))
+            .map(<[String]>::to_vec)
+            .collect()
+    }
+}
+
+/// The names of a path, as Windows compares them.
+pub fn parts(path: &Path) -> Vec<String> {
+    path.components()
+        .map(|part| {
+            let text = part.as_os_str().to_string_lossy();
+            if cfg!(windows) {
+                text.to_lowercase()
+            } else {
+                text.into_owned()
+            }
+        })
+        .collect()
+}
+
+/// Whether a browser never gets what is at `names` in a project: its git folder, whose config may hold a token, and the
+/// files that hold keys by their name, committed or not.
+pub fn is_shut(names: &[String]) -> bool {
+    let names: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
+    names.iter().any(|name| name == ".git") || studio::is_loose_secret(&names.join("/"))
 }
 
 pub fn outside() -> CallError {
@@ -96,31 +139,6 @@ pub fn outside() -> CallError {
         "outside",
         "This is not in a project of dummyPlane's, or not open to a browser.",
     )
-}
-
-/// A whole path on a drive of this PC, told by its text alone: to look at one on another machine (`\\host\share`) would
-/// already send that machine the person's Windows login. No step up, no hidden stream (`file:stream`), no device.
-fn plain(text: &str) -> Option<&Path> {
-    let path = Path::new(text);
-    let mut parts = path.components();
-    if cfg!(windows) {
-        let on_a_drive = matches!(
-            parts.next(),
-            Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))
-        );
-        if !on_a_drive {
-            return None;
-        }
-    }
-    if parts.next() != Some(Component::RootDir) {
-        return None;
-    }
-    parts
-        .all(|part| match part {
-            Component::Normal(name) => !cfg!(windows) || !name.to_string_lossy().contains(':'),
-            _ => false,
-        })
-        .then_some(path)
 }
 
 /// The settings a browser may read. Not among them, and refused: a project's agent presets (`agentPresets.`: the servers
@@ -235,23 +253,24 @@ mod tests {
         assert!(known.open(&place(project.join("out").join("key"))).is_err());
     }
 
-    #[cfg(windows)]
     #[test]
-    fn another_machine_s_path_is_refused_by_its_text() {
+    fn what_holds_keys_is_shut_however_it_is_written() {
+        let shut = |path: &str| is_shut(&super::super::repos::names(path));
         for path in [
-            r"\\host\share\app",
-            "//host/share/app",
-            r"\\?\UNC\host\share",
-            r"\\?\C:\app",
-            r"\\.\C:\app",
-            r"C:app",
-            r"\app",
-            r"C:\app\file:stream",
-            r"C:\app\..\other",
+            ".git",
+            ".GIT/config",
+            "vendor/x/.git/HEAD",
+            ".env",
+            "a/.Env.local",
+            "key.PEM",
+            ".SSH/config",
+            "a/id_rsa",
         ] {
-            assert!(plain(path).is_none(), "{path}");
+            assert!(shut(path), "{path}");
         }
-        assert!(plain(r"C:\app\src").is_some() && plain("C:/app/src").is_some());
+        for path in ["src/a.rs", "git/config", ".gitignore", "env.ts", ""] {
+            assert!(!shut(path), "{path}");
+        }
     }
 
     #[test]
