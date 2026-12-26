@@ -148,10 +148,41 @@ export function familyLaidOut(elements: readonly ExcalidrawElement[], nodeId: st
   return lay(new Set(elements.flatMap((e) => (family.ids.has(e.id) && !isFoldedIn(e) ? [e.id] : []))));
 }
 
+/**
+ * What `lay` makes of `elements`, blind to the cards grown for a question that waits (@/nodes/terminal/askRoom): each is laid
+ * out at its own size and place, and stays grown over whatever comes to stand around it. Else the group, tidied as another
+ * of its agents finishes, would push its cards apart and send the question back down, out of sight.
+ */
+function blindToAsks<T extends readonly ExcalidrawElement[]>(elements: readonly ExcalidrawElement[], lay: (own: readonly ExcalidrawElement[]) => T | null): T | ExcalidrawElement[] | null {
+  const rooms = new Map(
+    elements.flatMap((e) => {
+      const room = e.isDeleted || nodeKindOf(e) !== "terminal" ? undefined : terminalOf(nodesStore.getState().nodes[e.id])?.askRoom;
+      // Resized by the person since, the size is theirs, and the layout's to reckon with.
+      return room && Math.abs(e.height - room.to.height) <= 0.5 && Math.abs(e.width - room.to.width) <= 0.5 ? [[e.id, { grown: e, lift: room.to.y - room.from.y, own: room.from }] as const] : [];
+    }),
+  );
+  if (rooms.size === 0) return lay(elements);
+  const laid = lay(elements.map((e) => {
+    const room = rooms.get(e.id);
+    return room ? ({ ...e, y: e.y - room.lift, width: room.own.width, height: room.own.height } as ExcalidrawElement) : e;
+  }));
+  if (!laid) return null;
+  const grown = laid.map((e) => {
+    const room = rooms.get(e.id);
+    if (!room) return e;
+    const y = e.y + room.lift;
+    const { width, height } = room.grown;
+    return e.x === room.grown.x && y === room.grown.y && e.version === room.grown.version ? room.grown : changed(e, { y, width, height });
+  });
+  return [...rerouteWires(grown, new Set(rooms.keys()))];
+}
+
 /** `familyLaidOut`, and what the frame now covers moved out of its way (./groupRoom.ts). */
 export function withFamilyLaidOut(elements: readonly ExcalidrawElement[], nodeId: string, fold = false, hold = false): readonly ExcalidrawElement[] | null {
-  const laid = familyLaidOut(elements, nodeId, fold, hold);
-  return laid ? withRoomForGroups(elements, laid) : null;
+  return blindToAsks(elements, (own) => {
+    const laid = familyLaidOut(own, nodeId, fold, hold);
+    return laid ? withRoomForGroups(own, laid) : null;
+  });
 }
 
 /**
@@ -161,6 +192,10 @@ export function withFamilyLaidOut(elements: readonly ExcalidrawElement[], nodeId
  * the wires are routed again. Null when nothing changes, or for a group that keeps no layout.
  */
 export function withGroupAsArranged(elements: readonly ExcalidrawElement[], frameId: string, fold = false, view: Rect | null = viewOfScene(elements)): ExcalidrawElement[] | null {
+  return blindToAsks(elements, (own) => groupAsArranged(own, frameId, fold, view));
+}
+
+function groupAsArranged(elements: readonly ExcalidrawElement[], frameId: string, fold: boolean, view: Rect | null): ExcalidrawElement[] | null {
   const layout = arrangedLayoutOf(elements.find((e) => e.id === frameId && !e.isDeleted));
   if (!layout) return null;
   let formed = elements;

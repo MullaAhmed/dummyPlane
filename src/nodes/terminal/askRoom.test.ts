@@ -160,17 +160,38 @@ describe("on the canvas on screen", () => {
 });
 
 describe("in a family laid out again while it asks", () => {
-  it("has the family close up again once it is answered", () => {
+  /** The family at rest, k6 grown in it upward by `lift`. */
+  const asking = (lift = 0) => {
     nodesStore.setState({ nodes: messyRecords() } as never);
-    // At rest first, as its canvas keeps it.
     let rest: readonly ExcalidrawElement[] = messyFamily(SUBS);
     for (let pass = 0; pass < 5; pass++) rest = spawnLayoutOf(rest, "k6") ?? rest;
-    const grown = askGrown(rest, "k6", 700, undefined, { view: EMPTY_VIEW, bars: BARS })!;
-    expect(boxOf(grown.elements, "k7")).toEqual(boxOf(rest, "k7"));
-    const pushed = spawnLayoutOf(grown.elements, "k6")!;
-    expect(boxOf(pushed, "k7")).not.toEqual(boxOf(rest, "k7"));
-    const after = askClosed(pushed, "k6", grown.room);
-    for (const id of SUBS) expect(boxOf(after, id), id).toEqual(boxOf(rest, id));
-    nodesStore.setState({ nodes: {} });
+    const card = boxOf(rest, "k6");
+    // The screen ends `lift` over the foot it would have: it goes up by as much.
+    const seen = { ...EMPTY_VIEW, scrollX: -card.x + 100, scrollY: 900 - BARS.bottom - 12 - (card.y + 700 - lift), width: 1440, height: 900, zoom: 1 };
+    const grown = askGrown(rest, "k6", 700, undefined, { view: seen, bars: BARS })!;
+    nodesStore.getState().update("k6", { askRoom: grown.room });
+    return { rest, grown };
+  };
+  afterEach(() => nodesStore.setState({ nodes: {} }));
+
+  it("stays grown and lifted, its family at rest around its own size", () => {
+    const { rest, grown } = asking(100);
+    expect(grown.room.from.y - grown.room.to.y).toBeGreaterThan(50);
+    const tidied = spawnLayoutOf(grown.elements, "k6") ?? grown.elements;
+    expect(boxOf(tidied, "k6")).toEqual(grown.room.to);
+    for (const id of SUBS.filter((one) => one !== "k6")) expect(boxOf(tidied, id), id).toEqual(boxOf(rest, id));
+  });
+
+  it("goes along when the layout moves it, and ends where the layout has it", () => {
+    const { rest, grown } = asking();
+    // One above it in its column shrank to its card.
+    const shrunk = grown.elements.map((e) => (e.id === "k5" ? ({ ...e, width: 280, height: 68 } as ExcalidrawElement) : e));
+    const plain = rest.map((e) => (e.id === "k5" ? ({ ...e, width: 280, height: 68 } as ExcalidrawElement) : e));
+    const tidied = spawnLayoutOf(shrunk, "k6")!;
+    expect(boxOf(tidied, "k6").height).toBe(700);
+    nodesStore.getState().update("k6", { askRoom: undefined });
+    const expected = spawnLayoutOf(plain, "k6")!;
+    const after = askClosed(tidied, "k6", grown.room);
+    for (const id of SUBS) expect(boxOf(after, id), id).toEqual(boxOf(expected, id));
   });
 });
