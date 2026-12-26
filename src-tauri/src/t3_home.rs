@@ -17,6 +17,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::vault;
+
 /// The one scope asked for, and the only one kept.
 pub const READ_SCOPE: &str = "orchestration:read";
 /// T3 Desktop's own server port when none is given.
@@ -287,98 +289,8 @@ pub fn ticket(kept: &Kept) -> Result<String, String> {
     Ok(ticket.ticket)
 }
 
-/// The Windows Credential Manager: the one place the token is kept (see the module).
-#[cfg(windows)]
-mod vault {
-    use std::ptr::null_mut;
-    use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, GetLastError};
-    use windows_sys::Win32::Security::Credentials::{
-        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree,
-        CredReadW, CredWriteW,
-    };
-
-    fn wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
-    pub fn write(name: &str, secret: &[u8]) -> Result<(), String> {
-        let mut target = wide(name);
-        let mut user = wide("dummyPlane");
-        let credential = CREDENTIALW {
-            Flags: 0,
-            Type: CRED_TYPE_GENERIC,
-            TargetName: target.as_mut_ptr(),
-            Comment: null_mut(),
-            LastWritten: unsafe { std::mem::zeroed() },
-            CredentialBlobSize: u32::try_from(secret.len()).map_err(|_| "too long".to_string())?,
-            CredentialBlob: secret.as_ptr().cast_mut(),
-            Persist: CRED_PERSIST_LOCAL_MACHINE,
-            AttributeCount: 0,
-            Attributes: null_mut(),
-            TargetAlias: null_mut(),
-            UserName: user.as_mut_ptr(),
-        };
-        // SAFETY: every pointer lives until the call returns; Windows copies what it keeps.
-        if unsafe { CredWriteW(&credential, 0) } == 0 {
-            return Err(format!(
-                "Windows did not keep the connection (error {})",
-                unsafe { GetLastError() }
-            ));
-        }
-        Ok(())
-    }
-
-    pub fn read(name: &str) -> Option<Vec<u8>> {
-        let target = wide(name);
-        let mut found: *mut CREDENTIALW = null_mut();
-        // SAFETY: `found` is freed with CredFree once its blob is copied.
-        if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut found) } == 0
-            || found.is_null()
-        {
-            return None;
-        }
-        let blob = unsafe {
-            let credential = &*found;
-            std::slice::from_raw_parts(
-                credential.CredentialBlob,
-                credential.CredentialBlobSize as usize,
-            )
-            .to_vec()
-        };
-        unsafe { CredFree(found.cast()) };
-        Some(blob)
-    }
-
-    pub fn delete(name: &str) -> Result<(), String> {
-        let target = wide(name);
-        // SAFETY: a plain call on a string that outlives it.
-        if unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
-            let error = unsafe { GetLastError() };
-            if error != ERROR_NOT_FOUND {
-                return Err(format!(
-                    "Windows did not forget the connection (error {error})"
-                ));
-            }
-        }
-        Ok(())
-    }
-}
-
-#[cfg(not(windows))]
-mod vault {
-    pub fn write(_: &str, _: &[u8]) -> Result<(), String> {
-        Err("Only on Windows for now".into())
-    }
-    pub fn read(_: &str) -> Option<Vec<u8>> {
-        None
-    }
-    pub fn delete(_: &str) -> Result<(), String> {
-        Ok(())
-    }
-}
-
 fn kept() -> Option<Kept> {
-    serde_json::from_slice(&vault::read(CREDENTIAL)?).ok()
+    serde_json::from_slice(&vault::read(CREDENTIAL).ok()??).ok()
 }
 
 /// Connects with what the person pasted (see the module); answers the port it reaches.
@@ -501,9 +413,9 @@ mod tests {
     fn the_vault_keeps_and_forgets_a_secret() {
         let name = format!("dummyPlane/test-vault-{}", std::process::id());
         vault::write(&name, b"secret").unwrap();
-        assert_eq!(vault::read(&name).as_deref(), Some(&b"secret"[..]));
+        assert_eq!(vault::read(&name).unwrap().as_deref(), Some(&b"secret"[..]));
         vault::delete(&name).unwrap();
-        assert_eq!(vault::read(&name), None);
+        assert_eq!(vault::read(&name), Ok(None));
         vault::delete(&name).unwrap();
     }
 

@@ -35,6 +35,7 @@ pub mod mailbox;
 pub mod mcp;
 pub mod mcp_files;
 pub mod mode_gate;
+pub mod model_proxy;
 pub mod models;
 #[cfg(test)]
 mod old_guard;

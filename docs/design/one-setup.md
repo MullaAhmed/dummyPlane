@@ -1,0 +1,87 @@
+# One setup, and the model proxy
+
+Status: 26 Dec 2026, on `feat/one-setup`.
+
+A person sets dummyPlane up once. dummyPlane applies it to each tool (Claude Code, Codex, opencode…). Which tool runs is a detail, under Advanced.
+
+## Part 1: one setup
+
+### Where the interface split by tool
+
+| Place | Was | Is |
+|---|---|---|
+| Agents › Start, Default agent | a list of tools, first in the section | Advanced › New agents run on |
+| Agents › Start, Gemini tools | a row for one tool | Advanced, on Gemini's row |
+| Agents › Models by level | a tab per tool, four ladders | one ladder, followed by every tool |
+| A level's list | grouped by tool, "Codex · GPT…" | one list of models |
+| Agents › Sub-agents, Codex deletes | a switch for one tool | Advanced, on Codex's row |
+| Claude accounts | reached from the palette only | also Advanced, on Claude's row |
+| Fleet types, Fleets run on | a tool, on the page's head | Advanced › Fleets run on |
+| A first Fleet | asks which tool | takes the one set, or the first that can |
+| A preset, Runs on | in the head | the preset's own Advanced |
+| Plugins, Claude or Codex | a switch over the list | one list (`feat/library-page`) |
+| Troubleshooting | a list of tools and paths | the same: it is the advanced detail |
+
+A preset still stores its tool as `agent`, a CLI id. Nothing stored is renamed.
+
+### One ladder of models
+
+The setting `agents.modelRouterLevels` keeps its shape: a ladder per tool. What changes is what an absent one means.
+
+- **Claude's ladder is the shared one**, the only one shown under Models.
+- **A tool with no rung stored follows it.** A level then opens on the model the shared ladder names, on the tool that has that model, when that tool is on this PC. Work that cannot change tool (a mission's team, a preset's sub-agent, a linked agent) takes the shared rung only when it names the same tool, else the tool's own default. As before, a level the person set that cannot be followed is said; a mere default is not.
+- **A tool with a rung stored keeps its own ladder**, as it did: a level left out is that tool's own default. So a saved setup works as before. Advanced says which tools have models of their own, lets them be edited, and has them follow the shared ones again, with an Undo.
+
+### Advanced
+
+A folded group at the end of Settings › Agents, with "New agents run on", "Fleets run on" and a row per tool: installed or not, signed in or not where that can be told without starting it, whether the model proxy serves it, and what is that tool's alone. A tool that cannot do something says so there.
+
+Signed in is read from the presence of the tool's own sign-in, never its content: Claude's `oauthAccount`, Codex's and opencode's `auth.json`. For any other tool nothing is claimed.
+
+## Part 2: the model proxy
+
+One URL, one key, and what it speaks: Anthropic (`/v1/messages`), OpenAI (`/v1/responses`), or both.
+
+### Why a forwarder
+
+The simple way is to put the URL and the key in each agent's environment. An agent runs commands, so it can print its environment: the key would be one careless `env` away from a transcript, a log, or a model's context.
+
+So `agents::model_proxy` listens on 127.0.0.1 and holds the key. An agent gets the forwarder's address and a **pass**: random, made for that terminal or that chat's kit, for this run of the app. The forwarder swaps the pass for the key on its way out.
+
+What this gives, and what it does not:
+
+- The key is in no agent's environment, command line, file, log or prompt.
+- A pass is good for model calls only, through this forwarder, while the app runs and the proxy is on. It cannot reach another path of the proxy (`/key/generate`, `/user/info`): the forwarder has a list of allowed calls.
+- An agent can spend through the proxy. That is what it is for.
+- **It is not a wall against a program that runs as the person.** Windows Credential Manager gives a credential to any program of the same user. The page says so in plain words.
+
+### Rules of the forwarder
+
+- It binds 127.0.0.1, a port of the system's choice. `Host` must be that address (no DNS rebinding), and a request that carries an `Origin` is refused: no web page calls it.
+- A request without a known pass is refused, whatever else it carries. A person's own key, sent by a setting of theirs, is dropped and never passed on.
+- Allowed: `POST /v1/messages`, `/v1/messages/count_tokens`, `/v1/responses`, `/v1/responses/compact`, `/v1/chat/completions`, `GET /v1/models`, for the way the proxy speaks.
+- It follows no redirect: the key would go to another address.
+- `https` is required, but for localhost. Localhost is reached directly, never through a system proxy, where the key would travel in clear.
+- The URL and the key are kept together in one credential. The URL is not in the settings table, which other code can write: a changed URL would have the key sent elsewhere. A new address asks for the key again.
+- The key is taken out of whatever the proxy answers, bodies and headers, since some repeat a refused key in their error.
+- Logs hold a status and a path. No URL, header or body.
+
+### How each tool takes it
+
+| Tool | How |
+|---|---|
+| Claude Code, terminals and chats | the `env` of dummyPlane's own `--settings`: `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` (the pass). That file outranks a person's and a project's settings, so an older setup of theirs cannot take the calls elsewhere. `ANTHROPIC_API_KEY` and the `CLAUDE_CODE_USE_*` cloud switches are emptied there |
+| Codex | `-c model_provider` and `-c model_providers.dummyplane.*` on its line, with the address; the pass by the variable `env_key` names |
+| opencode | `OPENCODE_CONFIG_CONTENT`: the provider's address, its key as `{env:…}`, and that provider alone enabled |
+| Gemini, Cursor, Grok Build, Qwen Code, Aider | not served: Gemini speaks neither way, the others were not tried here |
+| Ollama | left alone: its models are on this PC |
+
+A chat's settings are read once, when its Claude starts. The proxy being on is part of what names a kit, so that a chat takes it up, or leaves it, at its next turn, as it does when its project's setup changes.
+
+### Never the person's own account
+
+While the proxy is on, an agent whose tool it does not serve **does not start**, and says why. A proxy that is down, or refuses the key, is an error in the agent. An agent that started through the proxy keeps the forwarder's address: turned off, it is refused with words that say to restart it, and it does not go on with the person's account by itself.
+
+Off, nothing is added: settings files, command lines and environments are as before, byte for byte, and so are the kits' names.
+
+What a person starts by hand in a Shell is theirs, and is left alone.

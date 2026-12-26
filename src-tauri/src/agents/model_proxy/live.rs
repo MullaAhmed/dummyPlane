@@ -1,0 +1,203 @@
+//! The proxy with the real tools of this PC, against a stand-in for the person's proxy: each must call models through the
+//! forwarder, with settings of the person's and the project's that say otherwise, and leave the key nowhere. Homes and
+//! folders are the test's own; nothing of the person's is read or written.
+//!
+//! `DP_LIVE_DIR=<an empty folder> cargo test --lib model_proxy::live -- --ignored --nocapture`
+
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
+
+use super::tests::{KEY, answer, claude, stand_in, trial};
+use super::*;
+use crate::pty::shell::which_locate;
+
+const OWN: &str = "sk-the-person-s-own";
+
+/// The answer of a model of either kind, streamed or whole as it was asked for.
+fn model(sent: &str) -> String {
+    let streamed = sent.contains("\"stream\":true");
+    if sent.starts_with("POST /v1/messages") && streamed {
+        return events_of(&[
+            json!({"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}}),
+            json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}),
+            json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"THROUGH THE PROXY"}}),
+            json!({"type":"content_block_stop","index":0}),
+            json!({"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":4}}),
+            json!({"type":"message_stop"}),
+        ]);
+    }
+    if sent.starts_with("POST /v1/messages") {
+        let whole = json!({"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-6","content":[{"type":"text","text":"THROUGH THE PROXY"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":4}});
+        return answer("200 OK", "", &whole.to_string());
+    }
+    if sent.starts_with("POST /v1/responses") {
+        let item = json!({"type":"message","id":"m1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"THROUGH THE PROXY","annotations":[]}]});
+        return events_of(&[
+            json!({"type":"response.created","response":{"id":"r1"}}),
+            json!({"type":"response.output_item.done","output_index":0,"item":item}),
+            json!({"type":"response.completed","response":{"id":"r1","output":[item],"usage":{"input_tokens":1,"input_tokens_details":null,"output_tokens":4,"output_tokens_details":null,"total_tokens":5}}}),
+        ]);
+    }
+    answer("200 OK", "", "{\"data\":[]}")
+}
+
+fn events_of(events: &[Value]) -> String {
+    let body: String = events
+        .iter()
+        .map(|event| {
+            let kind = event["type"].as_str().unwrap();
+            format!("event: {kind}\ndata: {event}\n\n")
+        })
+        .collect();
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// Every file under `dir` that holds `word`.
+fn holding(dir: &Path, word: &str, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            holding(&path, word, found);
+        } else if std::fs::read(&path)
+            .is_ok_and(|bytes| bytes.windows(word.len()).any(|w| w == word.as_bytes()))
+        {
+            found.push(path);
+        }
+    }
+}
+
+fn run(dir: &Path, name: &str, args: &[String], env: &[(String, String)]) -> String {
+    let program = which_locate(name).unwrap_or_else(|| panic!("no {name} on this PC"));
+    let home = dir.join("home");
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .current_dir(dir.join("project"))
+        .stdin(Stdio::null());
+    for (name, _) in std::env::vars() {
+        if name == "CLAUDECODE" || name.starts_with("CLAUDE_CODE_") {
+            command.env_remove(name);
+        }
+    }
+    command
+        .env("CLAUDE_CONFIG_DIR", home.join("claude"))
+        .env("CODEX_HOME", home.join("codex"))
+        .env("USERPROFILE", &home)
+        .env("HOME", &home)
+        .env("XDG_DATA_HOME", home.join("data"))
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_CACHE_HOME", home.join("cache"))
+        // The person's own way to models, which must not be taken.
+        .env("ANTHROPIC_API_KEY", OWN)
+        .env("OPENAI_API_KEY", OWN)
+        .envs(env.iter().cloned());
+    let output = crate::process::output_within(&mut command, Duration::from_secs(100)).unwrap();
+    let said = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    std::fs::write(dir.join(format!("{name}.log")), &said).unwrap();
+    said
+}
+
+fn place() -> PathBuf {
+    let dir = PathBuf::from(std::env::var_os("DP_LIVE_DIR").expect("DP_LIVE_DIR"))
+        .join(uuid::Uuid::new_v4().simple().to_string());
+    std::fs::create_dir_all(dir.join("project").join(".claude")).unwrap();
+    std::fs::create_dir_all(dir.join("home").join("codex")).unwrap();
+    dir
+}
+
+/// What every run must show: the answer came through, all that was sent on had the key and nothing of the person's, and
+/// nothing on the disk has the key.
+fn judge(dir: &Path, said: &str, heard: &Receiver<String>) {
+    let sent: Vec<String> = heard.try_iter().collect();
+    for one in &sent {
+        println!("  {}", one.lines().next().unwrap_or_default());
+        assert!(one.contains(&format!("Bearer {KEY}")));
+        assert!(!one.contains(OWN), "{one}");
+    }
+    assert!(said.contains("THROUGH THE PROXY"), "{said}");
+    assert!(!sent.is_empty());
+    let mut found = Vec::new();
+    holding(dir, KEY, &mut found);
+    assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
+#[ignore = "runs the Claude Code of this PC, against a stand-in"]
+fn claude_code_goes_through_it_whatever_the_project_says() {
+    let dir = place();
+    let (url, heard) = stand_in(model);
+    let trial = trial(&url, Speaks::Both, true);
+    let mut settings = json!({});
+    claude(&trial).into_claude(&mut settings);
+    std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
+    // As a person who set a gateway up by hand has it.
+    let by_hand = json!({ "env": {
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:9",
+        "ANTHROPIC_AUTH_TOKEN": OWN,
+    } });
+    std::fs::write(
+        dir.join("project/.claude/settings.local.json"),
+        by_hand.to_string(),
+    )
+    .unwrap();
+    let args: Vec<String> = [
+        "-p",
+        "Say hello",
+        "--model",
+        "claude-sonnet-5-6",
+        "--settings",
+    ]
+    .map(String::from)
+    .into_iter()
+    .chain([dir.join("kit.json").display().to_string()])
+    .collect();
+    let said = run(&dir, "claude", &args, &[]);
+    judge(&dir, &said, &heard);
+    trial.proxy.turn(false).unwrap();
+    let said = run(&dir, "claude", &args, &[]);
+    assert!(said.contains("turned off in dummyPlane"), "{said}");
+    assert!(heard.try_recv().is_err());
+}
+
+#[test]
+#[ignore = "runs the Codex of this PC, against a stand-in"]
+fn codex_goes_through_it_whatever_its_config_says() {
+    let dir = place();
+    let (url, heard) = stand_in(model);
+    let trial = trial(&url, Speaks::Openai, true);
+    let grant = (trial.proxy.grant("node", Agent::Codex).unwrap()).unwrap();
+    std::fs::write(
+        dir.join("home/codex/config.toml"),
+        "model_provider = \"own\"\n[model_providers.own]\nname = \"own\"\nbase_url = \"http://127.0.0.1:9/v1\"\nenv_key = \"OPENAI_API_KEY\"\nwire_api = \"responses\"\n",
+    )
+    .unwrap();
+    let mut args = vec!["exec".to_string(), "--skip-git-repo-check".into()];
+    args.extend(grant.codex_args());
+    args.push("Say hello".into());
+    let said = run(&dir, "codex", &args, &grant.env(Agent::Codex));
+    judge(&dir, &said, &heard);
+}
+
+#[test]
+#[ignore = "runs the opencode of this PC, against a stand-in"]
+fn opencode_goes_through_it_whatever_its_config_says() {
+    let dir = place();
+    let (url, heard) = stand_in(model);
+    let trial = trial(&url, Speaks::Anthropic, true);
+    let grant = (trial.proxy.grant("node", Agent::Opencode).unwrap()).unwrap();
+    let own = json!({ "model": "anthropic/claude-sonnet-5-6" });
+    std::fs::write(dir.join("project/opencode.json"), own.to_string()).unwrap();
+    let args = ["run".to_string(), "Say hello".into()];
+    let said = run(&dir, "opencode", &args, &grant.env(Agent::Opencode));
+    judge(&dir, &said, &heard);
+}

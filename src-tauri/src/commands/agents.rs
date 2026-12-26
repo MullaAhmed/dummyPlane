@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::agents::activity::{Activity, Change, HookSource, Tracker};
@@ -23,6 +23,7 @@ use crate::agents::guard_addon;
 use crate::agents::hooks_server::{self, HookHit, HookServer, HookSink};
 use crate::agents::mcp::{Pending, Tokens};
 use crate::agents::mode_gate::Held;
+use crate::agents::model_proxy::{Grant, ModelProxy};
 use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subagents};
 use crate::agents::unheard::{self, Unheard, Why};
 use crate::agents::workplace::{Call, Workplaces};
@@ -984,6 +985,7 @@ pub fn hooks_for(
     launch: Option<&AgentLaunch>,
     cwd: &std::path::Path,
     config_dir: Option<&std::path::Path>,
+    proxy: Option<&Grant>,
 ) -> AgentHooks {
     let style = claude.and_then(ClaudeLaunch::applied_output_style);
     let added: Vec<PathBuf> = (claude.map(|it| &it.add_dirs))
@@ -1000,8 +1002,11 @@ pub fn hooks_for(
         };
     }
     let mut hooks = hooks_with(
-        app, node_id, agent, claude, codex, launch, cwd, config_dir, &hold,
+        app, node_id, agent, claude, codex, launch, cwd, config_dir, &hold, proxy,
     );
+    if let Some(proxy) = proxy {
+        hooks.session_env.extend(proxy.env(agent));
+    }
     // Only these files leave it out: without them, the start would have all of it.
     let told = match &hold.way {
         Way::Claude(_) => hooks.claude_settings.is_some(),
@@ -1046,6 +1051,7 @@ fn hooks_with(
     cwd: &std::path::Path,
     config_dir: Option<&std::path::Path>,
     hold: &Hold,
+    proxy: Option<&Grant>,
 ) -> AgentHooks {
     let role = claude.map(|c| c.role).unwrap_or_default();
     let permission = claude.and_then(|c| c.permission);
@@ -1187,7 +1193,11 @@ fn hooks_with(
                         .ok()
                         .flatten()
                 });
-            let extensions = claude_settings::with_output_style(extensions, style.named.as_deref());
+            let mut extensions =
+                claude_settings::with_output_style(extensions, style.named.as_deref());
+            if let Some(proxy) = proxy {
+                proxy.into_claude(extensions.get_or_insert_with(|| json!({})));
+            }
             // A fleet or a Manager reads no MCP configuration but its own file (`--strict-mcp-config`):
             // the servers its MCP tab leaves on go into that file. So does a sub-agent with an MCP pick.
             let strict_mcp = picked.servers.is_some();
@@ -1406,6 +1416,9 @@ fn hooks_with(
                     hooks.mcp_token = Some(state.mcp_tokens.issue(node_id));
                     hooks.codex_args = args;
                     hooks.codex_args.extend(picked);
+                    hooks
+                        .codex_args
+                        .extend(proxy.map(Grant::codex_args).unwrap_or_default());
                 }
                 Err(err) => log::error!("tools of {node_id} not written: {err}"),
             }
@@ -1764,6 +1777,7 @@ pub fn ended(app: &AppHandle, node_id: &str) {
     }
     claude_settings::remove(&state.hooks_dir, node_id);
     state.mcp_tokens.revoke(node_id);
+    app.state::<ModelProxy>().revoke(node_id);
     mcp_files::remove(&state.mcp_dir, node_id);
     if let Some(home) = codex_profile::codex_home() {
         codex_profile::remove(&home, node_id);

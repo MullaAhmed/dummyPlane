@@ -116,6 +116,8 @@ pub struct Launch {
     pub guard_url: String,
     /// What a chat of no kit is told: dummyPlane's instructions and the user's own.
     pub default_prompt: String,
+    /// How the engine's own calls reach models, while the person's proxy is on (`model_proxy`).
+    pub proxy: Option<super::model_proxy::Grant>,
     /// The bridge program, next to the app's own.
     pub bridge_exe: PathBuf,
 }
@@ -732,6 +734,34 @@ pub(super) fn program_in(folder: &Path) -> PathBuf {
 }
 
 /// The engine's files on disk, checked and written before it starts.
+/// The settings of a chat of no kit and of what the engine writes itself (a chat's title).
+fn put_allow(
+    allow: &Path,
+    guard_url: &str,
+    proxy: Option<&super::model_proxy::Grant>,
+) -> std::io::Result<()> {
+    let mut settings = chat_kit::settings(guard_url, chat_kit::KitRole::Agent, None);
+    chat_kit::hold_to(&mut settings, claude_settings::chats_claude());
+    if let Some(proxy) = proxy {
+        proxy.into_claude(&mut settings);
+    }
+    chat_kit::put_settings(allow, &settings, guard_url)
+}
+
+/// The same written again for an engine that runs, whose next Claude reads it: the person's proxy was turned on or off.
+/// Nothing where no engine started yet: its start writes it.
+pub fn follow_proxy(
+    data_dir: &Path,
+    guard_url: &str,
+    proxy: Option<&super::model_proxy::Grant>,
+) -> std::io::Result<()> {
+    let allow = data_dir.join("engine").join("home").join(ALLOW_FILE);
+    if !allow.is_file() {
+        return Ok(());
+    }
+    put_allow(&allow, guard_url, proxy)
+}
+
 struct Files {
     exe: PathBuf,
     home: PathBuf,
@@ -763,9 +793,7 @@ impl Files {
             log::warn!("the engine keeps its kits' instances: {err}");
         }
         let allow = home.join(ALLOW_FILE);
-        let mut settings = chat_kit::settings(&launch.guard_url, chat_kit::KitRole::Agent, None);
-        chat_kit::hold_to(&mut settings, claude_settings::chats_claude());
-        chat_kit::put_settings(&allow, &settings, &launch.guard_url)
+        put_allow(&allow, &launch.guard_url, launch.proxy.as_ref())
             .map_err(|err| wrong(format!("{}: {err}", allow.display())))?;
         let prompt = home.join(PROMPT_FILE);
         chat_kit::put_prompt(&prompt, &launch.default_prompt)
@@ -1039,6 +1067,7 @@ mod tests {
             mcp_url: "http://127.0.0.1:1/mcp".into(),
             guard_url: "http://127.0.0.1:1/chat-guard?t=k".into(),
             default_prompt: String::new(),
+            proxy: None,
             bridge_exe: dir.join("dummyplane-mcp-bridge.exe"),
         }
     }

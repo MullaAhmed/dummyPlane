@@ -19,6 +19,7 @@ use crate::agents::extensions::{self, Places};
 use crate::agents::guard_addon;
 use crate::agents::heard_calls::{self, Missed as MissedCalls, Step};
 use crate::agents::mode_gate::Held;
+use crate::agents::model_proxy::{Grant, ModelProxy};
 use crate::agents::{presets, prompts};
 use crate::commands::agents::{self, AgentState};
 use crate::db::Db;
@@ -185,7 +186,11 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
             &agents::user_home(),
         )
     });
+    let proxy = (app.state::<ModelProxy>())
+        .for_chats(&spec.id(), spec.proxied)
+        .map_err(chat_kit::refused)?;
     Ok(Composed {
+        proxy,
         prompt: told(app, spec, added.rules.as_deref(), &hold),
         added: added.settings,
         servers: if decider {
@@ -224,6 +229,7 @@ fn kit_in(
     }
     let spec = KitSpec {
         held: HeldIn::of(&hold, folder),
+        proxied: app.state::<ModelProxy>().is_on(),
         ..spec
     };
     let composed = composed(app, &kits, &spec, hold)?;
@@ -231,8 +237,11 @@ fn kit_in(
         .map_err(|err| chat_kit::failed("the chat's kit", err))
 }
 
+/// Whose pass the engine's own calls carry.
+pub const ENGINE_HOLDER: &str = "engine";
+
 /// Where the engine's chats ask the guard, this run.
-fn guard_url(app: &AppHandle) -> Result<String, String> {
+pub fn guard_url(app: &AppHandle) -> Result<String, String> {
     app.try_state::<AgentState>()
         .and_then(|state| state.chat_guard_url())
         .ok_or_else(|| "engine-failed: dummyPlane's tool server is not running".into())
@@ -267,6 +276,10 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         mcp_url,
         guard_url,
         default_prompt: told(app, &KitSpec::default(), None, &Hold::default()),
+        // One that cannot be used must not hold the engine: its calls fail then, and the page says why.
+        proxy: (app.state::<ModelProxy>())
+            .for_chats(ENGINE_HOLDER, false)
+            .unwrap_or_else(|_| Some(Grant::nowhere())),
         bridge_exe: bridge_next_to(&app_exe),
     })
 }
@@ -395,6 +408,8 @@ pub async fn engine_chat_kit(
             fleet_type: fleet_type.filter(|block| {
                 !block.trim().is_empty() && matches!(role, Some(KitRole::Fleet | KitRole::Manager))
             }),
+            // As it stands now (`kit_in`).
+            proxied: false,
         };
         kit_in(&app, &node_id, spec, &folder)
     })

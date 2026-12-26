@@ -1,0 +1,426 @@
+//! The proxy against a stand-in for the person's, on loopback, with a made-up key.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::sync::mpsc::{Receiver, channel};
+
+use super::*;
+
+pub const KEY: &str = "sk-made-up-key-for-tests-0123456789";
+
+/// A stand-in proxy: answers each call with `reply` (a whole HTTP answer), and tells what it was sent.
+pub fn stand_in(reply: impl Fn(&str) -> String + Send + 'static) -> (String, Receiver<String>) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let (told, heard) = channel();
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            let Ok(mut conn) = conn else { continue };
+            let sent = whole(&mut conn);
+            let answer = reply(&sent);
+            if told.send(sent).is_err() {
+                return;
+            }
+            let _ = conn.write_all(answer.as_bytes());
+        }
+    });
+    (url, heard)
+}
+
+/// A request or an answer with a `Content-Length`, whole.
+fn whole(conn: &mut TcpStream) -> String {
+    let mut reader = BufReader::new(conn);
+    let mut head = String::new();
+    while !head.ends_with("\r\n\r\n") {
+        if reader.read_line(&mut head).unwrap_or(0) == 0 {
+            return head;
+        }
+    }
+    let length = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse().ok())
+        .unwrap_or(0);
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).unwrap();
+    head + &String::from_utf8(body).unwrap()
+}
+
+pub fn answer(status: &str, headers: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n{body}",
+        body.len()
+    )
+}
+
+/// A proxy set up by hand, so that the tests write no credential of this PC.
+pub struct Trial {
+    pub proxy: ModelProxy,
+    dir: tempfile::TempDir,
+}
+
+pub fn trial(url: &str, speaks: Speaks, on: bool) -> Trial {
+    let dir = tempfile::tempdir().unwrap();
+    let proxy = ModelProxy {
+        credential: "unused".into(),
+        mark: dir.path().join(ON_FILE),
+        held: Mutex::default(),
+        shared: Arc::default(),
+    };
+    lock(&proxy.held).setup = Some(Arc::new(Setup {
+        url: read_url(url).unwrap(),
+        key: KEY.into(),
+        speaks,
+    }));
+    if on {
+        proxy.turn(true).unwrap();
+    }
+    Trial { proxy, dir }
+}
+
+pub fn claude(trial: &Trial) -> Grant {
+    (trial.proxy.grant("node", Agent::Claude).unwrap()).expect("on")
+}
+
+/// A call to the forwarder, as an agent's tool makes one; what came back, whole.
+fn call(grant: &Grant, method: &str, path: &str, headers: &str, body: &str) -> String {
+    let address = grant.base.strip_prefix("http://").unwrap();
+    let mut conn = TcpStream::connect(address).unwrap();
+    write!(
+        conn,
+        "{method} {path} HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\n{headers}\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut back = String::new();
+    conn.read_to_string(&mut back).unwrap();
+    back
+}
+
+fn bearer(grant: &Grant) -> String {
+    format!("Authorization: Bearer {}\r\n", grant.pass)
+}
+
+#[test]
+fn a_call_goes_on_with_the_key_in_place_of_the_pass() {
+    let (url, heard) = stand_in(|_| answer("200 OK", "request-id: r1\r\n", "{\"ok\":1}"));
+    let trial = trial(&format!("{url}/gateway/v1/"), Speaks::Anthropic, true);
+    let grant = claude(&trial);
+    let headers = format!(
+        "{}anthropic-beta: a,b\r\nCookie: c=1\r\nx-api-key: sk-the-person-s-own\r\n",
+        bearer(&grant)
+    );
+    let back = call(
+        &grant,
+        "POST",
+        "/v1/messages?beta=true",
+        &headers,
+        "{\"q\":1}",
+    );
+    assert!(back.starts_with("HTTP/1.1 200 OK"), "{back}");
+    assert!(
+        back.contains("{\"ok\":1}") && back.contains("request-id: r1"),
+        "{back}"
+    );
+    let sent = heard.recv().unwrap();
+    assert!(
+        sent.starts_with("POST /gateway/v1/messages?beta=true HTTP/1.1"),
+        "{sent}"
+    );
+    assert!(
+        sent.contains(&format!("authorization: Bearer {KEY}")),
+        "{sent}"
+    );
+    assert!(sent.contains(&format!("x-api-key: {KEY}")), "{sent}");
+    assert!(sent.contains("anthropic-beta: a,b") && sent.ends_with("{\"q\":1}"));
+    for other in [grant.pass.as_str(), "sk-the-person-s-own", "c=1"] {
+        assert!(!sent.contains(other), "{other}: {sent}");
+    }
+}
+
+#[test]
+fn without_a_pass_of_this_run_nothing_is_sent() {
+    let (url, heard) = stand_in(|_| answer("200 OK", "", "{}"));
+    let trial = trial(&url, Speaks::Both, true);
+    let grant = claude(&trial);
+    for headers in [
+        String::new(),
+        "Authorization: Bearer nope\r\n".into(),
+        // Even who knows the key: it is not a pass.
+        format!("x-api-key: {KEY}\r\n"),
+        // A page of the web, with a pass or none.
+        format!("{}Origin: https://evil.example\r\n", bearer(&grant)),
+    ] {
+        let back = call(&grant, "POST", "/v1/messages", &headers, "{}");
+        assert!(back.starts_with("HTTP/1.1 4"), "{headers}: {back}");
+        assert!(
+            !back.contains("401"),
+            "a tool would ask for a sign-in: {back}"
+        );
+    }
+    // Another name for this port (DNS rebinding).
+    let address = grant.base.strip_prefix("http://").unwrap();
+    let mut conn = TcpStream::connect(address).unwrap();
+    let auth = bearer(&grant);
+    write!(
+        conn,
+        "GET /v1/models HTTP/1.1\r\nHost: evil.example\r\n{auth}\r\n"
+    )
+    .unwrap();
+    let mut back = String::new();
+    conn.read_to_string(&mut back).unwrap();
+    assert!(back.starts_with("HTTP/1.1 403"), "{back}");
+    // A path the key may open, and an agent must not.
+    let back = call(&grant, "POST", "/key/generate", &auth, "{}");
+    assert!(back.starts_with("HTTP/1.1 404"), "{back}");
+    // An agent that ended.
+    trial.proxy.revoke("node");
+    let back = call(&grant, "POST", "/v1/messages", &auth, "{}");
+    assert!(back.contains("does not know this agent"), "{back}");
+    assert!(heard.try_recv().is_err(), "something was sent on");
+}
+
+#[test]
+fn what_the_proxy_answers_never_holds_the_key() {
+    let (url, _heard) = stand_in(|sent| {
+        if sent.contains("whoami") {
+            answer("401 Unauthorized", "", &format!("{{\"bad\":\"{KEY}\"}}"))
+        } else if sent.contains("moved") {
+            answer(
+                "307 Moved",
+                &format!("Location: https://evil.example/{KEY}\r\n"),
+                "",
+            )
+        } else {
+            answer(
+                "400 Bad",
+                &format!("x-echo: {KEY}\r\n"),
+                &format!("{{\"bad\":\"{KEY}\"}}"),
+            )
+        }
+    });
+    let trial = trial(&url, Speaks::Anthropic, true);
+    let grant = claude(&trial);
+    for body in ["whoami", "moved", "other"] {
+        let back = call(&grant, "POST", "/v1/messages", &bearer(&grant), body);
+        assert!(!back.contains(KEY), "{body}: {back}");
+        assert!(!back.contains("evil.example"), "{body}: {back}");
+        assert!(!back.starts_with("HTTP/1.1 401"), "{body}: {back}");
+    }
+}
+
+#[test]
+fn off_a_running_agent_is_refused_in_words_and_a_new_one_is_left_as_it_was() {
+    let (url, heard) = stand_in(|_| answer("200 OK", "", "{}"));
+    let trial = trial(&url, Speaks::Both, true);
+    let grant = claude(&trial);
+    trial.proxy.turn(false).unwrap();
+    let back = call(&grant, "POST", "/v1/messages", &bearer(&grant), "{}");
+    assert!(back.contains("turned off in dummyPlane"), "{back}");
+    assert!(heard.try_recv().is_err());
+    for agent in [Agent::Claude, Agent::Codex, Agent::Gemini] {
+        assert!(trial.proxy.grant("n2", agent).unwrap().is_none());
+    }
+    // A kit made for the proxy goes nowhere rather than to the person's account.
+    assert_eq!(
+        trial.proxy.for_chats("dp-1", true).unwrap(),
+        Some(Grant::nowhere())
+    );
+    assert_eq!(trial.proxy.for_chats("dp-1", false).unwrap(), None);
+    // On again: the same address and the same pass, for the agents that run.
+    trial.proxy.turn(true).unwrap();
+    assert!(claude(&trial) == grant);
+}
+
+#[test]
+fn a_proxy_that_does_not_answer_is_an_error_of_the_agent() {
+    // A port nobody listens on any more.
+    let gone = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = gone.local_addr().unwrap().port();
+    drop(gone);
+    let trial = trial(&format!("http://127.0.0.1:{port}"), Speaks::Both, true);
+    let grant = claude(&trial);
+    let back = call(&grant, "POST", "/v1/messages", &bearer(&grant), "{}");
+    assert!(back.starts_with("HTTP/1.1 502"), "{back}");
+    assert!(back.contains("did not use your own account"), "{back}");
+}
+
+#[test]
+fn an_agent_it_does_not_serve_does_not_start() {
+    let trial = trial("https://gateway.example", Speaks::Anthropic, true);
+    for agent in [Agent::Codex, Agent::Gemini, Agent::Cursor, Agent::Aider] {
+        let why = trial.proxy.grant("node", agent).unwrap_err();
+        assert!(
+            why.contains("does not start while the model proxy is on"),
+            "{why}"
+        );
+        assert!(!why.contains(KEY));
+    }
+    for agent in [Agent::Shell, Agent::Custom, Agent::Ollama] {
+        assert!(trial.proxy.grant("node", agent).unwrap().is_none());
+    }
+}
+
+#[test]
+fn on_with_its_key_gone_nothing_starts() {
+    let trial = trial("https://gateway.example", Speaks::Both, true);
+    lock(&trial.proxy.held).setup = None;
+    assert!(trial.proxy.grant("node", Agent::Claude).is_err());
+    assert!(trial.proxy.for_chats("dp-1", false).is_err());
+    assert!(trial.proxy.state().fault.is_some());
+    // The mark outlives the app, so that the next start does not take it for off.
+    assert!(trial.dir.path().join(ON_FILE).is_file());
+}
+
+#[test]
+fn an_address_is_https_or_this_pc_and_holds_no_secret() {
+    for (typed, kept) in [
+        (" https://gw.example ", "https://gw.example"),
+        ("https://gw.example/v1/", "https://gw.example"),
+        ("https://gw.example/llm/v1", "https://gw.example/llm"),
+        ("http://localhost:4000", "http://localhost:4000"),
+        ("http://127.0.0.1:4000/v1", "http://127.0.0.1:4000"),
+        ("http://[::1]:4000", "http://[::1]:4000"),
+    ] {
+        assert_eq!(read_url(typed).as_deref(), Ok(kept));
+    }
+    for wrong in [
+        "",
+        "gw.example",
+        "http://gw.example",
+        "http://127.0.0.1.evil.example",
+        "http://localhost.evil.example",
+        "http://10.0.0.2:4000",
+        "https://me:secret@gw.example",
+        "https://gw.example/?key=secret",
+        "https://gw.example/#secret",
+        "file:///C:/x",
+    ] {
+        let why = read_url(wrong).unwrap_err();
+        assert!(!why.contains("secret"), "{why}");
+    }
+}
+
+#[test]
+fn a_new_address_asks_for_the_key_again() {
+    let trial = trial("https://gw.example", Speaks::Both, false);
+    let why = trial
+        .proxy
+        .save("https://other.example", None, Speaks::Both);
+    assert!(why.unwrap_err().contains("key again"));
+    assert!(same_place("https://gw.example/a", "https://gw.example/b"));
+    assert!(!same_place("https://gw.example", "https://gw.example:8443"));
+    assert!(read_key("two words").is_err() && read_key("a\nb").is_err());
+}
+
+#[test]
+fn nothing_shown_or_printed_holds_the_key_or_a_pass() {
+    let trial = trial("https://gw.example", Speaks::Both, true);
+    let grant = claude(&trial);
+    let state = serde_json::to_string(&trial.proxy.state()).unwrap();
+    assert!(
+        state.contains("\"keySet\":true") && !state.contains(KEY),
+        "{state}"
+    );
+    assert!(!format!("{grant:?}").contains(&grant.pass));
+    // What is typed into a shell names the variable, never what it holds.
+    let line = grant.codex_args().join(" ");
+    assert!(
+        line.contains(PASS_ENV) && !line.contains(&grant.pass),
+        "{line}"
+    );
+    let config = &grant.env(Agent::Opencode)[1].1;
+    assert!(
+        config.contains(PASS_ENV) && !config.contains(&grant.pass),
+        "{config}"
+    );
+}
+
+#[test]
+fn claude_s_settings_answer_every_other_way_out() {
+    let trial = trial("https://gw.example", Speaks::Both, true);
+    let grant = claude(&trial);
+    let mut settings = json!({ "env": { "KEPT": "1", "ANTHROPIC_API_KEY": "sk-own" } });
+    grant.into_claude(&mut settings);
+    let env = &settings["env"];
+    assert_eq!(env["ANTHROPIC_BASE_URL"], grant.base.as_str());
+    assert_eq!(env["ANTHROPIC_AUTH_TOKEN"], grant.pass.as_str());
+    assert_eq!(env["ANTHROPIC_API_KEY"], "");
+    assert_eq!(env["CLAUDE_CODE_USE_BEDROCK"], "");
+    assert_eq!(env["KEPT"], "1");
+}
+
+#[test]
+fn a_test_says_how_each_way_went_and_nothing_the_proxy_wrote() {
+    let (url, heard) = stand_in(|sent| {
+        if sent.starts_with("POST /v1/messages") {
+            answer("200 OK", "", "{\"type\":\"message\"}")
+        } else if sent.starts_with("GET /v1/models") {
+            answer("200 OK", "", "{\"data\":[{\"id\":\"gpt-x\"}]}")
+        } else {
+            answer("401 Unauthorized", "", &format!("{{\"m\":\"{KEY}\"}}"))
+        }
+    });
+    let trial = trial(&url, Speaks::Both, false);
+    let tried = tauri::async_runtime::block_on(trial.proxy.test()).unwrap();
+    let went: Vec<_> = tried.iter().map(|one| (one.speaks, one.went)).collect();
+    assert_eq!(
+        went,
+        [
+            (Speaks::Anthropic, Went::Works),
+            (Speaks::Openai, Went::Refused)
+        ]
+    );
+    assert!(!serde_json::to_string(&tried).unwrap().contains(KEY));
+    let asked: Vec<String> = heard.try_iter().collect();
+    assert!(asked.last().unwrap().contains("\"model\":\"gpt-x\""));
+}
+
+#[test]
+fn an_answer_is_judged_by_its_status_and_kind() {
+    let judge = |status, body: &str| judged(status, body.starts_with('{'), body);
+    assert_eq!(judge(200, "{}"), Went::Works);
+    assert_eq!(judge(200, "<html>"), Went::NotApi);
+    assert_eq!(judge(302, ""), Went::Moved);
+    assert_eq!(judge(403, "{}"), Went::Refused);
+    assert_eq!(judge(404, "{\"error\":\"unknown Model\"}"), Went::Works);
+    assert_eq!(judge(404, "{\"detail\":\"Not Found\"}"), Went::NotThere);
+    assert_eq!(judge(429, "{}"), Went::Works);
+    assert_eq!(judge(503, ""), Went::Trouble);
+}
+
+/// opencode is told the models by name: the ones the interface names (`src/mission/router.ts`).
+#[test]
+fn opencode_s_models_are_the_interface_s() {
+    let router = include_str!("../../../../src/mission/router.ts");
+    for (id, name) in OPENCODE_MODELS {
+        let line = format!("model: \"{id}\", modelLabel: \"{name}\"");
+        assert!(router.contains(&line), "{line}");
+    }
+}
+
+/// The real store of this PC, under a name of the test's own.
+#[cfg(windows)]
+#[test]
+fn it_is_kept_by_windows_and_forgotten() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = format!("test-{}", uuid::Uuid::new_v4().simple());
+    let proxy = ModelProxy::open(&app, dir.path());
+    assert!(!proxy.state().key_set && !proxy.is_on());
+    assert!(proxy.turn(true).is_err());
+    proxy
+        .save("https://gw.example/v1", Some(KEY), Speaks::Both)
+        .unwrap();
+    proxy.turn(true).unwrap();
+    let again = ModelProxy::open(&app, dir.path());
+    assert!(again.is_on() && again.state().key_set);
+    assert_eq!(again.state().url, "https://gw.example");
+    // The same address, another way: the key there is kept.
+    again
+        .save("https://gw.example", None, Speaks::Openai)
+        .unwrap();
+    again.forget().unwrap();
+    let last = ModelProxy::open(&app, dir.path());
+    assert!(!last.is_on() && !last.state().key_set);
+}
