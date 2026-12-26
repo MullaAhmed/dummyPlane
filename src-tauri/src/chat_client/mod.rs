@@ -208,6 +208,7 @@ fn open(app: &AppHandle) -> Result<ChatClientInfo, String> {
         );
         let settings = proxy::Settings {
             bundle,
+            app: None,
             door: Door::App(AppDoor {
                 frame_ancestors: frame_ancestors(),
                 secret: secret.clone(),

@@ -44,6 +44,10 @@ impl Files {
         self.all.contains(&name).then(|| self.root.join(name))
     }
 
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.all.iter().map(String::as_str)
+    }
+
     pub fn page(&self) -> PathBuf {
         self.root.join("index.html")
     }
@@ -106,12 +110,17 @@ pub fn gzipped(file: &Path) -> Option<Arc<Vec<u8>>> {
     // The list is not held meanwhile: others get their files, and one who wants this one waits for it.
     packed
         .bytes
-        .get_or_init(|| {
-            let plain = std::fs::read(file).ok()?;
-            let small = gzip(&plain).ok()?;
-            (small.len() < plain.len()).then(|| Arc::new(small))
-        })
+        .get_or_init(|| smaller(&std::fs::read(file).ok()?))
         .clone()
+}
+
+/// `plain` gzipped, when it is worth it.
+pub fn smaller(plain: &[u8]) -> Option<Arc<Vec<u8>>> {
+    if (plain.len() as u64) < WORTH_IT {
+        return None;
+    }
+    let small = gzip(plain).ok()?;
+    (small.len() < plain.len()).then(|| Arc::new(small))
 }
 
 fn gzip(plain: &[u8]) -> std::io::Result<Vec<u8>> {

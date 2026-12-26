@@ -597,7 +597,7 @@ impl Entrance {
         if !own && !proxy::is_api(path) {
             // The bundle's files are the same for anyone and hold no secret, its page by its file's name included: a
             // browser that is not paired is sent to pair from the page's own addresses, and gets nothing of the engine.
-            let page = !path.rsplit('/').next().unwrap_or("").contains('.');
+            let page = proxy::is_app(path) || !path.rsplit('/').next().unwrap_or("").contains('.');
             if page && device.is_none() {
                 proxy::respond(
                     conn,
