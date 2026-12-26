@@ -1,4 +1,4 @@
-import { Suspense, useEffect, type RefCallback } from "react";
+import { Suspense, useEffect, type CSSProperties, type RefCallback } from "react";
 import { Presence } from "radix-ui/internal";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
 import { AgentsPanel } from "@/agents/AgentsPanel";
@@ -27,7 +27,7 @@ import { CanvasLayer } from "./CanvasLayer";
 import { CommandBar } from "./CommandBar";
 import { CrashNotice } from "./CrashNotice";
 import { GitChip } from "./GitChip";
-import { BOTTOM_GUTTER, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_TOP, TOP_ROW_HEIGHT } from "./layout";
+import { BOTTOM_GUTTER, DOCK_RIGHT, DOCK_TOP, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_TOP, TOP_ROW_HEIGHT } from "./layout";
 import { ModeExit } from "./ModeExit";
 import { ProjectDialogs } from "./ProjectDialogs";
 import { ProjectPicker } from "./ProjectPicker";
@@ -118,7 +118,9 @@ export function ProjectView() {
   }, []);
 
   return (
-    <div className="dp-ambient relative h-screen w-screen overflow-hidden">
+    // Docked over the Chat view: the bar and the rail stand as an app's frame, the view fills the rest (`./layout.ts`).
+    // An attribute, never a variable: one here would style the whole canvas anew (rootVariables.test.ts).
+    <div data-docked={chat.open ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">
       {status === "ready" && activeId ? (
         <>
           <CanvasLayer chatOpen={chat.open} fallback={workspaceCrash} />
@@ -140,11 +142,14 @@ export function ProjectView() {
             )}
           </ErrorBoundary>
           {canvas && !covered && <ToolRail />}
-          {chat.open && (
-            <ErrorBoundary scope="chat view" fallback={panelCrash}>
-              {CHAT_VIEW === "client" ? <ChatClientWorkspace nodeId={chat.nodeId} /> : <ChatWorkspace nodeId={chat.nodeId} />}
-            </ErrorBoundary>
-          )}
+          {/* Closed, it stays drawn while it leaves (index.css, dp-dock-out), as the bars float again. */}
+          <Presence.Root present={chat.open}>
+            <div data-chat-frame="" data-state={chat.open ? "open" : "closed"} inert={!chat.open} style={{ "--dp-dock-top": `${DOCK_TOP}px`, "--dp-dock-right": `${DOCK_RIGHT}px` } as CSSProperties} className="dp-glass-strong dp-page">
+              <ErrorBoundary scope="chat view" fallback={panelCrash}>
+                {CHAT_VIEW === "client" ? <ChatClientWorkspace nodeId={chat.nodeId} /> : <ChatWorkspace nodeId={chat.nodeId} />}
+              </ErrorBoundary>
+            </div>
+          </Presence.Root>
           <ActivityRail />
           {/* Closed, it stays drawn while its exit runs (lib/panelMotion.ts); asked for again, a failed one tries again. */}
           <ErrorBoundary scope="agents panel" resetKey={panelOpen} fallback={(error, retry) => panelOpen && panelCrash(error, retry)}>

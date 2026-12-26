@@ -5,7 +5,8 @@ import { readSource } from "@/theme/cssBlocks";
 // Agents panel while the project's view published the lane's room, which nothing read.
 it("writes no variable on the project's view, which holds the canvas", () => {
   const source = readSource("shell/ProjectView.tsx");
-  expect(source).toContain('<div className="dp-ambient relative h-screen w-screen overflow-hidden">');
+  // Docked is an attribute of it, and the dock's measures are on the rail and the frame themselves.
+  expect(source).toContain('<div data-docked={chat.open ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">');
   expect(source).toContain('querySelector<HTMLElement>("[data-waiting-place]")');
 });
 

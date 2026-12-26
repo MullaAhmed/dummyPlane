@@ -2,6 +2,7 @@ import { threadOfPayload } from "@/engine/nodes";
 import { heldBy } from "@/kanban/carriedCards";
 import { terminalOf, type NodeRecord } from "@/store/nodes";
 import type { Workspace } from "@/store/workspaces";
+import { doingOf } from "./doing";
 import type { ChatCardFacts } from "./listView";
 import { rowOfNode } from "./terminalRows";
 
@@ -24,7 +25,8 @@ export function cardsOfChats(nodes: Readonly<Record<string, NodeRecord>>, isClos
     const column = board?.kind === "kanban" ? board.payload.columns.find(({ cardIds }) => cardIds.includes(held.card.id))?.title : undefined;
     // The row of the agent that spawned this one (a chat or a terminal agent): its row stands under its parent's in their group.
     const parent = rowOfNode(nodes, payload.spawnedBy);
-    cards[threadId] = { nodeId, name: payload.name, ...(column ? { column } : {}), ...(payload.chatAside ? { terminal: true as const } : {}), ...(parent ? { parent } : {}) };
+    const doing = doingOf(payload);
+    cards[threadId] = { nodeId, name: payload.name, ...(doing ? { doing } : {}), ...(column ? { column } : {}), ...(payload.chatAside ? { terminal: true as const } : {}), ...(parent ? { parent } : {}) };
     if (payload.engine && !payload.engine.launched) unlaunched.add(threadId);
   }
   return { cards, unlaunched };

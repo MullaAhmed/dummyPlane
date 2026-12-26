@@ -1,0 +1,93 @@
+/*
+ * The page inside dummyPlane's own frame (src/chat/client/ChatClientWorkspace.tsx): `html[data-dp-framed]`, set by
+ * ./bridge.ts once the app answered. T3's layout, sizes and controls stay as they are. Only what the app's bar right
+ * above the page already says is not said again. In a browser of the person's (web access) nothing here applies.
+ */
+
+/* The brand beside the sidebar's button: the app's title bar, flush over the page, carries the mark and the project. */
+html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
+  display: none;
+}
+
+/*
+ * dummyPlane's own controls in T3's header (the PanelLayoutControls.tsx patch): where the agent's work stands, its notes
+ * and its boards, another agent that waits. T3's toggles draw them; these only lay them out.
+ */
+.dp-around {
+  pointer-events: auto;
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 0.25rem;
+  padding-right: 0.5rem;
+  margin-right: 0.25rem;
+  border-right: 1px solid var(--border);
+}
+
+.dp-around [data-slot="toggle"] {
+  gap: 0.375rem;
+  padding-inline: 0.5rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.dp-around [data-slot="toggle"]:hover,
+.dp-around [data-slot="toggle"][data-pressed] {
+  color: var(--foreground);
+}
+
+.dp-around-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-around-step {
+  max-width: 22rem;
+  min-width: 0;
+}
+
+.dp-around-step b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dp-around-failed {
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.375rem;
+  background: color-mix(in srgb, var(--destructive, #e5484d) 15%, transparent);
+  color: var(--foreground);
+}
+
+.dp-around-waiting {
+  max-width: 16rem;
+  min-width: 0;
+  background: color-mix(in srgb, var(--warning, #f5a524) 15%, transparent);
+  color: var(--foreground) !important;
+}
+
+.dp-around-waiting span {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dp-around-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 9999px;
+  background: var(--warning, #f5a524);
+}
+
+/* Short of room, the words go first, the marks stay. */
+@media (max-width: 68rem) {
+  .dp-around-word {
+    display: none;
+  }
+}
