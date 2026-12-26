@@ -268,6 +268,11 @@ strictly.
 
 ## Limits
 - Terminals are not on a page yet: their screens come with stage 4b's second half.
+- A terminal's replay is the last 512 KB it wrote, after the modes in force there. A full-screen program that has cleared
+  its screen since is shown whole. One that only redrew what changed comes back with the other rows empty until it draws
+  them again. To begin the replay at the clear would mend nothing: where there is one, what came before is wiped already,
+  and the shell's text behind the program would be lost. The sure fix is a copy of each terminal's screen kept in Rust, by
+  a terminal emulator of its own: large, and not made.
 - dummyPlane's own guard questions (a recursive delete outside the agent's folder) are answered in the app's window alone.
 - T3's voice input opens a socket (`/ws/voice`) that the route table refuses, here and in the app's own Chat view.
 - The built-in browser is a window of the app's and does not show in the page.
