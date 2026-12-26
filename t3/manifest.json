@@ -4789,6 +4789,16 @@
         ]
       ]
     },
+    "apps/web/src/components/chat/ChatHeader.tsx": {
+      "upstreamBlob": "c1f1adfd63636d2171df878bbc354ec5304c7d69",
+      "why": "on a narrow screen a new chat's title no longer runs under the first button: the project's name gives way (T3's own fault)",
+      "edits": [
+        [
+          "<WorkspaceBreadcrumbItem current className=\"min-w-10 flex-1\">",
+          "<WorkspaceBreadcrumbItem current className={isServerThread ? \"min-w-10 flex-1\" : \"flex-[1_0_auto] pe-2\"}>"
+        ]
+      ]
+    },
     "apps/web/src/components/settings/ResourceTelemetryDiagnostics.tsx": {
       "upstreamBlob": "7b3ba36449cd02ab49b9d479bfba42882244743b",
       "why": "the page measures dummyPlane's engine: not another product's name",
