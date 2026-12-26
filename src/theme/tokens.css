@@ -302,8 +302,9 @@
   /* What must hide what scrolls under it inside a pane (a sticky head, a list's scroll arrows): the pane as it reads
      over the canvas, opaque. */
   --dp-glass-solid: #12141A;
-  /* The sidebar and the header of T3's client (chat/client/colours.ts): a step off our panes in dark. */
-  --dp-client-chrome: var(--dp-surface);
+  /* The sidebar and the header of T3's client (chat/client/colours.ts): the ground of the docked bar and rail round the
+     page (index.css, Docked), so the frame reads as one; the conversation keeps the canvas's deeper tone. */
+  --dp-client-chrome: var(--dp-page-solid);
   /* What opens over the page keeps its glass: the dark pane hides what is under it. */
   --dp-glass-over: var(--dp-glass-pane);
   --dp-glass-edge: rgba(255,255,255,0.12);

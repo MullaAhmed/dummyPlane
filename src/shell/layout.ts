@@ -32,6 +32,19 @@ export const FLOAT_INSET = 12;
 /** A rail: a column of 36 px buttons in 4 px of padding and a hairline each side. */
 export const RAIL_WIDTH = 46;
 
+/*
+ * Docked. Over the Chat view the same bar and the same rail leave their floating places and stand as an app's frame:
+ * the bar flush with the window's top and sides, the rail flush with its right edge, from the bar down; the view fills
+ * what they leave, edge to edge. `<div data-docked>` (ProjectView) says so, and index.css moves them (one motion,
+ * `--dp-dock-dur`); back on the canvas they float again.
+ */
+
+/** What the docked bar takes from the window's top: its own height. */
+export const DOCK_TOP = TITLE_BAR_HEIGHT;
+
+/** What the docked rail takes from the window's right: its own width. */
+export const DOCK_RIGHT = RAIL_WIDTH;
+
 /** What a rail takes from its side of the window: its inset, its width and a gap. */
 export const RAIL_ROOM = FLOAT_INSET + RAIL_WIDTH + FLOAT_INSET;
 
