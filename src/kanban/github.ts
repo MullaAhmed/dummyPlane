@@ -203,8 +203,21 @@ function setIssueState(nodeId: string, cardId: string, state: IssueState) {
   if (board && link) save(nodeId, updateCard(board, cardId, { github: { ...link, state } }));
 }
 
-/** "Create the issue on GitHub": the card's title and notes become an issue of the board's repository. */
-export async function createIssueForCard(nodeId: string, cardId: string): Promise<boolean> {
+/** The issues being made, by board and card. */
+const making = new Map<string, Promise<boolean>>();
+
+/**
+ * "Create the issue on GitHub": the card's title and notes become an issue of the board's repository. Asked again while it
+ * is being made, from the PC or a browser, it is the same one: a card has one issue.
+ */
+export function createIssueForCard(nodeId: string, cardId: string): Promise<boolean> {
+  const key = JSON.stringify([nodeId, cardId]);
+  const made = making.get(key) ?? createIssue(nodeId, cardId).finally(() => making.delete(key));
+  making.set(key, made);
+  return made;
+}
+
+async function createIssue(nodeId: string, cardId: string): Promise<boolean> {
   const board = boardOf(nodeId);
   const card = board?.cards[cardId];
   const repo = board?.github?.repo;

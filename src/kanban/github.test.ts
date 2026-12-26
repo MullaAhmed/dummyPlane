@@ -378,6 +378,23 @@ describe("createIssueForCard", () => {
     expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "No project is open", description: "Open one to use GitHub" }]);
   });
 
+  it("makes one issue of a card asked for twice at once, and another try after one that failed", async () => {
+    let fails = true;
+    mockGithub({
+      github_create_issue: () => {
+        if (fails) throw new Error("offline");
+        return { number: 42, url: "u" };
+      },
+    });
+    expect(await Promise.all([createIssueForCard("b", "k2"), createIssueForCard("b", "k2")])).toEqual([false, false]);
+    expect(calls).toHaveLength(1);
+    fails = false;
+    expect(await Promise.all([createIssueForCard("b", "k2"), createIssueForCard("b", "k2")])).toEqual([true, true]);
+    expect(calls).toHaveLength(2);
+    expect(await createIssueForCard("b", "k2")).toBe(false);
+    expect(calls).toHaveLength(2);
+  });
+
   it("does nothing for a card already linked", async () => {
     expect(await createIssueForCard("b", "k1")).toBe(false);
     expect(calls).toEqual([]);
