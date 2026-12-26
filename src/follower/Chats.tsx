@@ -12,6 +12,8 @@ import { go, useRoute } from "./route";
  */
 export function Chats({ shown, fits }: { shown: boolean; fits: boolean }) {
   const threadId = useRoute((route) => (route.page === "chats" ? route.threadId : null));
+  // Shown for want of room, the address stays the canvas's: back on a larger screen, so is the page.
+  const here = useRoute((route) => route.page === "chats");
   const frame = useRef<HTMLIFrameElement>(null);
   const [opened, setOpened] = useState(shown);
   const [engine, setEngine] = useState<{ id: string } | { error: unknown } | null>(null);
@@ -48,13 +50,13 @@ export function Chats({ shown, fits }: { shown: boolean; fits: boolean }) {
 
   // The chat picked in the page's own list is in this address too: a reload comes back to it.
   useEffect(() => {
-    if (!shown || !id) return;
+    if (!here || !id) return;
     const timer = setInterval(() => {
       const [, environment, thread] = frame.current?.contentWindow?.location.pathname.split("/") ?? [];
       if (thread && environment === encodeURIComponent(id) && decodeURIComponent(thread) !== threadId) go({ page: "chats", threadId: decodeURIComponent(thread) }, { replace: true });
     }, 500);
     return () => clearInterval(timer);
-  }, [shown, id, threadId]);
+  }, [here, id, threadId]);
 
   if (!opened) return null;
   return (

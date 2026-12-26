@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useStore } from "zustand";
 import { asksForPerson } from "@/agents/sessionsView";
 import { agentStateIn, withMission, type AgentState } from "@/agents/agentState";
+import { cameraMotion } from "@/canvas/viewActions";
 import { canvasStore } from "@/canvas/canvasStore";
 import { useActivities } from "@/store/agentActivity";
 import { terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
@@ -45,7 +46,7 @@ export function showNode(canvasId: string, nodeId: string) {
     if (routeStore.getState().canvasId !== canvasId || routeStore.getState().page !== null || Date.now() > until) return;
     const element = nodeIds.includes(nodeId) ? api?.getSceneElements().find((one) => one.id === nodeId) : undefined;
     if (!api || !element) return void setTimeout(look, 100);
-    api.scrollToContent(element, { fitToViewport: true, viewportZoomFactor: 0.6, maxZoom: 1, animate: !matchMedia("(prefers-reduced-motion: reduce)").matches, duration: 300 });
+    api.scrollToContent(element, { fitToViewport: true, viewportZoomFactor: 0.6, maxZoom: 1, ...cameraMotion("pointer") });
   };
   look();
 }

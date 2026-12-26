@@ -72,7 +72,7 @@ describe("who reads the marks", () => {
     expect(using(/\bhandedAs\b/)).toEqual(["src/chat/client/bridge.ts", "src/engine/together/handed.ts", "src/engine/together/sender.ts"]);
     // What went with a message, read: the import's reading of its files alone.
     expect(using(/\bsentWithFiles\b/)).toEqual(["src/engine/together/attached.ts", "src/engine/together/handed.ts"]);
-    // Who sent a message, read: the feed, the queue list, the marks the app sends the T3 page, and that page's bridge: all only draw it.
-    expect(using(/\b(?:whoSent|senderOf)\b/)).toEqual(["src/chat/ChatFeed.tsx", "src/chat/QueueList.tsx", "src/chat/client/bridge.ts", "src/engine/together/sender.ts", "t3/bridge.ts", "t3/vite.config.ts"]);
+    // Who sent a message, read: the feed, the queue list, the marks the app sends the T3 page, that page's bridge, and a chat's card in a browser: all only draw it.
+    expect(using(/\b(?:whoSent|senderOf)\b/)).toEqual(["src/chat/ChatFeed.tsx", "src/chat/QueueList.tsx", "src/chat/client/bridge.ts", "src/engine/together/sender.ts", "src/leader/docs.ts", "t3/bridge.ts", "t3/vite.config.ts"]);
   });
 });

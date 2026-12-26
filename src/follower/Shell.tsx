@@ -16,7 +16,7 @@ import { Crash } from "./Crash";
 import { canvasTopic, type Place } from "./doc";
 import { followerMessages } from "./messages";
 import { mirrorStore } from "./mirror";
-import { canvasesIn, go, PAGES, useRoute, type PageName } from "./route";
+import { canvasesIn, go, heldTo, PAGES, useRoute, type PageName } from "./route";
 import { useFits } from "./size";
 import { AwayBand, useStateScreen } from "./states";
 
@@ -49,6 +49,7 @@ export function Shell() {
   useEffect(() => {
     document.title = place ? `${place.name} · dummyPlane` : "dummyPlane";
   }, [place]);
+  useEffect(() => (route.page === null ? keepSelection() : undefined), [route.page]);
   if (screen) return screen;
   if (!place) return <main className="dp-ambient relative h-dvh w-screen"><Note title={t.noProject} next={t.noProjectNext} /></main>;
   return (
@@ -78,6 +79,15 @@ export function Shell() {
       <AwayBand />
     </div>
   );
+}
+
+/** On the canvas, Ctrl+A would mark every word of every card, as it does on a page. */
+function keepSelection() {
+  const listener = (event: KeyboardEvent) => {
+    if (event.key.toLowerCase() === "a" && (event.ctrlKey || event.metaKey) && !(event.target as Element).closest?.("input, textarea")) event.preventDefault();
+  };
+  window.addEventListener("keydown", listener);
+  return () => window.removeEventListener("keydown", listener);
 }
 
 /** The canvas, kept drawn under a page over it. */
@@ -140,6 +150,7 @@ function Bar({ places, place }: { places: readonly Place[]; place: Place }) {
 
 function ProjectMenu({ places, place }: { places: readonly Place[]; place: Place }) {
   const t = followerMessages;
+  const page = useRoute((route) => route.page);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -150,7 +161,7 @@ function ProjectMenu({ places, place }: { places: readonly Place[]; place: Place
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" sideOffset={12} className="max-h-[70vh] w-72">
         {places.map((one) => (
-          <DropdownMenuItem key={one.id} disabled={one.missing} aria-current={one.id === place.id ? "true" : undefined} onSelect={() => go({ projectId: one.id, canvasId: null })}>
+          <DropdownMenuItem key={one.id} disabled={one.missing} aria-current={one.id === place.id ? "true" : undefined} onSelect={() => go(heldTo(places, { projectId: one.id, canvasId: null, page: page === "chats" ? null : page, threadId: null }))}>
             <span className="min-w-0 flex-1">
               <span className="block truncate">{one.name}</span>
               <span className="block truncate font-mono text-xs text-dp-text-2">{one.missing ? t.missing : one.path}</span>

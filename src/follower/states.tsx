@@ -75,10 +75,10 @@ export function AwayBand() {
   const seconds = useSecondsTo(now.state === "away" ? now.next : null);
   if (now.state !== "away") return null;
   return (
-    <div role="status" className="dp-glass-strong absolute top-[62px] left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl py-2 pr-2 pl-4 text-(length:--text-ui) text-dp-text">
+    <div role="status" className="dp-glass-strong absolute top-[62px] left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl py-2 pr-2 pl-4 text-(length:--text-ui) text-dp-text">
       <span className="min-w-0">
-        <span className="font-medium">{t.away}.</span> <span className="text-dp-text-2">{t.awayShown}</span>{" "}
-        <span className="text-dp-text-2 tabular-nums">{now.next === null ? t.trying : t.retryIn(seconds)}</span>
+        <span className="font-medium">{t.away}</span>
+        <span className="text-dp-text-2 tabular-nums">{` · ${t.awayShown} · ${now.next === null ? t.trying : t.retryIn(seconds)}`}</span>
       </span>
       <Button size="sm" variant="outline" className="shrink-0" onClick={() => link?.now()}>
         {t.retry}

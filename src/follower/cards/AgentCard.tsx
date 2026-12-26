@@ -21,14 +21,15 @@ import { Scroller } from "./Scroller";
 export function AgentCard({ nodeId }: { nodeId: string }) {
   const t = followerMessages.agent;
   const stand = useStand(nodeId);
+  const chat = useStore(mirrorStore, (s) => s.chats[nodeId]);
   if (!stand) return <Missing text={followerMessages.canvas.missingNode} />;
   const { payload, fleet, status, activity, threadId, pill } = stand;
   const waiting = pill.tone === "waiting";
   const task = plainText(payload?.task ?? "");
   const said = waiting && activity?.message ? plainText(activity.message) : "";
   const report = payload?.lastReport;
-  const chat = useStore(mirrorStore, (s) => s.chats[nodeId]);
   const words = chat && chat.said.length > 0 ? chat : null;
+  const nothing = !words && !said && !chat && !fleet?.mission && !task && !report;
   return (
     <Card
       mark={<StandMark stand={stand} />}
@@ -39,6 +40,7 @@ export function AgentCard({ nodeId }: { nodeId: string }) {
       end={<StatusPill status={status} activity={activity} report={report?.status} asleep={isAsleep(payload)} shell={payload?.agent === "shell"} word={pill} />}
     >
       <Scroller atEnd={words !== null && !report} className="flex flex-col gap-3 p-4 text-(length:--text-ui) leading-5">
+        {nothing && <p className="m-auto text-dp-text-2">{threadId ? t.toRead : t.quiet}</p>}
         {words && <ChatWords chat={words} />}
         {chat?.error && <p className="rounded-md border border-dp-danger px-3 py-2 break-words whitespace-pre-line">{chat.error}</p>}
         {(said || chat?.wants) && (

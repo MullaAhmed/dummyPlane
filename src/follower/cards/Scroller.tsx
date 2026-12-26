@@ -9,6 +9,18 @@ export function Scroller({ className, atEnd = false, children }: { className?: s
   useLayoutEffect(() => {
     if (atEnd && stuck.current && box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [atEnd, children]);
+  // Only one that has more to show takes the pointer (follower.css): a drag on any other moves the canvas.
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const read = () => element.toggleAttribute("data-scrolls", element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1);
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    for (const child of element.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [children]);
   useEffect(() => {
     const element = box.current;
     if (!element) return;

@@ -67,7 +67,10 @@ browsers.
 - **Canvas elements**: Excalidraw versions each element and exports `reconcileElements`, made for this. Only changed
   elements travel, at most every 100 ms. The window applies them without a step in its own undo history, or through
   `editStoredScene` (`src/canvas/sceneCache.ts:121`) when that canvas is not on its screen.
-- **What Rust already says** (activity, memory, exits, usage) goes to the browser straight from Rust.
+- **Where the agents stand** goes from the window too, as a document of its own (built so in 3b): a chat's state, what the
+  Decider has in hand and a Fleet's decisions are known there alone, and read from Rust a browser would count otherwise
+  than the PC. The end of each chat (three messages) goes with it, for its card.
+- **What Rust already says** (memory, exits, usage) goes to the browser straight from Rust.
 - **Never shared**: camera, selection, active tab, open panels, theme, unsent text. They stay in that browser.
 
 A browser gets a snapshot with a sequence number, then changes. After a reconnection it says the last number it has, and
@@ -97,7 +100,11 @@ project someone has open; and the limit on agents running at once stays one for 
 
 ### The follower
 
-The same build, started with `role: "follower"`:
+As built in 3b: a page of its own (`app.html`, `src/follower/`), not the window's `App` with its buttons hidden. It shares
+what draws (outputs, diffs, notes, the groups, wires and timelines, the look of every state) and has its own small shell
+and cards, which hold no control that would do nothing. A test reads every file the page can load and finds none that
+starts, answers, launches or repairs; another tries every command Rust registers and sees none but nine reads leave the page.
+From stage 4 on, acts are added to those cards one by one. The plan it was built from:
 
 - Its own short `boot`: listeners and reads, none of the starters that act.
 - The watchers that repair the layout (`src/canvas/Canvas.tsx:331-342`) run in the window alone. In both, each would

@@ -1,5 +1,5 @@
 /* A canvas to look at: no node is worked in, so none asks to be pressed first, and what scrolls or opens in one is live at
-   once. Its header is left to the canvas, which a drag there moves. */
+   once. The rest of it is left to the canvas, which a drag there moves. */
 [data-follower] .excalidraw__embeddable-hint {
   display: none !important;
 }
@@ -7,6 +7,11 @@
 [data-generated] button:disabled {
   display: none;
 }
-[data-follower] .excalidraw__embeddable-container [data-node-id] :is(.overflow-auto, [data-node-chrome] button) {
+[data-follower] .excalidraw__embeddable-container [data-node-id] :is([data-scrolls], button, a[href], [role="tab"]) {
   pointer-events: auto;
+}
+
+/* A node's address, which Excalidraw would say over it as a link's: it is none a browser opens. */
+.excalidraw-tooltip {
+  display: none !important;
 }
