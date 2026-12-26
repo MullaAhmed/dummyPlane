@@ -6,6 +6,7 @@ import { AGENTS } from "@/agents/catalog";
 import { EmptyState } from "@/components/EmptyState";
 import { Figures } from "@/components/Figures";
 import { InlineProblem } from "@/components/InlineProblem";
+import { Tag } from "@/components/Tag";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMessages } from "@/i18n";
@@ -16,10 +17,11 @@ import { libraryPageMessages } from "@/libraryPage/messages";
 import { EmptyPane, ListRow, SectionActions, SETTING_HINT } from "@/settings/parts";
 import { useProjects } from "@/store/projects";
 import { FoundPlugin } from "./FoundPlugin";
-import { PLUGIN_CLIS, type AvailablePlugin, type InstalledPlugin, type PluginCli, type PluginsList, type Where } from "./ipc";
+import { PLUGIN_CLIS, type InstalledPlugin, type PluginCli, type PluginsList, type Where } from "./ipc";
 import { MarketplacesPage } from "./MarketplacesPage";
 import { McpServerLine } from "./McpServerLine";
 import { pluginsMessages } from "./messages";
+import { differing, isSame, joinInstalled, joinOffered, leadOf, memberOf, type Held, type Listed, type Offered } from "./onePlugin";
 import { PluginPage } from "./PluginPage";
 import { restartIdle, useStaleAgents } from "./pluginRestart";
 import { placeKey, usePlugins, type PluginsEntry } from "./pluginsStore";
@@ -28,12 +30,12 @@ import { formatCount, usePluginSearch, type PluginFind } from "./usePluginSearch
 /*
  * The Library's "Plugins" (docs/design/plugins.md), laid out as its other lists: what is installed and what the
  * marketplaces offer, in one list; at the right the page of the chosen one, where it is switched, updated, removed or
- * installed. No choice of a tool first: Claude's come first, another tool's own in a group at the end, each row knowing
- * whose it is. Every change is the tool's own command, run on a click made here.
+ * installed. A plugin is one row, whichever tools have it (`./onePlugin`): a person turns it on or off, installs or removes
+ * it as one thing, and each tool's own command does it, with its own checks.
  */
 
 /** What the right side shows. */
-type Pane = { kind: "plugin"; cli: PluginCli; id: string } | { kind: "found"; cli: PluginCli; plugin: AvailablePlugin } | { kind: "marketplaces" } | null;
+type Pane = { kind: "plugin"; members: readonly string[] } | { kind: "found"; offers: readonly Offered[] } | { kind: "marketplaces" } | null;
 type Scope = "all" | "installed" | "available";
 
 /** When a list still being read says what takes it so long. */
@@ -109,7 +111,7 @@ function Plugins({ places, account }: { places: readonly Where[]; account?: stri
     if (!asked || !list || first.cli !== "claude") return;
     if (list.plugins.some((plugin) => plugin.id === asked.id)) {
       search.reset();
-      setPane({ kind: "plugin", cli: "claude", id: asked.id });
+      setPane({ kind: "plugin", members: [`claude:${asked.id}`] });
     } else {
       search.setQuery(asked.name);
       search.setScope("available");
@@ -119,41 +121,57 @@ function Plugins({ places, account }: { places: readonly Where[]; account?: stri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, list, first.cli]);
 
-  const listOf = (cli: PluginCli) => (cli === first.cli ? list : otherList);
-  const whereOf = (cli: PluginCli) => places.find((where) => where.cli === cli)!;
-  const chosen = shownPane(pane, first.cli, list, listOf);
+  const listed: Listed[] = [{ where: first, list }, ...(second ? [{ where: second, list: otherList }] : [])];
+  const ones = joinInstalled(listed);
   const inProject = first.projectId !== null;
-  const installed = (of: PluginsList | undefined) => (scope === "available" ? [] : (of?.plugins ?? []).filter((plugin) => matches(plugin.name, plugin.description)));
-  const mine = installed(list);
+  const installed = scope === "available" ? [] : ones.filter((one) => one.some(({ plugin }) => matches(plugin.name, plugin.description)));
+  const inGroup = (group: InstalledPlugin["group"], on?: boolean) => installed.filter((one) => leadOf(one).plugin.group === group && (on === undefined || leadOf(one).plugin.on === on));
   const groups = [
-    { id: "on", label: inProject ? t.groups.on : t.groups.onEverywhere, items: mine.filter((p) => p.group === "here" && p.on) },
-    { id: "off", label: inProject ? t.groups.off : t.groups.offEverywhere, items: mine.filter((p) => p.group === "here" && !p.on) },
-    { id: "elsewhere", label: t.groups.elsewhere, items: mine.filter((p) => p.group === "elsewhere") },
-    { id: "builtIn", label: t.groups.builtIn, items: mine.filter((p) => p.group === "builtIn") },
+    { id: "on", label: inProject ? t.groups.on : t.groups.onEverywhere, items: inGroup("here", true) },
+    { id: "off", label: inProject ? t.groups.off : t.groups.offEverywhere, items: inGroup("here", false) },
+    { id: "elsewhere", label: t.groups.elsewhere, items: inGroup("elsewhere") },
+    { id: "builtIn", label: t.groups.builtIn, items: inGroup("builtIn") },
   ];
-  const theirs = installed(otherList);
-  /** What is not installed here yet: what is has its own row over it. */
-  const toAdd = (find: PluginFind, of: PluginsList | undefined) => (offers && has(of) ? (find.found?.plugins ?? []).filter((plugin) => !of!.plugins.some((p) => p.id === plugin.id && p.group === "here")) : []);
-  const offered = toAdd(found, list);
-  const offeredThere = second ? toAdd(foundThere, otherList) : [];
-  const reads = (find: PluginFind, of: PluginsList | undefined) => offers && has(of) && !find.found && find.error === undefined;
-  const searching = reads(found, list) || (second !== undefined && reads(foundThere, otherList));
-  const nothing = list !== undefined && !searching && mine.length + theirs.length + offered.length + offeredThere.length === 0;
+  // What is not installed yet, in any tool: what is has its own row, which says the tools it is not in.
+  const finds = [
+    { where: first, find: found, of: list },
+    ...(second ? [{ where: second, find: foundThere, of: otherList }] : []),
+  ].filter(({ of }) => offers && has(of));
+  const offered = joinOffered(listed, (where) => finds.find((one) => one.where === where)?.find.found?.plugins ?? [], ones);
+  const searching = finds.some(({ find }) => !find.found && find.error === undefined);
+  const chosen = shownPane(pane, ones);
+  const nothing = list !== undefined && !searching && installed.length + offered.length === 0;
   const marketplaces = [...new Set([...(list?.marketplaces ?? []), ...(otherList?.marketplaces ?? [])].map((m) => m.name))];
   const noMarketplace = list !== undefined && marketplaces.length === 0;
 
-  const installedRow = (cli: PluginCli) => (plugin: InstalledPlugin) => {
-    const is = chosen?.kind === "plugin" && chosen.cli === cli && chosen.id === plugin.id;
+  const installedRow = (one: Held[]) => {
+    const { plugin } = leadOf(one);
+    const members = one.map(memberOf);
+    const is = chosen?.kind === "plugin" && chosen.members.some((member) => members.includes(member));
     return (
-      <li key={plugin.id}>
-        <ListRow chosen={is} aria-current={is ? "true" : undefined} name={plugin.name} summary={bringsLine(plugin, t)} data-plugin-row={plugin.id} onClick={() => setPane({ kind: "plugin", cli, id: plugin.id })} />
+      <li key={members[0]}>
+        <ListRow
+          chosen={is}
+          aria-current={is ? "true" : undefined}
+          name={plugin.name}
+          // A tool that does not follow the switch: said here too, or "Off here" would not be true.
+          nameAside={differing(one).map((other) => {
+            const cli = AGENTS[other.where.cli].label;
+            return <Tag key={other.where.cli}>{other.plugin.on ? t.onIn(cli) : t.offIn(cli)}</Tag>;
+          })}
+          summary={bringsLine(plugin, t)}
+          data-plugin-row={plugin.id}
+          onClick={() => setPane({ kind: "plugin", members })}
+        />
       </li>
     );
   };
-  const foundRow = (cli: PluginCli) => (plugin: AvailablePlugin) => {
-    const is = chosen?.kind === "found" && chosen.cli === cli && chosen.plugin.id === plugin.id;
+  const foundRow = (its: Offered[]) => {
+    const { plugin } = its[0];
+    const members = its.map(memberOf);
+    const is = chosen?.kind === "found" && chosen.offers.some((offer) => members.includes(memberOf(offer)));
     return (
-      <li key={plugin.id}>
+      <li key={members[0]}>
         <ListRow
           chosen={is}
           aria-current={is ? "true" : undefined}
@@ -167,7 +185,7 @@ function Plugins({ places, account }: { places: readonly Where[]; account?: stri
           }
           summary={plugin.description?.trim() || plugin.marketplace}
           data-found={plugin.id}
-          onClick={() => setPane({ kind: "found", cli, plugin })}
+          onClick={() => setPane({ kind: "found", offers: its })}
         />
       </li>
     );
@@ -179,7 +197,11 @@ function Plugins({ places, account }: { places: readonly Where[]; account?: stri
     return <InlineProblem place="row" title={old ? t.tooOld(cli) : second ? `${t.listFailed}: ${cli}` : t.listFailed} next={old ? t.tooOldNext : t.listNext(cli)} error={of.error} action={{ label: t.retry, onClick: () => void load(where) }} />;
   };
   const searchProblem = (find: PluginFind, of: PluginsList | undefined) => offers && has(of) && find.error !== undefined && <InlineProblem place="row" title={t.searchFailed} error={find.error} action={{ label: t.retry, onClick: find.retry }} />;
-  const plugin = chosen?.kind === "plugin" ? listOf(chosen.cli)?.plugins.find((p) => p.id === chosen.id) : undefined;
+  const one = chosen?.kind === "plugin" ? heldBy(ones, chosen.members) : undefined;
+  // The other tool of the one on the page, when it has not got it: whether its marketplaces offer it, whatever the list searches.
+  const page: readonly (Held | Offered)[] = one ?? (chosen?.kind === "found" ? chosen.offers : []);
+  const lacking = page.length > 0 && !(one && leadOf(one).plugin.group === "builtIn") ? listed.find(({ where }) => !page.some((its) => its.where.cli === where.cli)) : undefined;
+  const more = useElsewhere(lacking, page[0]);
 
   return (
     <div className={KIT_PAGE}>
@@ -242,17 +264,15 @@ function Plugins({ places, account }: { places: readonly Where[]; account?: stri
         {!list && entry?.status !== "error" && <Reading cli={AGENTS[first.cli].label} />}
         {problemOf(first, entry)}
         {groups.map((group) => (
-          <KitGroup key={group.id} id={group.id} label={group.label} items={group.items} row={installedRow(first.cli)} />
+          <KitGroup key={group.id} id={group.id} label={group.label} items={group.items} row={installedRow} />
         ))}
-        {second && <KitGroup id={`in-${second.cli}`} label={t.inTool(AGENTS[second.cli].label)} items={theirs} row={installedRow(second.cli)} />}
         {problemOf(second, other)}
-        <KitGroup id="available" label={l.available} items={offered} row={foundRow(first.cli)} />
+        <KitGroup id="available" label={l.available} items={offered} row={foundRow} />
         {offered.length > 0 && found.found && (
           <p role="status" className="px-2 py-1 text-xs text-dp-text-3">
             <Figures text={found.query ? t.matches(found.found.plugins.length, found.found.total) : t.shown(found.found.plugins.length, found.found.total.toLocaleString("en"))} />
           </p>
         )}
-        {second && <KitGroup id={`available-${second.cli}`} label={t.availableIn(AGENTS[second.cli].label)} items={offeredThere} row={foundRow(second.cli)} />}
         {searching && (
           <EmptyState place="list" grace>
             {t.searching}
@@ -271,18 +291,12 @@ function Plugins({ places, account }: { places: readonly Where[]; account?: stri
         )}
       </KitSide>
       <div className={KIT_DETAIL}>
-        {chosen?.kind === "plugin" && plugin ? (
-          <PluginPage
-            key={`${chosen.cli}:${chosen.id}`}
-            where={whereOf(chosen.cli)}
-            plugin={plugin}
-            marketplace={listOf(chosen.cli)!.marketplaces.find((m) => m.name === chosen.id.split("@")[1])}
-            onMarketplaces={() => setPane({ kind: "marketplaces" })}
-          />
+        {one ? (
+          <PluginPage key={memberOf(one[0])} held={one} offers={more} onMarketplaces={() => setPane({ kind: "marketplaces" })} />
         ) : chosen?.kind === "found" ? (
-          <FoundPlugin key={`${chosen.cli}:${chosen.plugin.id}`} where={whereOf(chosen.cli)} plugin={chosen.plugin} />
+          <FoundPlugin key={memberOf(chosen.offers[0])} offers={[...chosen.offers, ...more]} />
         ) : chosen?.kind === "marketplaces" ? (
-          <MarketplacesPage places={places.flatMap((where) => (listOf(where.cli) ? [{ where, marketplaces: listOf(where.cli)!.marketplaces, plugins: listOf(where.cli)!.plugins }] : []))} />
+          <MarketplacesPage places={listed.flatMap(({ where, list: its }) => (its ? [{ where, marketplaces: its.marketplaces, plugins: its.plugins }] : []))} />
         ) : list ? (
           <EmptyPane icon={Plug} title={t.emptyTitle} data-plugins-empty="">
             {t.empty}
@@ -299,16 +313,34 @@ function Plugins({ places, account }: { places: readonly Where[]; account?: stri
   );
 }
 
+/** The plugin one of `members` is: found again after a tool's copy came or went. */
+const heldBy = (ones: readonly Held[][], members: readonly string[]) => ones.find((one) => one.some((held) => members.includes(memberOf(held))));
+
+/** What a tool that has not got the plugin `like` offers of it, on its page: nothing while that is read. */
+function useElsewhere(lacking: Listed | undefined, like: Held | Offered | undefined): Offered[] {
+  const wanted = lacking !== undefined && like !== undefined && (lacking.list?.marketplaces.length ?? 0) > 0;
+  const { found, query } = usePluginSearch(lacking?.where ?? NOWHERE, like?.plugin.name ?? "", null, wanted);
+  if (!wanted || query !== like.plugin.name) return [];
+  return joinOffered([lacking], () => found?.plugins ?? [], [])
+    .flat()
+    .filter((offer) => isSame(like, offer))
+    .slice(0, 1);
+}
+const NOWHERE: Where = { cli: "claude", projectId: null };
+
 /**
  * What the right side shows now: what was chosen while it is still there; the installed plugin's own page once one found
  * is installed; else the first plugin, one that is on here before one that is not. Null: nothing installed yet.
  */
-function shownPane(pane: Pane, lead: PluginCli, list: PluginsList | undefined, listOf: (cli: PluginCli) => PluginsList | undefined): Pane {
-  if (pane?.kind === "found" && listOf(pane.cli)?.plugins.some((plugin) => plugin.id === pane.plugin.id && plugin.group === "here")) return { kind: "plugin", cli: pane.cli, id: pane.plugin.id };
-  if (pane && pane.kind !== "plugin") return pane;
-  if (pane && listOf(pane.cli)?.plugins.some((plugin) => plugin.id === pane.id)) return pane;
-  const first = list?.plugins.find((plugin) => plugin.group === "here" && plugin.on) ?? list?.plugins.find((plugin) => plugin.group !== "builtIn");
-  return first ? { kind: "plugin", cli: lead, id: first.id } : null;
+function shownPane(pane: Pane, ones: readonly Held[][]): Pane {
+  if (pane?.kind === "found") {
+    const members = pane.offers.map(memberOf);
+    const got = ones.find((one) => one.some((held) => members.includes(memberOf(held)) && held.plugin.group === "here"));
+    return got ? { kind: "plugin", members: [...members, ...got.map(memberOf)] } : pane;
+  }
+  if (pane?.kind === "marketplaces" || (pane && heldBy(ones, pane.members))) return pane;
+  const first = ones.find((one) => leadOf(one).plugin.group === "here" && leadOf(one).plugin.on) ?? ones.find((one) => leadOf(one).plugin.group !== "builtIn");
+  return first ? { kind: "plugin", members: first.map(memberOf) } : null;
 }
 
 /** Still reading; past a few seconds, what takes it so long. */

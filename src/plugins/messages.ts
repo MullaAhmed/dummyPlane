@@ -20,9 +20,20 @@ export const pluginsMessages = defineMessages({
     elsewhere: "In other projects",
     builtIn: "Built in",
   },
-  /** Codex's, after Claude's: what each tool has is its own. */
-  inTool: (cli: string) => `In ${cli}`,
-  availableIn: (cli: string) => `Available in ${cli}`,
+  /** One plugin, several tools: what differs between them, and what is done in one alone. */
+  advanced: "Advanced",
+  onIn: (cli: string) => `On in ${cli}`,
+  offIn: (cli: string) => `Off in ${cli}`,
+  /** Under the switch, of a tool that did not follow it. */
+  keeps: (cli: string, on: boolean) => `Still ${on ? "on" : "off"} in ${cli}, which has no command to switch it`,
+  notInstalled: "Not installed",
+  installIn: (cli: string) => `Install in ${cli}`,
+  removeFrom: (cli: string) => `Remove from ${cli}`,
+  /** Under Install: the tools it goes to. */
+  installsIn: (clis: string) => `Installs in ${clis}`,
+  onlyEverywhere: (cli: string) => `Not in ${cli}, which only installs for every project`,
+  /** A change that failed in one tool of several. */
+  inTool: (what: string, cli: string) => `${what} in ${cli}`,
   onOff: "On or off",
   marketplaces: "Marketplaces",
   /** Where an MCP server with no plugin round it is added: two links in one line. */
@@ -151,6 +162,9 @@ export const pluginsMessages = defineMessages({
 
   /** Removing a plugin. */
   removeTitle: (name: string) => `Remove ${name}?`,
+  removeTitleFrom: (name: string, clis: string) => `Remove ${name} from ${clis}?`,
+  /** Said of one tool of several. */
+  ofTool: (cli: string, line: string) => `${cli}: ${line}`,
   removeEverywhere: "It goes from every project, with all it brings",
   removeHere: "It goes from this project, with all it brings",
   removeShared: "It also goes from the project's shared settings, for everyone on it",

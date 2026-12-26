@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { toast } from "sonner";
 import { ChevronDown, FolderOpen, Plus, ScrollText, Trash2 } from "lucide-react";
@@ -34,6 +34,7 @@ import { useActiveFolder } from "@/store/workspaceFolder";
 import { InstalledSkillPage, sourceWord } from "./InstalledSkillPage";
 import { deleteProjectSkill, readProjectSkill } from "./ipc";
 import { offerSkillBack } from "./offerSkillBack";
+import { joinCopies, SkillCopies, type SkillCopy } from "./SkillCopies";
 import { skillsMessages } from "./messages";
 import { skillsIntentStore, takeSkillsIntent } from "./skillsIntentStore";
 import { useSkills } from "./skillsStore";
@@ -159,20 +160,32 @@ function ProjectSkills({ projectId }: { projectId: string }) {
     return <InlineProblem title={t.listFailed} next={t.listNext} error={entry.error} action={{ label: t.retry, onClick: () => void load(projectId) }} />;
 
   const onPc = found.state === "ready" ? found.data.skills.filter((skill) => skill.source === "user" || skill.source === "synced" || skill.source === "plugin") : [];
+  // One skill is one row, however many folders keep it: the project's own first, then its other folders', then this PC's.
+  const copies = joinCopies(skills, onPc);
+  const lead = copies[0]?.[0];
   // The chosen skill, else the first of the project's: a pane is never blank while there is a skill to show.
   const shown: Pane =
-    pane?.kind === "installed" && !onPc.some((skill) => skill.id === pane.id) ? null : (pane ?? (skills[0] ? { kind: "skill", source: skills[0].source, name: skills[0].name } : null));
+    pane?.kind === "installed" && !onPc.some((skill) => skill.id === pane.id) ? null : (pane ?? (lead?.in === "project" ? { kind: "skill", source: lead.skill.source, name: lead.name } : null));
   const chosen = shown?.kind === "skill" ? shown : shown?.kind === "edit" ? { source: shown.skill.source, name: shown.skill.name } : null;
   const installed = shown?.kind === "installed" ? onPc.find((skill) => skill.id === shown.id) : undefined;
   const { matches, scope } = search;
-  const ofProject = scope === "pc" ? [] : skills.filter((skill) => matches(skill.name, skill.description));
+  const wanted = copies.filter((its) => its.some((copy) => matches(copy.name, copy.description)));
+  const firsts = wanted.map((its) => its[0]);
+  const ofProject = scope === "pc" ? [] : firsts.flatMap((copy) => (copy.in === "project" ? [copy.skill] : []));
   const own = ofProject.filter((skill) => skill.source === "dummyplane");
   const folders = SKILL_SOURCES.flatMap((source) => (source === "dummyplane" ? [] : ofProject.filter((skill) => skill.source === source)));
-  const ofPc = scope === "project" ? [] : onPc.filter((skill) => matches(skill.name, skill.description));
-  const pc = ofPc.filter((skill) => !skill.plugin);
-  const plugins = ofPc.filter((skill) => skill.plugin);
+  // Under "On this PC" alone, a skill the project keeps too is still one this PC has.
+  const pcOf = (its: readonly SkillCopy[]) => its.flatMap((copy) => (copy.in === "pc" ? [copy.skill] : [])).slice(0, 1);
+  const pc = scope === "project" ? [] : scope === "pc" ? wanted.flatMap(pcOf) : firsts.flatMap((copy) => (copy.in === "pc" ? [copy.skill] : []));
+  const ofPlugins = scope === "project" ? [] : onPc.filter((skill) => skill.plugin && matches(skill.name, skill.description));
+  const ofPc = [...pc, ...ofPlugins];
+  // The copies of the one on the page: its row is chosen whichever of them is read.
+  const shownCopy = copies.flat().find((copy) => (copy.in === "project" ? chosen !== null && chosen.source === copy.skill.source && chosen.name === copy.skill.name : installed?.id === copy.skill.id));
+  const siblings = shownCopy ? copies.find((its) => its.includes(shownCopy))! : [];
+  const openCopy = (copy: SkillCopy) => void leave(copy.in === "project" ? { kind: "skill", source: copy.skill.source, name: copy.skill.name } : { kind: "installed", id: copy.skill.id });
+  const others = <SkillCopies copies={siblings.filter((copy) => copy !== shownCopy)} waits={waits ?? []} onOpen={openCopy} />;
   const projectRow = (skill: ProjectSkill) => {
-    const is = chosen?.source === skill.source && chosen.name === skill.name;
+    const is = siblings.some((copy) => copy.in === "project" && copy.skill === skill);
     return (
       <li key={`${skill.source}/${skill.name}`}>
         <ListRow
@@ -190,8 +203,8 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   const pcRow = (skill: ExtensionItem) => (
     <li key={skill.id}>
       <ListRow
-        chosen={installed?.id === skill.id}
-        aria-current={installed?.id === skill.id ? "true" : undefined}
+        chosen={installed?.id === skill.id || siblings.some((copy) => copy.skill === skill)}
+        aria-current={installed?.id === skill.id || siblings.some((copy) => copy.skill === skill) ? "true" : undefined}
         name={skill.name}
         nameAside={!skill.plugin && <Tag>{sourceWord(skill, t)}</Tag>}
         summary={firstLine(skill.description ?? "") || t.noDescription}
@@ -224,7 +237,7 @@ function ProjectSkills({ projectId }: { projectId: string }) {
         <KitGroup id="own" label={t.groups.own} items={own} row={projectRow} none={scope !== "pc" && !search.query.trim() ? t.noneHere : undefined} />
         <KitGroup id="folders" label={t.groups.folders} items={folders} row={projectRow} />
         <KitGroup id="pc" label={t.groups.pc} items={pc} row={pcRow} />
-        <KitGroup id="plugins" label={t.groups.plugins} items={plugins} row={pcRow} />
+        <KitGroup id="plugins" label={t.groups.plugins} items={ofPlugins} row={pcRow} />
         {scope !== "project" && found.state === "error" && <InlineProblem place="row" title={t.pcFailed} error={found.message} action={{ label: t.retry, onClick: readAgain }} />}
       </KitSide>
       {shown?.kind === "skill" ? (
@@ -236,9 +249,10 @@ function ProjectSkills({ projectId }: { projectId: string }) {
           wait={waits && (waitOf(waits, shown.source, shown.name) ?? null)}
           onEdit={(skill) => setPane({ kind: "edit", skill })}
           onGone={() => setPane(null)}
+          others={others}
         />
       ) : installed ? (
-        <InstalledSkillPage key={installed.id} projectId={projectId} skill={installed} />
+        <InstalledSkillPage key={installed.id} projectId={projectId} skill={installed} others={others} />
       ) : shown?.kind === "new" || shown?.kind === "edit" ? (
         <SkillEditor
           key={shown.kind === "new" ? `new:${turn}` : `edit:${shown.skill.name}`}
@@ -283,6 +297,7 @@ function SkillDetail({
   wait,
   onEdit,
   onGone,
+  others,
 }: {
   projectId: string;
   source: SkillSource;
@@ -291,6 +306,8 @@ function SkillDetail({
   wait: SkillWait | null | undefined;
   onEdit: (skill: OpenedSkill) => void;
   onGone: () => void;
+  /** Its other copies, folded at the foot. */
+  others: ReactNode;
 }) {
   const t = useMessages(skillsMessages);
   const load = useSkills((s) => s.load);
@@ -414,6 +431,7 @@ function SkillDetail({
             )}
         </>
       )}
+      {others}
       </div>
       </div>
     </section>

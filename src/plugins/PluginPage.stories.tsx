@@ -11,7 +11,7 @@ const WHERE = { cli: "claude", projectId: PROJECT_ID } as const;
 const meta = {
   title: "Plugins/PluginPage",
   component: PluginPage,
-  args: { where: WHERE, plugin: plugins[0], marketplace: marketplaces[0], onMarketplaces: () => {} },
+  args: { held: [{ where: WHERE, plugin: plugins[0], marketplace: marketplaces[0] }], onMarketplaces: () => {} },
   decorators: [inPane(760, 760)],
   parameters: {
     docs: { story: { height: "800px" } },
@@ -29,16 +29,27 @@ const state = (patch: Partial<ReturnType<typeof usePlugins.getState>>) =>
 export const On: Story = {};
 
 /** Off in this project, installed for two. */
-export const OffHere: Story = { args: { plugin: plugins[1] } };
+export const OffHere: Story = { args: { held: [{ where: WHERE, plugin: plugins[1] }] } };
 
 /** Installed only for other projects: install it here. */
-export const Elsewhere: Story = { args: { plugin: plugins[2], marketplace: marketplaces[1] } };
+export const Elsewhere: Story = { args: { held: [{ where: WHERE, plugin: plugins[2], marketplace: marketplaces[1] }] } };
 
 /** Comes with the CLI: nothing to switch. */
-export const BuiltIn: Story = { args: { plugin: plugins[3], marketplace: marketplaces[2] } };
+export const BuiltIn: Story = { args: { held: [{ where: WHERE, plugin: plugins[3], marketplace: marketplaces[2] }] } };
 
 /** A state that only shows. */
-export const StateOnly: Story = { args: { plugin: { ...plugins[0], can: { ...plugins[0].can, switchHere: false, switchEverywhere: false } } } };
+export const StateOnly: Story = { args: { held: [{ where: WHERE, plugin: { ...plugins[0], can: { ...plugins[0].can, switchHere: false, switchEverywhere: false } } }] } };
+
+/** Two tools have it, and the one with no command to switch kept it on: "Advanced" says each. */
+export const InTwoTools: Story = {
+  args: {
+    held: [
+      { where: WHERE, plugin: { ...plugins[0], on: false, onEverywhere: false }, marketplace: marketplaces[0] },
+      { where: { cli: "codex", projectId: PROJECT_ID }, plugin: { ...plugins[0], version: "2.3.1", can: { switchHere: false, switchEverywhere: false, update: false, remove: true } }, marketplace: marketplaces[0] },
+    ],
+  },
+  play: async ({ canvasElement }) => void (await userEvent.click(await within(canvasElement).findByRole("button", { name: "Advanced" }))),
+};
 
 /** Updating. */
 export const Updating: Story = { parameters: state({ busy: { claude: { do: "update", id: plugins[0].id, places: ["everywhere"] } } }) };
@@ -66,10 +77,10 @@ export const RemoveDialog: Story = {
 /** A long description and many names: the first twelve, then how many more. */
 export const ManyItems: Story = {
   args: {
-    plugin: {
+    held: [{ where: WHERE, plugin: {
       ...plugins[0],
       name: "a-plugin-with-a-rather-long-name-that-has-to-be-cut-somewhere",
       brings: [{ kind: "skills", items: Array.from({ length: 30 }, (_, i) => ({ name: `skill-number-${i + 1}` })) }],
-    },
+    } }],
   },
 };

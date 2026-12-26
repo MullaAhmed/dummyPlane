@@ -134,19 +134,41 @@ export function SourceText({ name, source, url, quiet = false }: { name: string;
   );
 }
 
-/** Where to install, and the button that does: the only way a plugin is ever installed from here. */
-export function InstallLine({ where, id, name }: { where: Where; id: string; name: string }) {
+/** A tool to install in, and the id its marketplace knows the plugin by. */
+export interface InstallTarget {
+  where: Where;
+  id: string;
+}
+
+/**
+ * Where to install, and the button that does: the only way a plugin is ever installed from here, but for the one tool of
+ * "Advanced". Several `targets`: one press, each tool's own command, with its own checks and its own answer.
+ */
+export function InstallLine({ targets, name }: { targets: readonly InstallTarget[]; name: string }) {
   const t = useMessages(pluginsMessages);
-  const busy = usePlugins((s) => s.busy[where.cli]);
-  const problem = usePlugins((s) => s.problem[where.cli]);
+  const busy = usePlugins((s) => s.busy);
+  const problem = usePlugins((s) => s.problem);
   const run = useRunPlugin();
-  // A CLI without places, or no project open: for every project, said by nothing to choose.
-  const choice = where.cli === "claude" && where.projectId !== null;
   const [place, setPlace] = useState<"everywhere" | "here">("everywhere");
   const labelId = useId();
-  const mine = busy?.do === "install" && busy.id === id;
-  // It goes on in a terminal (`Problem` says it, over this): no second Install beside that way.
-  if (problem?.result.status === "needsTerminal" && subjectOf(problem.action) === id) return null;
+  // What goes on in a terminal (`Problem` says it, over this) has no second Install beside that way.
+  const open = targets.filter(({ where, id }) => {
+    const its = problem[where.cli];
+    return !(its?.result.status === "needsTerminal" && subjectOf(its.action) === id);
+  });
+  if (open.length === 0) return null;
+  // A tool without places, or no project open: for every project, said by nothing to choose.
+  const hasPlaces = ({ where }: InstallTarget) => where.cli === "claude" && where.projectId !== null;
+  const choice = open.some(hasPlaces);
+  // "This project only" is never widened: a tool that installs for every project alone is left out of it.
+  const goes = choice && place === "here" ? open.filter(hasPlaces) : open;
+  const left = open.filter((target) => !goes.includes(target));
+  const labels = (of: readonly InstallTarget[]) => of.map(({ where }) => AGENTS[where.cli].label).join(", ");
+  const taken = goes.some(({ where }) => busy[where.cli] !== undefined);
+  const mine = goes.some(({ where, id }) => {
+    const its = busy[where.cli];
+    return its?.do === "install" && its.id === id;
+  });
   return (
     <div data-install-line className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -155,7 +177,7 @@ export function InstallLine({ where, id, name }: { where: Where; id: string; nam
             <span id={labelId} className="text-(length:--text-ui) text-dp-text-2">
               {t.installFor}
             </span>
-            <Select value={place} onValueChange={(next) => setPlace(next === "here" ? "here" : "everywhere")} disabled={busy !== undefined}>
+            <Select value={place} onValueChange={(next) => setPlace(next === "here" ? "here" : "everywhere")} disabled={taken}>
               <SelectTrigger aria-labelledby={labelId} data-install-place size="sm" className="w-44">
                 <SelectValue />
               </SelectTrigger>
@@ -166,18 +188,31 @@ export function InstallLine({ where, id, name }: { where: Where; id: string; nam
             </Select>
           </>
         )}
-        <Button type="button" size="sm" data-install disabled={busy !== undefined} aria-busy={mine || undefined} aria-label={mine ? undefined : `${t.install} ${name}`} onClick={() => void run(where, { do: "install", id, place: choice ? place : "everywhere" })}>
+        <Button
+          type="button"
+          size="sm"
+          data-install
+          disabled={taken}
+          aria-busy={mine || undefined}
+          aria-label={mine ? undefined : `${t.install} ${name}`}
+          onClick={() => goes.forEach((target) => void run(target.where, { do: "install", id: target.id, place: hasPlaces(target) ? place : "everywhere" }))}
+        >
           {mine && <Spinner />}
           {mine ? t.installing : t.install}
         </Button>
       </div>
       <p className={SETTING_HINT}>{t.runsCode}</p>
+      {targets.length > 1 && (
+        <p data-install-tools className={SETTING_HINT}>
+          {[t.installsIn(labels(goes)), ...left.map(({ where }) => t.onlyEverywhere(AGENTS[where.cli].label))].join(". ")}
+        </p>
+      )}
     </div>
   );
 }
 
-/** A change that did not go through, on the page of what it was about (`subject`), with the way on there is. */
-export function Problem({ where, subject }: { where: Where; subject: string }) {
+/** A change that did not go through, on the page of what it was about (`subject`), with the way on there is. `several`: other tools have it too, so it names its own. */
+export function Problem({ where, subject, several = false }: { where: Where; subject: string; several?: boolean }) {
   const t = useMessages(pluginsMessages);
   const problem = usePlugins((s) => s.problem[where.cli]);
   const list = usePlugins((s) => s.byPlace[placeKey(where)]?.list);
@@ -186,6 +221,7 @@ export function Problem({ where, subject }: { where: Where; subject: string }) {
   if (!problem || subjectOf(problem.action) !== subject) return null;
   const { action, result } = problem;
   const name = nameOf(subject, list);
+  const inTool = (what: string) => (several ? t.inTool(what, AGENTS[where.cli].label) : what);
   if (result.status === "needsTerminal") {
     const open = () => {
       if (action.do !== "install" && action.do !== "update") return;
@@ -194,7 +230,7 @@ export function Problem({ where, subject }: { where: Where; subject: string }) {
     };
     return (
       <div data-needs-terminal className="flex flex-col items-start gap-2">
-        <InlineProblem place="row" tone="warning" title={t.needsTerminal(name)} next={t.needsTerminalNext(AGENTS[where.cli].label)} />
+        <InlineProblem place="row" tone="warning" title={inTool(t.needsTerminal(name))} next={t.needsTerminalNext(AGENTS[where.cli].label)} />
         {/* Whole, never cut: it is what the person is asked to accept. */}
         <pre data-install-command className="max-h-40 w-full overflow-auto rounded-md border border-dp-line bg-dp-field p-2 font-mono text-xs break-all whitespace-pre-wrap text-dp-text">
           {result.command}
@@ -211,7 +247,7 @@ export function Problem({ where, subject }: { where: Where; subject: string }) {
   return (
     <InlineProblem
       place="row"
-      title={failedTitle(name, action)}
+      title={inTool(failedTitle(name, action))}
       next={t.failedNext[result.reason]}
       error={result.message}
       action={action.do === "addMarketplace" ? undefined : { label: t.retry, onClick: () => void run(where, action) }}

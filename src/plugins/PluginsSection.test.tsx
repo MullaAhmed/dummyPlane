@@ -39,14 +39,19 @@ const plugin = (id: string, patch: Partial<InstalledPlugin> = {}): InstalledPlug
   can: CAN,
   ...patch,
 });
+/** Codex installs and removes, and has no command for more. */
+const CODEX_CAN = { switchHere: false, switchEverywhere: false, update: false, remove: true };
 const offered: AvailablePlugin = { id: "review@tools", name: "review", marketplace: "tools", description: "<b>Reviews</b> a diff", source: "https://example.com/review", installs: 1_300_000 };
 
 let host: HTMLDivElement;
 let root: Root;
 let list: PluginsList;
 let listError: unknown;
-let answer: (action: PluginAction) => PluginResult | Promise<PluginResult>;
-let runs: { action: PluginAction; projectId: string | null; configDir: string | null }[];
+let answer: (action: PluginAction, cli: string) => PluginResult | Promise<PluginResult>;
+/** What Codex has, and offers. */
+let codex: PluginsList;
+let codexOffers: AvailablePlugin[];
+let runs: { cli: string; action: PluginAction; projectId: string | null; configDir: string | null }[];
 let searches: { query: string; marketplace: string | null }[];
 
 beforeEach(() => {
@@ -54,6 +59,8 @@ beforeEach(() => {
   searches = [];
   listError = undefined;
   answer = () => ({ status: "done" });
+  codex = { plugins: [plugin("browser@bundled", { can: CODEX_CAN })], marketplaces: [] };
+  codexOffers = [];
   list = {
     plugins: [
       plugin("stripe@tools", {
@@ -78,13 +85,14 @@ beforeEach(() => {
     switch (command) {
       case "plugins_list":
         if (listError) throw listError;
-        return structuredClone(a.cli === "codex" ? { plugins: [plugin("browser@bundled", { can: { ...CAN, switchHere: false, switchEverywhere: false, update: false } })], marketplaces: [] } : list);
+        return structuredClone(a.cli === "codex" ? codex : list);
       case "plugins_search":
+        if (a.cli === "codex") return { plugins: codexOffers, total: codexOffers.length };
         searches.push({ query: String(a.query), marketplace: a.marketplace as string | null });
         return { plugins: a.query === "nothing" ? [] : [offered], total: a.query === "nothing" ? 0 : 5986 };
       case "plugins_run":
-        runs.push({ action: a.action as PluginAction, projectId: a.projectId as string | null, configDir: a.configDir as string | null });
-        return answer(a.action as PluginAction);
+        runs.push({ cli: a.cli as string, action: a.action as PluginAction, projectId: a.projectId as string | null, configDir: a.configDir as string | null });
+        return answer(a.action as PluginAction, a.cli as string);
       case "accounts_list":
         return { profiles: [], active: null };
       default:
@@ -327,16 +335,147 @@ describe("the Library's Plugins", () => {
     expect($("[data-plugins-no-cli]")).not.toBeNull();
   });
 
-  it("lists the plugins of two CLIs in one list, each group named by its CLI; one it cannot switch shows its state alone", async () => {
-    agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }], loaded: true });
-    await show();
-    // Claude's lead; Codex's stand under their own name, no switch between the two.
-    expect($('[data-plugin-page="stripe@tools"]')).not.toBeNull();
-    expect($('[data-kit-group="in-codex"]')?.getAttribute("aria-label")).toContain("Codex");
-    await click('[data-kit-group="in-codex"] [data-plugin-row="browser@bundled"]');
-    expect($('[data-plugin-page="browser@bundled"]')).not.toBeNull();
-    expect($('[role="switch"]')).toBeNull();
-    expect($('[data-plugin-state="on"]')).not.toBeNull();
+  describe("with two tools", () => {
+    const TOOLS = { name: "tools", source: "acme/Tools/", own: true };
+    beforeEach(() => {
+      agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }], loaded: true });
+      codex = { plugins: [plugin("stripe@tools", { version: "0.10", can: CODEX_CAN })], marketplaces: [TOOLS] };
+    });
+    const did = () => runs.map((run) => [run.cli, run.action.do]);
+    const openAdvanced = () => click("[data-per-tool] [data-kit-fold]");
+
+    it("shows a plugin both have as one row, no list of a tool's own beside it", async () => {
+      codex.plugins.push(plugin("browser@bundled", { can: CODEX_CAN }));
+      await show();
+      expect(all('[data-plugin-row="stripe@tools"]')).toHaveLength(1);
+      // One only Codex has stands in the same groups; its state shows alone, as it cannot be switched.
+      await click('[data-kit-group="on"] [data-plugin-row="browser@bundled"]');
+      expect($('[data-plugin-page="browser@bundled"]')).not.toBeNull();
+      expect($('[data-plugin-page="browser@bundled"] [role="switch"]')).toBeNull();
+      expect($('[data-plugin-state="on"]')).not.toBeNull();
+      expect($("[data-per-tool]")).toBeNull();
+    });
+
+    it("keeps apart two plugins that share a name and come from different places", async () => {
+      codex.marketplaces = [{ ...TOOLS, source: "someone/else" }];
+      await show();
+      expect(all('[data-plugin-row="stripe@tools"]')).toHaveLength(2);
+    });
+
+    it("says each tool's version and state under Advanced, folded", async () => {
+      await show();
+      expect($("[data-tool]")).toBeNull();
+      await openAdvanced();
+      expect($('[data-tool="claude"]')?.textContent).toContain("On · 0.11");
+      expect($('[data-tool="codex"]')?.textContent).toContain("On · 0.10");
+    });
+
+    it("switches where it can, and says in the list and on the page that the other did not follow", async () => {
+      answer = (action) => {
+        if (action.do === "switch") Object.assign(list.plugins[0], { on: false, onEverywhere: false });
+        return { status: "done" };
+      };
+      await show();
+      expect($("[data-tool-keeps]")).toBeNull();
+      await click(switchOf("everywhere"));
+      expect(did()).toEqual([["claude", "switch"]]);
+      expect($('[data-kit-group="off"] [data-plugin-row="stripe@tools"]')?.textContent).toContain("On in Codex");
+      expect($('[data-tool-keeps="codex"]')?.textContent).toBe("Still on in Codex, which has no command to switch it");
+    });
+
+    it("removes from both after one question that names both, and keeps the row with why when one fails", async () => {
+      answer = (_action, cli) => {
+        if (cli === "codex") return { status: "failed", reason: "other", message: "config.toml is locked" };
+        list.plugins.shift();
+        return { status: "done" };
+      };
+      await show();
+      await click("[data-plugin-remove]");
+      const dialog = $("[data-remove-plugin]")!;
+      expect(dialog.textContent).toContain("Remove stripe from Claude, Codex?");
+      expect(dialog.textContent).toContain("Codex: It goes from every project");
+      expect(runs).toEqual([]);
+      await click("[data-confirm-remove]");
+      expect(did()).toEqual([["claude", "remove"], ["codex", "remove"]]);
+      expect($('[data-plugin-page="stripe@tools"]')).not.toBeNull();
+      expect($('[data-problem="error"]')?.textContent).toContain("Could not remove stripe");
+      expect($('[data-problem="error"]')?.textContent).toContain("config.toml is locked");
+    });
+
+    it("names the tool a change failed in while several have it", async () => {
+      answer = (_action, cli) => (cli === "codex" ? { status: "failed", reason: "other", message: "locked" } : { status: "failed", reason: "offline", message: "no route" });
+      await show();
+      await click("[data-plugin-remove]");
+      await click("[data-confirm-remove]");
+      expect(all('[data-problem="error"]').map((el) => el.textContent).join("\n")).toMatch(/Could not remove stripe in Claude[\s\S]*Could not remove stripe in Codex/);
+    });
+
+    it("removes from one alone under Advanced, asked about first", async () => {
+      await show();
+      await openAdvanced();
+      await click('[data-tool-remove="codex"]');
+      expect($("[data-remove-plugin]")?.textContent).toContain("Remove stripe from Codex?");
+      await click("[data-confirm-remove]");
+      expect(did()).toEqual([["codex", "remove"]]);
+    });
+
+    it("shows one on offer to both once, and one press installs it in both", async () => {
+      codexOffers = [{ ...offered }];
+      await show();
+      expect(all('[data-found="review@tools"]')).toHaveLength(1);
+      await click("[data-found]");
+      expect($("[data-install-tools]")?.textContent).toBe("Installs in Claude, Codex");
+      await click("[data-install]");
+      expect(runs.map((run) => [run.cli, run.action])).toEqual([
+        ["claude", { do: "install", id: "review@tools", place: "everywhere" }],
+        ["codex", { do: "install", id: "review@tools", place: "everywhere" }],
+      ]);
+    });
+
+    it("names each tool's source before the install when they differ", async () => {
+      codexOffers = [{ ...offered, source: "https://example.com/other" }];
+      await show();
+      await click("[data-found]");
+      expect($('[data-found-from="claude"]')?.textContent).toContain("https://example.com/review");
+      expect($('[data-found-from="codex"]')?.textContent).toContain("https://example.com/other");
+    });
+
+    it("never widens This project only: Codex, which installs for every project, is left out and said to be", async () => {
+      codexOffers = [{ ...offered }];
+      await show();
+      await click("[data-found]");
+      const scrollIntoView = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = () => undefined;
+      try {
+        await act(async () => {
+          $("[data-install-place]")!.focus();
+          $("[data-install-place]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        });
+        const here = all('[role="option"]').find((option) => option.textContent === "This project only")!;
+        await act(async () => {
+          here.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerType: "mouse", button: 0 }));
+          here.click();
+        });
+      } finally {
+        Element.prototype.scrollIntoView = scrollIntoView;
+      }
+      expect($("[data-install-tools]")?.textContent).toBe("Installs in Claude. Not in Codex, which only installs for every project");
+      await click("[data-install]");
+      expect(runs.map((run) => [run.cli, (run.action as { place: string }).place])).toEqual([["claude", "here"]]);
+    });
+
+    it("offers, under Advanced, the tool that has not got it, and no second row for it", async () => {
+      codex.plugins = [];
+      codexOffers = [{ ...offered, id: "stripe@tools", name: "stripe" }];
+      await show();
+      await settle();
+      expect($('[data-found="stripe@tools"]')).toBeNull();
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 230)));
+      await openAdvanced();
+      expect($("[data-tool-offer]")?.textContent).toContain("https://example.com/review");
+      await click('[data-tool-install="codex"]');
+      expect(runs.map((run) => [run.cli, run.action])).toEqual([["codex", { do: "install", id: "stripe@tools", place: "everywhere" }]]);
+    });
   });
 
   it("offers only what holds for every project when none is open", async () => {

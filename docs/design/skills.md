@@ -108,7 +108,8 @@ Library › Skills on a new skill filled in, `showNewSkill`), or Library › Ski
 ## Library › Skills
 
 Beside Presets and Fleet types, in their layout (docs/design-system.md, Library). One list: the project's own
-(`.dummyplane/skills`), its other folders', then what Claude Code finds on this PC, its plugins' last; each row a skill's name and the first line of its description; a readable detail beside it: the
+(`.dummyplane/skills`), its other folders', then what Claude Code finds on this PC, its plugins' last; a skill kept in several of them is one row, its
+other copies under "Advanced" on its page; each row a skill's name and the first line of its description; a readable detail beside it: the
 description, the instructions rendered as text, the files beside SKILL.md. dummyPlane's own skills are edited in place
 (name, description, instructions; the other keys of its front matter, such as `allowed-tools` or `license`, are
 kept as they are) and deleted; any skill is copied to another folder ("Copy to…"), which never

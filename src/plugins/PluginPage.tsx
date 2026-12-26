@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { formatAgo } from "@/lib/format";
 import { InPresets } from "@/agentPresets/AddToPreset";
 import { Tag } from "@/components/Tag";
@@ -13,27 +14,36 @@ import { KIT_DETAIL } from "@/libraryPage/kitParts";
 import { DetailPart, Rows, SETTING_HINT } from "@/settings/parts";
 import { QuietButton } from "@/shell/buttons";
 import { ChoiceStays } from "./ChoiceStays";
-import type { InstalledPlugin, Marketplace, Where } from "./ipc";
 import { pluginsMessages } from "./messages";
 import { BringsCard, COLUMN, Fact, Facts, Head, InstallLine, PAGE, Part, PlaceSwitch, Problem, SourceText, Spinner } from "./parts";
+import { differing, leadOf, memberOf, type Held, type Offered } from "./onePlugin";
+import { PerTool, SETTINGS_FILE } from "./PerTool";
 import { usePlugins } from "./pluginsStore";
 import { useRunPlugin } from "./useRunPlugin";
 
-/** Where a CLI with no command to switch a plugin keeps it. */
-const SETTINGS_FILE: Record<Where["cli"], string> = { claude: "~/.claude/settings.json", codex: "~/.codex/config.toml" };
-
 /**
- * An installed plugin: whether it is on, here and in every project, first; then what it is, what it brings, and where
- * it comes from. Update and Remove stand by its name.
+ * An installed plugin, one whichever tools have it (`held`): whether it is on, here and in every project, first; then what
+ * it is, what it brings, and where it comes from. Update and Remove stand by its name and act in each tool that has it;
+ * what differs between them, and what is done in one alone, is under "Advanced". `offers`: the tools that could have it too.
  */
-export function PluginPage({ where, plugin, marketplace, onMarketplaces }: { where: Where; plugin: InstalledPlugin; marketplace: Marketplace | undefined; onMarketplaces: () => void }) {
+export function PluginPage({ held, offers = [], onMarketplaces }: { held: readonly Held[]; offers?: readonly Offered[]; onMarketplaces: () => void }) {
   const t = useMessages(pluginsMessages);
-  const busy = usePlugins((s) => s.busy[where.cli]);
+  const busy = usePlugins((s) => s.busy);
   const run = useRunPlugin();
-  const [removing, setRemoving] = useState(false);
+  /** What is asked about before it goes: every tool's, or one's from "Advanced". */
+  const [removing, setRemoving] = useState<readonly Held[] | null>(null);
+  const { where, plugin, marketplace } = leadOf(held);
   const cli = AGENTS[where.cli].label;
-  const updating = busy?.do === "update" && busy.id === plugin.id;
-  const goes = busy?.do === "remove" && busy.id === plugin.id;
+  const several = held.length + offers.length > 1;
+  const taken = held.some((one) => busy[one.where.cli] !== undefined);
+  const under = (what: "update" | "remove") => held.some((one) => {
+    const its = busy[one.where.cli];
+    return its?.do === what && its.id === one.plugin.id;
+  });
+  const updating = under("update");
+  const goes = under("remove");
+  const removable = held.filter((one) => one.plugin.can.remove);
+  const updatable = held.filter((one) => one.plugin.can.update);
   const description = plugin.description?.trim();
   return (
     <section aria-label={plugin.name} data-plugin-page={plugin.id} className={KIT_DETAIL}>
@@ -46,35 +56,37 @@ export function PluginPage({ where, plugin, marketplace, onMarketplaces }: { whe
           <>
             {plugin.version && <span className="max-w-48 shrink-0 truncate font-mono text-xs text-dp-text-3">{plugin.version}</span>}
             {plugin.group === "builtIn" && <Tag>{t.groups.builtIn}</Tag>}
-            {where.cli !== "claude" && <Tag data-plugin-tool={where.cli}>{cli}</Tag>}
+            {!several && where.cli !== "claude" && <Tag data-plugin-tool={where.cli}>{cli}</Tag>}
           </>
         }
       >
-        {plugin.can.remove && (
+        {removable.length > 0 && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
             data-plugin-remove
-            disabled={busy !== undefined}
+            disabled={taken}
             aria-busy={goes || undefined}
-            onClick={() => setRemoving(true)}
+            onClick={() => setRemoving(removable)}
             className="text-dp-text-2 hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:ring-dp-danger"
           >
             {goes && <Spinner />}
             {goes ? t.removing : t.remove}
           </Button>
         )}
-        {plugin.can.update && (
-          <Button type="button" variant="outline" size="sm" data-plugin-update disabled={busy !== undefined} aria-busy={updating || undefined} onClick={() => void run(where, { do: "update", id: plugin.id, places: plugin.installs })}>
+        {updatable.length > 0 && (
+          <Button type="button" variant="outline" size="sm" data-plugin-update disabled={taken} aria-busy={updating || undefined} onClick={() => updatable.forEach((one) => void run(one.where, { do: "update", id: one.plugin.id, places: one.plugin.installs }))}>
             {updating && <Spinner />}
             {updating ? t.updating : t.update}
           </Button>
         )}
       </Head>
-          <Problem where={where} subject={plugin.id} />
-          <State where={where} plugin={plugin} />
-          {where.projectId !== null && plugin.group !== "elsewhere" && plugin.group !== "builtIn" && <InPresets projectId={where.projectId} kind="plugins" name={plugin.name} ids={[plugin.id]} />}
+          {[...held, ...offers].map((one) => (
+            <Problem key={memberOf(one)} where={one.where} subject={one.plugin.id} several={several} />
+          ))}
+          <State held={held} />
+          {where.projectId !== null && plugin.group !== "elsewhere" && plugin.group !== "builtIn" && <InPresets projectId={where.projectId} kind="plugins" name={plugin.name} ids={[...new Set(held.map((one) => one.plugin.id))]} />}
           {plugin.group !== "builtIn" || plugin.brings.length > 0 ? (
             <Part label={t.brings}>
               <BringsCard key={plugin.id} brings={plugin.brings} />
@@ -107,14 +119,17 @@ export function PluginPage({ where, plugin, marketplace, onMarketplaces }: { whe
               </Facts>
             </Part>
           )}
+          <PerTool held={held} offers={offers} onRemove={(one) => setRemoving([one])} />
         </div>
       </div>
       {removing && (
         <RemoveDialog
-          plugin={plugin}
+          held={removing}
+          several={held.length > 1}
           onAnswer={(keepData) => {
-            setRemoving(false);
-            if (keepData !== null) void run(where, { do: "remove", id: plugin.id, places: plugin.installs, keepData });
+            setRemoving(null);
+            if (keepData === null) return;
+            for (const one of removing) void run(one.where, { do: "remove", id: one.plugin.id, places: one.plugin.installs, keepData: keepData && one.plugin.dataBytes > 0 });
           }}
         />
       )}
@@ -123,12 +138,17 @@ export function PluginPage({ where, plugin, marketplace, onMarketplaces }: { whe
 }
 
 /** On or off, in this project and in every one; where neither can be switched, its state and why. */
-function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
+function State({ held }: { held: readonly Held[] }) {
   const t = useMessages(pluginsMessages);
+  const { where, plugin } = leadOf(held);
   const busy = usePlugins((s) => s.busy[where.cli]);
   const run = useRunPlugin();
   const turning = busy?.do === "switch" && busy.id === plugin.id ? busy : undefined;
   const cli = AGENTS[where.cli].label;
+  /** One switch for the person: each tool that has the plugin here and can switch it takes the change. */
+  const turn = (on: boolean, place: "here" | "everywhere") => {
+    for (const one of held) if (one.plugin.group !== "elsewhere" && (place === "here" ? one.plugin.can.switchHere : one.plugin.can.switchEverywhere)) void run(one.where, { do: "switch", id: one.plugin.id, on, place });
+  };
 
   if (plugin.group === "elsewhere")
     return (
@@ -136,7 +156,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
         <p className="text-(length:--text-ui) leading-5 text-dp-text">
           {where.projectId === null ? t.elsewhereNoProject(projectNames(plugin.otherProjects)) : t.elsewhere(projectNames(plugin.otherProjects))}
         </p>
-        <InstallLine where={where} id={plugin.id} name={plugin.name} />
+        <InstallLine targets={held.map((one) => ({ where: one.where, id: one.plugin.id }))} name={plugin.name} />
       </div>
     );
   if (!plugin.can.switchHere && !plugin.can.switchEverywhere)
@@ -160,7 +180,7 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
           on={here}
           pending={turning?.place === "here"}
           disabled={busy !== undefined && !turning}
-          onChange={(on) => void run(where, { do: "switch", id: plugin.id, on, place: "here" })}
+          onChange={(on) => turn(on, "here")}
         />
       )}
       {plugin.can.switchHere && <ChoiceStays />}
@@ -172,10 +192,18 @@ function State({ where, plugin }: { where: Where; plugin: InstalledPlugin }) {
           on={everywhere}
           pending={turning?.place === "everywhere"}
           disabled={busy !== undefined && !turning}
-          onChange={(on) => void run(where, { do: "switch", id: plugin.id, on, place: "everywhere" })}
+          onChange={(on) => turn(on, "everywhere")}
         />
       )}
-    </Rows></DetailPart>
+    </Rows>
+      {/* In sight, never only under Advanced: the switch says one thing and a tool does another. */}
+      {!turning &&
+        differing(held).map((one) => (
+          <p key={memberOf(one)} data-tool-keeps={one.where.cli} className={cn(SETTING_HINT, "pt-3")}>
+            {t.keeps(AGENTS[one.where.cli].label, one.plugin.on)}
+          </p>
+        ))}
+    </DetailPart>
   );
 }
 
@@ -196,21 +224,23 @@ function ConfigureHint({ id }: { id: string }) {
   );
 }
 
-/** What goes with a plugin, before it goes; its saved data can be kept. Cancel is first: the keyboard starts on it. */
-function RemoveDialog({ plugin, onAnswer }: { plugin: InstalledPlugin; onAnswer: (keepData: boolean | null) => void }) {
+/** What goes with a plugin, before it goes, tool by tool; its saved data can be kept. Cancel is first: the keyboard starts on it. */
+function RemoveDialog({ held, several, onAnswer }: { held: readonly Held[]; several: boolean; onAnswer: (keepData: boolean | null) => void }) {
   const t = useMessages(pluginsMessages);
   const [keep, setKeep] = useState(false);
-  const size = formatSize(plugin.dataBytes);
-  const lines = [
-    plugin.installs.includes("everywhere") ? t.removeEverywhere : t.removeHere,
-    ...(plugin.installs.includes("shared") ? [t.removeShared] : []),
-    ...(plugin.hasOptions ? [t.removeOptions] : []),
-  ];
+  const saved = held.reduce((bytes, one) => bytes + one.plugin.dataBytes, 0);
+  const size = formatSize(saved);
+  const name = held[0].plugin.name;
+  const lines = held.flatMap(({ where, plugin }) =>
+    [plugin.installs.includes("everywhere") ? t.removeEverywhere : t.removeHere, ...(plugin.installs.includes("shared") ? [t.removeShared] : []), ...(plugin.hasOptions ? [t.removeOptions] : [])].map((line) =>
+      held.length > 1 ? t.ofTool(AGENTS[where.cli].label, line) : line,
+    ),
+  );
   return (
     <Dialog open onOpenChange={(open) => !open && onAnswer(null)}>
       <DialogContent showCloseButton={false} data-remove-plugin>
         <DialogHeader>
-          <DialogTitle>{t.removeTitle(plugin.name)}</DialogTitle>
+          <DialogTitle>{several ? t.removeTitleFrom(name, held.map(({ where }) => AGENTS[where.cli].label).join(", ")) : t.removeTitle(name)}</DialogTitle>
           <DialogDescription asChild>
             <div className="flex flex-col gap-1">
               {lines.map((line) => (
@@ -219,7 +249,7 @@ function RemoveDialog({ plugin, onAnswer }: { plugin: InstalledPlugin; onAnswer:
             </div>
           </DialogDescription>
         </DialogHeader>
-        {plugin.dataBytes > 0 && (
+        {saved > 0 && (
           <label className="flex cursor-pointer items-center gap-2 text-(length:--text-ui) text-dp-text">
             <Checkbox data-keep-data checked={keep} onCheckedChange={(next) => setKeep(next === true)} />
             {t.keepData(size)}

@@ -131,7 +131,7 @@ describe("what agents can reach", () => {
   it("is told of every screen that saves as the user through what the root gives", () => {
     const using = (name: RegExp) => [...files].filter((file) => !file.startsWith("library/") && name.test(textOf(file))).sort();
     expect(using(/\buseUserActs\b/)).toEqual(["plugins/useRunPlugin.ts", "settings/userActs.ts", "skills/SkillsSection.tsx"]);
-    expect(using(/\buseRunPlugin\b/)).toEqual(["plugins/PluginPage.tsx", "plugins/parts.tsx", "plugins/useRunPlugin.ts"]);
+    expect(using(/\buseRunPlugin\b/)).toEqual(["plugins/PerTool.tsx", "plugins/PluginPage.tsx", "plugins/parts.tsx", "plugins/useRunPlugin.ts"]);
     // What such a save writes is what the user typed, or was shown in the editor: nobody else fills either.
     expect(using(/\beditFile\(/)).toEqual(["studio/CodeWorkspace.tsx", "studio/studioStore.ts"]);
     expect(using(/\bkeepUnsavedSkill\(/)).toEqual(["skills/SkillsSection.tsx"]);

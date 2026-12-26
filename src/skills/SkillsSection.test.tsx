@@ -133,6 +133,20 @@ describe("the Library's Skills", () => {
     expect(document.body.textContent).toContain("1 folder left out");
   });
 
+  it("lists a skill kept in two folders once, its other copy under Advanced", async () => {
+    listed = { skills: [skill("deploy", "claude"), skill("deploy", "dummyplane")], skipped: 0 };
+    await show();
+    expect([...document.querySelectorAll<HTMLElement>("[data-skill-row]")].map((el) => el.dataset.skillRow)).toEqual(["dummyplane/deploy"]);
+    await click($("[data-skill-copies] [data-kit-fold]"));
+    await click($('[data-skill-copy-in="claude"] button'));
+    await settle();
+    // The copy is read on its own page, the one row still chosen, and the way back is the same.
+    expect($('[data-skill-detail="claude/deploy"]')).not.toBeNull();
+    expect($('[data-skill-row="dummyplane/deploy"]')?.getAttribute("aria-current")).toBe("true");
+    await click($("[data-skill-copies] [data-kit-fold]"));
+    expect($('[data-skill-copy-in="dummyplane"]')).not.toBeNull();
+  });
+
   it("shows another folder's skill with a copy and no edit or delete", async () => {
     listed = { skills: [skill("deploy", "dummyplane"), skill("review", "claude")], skipped: 0 };
     await show();

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ScrollText } from "lucide-react";
 import { InPresets } from "@/agentPresets/AddToPreset";
 import { Tag } from "@/components/Tag";
@@ -10,7 +11,7 @@ import { DetailPart, SETTING_HINT } from "@/settings/parts";
 import { skillsMessages } from "./messages";
 
 /** A skill this PC has, outside the project's folders: what it is for and where it comes from. It is read here, never changed. */
-export function InstalledSkillPage({ projectId, skill }: { projectId: string; skill: ExtensionItem }) {
+export function InstalledSkillPage({ projectId, skill, others }: { projectId: string; skill: ExtensionItem; /** Its other copies, folded at the foot. */ others?: ReactNode }) {
   const t = useMessages(skillsMessages);
   const plugin = skill.plugin;
   return (
@@ -32,6 +33,7 @@ export function InstalledSkillPage({ projectId, skill }: { projectId: string; sk
           ) : (
             <InPresets projectId={projectId} kind="skills" name={skill.name} ids={[skill.id]} />
           )}
+          {others}
         </div>
       </div>
     </section>
