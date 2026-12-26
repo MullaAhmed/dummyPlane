@@ -23,12 +23,16 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock("@/ipc/webAccess", () => ipc);
 vi.mock("@/ipc/db", async (original) => ({ ...(await original<object>()), ...db }));
 vi.mock("@/chat/client/bridge", () => bridge);
+const readEveryProject = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock("@/engine/cardsAnywhere", () => ({ readEveryProject }));
 vi.mock("@/engine/clientGate", () => ({ answerClientGate: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/engine/sessions", () => ({ connected: vi.fn(() => Promise.resolve({})) }));
 vi.mock("@/engine/link", () => ({ engineLink: { connection: null, onChange: vi.fn() } }));
 vi.mock("@/lib/errorToast", async (original) => ({ ...(await original<object>()), toastError }));
 
-import { answerPage } from "./feed";
+import { canvasAgentsStore } from "@/agents/canvasAgents";
+import { workspacesStore } from "@/store/workspaces";
+import { answerPage, feedPages } from "./feed";
 import { installWebAccess, setReach, setWebAccess, webAccessStore } from "./store";
 
 const shut = { on: false, url: null, problem: null };
@@ -121,6 +125,27 @@ it("not turned on, it says so and is not kept as on", async () => {
   expect(toastError).toHaveBeenCalledTimes(1);
   expect(webAccessStore.getState()).toEqual({ access: off, busy: false, turning: [] });
   expect(db.setSetting).not.toHaveBeenCalled();
+});
+
+it("reads every project's canvases, and says an agent of one the window does not show", async () => {
+  await setWebAccess(true);
+  expect(readEveryProject).toHaveBeenCalled();
+  await setWebAccess(false);
+  vi.useFakeTimers();
+  const end = feedPages();
+  const said = () => ipc.webAccessSay.mock.calls.filter(([message]: unknown[]) => (message as { dp: string }).dp === "agents").length;
+  try {
+    for (const [n, change] of [() => canvasAgentsStore.setState({ byProject: { other: {} } }), () => workspacesStore.setState({ held: {} })].entries()) {
+      ipc.webAccessSay.mockClear();
+      bridge.agentsMessage.mockReturnValue({ dp: "agents", n } as { dp: string });
+      change();
+      vi.advanceTimersByTime(400);
+      expect(said()).toBe(1);
+    }
+  } finally {
+    end();
+    vi.useRealTimers();
+  }
 });
 
 it("answers a page alone, and never moves this PC's view", () => {

@@ -76,9 +76,6 @@ const WINDOW = /^(app|commands|home|radial|settings|shell|store|studio)\/|^App\.
 const NOT_A_READ =
   /^\s*\.(select|setFolder|setPantheon|ensurePantheon|rename|openOutput|titleOutput|remove|create|load|hold|letGo|openCode|openNotes|openSettings|move|close|reopen|removeClosed|projects|open|refresh|relocate|goHome|add|init)\b/;
 
-/** Read by another lane now: its canvases are asked in its own files. */
-const LATER = new Set(["webAccess/store.ts"]);
-
 const SRC = resolve(__dirname, "..");
 const files = readdirSync(SRC, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name) && !/\.(test|stories)\.tsx?$/.test(entry.name))
@@ -90,7 +87,7 @@ const readsStores = (text: string) => [...text.matchAll(/\b(?:workspacesStore|pr
 
 describe("what the window shows", () => {
   it("is asked of `./screen`, never of the stores, outside the window's own code", () => {
-    const straight = files.filter((file) => !WINDOW.test(file) && !LATER.has(file) && readsStores(textOf(file)));
+    const straight = files.filter((file) => !WINDOW.test(file) && readsStores(textOf(file)));
     expect(straight, "ask @/store/places with the agent's or the canvas's id; @/store/screen only for what is about the screen").toEqual([]);
   });
 

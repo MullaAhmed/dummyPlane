@@ -3,6 +3,7 @@
  * messages are those the app's own frame gets (`@/chat/client/bridge.ts`); a page in a browser moves nothing on this
  * PC's screen: a closed chat opened there gets its card back without the app's view going to it.
  */
+import { canvasAgentsStore } from "@/agents/canvasAgents";
 import { fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { themeStore } from "@/app/theme";
 import { answerAsk, onAsks } from "@/chat/client/asks";
@@ -60,7 +61,8 @@ export function feedPages(): () => void {
   sayAgents();
   const off = [
     nodesStore.subscribe(queue),
-    workspacesStore.subscribe((state, before) => state.workspaces !== before.workspaces && queue()),
+    workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && queue()),
+    canvasAgentsStore.subscribe(queue),
     agentActivityStore.subscribe(queue),
     fullAutoLinesStore.subscribe(queue),
     onAsks(queue),

@@ -3,7 +3,7 @@
  * switch of its own, over Wi-Fi and Tailscale. All off until turned on.
  */
 import { createStore, useStore } from "zustand";
-import { loadScene } from "@/canvas/sceneCache";
+import { readEveryProject } from "@/engine/cardsAnywhere";
 import { answerClientGate } from "@/engine/clientGate";
 import { engineLink } from "@/engine/link";
 import { connected } from "@/engine/sessions";
@@ -11,7 +11,7 @@ import { messages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
 import { onWebAccessTold, webAccessForget, webAccessReach, webAccessStart, webAccessState, webAccessStop, type WebAccess, type Way } from "@/ipc/webAccess";
 import { toastError } from "@/lib/errorToast";
-import { isCanvas, workspacesStore } from "@/store/workspaces";
+import { projectsStore } from "@/store/projects";
 import { answerPage, feedPages } from "./feed";
 import { webAccessMessages } from "./messages";
 
@@ -46,10 +46,8 @@ function show(access: WebAccess) {
 
 export const refreshWebAccess = () => webAccessState().then(show);
 
-/** Every canvas of the project: its chats are listed in the page, those of a tab not opened yet too. */
-function readCanvases() {
-  for (const workspace of workspacesStore.getState().workspaces.filter(isCanvas)) loadScene(workspace.id).catch((error: unknown) => console.warn("a canvas could not be read", error));
-}
+/** The canvases and the agents of every project, for a page lists the chats of all: one read already is not read again. */
+const readProjects = () => void readEveryProject().catch((error: unknown) => console.warn("web access: a project was not read", error));
 
 /** Turns web access on. `stands`: whether the press it is for still does, once the engine is there. */
 async function start(stands: () => boolean) {
@@ -61,7 +59,7 @@ async function start(stands: () => boolean) {
   });
   await hearing;
   if (!stands()) return;
-  readCanvases();
+  readProjects();
   const access = await webAccessStart();
   // Turned off meanwhile: what was closed then is closed again.
   show(stands() ? access : await webAccessStop());
@@ -160,7 +158,7 @@ export function installWebAccess(): void {
     seen = now;
     if (webAccessStore.getState().access.url) webAccessStart().then(show, (error: unknown) => console.warn("web access was not put on the new engine", error));
   });
-  workspacesStore.subscribe((state, before) => {
-    if (state.workspaces !== before.workspaces && webAccessStore.getState().access.url) readCanvases();
+  projectsStore.subscribe((state, before) => {
+    if (state.projects !== before.projects && webAccessStore.getState().access.url) readProjects();
   });
 }
