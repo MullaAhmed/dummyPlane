@@ -80,7 +80,7 @@ fn run(dir: &Path, args: &[&str], codes: &[i32]) -> Result<String, String> {
     {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        Err(crate::git::said(&output.stderr))
     }
 }
 
@@ -126,7 +126,7 @@ fn diff_output(dir: &Path, args: &[&str], codes: &[i32]) -> Result<String, Strin
     if !failed_quietly && status.code().is_some_and(|code| codes.contains(&code)) {
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     } else {
-        Err(stderr.trim().to_string())
+        Err(crate::git::said(stderr.as_bytes()))
     }
 }
 

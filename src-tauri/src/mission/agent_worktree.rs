@@ -278,6 +278,43 @@ mod tests {
     use super::super::tests::{commit, project, run, same};
     use super::*;
 
+    /// Made again once the person fetched the files it lacked: the first try leaves no branch in the way.
+    #[test]
+    fn a_worktree_a_partial_clone_could_not_fill_is_made_again() {
+        use crate::git::test_repos::git;
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            return; // git is not installed on this machine
+        }
+        let dir = crate::mission::real_temp_dir();
+        let (from, part) = (dir.path().join("from"), dir.path().join("part"));
+        std::fs::create_dir_all(&from).unwrap();
+        git(&from, &["init", "-q", "-b", "main"]);
+        git(&from, &["config", "uploadpack.allowFilter", "true"]);
+        git(&from, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+        for text in ["one", "two"] {
+            std::fs::write(from.join("a.txt"), text).unwrap();
+            git(&from, &["add", "a.txt"]);
+            let name = ["-c", "user.name=t", "-c", "user.email=t@t"];
+            let args = ["-c", "commit.gpgsign=false", "commit", "-q", "-m", text];
+            git(&from, &[&name[..], &args[..]].concat());
+        }
+        let slashed = |path: &Path| path.to_string_lossy().replace('\\', "/");
+        let url = format!("file:///{}", slashed(&from).trim_start_matches('/'));
+        let clone = ["clone", "-q", "--filter=blob:none", &url, &slashed(&part)];
+        git(dir.path(), &clone);
+        let make = || make(&part, "node", "fix", None, Some("HEAD~1"), false);
+        let why = make().map(|made| made.path).unwrap_err();
+        assert!(why.contains("partial clone"), "{why}");
+        git(&part, &["fetch", "-q", "--refetch", "--no-filter"]);
+        let made = make().unwrap();
+        let text = std::fs::read_to_string(Path::new(&made.path).join("a.txt"));
+        assert_eq!(text.unwrap(), "one");
+    }
+
     #[test]
     fn a_worktree_goes_in_the_one_folder_on_a_branch_of_its_name() {
         let Some((parent, proj)) = project() else {

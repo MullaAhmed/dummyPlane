@@ -204,7 +204,7 @@ fn squash_git(dir: &Path, args: &[&str], input: Option<&str>) -> Result<String, 
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        Err(crate::git::said(&output.stderr))
     }
 }
 
@@ -252,7 +252,11 @@ fn add_worktree(
     };
     let branch = match on {
         On::New { branch, from } => {
-            git(root, &["worktree", "add", "-b", branch, &shown, from])?;
+            git(root, &["worktree", "add", "-b", branch, &shown, from]).inspect_err(|_| {
+                // Git makes the branch first: left there, it would refuse the next try. Not one that moved since.
+                let reference = format!("refs/heads/{branch}");
+                let _ = git(root, &["update-ref", "-d", &reference, from]);
+            })?;
             branch
         }
         On::Existing(branch) => {
