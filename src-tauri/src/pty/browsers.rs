@@ -55,9 +55,9 @@ const READ_MOST: u64 = 8 * 1024 * 1024;
 pub enum Kind {
     /// A plain shell. dummyPlane asks nothing there, and a browser that types into it can run anything anyway.
     Free,
-    /// An agent that says when its session is open.
+    /// An agent that says when its session is open and tells of its questions, tried so on the real CLI.
     Agent,
-    /// One that does not: what it asks as it starts cannot be told from the rest.
+    /// Any other: what it asks cannot be told from the rest, or was never tried.
     #[default]
     View,
 }
@@ -66,7 +66,7 @@ impl Kind {
     pub fn of(agent: Agent) -> Self {
         match agent {
             Agent::Shell => Self::Free,
-            Agent::Claude | Agent::Codex | Agent::Gemini => Self::Agent,
+            Agent::Claude => Self::Agent,
             _ => Self::View,
         }
     }
@@ -486,10 +486,21 @@ mod tests {
     }
 
     #[test]
-    fn a_shell_takes_keys_and_an_agent_that_says_nothing_never_does() {
+    fn a_shell_takes_keys_and_an_agent_but_claude_never_does() {
         let shell = Gate::new(Kind::of(Agent::Shell));
         assert!(types(&shell, shell.standing().turn));
-        for agent in [Agent::Aider, Agent::Cursor, Agent::Ollama, Agent::Custom] {
+        assert_eq!(Kind::of(Agent::Claude), Kind::Agent);
+        for agent in [
+            Agent::Codex,
+            Agent::Gemini,
+            Agent::Qwen,
+            Agent::Grok,
+            Agent::Opencode,
+            Agent::Aider,
+            Agent::Cursor,
+            Agent::Ollama,
+            Agent::Custom,
+        ] {
             let gate = Gate::new(Kind::of(agent));
             assert_eq!(gate.standing().held, Some(Held::View));
             gate.opened(vec![], None);

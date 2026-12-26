@@ -193,7 +193,7 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`, and ter
 |---|---|
 | Claude Code, with our add-on loaded and a record that says what it waits on (2.1.358 does) | Types, but for the above |
 | An older Claude Code | Watches |
-| Codex, Gemini | Types once a first turn has ended. dummyPlane's guard refuses in Codex and asks nothing; Gemini has none |
+| Codex, Gemini | Watches, until the gate has been tried on their real CLIs |
 | Any other agent | Watches: when its own first questions are over cannot be told |
 | A plain shell, and an agent started in it by hand | Types. dummyPlane asks nothing there, and who types there can run anything |
 
