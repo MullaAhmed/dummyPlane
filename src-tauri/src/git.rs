@@ -26,6 +26,10 @@ const NO_FETCH: [(&str, &str); 2] = [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PRO
 /// submodule's own, with its own config's filters, which `command` never sees. Its uncommitted changes go unseen.
 const NO_SUBMODULE_STATUS: [&str; 2] = ["-c", "diff.ignoreSubmodules=dirty"];
 
+/// A submodule's diff is the two commits it stood at. The repository's own config may ask for the files' instead
+/// (`diff.submodule=diff`): git would then run a git in the submodule, with the programs the submodule's config names.
+const NO_SUBMODULE_DIFF: [&str; 2] = ["-c", "diff.submodule=short"];
+
 /// The keys of a config whose values git runs, or that point to what it runs: a filter's commands (and whether it
 /// must run), a merge driver's, the folder of the hooks, the signing programs, the SSH command and the credential
 /// helpers; and whether commits are signed. Read with the includes, which name more files to watch.
@@ -162,6 +166,7 @@ fn command_with(dir: &Path, asked: Asked, env: &[(&str, &OsStr)]) -> Result<Comm
         .envs(env.iter().copied())
         .args(NO_FSMONITOR)
         .args(NO_SUBMODULE_STATUS)
+        .args(NO_SUBMODULE_DIFF)
         .arg("-C")
         .arg(dir);
     if asked == Asked::Unasked {
@@ -858,6 +863,58 @@ mod tests {
         let mut clicked = command(&root, Asked::Clicked).unwrap();
         clicked.args(["diff", "HEAD", "--"]).output().unwrap();
         assert!(ran.exists());
+    }
+
+    /// A submodule's config is no more the person's than the repository's: its diff runs no program it names.
+    #[test]
+    fn a_submodule_s_diff_runs_no_program_of_its_own() {
+        use super::test_repos::git;
+        if Command::new("git").arg("--version").output().is_err() {
+            return; // git is not installed on this machine
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app");
+        let sub = app.join("sub");
+        let commit = |at: &Path| {
+            let name = ["-c", "user.name=t", "-c", "user.email=t@t"];
+            let args = ["-c", "commit.gpgsign=false", "commit", "-q", "-am", "x"];
+            git(at, &[&name[..], &args[..]].concat());
+        };
+        for at in [&app, &sub] {
+            std::fs::create_dir_all(at).unwrap();
+            git(at, &["init", "-q"]);
+            std::fs::write(at.join("a.txt"), "one\n").unwrap();
+            git(at, &["add", "a.txt"]);
+            commit(at);
+        }
+        git(&app, &["add", "sub"]);
+        commit(&app);
+        std::fs::write(sub.join("a.txt"), "two\n").unwrap();
+        commit(&sub);
+        let ran = dir.path().join("ran");
+        let program = ran.to_string_lossy().replace('\\', "/");
+        let program = format!("echo ran > '{program}'; true");
+        git(&sub, &["config", "diff.external", &program]);
+        git(&app, &["config", "diff.submodule", "diff"]);
+        // The trap works: the person's own git runs it, though asked for no such program.
+        git(&app, &["diff", "--no-ext-diff", "HEAD"]);
+        assert!(ran.exists());
+        std::fs::remove_file(&ran).unwrap();
+
+        status(&app);
+        let changes = crate::review::changes(&app, None).unwrap();
+        assert_eq!(changes.files.len(), 1);
+        let shown = crate::review::file_diff(&app, &changes.files[0], None).unwrap();
+        assert!(shown.contains("+Subproject commit"), "{shown}");
+        for asked in [Asked::Unasked, Asked::Clicked] {
+            let mut diff = command(&app, asked).unwrap();
+            diff.args(["diff", "--no-ext-diff", "HEAD"]);
+            assert!(diff.output().unwrap().status.success());
+        }
+        assert!(
+            !ran.exists(),
+            "git ran the program the submodule's config names"
+        );
     }
 
     fn status_with(dir: &Path, env: &[(&str, &OsStr)]) {
