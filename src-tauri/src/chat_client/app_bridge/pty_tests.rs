@@ -406,32 +406,40 @@ fn a_page_that_reads_slowly_gets_the_screen_again_and_holds_up_nobody() {
     let Frame::Standing(turn, 0) = next(&mut slow, 1) else {
         panic!("how it may be typed into first");
     };
-    // More than its queue, what waits for the page and the sockets hold together, read by nobody meanwhile.
+    let (mut replays, mut read, mut last) = (0, 0, Vec::new());
+    let mut take = |slow: &mut Client, last: &mut Vec<u8>| match next(slow, 1) {
+        Frame::Replay(_, _, data) => {
+            replays += 1;
+            read += data.len();
+            *last = data;
+        }
+        Frame::Output(data) => {
+            read += data.len();
+            last.extend(data);
+        }
+        _ => {}
+    };
+    // More than its queue, what waits for the page and the sockets hold together. The page reads one message
+    // in five seconds meanwhile and says it is there: one that does neither is cut off, however long this takes.
     let from = Instant::now();
     pty.write("n1", b"for /l %i in (1,1,60000) do @echo line-%i-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r")
         .unwrap();
     pty.write("n1", b"echo over-%OS%\r").unwrap();
     let end = Instant::now() + Duration::from_secs(180);
+    let mut heard = Instant::now();
     while !desktop.holds("over-Windows_NT") {
         assert!(Instant::now() < end, "the terminal was held up");
         std::thread::sleep(Duration::from_millis(50));
+        if heard.elapsed() > Duration::from_secs(5) {
+            heard = Instant::now();
+            slow.raw(ws::PONG, b"");
+            take(&mut slow, &mut last);
+        }
     }
     println!("printed in {:?}", from.elapsed());
     let printed = lock(&desktop.0).len();
-    let (mut replays, mut read, mut last) = (0, 0, Vec::new());
     while !String::from_utf8_lossy(&last).contains("over-Windows_NT") {
-        match next(&mut slow, 1) {
-            Frame::Replay(_, _, data) => {
-                replays += 1;
-                read += data.len();
-                last = data;
-            }
-            Frame::Output(data) => {
-                read += data.len();
-                last.extend(data);
-            }
-            _ => {}
-        }
+        take(&mut slow, &mut last);
     }
     println!("{replays} screens, {read} bytes read of {printed} printed");
     assert!(printed > QUEUE_MOST && replays >= 2 && read < printed);
