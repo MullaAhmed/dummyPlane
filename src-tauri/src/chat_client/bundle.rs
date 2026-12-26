@@ -6,7 +6,7 @@
 //!
 //! gzip, not brotli: a browser takes brotli over a secure connection only, so never over the Wi-Fi, and the build has gzip.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
@@ -19,6 +19,49 @@ use crate::sync::lock;
 
 /// A smaller file fits in a packet or two either way.
 const WORTH_IT: u64 = 1024;
+
+/// The files of a build, as they were when its server started.
+pub struct Files {
+    root: PathBuf,
+    /// By their path in it, `/` between its parts.
+    all: HashSet<String>,
+}
+
+impl Files {
+    pub fn of(root: &Path) -> Self {
+        let mut all = HashSet::new();
+        list(root, "", &mut all);
+        Self {
+            root: root.to_path_buf(),
+            all,
+        }
+    }
+
+    /// The file `parts` name, letter for letter. Never looked for on disk: Windows opens one file under many names (any
+    /// case, a dot or a space at the end), and what is kept of a file is kept by its name.
+    pub fn file(&self, parts: &[&str]) -> Option<PathBuf> {
+        let name = parts.join("/");
+        self.all.contains(&name).then(|| self.root.join(name))
+    }
+
+    pub fn page(&self) -> PathBuf {
+        self.root.join("index.html")
+    }
+}
+
+fn list(folder: &Path, at: &str, into: &mut HashSet<String>) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let (Ok(kind), Ok(name)) = (entry.file_type(), entry.file_name().into_string()) else {
+            continue;
+        };
+        let name = format!("{at}{name}");
+        if kind.is_dir() {
+            list(&entry.path(), &format!("{name}/"), into);
+        } else if kind.is_file() {
+            into.insert(name);
+        }
+    }
+}
 
 struct Packed {
     len: u64,
@@ -89,6 +132,14 @@ pub fn takes_gzip(accepted: Option<&str>) -> bool {
         });
         name.eq_ignore_ascii_case("gzip") && !refused
     })
+}
+
+#[cfg(test)]
+pub fn kept_under(folder: &Path) -> usize {
+    lock(&PACKED)
+        .keys()
+        .filter(|f| f.starts_with(folder))
+        .count()
 }
 
 #[cfg(test)]

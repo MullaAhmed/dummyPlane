@@ -121,7 +121,9 @@ fn get(port: u16, request: &str) -> (String, String) {
     let request = request.replacen("\r\n", "\r\nConnection: close\r\n", 1);
     conn.write_all(request.as_bytes()).unwrap();
     let mut all = String::new();
-    BufReader::new(conn).read_to_string(&mut all).unwrap();
+    if let Err(err) = BufReader::new(conn).read_to_string(&mut all) {
+        panic!("{err}: {request:?} got {all:?}");
+    }
     let (head, body) = all.split_once("\r\n\r\n").unwrap_or((&all, ""));
     (head.to_string(), body.to_string())
 }
@@ -233,7 +235,11 @@ fn a_brought_back_chat_s_address_is_the_page_and_a_colon_never_names_a_file() {
         "/env/import%3AclaudeAgent%3Aabc",
         "/env/import:claudeAgent:abc",
     ] {
-        assert_eq!(file_for(bundle.path(), path), index, "{path}");
+        assert_eq!(
+            file_for(&bundle::Files::of(bundle.path()), path),
+            index,
+            "{path}"
+        );
     }
     let own = bundle.path().join("assets/app.js");
     let own = own.to_str().unwrap().replace('\\', "/");
@@ -245,7 +251,7 @@ fn a_brought_back_chat_s_address_is_the_page_and_a_colon_never_names_a_file() {
         "/env/import:claudeAgent:abc/../../assets/app.js",
         own.as_str(),
     ] {
-        let read = file_for(bundle.path(), path);
+        let read = file_for(&bundle::Files::of(bundle.path()), path);
         assert!(read.is_none() || read == index, "{path}: {read:?}");
     }
 }
@@ -993,7 +999,7 @@ fn the_client_s_files_are_compressed_and_no_other_answer_is() {
     let (proxy, _, bundle) = serve_proxy(engine_port, Verdict::Pass);
     let port = proxy.port;
     let code = "export const answer = 42;\n".repeat(300);
-    std::fs::write(bundle.path().join("assets").join("big.js"), &code).unwrap();
+    std::fs::write(bundle.path().join("assets").join("app.js"), &code).unwrap();
     std::fs::write(
         bundle.path().join("index.html"),
         format!("<html>{}</html>", "chat ".repeat(1000)),
@@ -1005,7 +1011,7 @@ fn the_client_s_files_are_compressed_and_no_other_answer_is() {
         answer_on(&mut conn)
     };
     let gzip = "Accept-Encoding: gzip, deflate, br\r\n";
-    let (head, body) = ask("/assets/big.js", gzip);
+    let (head, body) = ask("/assets/app.js", gzip);
     assert!(head.contains("Content-Encoding: gzip"), "{head}");
     assert!(head.contains("Vary: Accept-Encoding"), "{head}");
     assert!(head.contains("Content-Type: text/javascript"), "{head}");
@@ -1016,7 +1022,7 @@ fn the_client_s_files_are_compressed_and_no_other_answer_is() {
         .unwrap();
     assert_eq!(plain, code);
     // To one that does not take it, as it is; a cache between the two is told they differ.
-    let (head, body) = ask("/assets/big.js", "");
+    let (head, body) = ask("/assets/app.js", "");
     assert!(!head.contains("Content-Encoding") && head.contains("Vary: Accept-Encoding"));
     assert_eq!(body, code.as_bytes());
     // The page, the trade of the secret, a refusal, and the engine's.
@@ -1112,4 +1118,47 @@ fn nothing_after_a_request_reaches_the_engine_unread() {
         heard.recv_timeout(Duration::from_secs(5)).unwrap(),
         "frames"
     );
+}
+
+#[test]
+fn a_file_has_one_name_so_that_no_other_is_kept() {
+    let (engine_port, _) = engine();
+    let bundle = tempfile::tempdir().unwrap();
+    std::fs::write(bundle.path().join("index.html"), "<html>chat</html>").unwrap();
+    std::fs::create_dir(bundle.path().join("assets")).unwrap();
+    std::fs::write(
+        bundle.path().join("assets").join("app.js"),
+        "let answer = 42;\n".repeat(500),
+    )
+    .unwrap();
+    let settings = Settings {
+        bundle: bundle.path().to_path_buf(),
+        door: Door::App(AppDoor {
+            frame_ancestors: "http://tauri.localhost".into(),
+            secret: SECRET.into(),
+            host: HOST.into(),
+        }),
+    };
+    let judge = Arc::new(Answers(Verdict::Pass, Mutex::default()));
+    let proxy = start(settings, Arc::new(Fixed(engine_port)), judge).unwrap();
+    let port = proxy.port;
+    let status = |path: &str| {
+        let ask = request(port, path, "Accept-Encoding: gzip\r\n");
+        let (head, _) = get(port, &ask.replacen("GET", "HEAD", 1));
+        head.split(' ').nth(1).unwrap().to_string()
+    };
+    for path in ["/assets/app.js", "//assets//app.js", "/assets/%61pp.js"] {
+        assert_eq!(status(path), "200", "{path}");
+    }
+    for path in [
+        "/assets/App.js",
+        "/ASSETS/app.js",
+        "/assets/app.js.",
+        "/assets/app.js%20",
+        "/assets./app.js",
+        "/assets/app.js%00",
+    ] {
+        assert_eq!(status(path), "404", "{path}");
+    }
+    assert_eq!(bundle::kept_under(bundle.path()), 1);
 }

@@ -38,7 +38,7 @@ const HEAD_LIMIT: usize = 64 * 1024;
 pub(super) const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a connection waits for its next request. A page asks for its files at once, then for little.
 const KEEP_IDLE: Duration = Duration::from_secs(15);
-/// What is still read of a client that was refused, so that it gets the refusal (`let_go`).
+/// What is still read of a client once its last answer is written, so that it gets the whole of it (`let_go`).
 const LET_GO_WITHIN: Duration = Duration::from_secs(2);
 const LET_GO_MOST: usize = 4 * 1024 * 1024;
 /// A client that takes nothing for so long is gone.
@@ -173,6 +173,7 @@ impl Drop for Place {
 
 struct Shared {
     settings: Settings,
+    files: bundle::Files,
     stopped: Arc<AtomicBool>,
     open: Arc<Connections>,
     port: u16,
@@ -208,6 +209,7 @@ pub fn start_on(
     };
     let open: Arc<Connections> = Arc::default();
     let shared = Arc::new(Shared {
+        files: bundle::Files::of(&settings.bundle),
         settings,
         stopped: stopped.clone(),
         open: open.clone(),
@@ -305,8 +307,6 @@ pub struct Conn {
     stream: TcpStream,
     /// Whether it waits for another request after this answer.
     keep: bool,
-    /// Whether it was refused, with what it sent perhaps not all read.
-    refused: bool,
     /// Its place among its address's connections that are nobody's, kept or not, until a paired browser is behind it.
     waiting: Option<Waiting>,
 }
@@ -341,8 +341,9 @@ impl Conn {
     }
 }
 
-/// Ends a connection after a refusal. Closed with something of the client's unread, Windows resets it, and the refusal
-/// may be lost on its way: it is told that no more comes, and what it still sends is read and thrown away for a moment.
+/// Ends a connection. Closed at once, Windows may reset it (it does with something of the client's unread, as after a
+/// refusal), and the answer may be lost on its way: the client is told that no more comes and is left to close, and what
+/// it still sends is read and thrown away for a moment.
 fn let_go(stream: &mut TcpStream) {
     let until = Instant::now() + LET_GO_WITHIN;
     let mut chunk = [0u8; 16 * 1024];
@@ -660,7 +661,6 @@ pub(super) fn respond(
 /// A refusal ends the connection.
 pub(super) fn refuse(to: &mut Conn, status: &str, words: &str) -> io::Result<()> {
     to.keep = false;
-    to.refused = true;
     let body = serde_json::json!({ "error": words }).to_string();
     respond(
         to,
@@ -685,13 +685,10 @@ fn serve(
     let mut conn = Conn {
         stream,
         keep: false,
-        refused: false,
         waiting,
     };
     let served = requests(shared, &mut conn);
-    if conn.refused {
-        let_go(&mut conn.stream);
-    }
+    let_go(&mut conn.stream);
     served
 }
 
@@ -733,7 +730,7 @@ fn one(shared: &Shared, conn: &mut Conn, head: &Head, rest: &[u8]) -> io::Result
             return match entrance.admit(conn, head, rest)? {
                 Admitted::Done(live) => Ok(live),
                 Admitted::File(live) => {
-                    serve_file(&shared.settings, conn, head)?;
+                    serve_file(shared, conn, head)?;
                     Ok(live)
                 }
                 Admitted::Api(live) => {
@@ -789,7 +786,7 @@ fn app_page(
     // The bundle is the same for anyone (a manifest or a worker is fetched without cookies): only the engine's API
     // needs the secret, and only the app may frame the page.
     if !is_api(head.path()) {
-        return serve_file(&shared.settings, conn, head);
+        return serve_file(shared, conn, head);
     }
     if !has_secret(head, port, secret) {
         return refuse(conn, "403 Forbidden", "not allowed");
@@ -881,7 +878,7 @@ fn percent_decode(text: &str) -> Option<String> {
 /// The file a path names in the bundle: none outside it. A path with no file and no extension is the app's own
 /// route, answered with `index.html`. A part with a colon (a brought-back chat's thread, `import:...`; on Windows a
 /// drive, or a file's hidden stream) is never looked for on disk: it can only be a route.
-pub fn file_for(bundle: &Path, path: &str) -> Option<PathBuf> {
+fn file_for(files: &bundle::Files, path: &str) -> Option<PathBuf> {
     let decoded = percent_decode(path)?;
     let parts: Vec<&str> = decoded.split('/').filter(|p| !p.is_empty()).collect();
     if parts
@@ -891,22 +888,20 @@ pub fn file_for(bundle: &Path, path: &str) -> Option<PathBuf> {
         return None;
     }
     if !parts.iter().any(|p| p.contains(':')) {
-        let file = parts
-            .iter()
-            .fold(bundle.to_path_buf(), |acc, p| acc.join(p));
-        if file.is_file() {
+        if let Some(file) = files.file(&parts) {
             return Some(file);
         }
     }
     let last = parts.last().copied().unwrap_or("");
-    (!last.contains('.')).then(|| bundle.join("index.html"))
+    (!last.contains('.')).then(|| files.page())
 }
 
-fn serve_file(settings: &Settings, to: &mut Conn, head: &Head) -> io::Result<()> {
+fn serve_file(shared: &Shared, to: &mut Conn, head: &Head) -> io::Result<()> {
+    let settings = &shared.settings;
     if head.method != "GET" && head.method != "HEAD" {
         return refuse(to, "405 Method Not Allowed", "not allowed");
     }
-    let Some(file) = file_for(&settings.bundle, head.path()) else {
+    let Some(file) = file_for(&shared.files, head.path()) else {
         return refuse(to, "404 Not Found", "not found");
     };
     let small = bundle::takes_gzip(head.header("accept-encoding"))
