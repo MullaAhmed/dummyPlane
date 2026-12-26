@@ -36,6 +36,11 @@ export interface Approval {
    * may say yes. `reason` is then the guard's own words, and no one else's.
    */
   guarded?: true;
+  /**
+   * Nothing says yet what is asked: its words come in a record of their own, maybe after it, and the guard is known by
+   * them alone. One who answers from outside dummyPlane's window may say no to it, never yes.
+   */
+  wordless?: true;
   /** The engine left the end of what is asked out of it, and the whole of it is not here: not all there to read. */
   cut?: true;
 }
@@ -147,6 +152,8 @@ function wordsOf(request: Rec, item: Rec | undefined, steps: readonly Rec[]): Pi
   return told(prompt, marked ? undefined : why, marked);
 }
 
+const worded = (words: ReturnType<typeof wordsOf>) => (words.prompt || words.reason || words.guarded ? words : { ...words, wordless: true as const });
+
 function addThread(found: PendingRequests, { threadId, runtimeRequests, turnItems }: ThreadRequests, from?: string): void {
   // The words of a request are on a turn item of its own; a later one replaces an earlier one.
   const items = new Map<string, Rec>();
@@ -170,8 +177,21 @@ function addThread(found: PendingRequests, { threadId, runtimeRequests, turnItem
     // Only a live agent can be told yes or no.
     if (capability?.type !== "live") continue;
     const item = items.get(`approval_request ${requestId}`);
-    found.approvals.push({ requestId, threadId, requestKind: kind, ...asker, supportsFeedback: capability.supportsFeedback === true, ...wordsOf(request, item, steps) });
+    found.approvals.push({ requestId, threadId, requestKind: kind, ...asker, supportsFeedback: capability.supportsFeedback === true, ...worded(wordsOf(request, item, steps)) });
   }
+}
+
+/** A No, in the engine's words: the call does not run. Anything else, an answer with no decision too, is judged as a Yes. */
+export const isNo = (decision: unknown): boolean => decision === "decline" || decision === "cancel";
+
+/**
+ * Whether `decision` on `approval` may come from outside dummyPlane's own window (the Chat view's client, a paired
+ * browser): a No always, as nothing runs by it; a Yes, for the chat too, only once its words are here and are not the
+ * guard's. The one rule for all of them.
+ */
+export function fromOutside(approval: Pick<Approval, "guarded" | "wordless">, decision: unknown): "ok" | "guarded" | "wordless" {
+  if (isNo(decision)) return "ok";
+  return approval.guarded ? "guarded" : approval.wordless ? "wordless" : "ok";
 }
 
 /** False for an answer the engine did not take, or never got. */

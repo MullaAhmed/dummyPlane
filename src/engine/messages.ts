@@ -9,6 +9,7 @@ export const engineMessages = defineMessages({
   clientGate: {
     // N6: the guard's question is answered where the person sees whose it is.
     inDummyPlane: "Answer this in dummyPlane: it is dummyPlane's own question. Open the chat's card to answer it",
+    wordless: "What it asks was not here yet. Read it, then answer again",
     noFolder: "dummyPlane could not tell which folder this chat works in",
     noCard: "This chat has no card on the canvas: open it there first",
     noKit: "dummyPlane could not set this chat up: try again",
