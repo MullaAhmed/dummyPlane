@@ -142,7 +142,7 @@ it (`app_bridge/acts.rs`), the window does it (`src/leader/acts/`), the page ask
 | `message` | The agent, the words | It is a chat, and its question is not the delete guard's |
 | `approve`, `reply` | The request, the answer | It still waits; no Yes to the guard, nor before the words of what is asked are here (`fromOutside`) |
 | `stop`, `pause`, `resume` | The agent | It works, or is paused. Pause and resume are a chat's alone: a terminal's are keys |
-| `restart` | The agent | It is at rest. The project's setup is asked about on the PC |
+| `restart` | The agent | A chat is at rest. A terminal is started again whatever it does, as by the window's own Restart. The project's setup is asked about on the PC, which names the browser |
 | `close` | The agent, the sub-agents that go too, whether one was said to work | None began to work since |
 | `launch` | The canvas, which CLI. Nothing on how it runs: one field more is refused | The CLI is installed, the folder is there. The project's setup is asked about on the PC |
 | `goAhead` | The Fleet, a mark of the plan the person read | The plan is still that one |

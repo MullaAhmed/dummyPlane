@@ -55,6 +55,8 @@ export const setupMessages = defineMessages({
   /** The same, before a message to a chat: it would run without a check that may refuse a command. */
   holdsMessage: "A check of this project is off until you approve it, so your message waits. Cancel sends nothing.",
   needsAnswer: (program: string) => `These files come with the project. ${program} cannot start without them, so read them, then approve or cancel.`,
+  /** First, where it is not the person at the PC who asks. In quotes: whoever paired it chose its name. */
+  fromBrowser: (name: string) => `Asked for from the paired browser “${name}”, not on this PC.`,
   runs: "Runs programs or gives rights",
   texts: "Text agents follow",
   kind: (what: SetupWhat, count = 1) => `${count} ${kindOf(what)[count === 1 ? 0 : 1]}`,

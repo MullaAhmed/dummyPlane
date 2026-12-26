@@ -15,6 +15,7 @@ use super::shelf::{Item, Shelf};
 use super::{Kind, before};
 use crate::db::Db;
 use crate::error::AppResult;
+use crate::skills::Source;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -350,4 +351,25 @@ pub fn texts(approvals: &Approvals, db: &Db, at: Where, id: &str) -> AppResult<V
         });
     }
     Ok(shown)
+}
+
+/// Whether every file of a skill is approved as it stands now. One with a link, or that cannot be read whole, is not.
+pub fn is_approved_skill(known: &Known, project: &Path, name: &str, from: Source) -> bool {
+    let shown = format!("{}/{name}", from.folder());
+    let place = setup::place_of(project, &shown);
+    super::fingerprint::folder(&project.join(&shown), &place).is_ok_and(|folder| {
+        let pieces = folder.pieces(&place);
+        !pieces.is_empty() && pieces.iter().all(|piece| known.approves(piece))
+    })
+}
+
+/// The person's yes to a skill as it stands, for the tests of what asks for one.
+#[cfg(test)]
+pub fn approve_skill(approvals: &Approvals, db: &Db, at: (&str, &Path), name: &str, from: Source) {
+    let (id, project) = at;
+    let shown = format!("{}/{name}", from.folder());
+    let folder = super::fingerprint::folder(&project.join(&shown), &shown).unwrap();
+    let pieces = folder.pieces(&setup::place_of(project, &shown));
+    let pieces: Vec<_> = pieces.into_iter().map(|piece| (piece, None)).collect();
+    assert!(approvals.approve(db, id, &pieces, How::Approved));
 }

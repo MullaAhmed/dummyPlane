@@ -65,7 +65,7 @@ export function Shell() {
           <ErrorBoundary key={`${place.id}:${route.page}`} scope={route.page} fallback={(error, retry) => <div className="absolute inset-0 px-6 pt-20"><Crash error={error} retry={retry} /></div>}>
             <Suspense fallback={<Note title={t.loading} />}>
               {route.page === "code" && <CodeView key={place.id} projectId={place.id} />}
-              {route.page === "changes" && <ChangesView key={place.id} projectId={place.id} folder={place.path} />}
+              {route.page === "changes" && <Changes key={place.id} place={place} />}
               {route.page === "memory" && <MemoryView key={place.id} projectId={place.id} />}
               {route.page === "settings" && <SettingsView />}
             </Suspense>
@@ -82,6 +82,11 @@ export function Shell() {
       <AwayBand />
     </div>
   );
+}
+
+/** The project's changes, which say how many agents work where a switch would change the files. */
+function Changes({ place }: { place: Place }) {
+  return <ChangesView projectId={place.id} folder={place.path} atWork={useAgents(place).filter((one) => one.works).length} />;
 }
 
 /** On the canvas, Ctrl+A would mark every word of every card, as it does on a page. */

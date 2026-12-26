@@ -41,6 +41,32 @@ it("shows the whole plan, and says yes to that one", async () => {
   expect(ask).toHaveBeenCalledExactlyOnceWith("goAhead", { nodeId: "chef", plan: planMark(mission) });
 });
 
+const NIGHT: Mission = {
+  ...NEW_MISSION,
+  state: "plan",
+  overnight: true,
+  permission: "work",
+  maxAgents: 6,
+  budgetMin: 480,
+  router: false,
+  tickets: { kind: "github", label: "ready" },
+  plan: [{ title: "Sign-in", brief: "Fix the form", agent: "nouveau", budgetMin: 25, level: "eleve" }],
+};
+
+it("shows how it will run as the PC does: a night's length, tickets and rights, the router, each task's level and time", async () => {
+  await show(NIGHT);
+  for (const words of ["8 h", "6 at once", "label ready", "Edit and run", "Every command runs unasked", "Model routerOff", "high · 25 min"]) expect(box.textContent).toContain(words);
+  await show({ ...NEW_MISSION, state: "plan", maxAgents: 3, plan: NIGHT.plan });
+  for (const words of ["up to 3 agents at once", "As in Settings on the PC"]) expect(box.textContent).toContain(words);
+});
+
+it("says yes to all of it: anything of the mission that changed since is another plan", () => {
+  const mark = planMark(NIGHT);
+  const changes: Partial<Mission>[] = [{ budgetMin: 60 }, { router: true }, { router: undefined }, { tickets: { kind: "backlog" } }, { permission: "ask" }, { maxAgents: 7 }, { autoLaunch: true }, { boardChoice: "new" }, { task: "More" }, { folders: { reports: "r" } as never }];
+  for (const change of changes) expect(planMark({ ...NIGHT, ...change }), JSON.stringify(change)).not.toBe(mark);
+  expect(planMark({ ...NIGHT, state: "lancement", error: "no room" })).toBe(mark);
+});
+
 it("asks before it lands with what the branch would get, and sends the answer to that question alone", async () => {
   await show({ ...NEW_MISSION, state: "terminee", landing: { target: "main", branch: "dummyplane/auth", tip: "a", commits: ["a1b2c3d API"], count: 3, fastForward: false, at: 7 } });
   for (const words of ["Land the mission on main?", "3 commits", "Nothing is pushed", "a1b2c3d API", "+2 more", "main moved"]) expect(box.textContent).toContain(words);

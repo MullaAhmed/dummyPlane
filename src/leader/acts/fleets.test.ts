@@ -78,6 +78,14 @@ describe("a Land", () => {
     expect(now()?.landing?.at).toBe(7);
   });
 
+  it("whose turn comes once its browser was removed touches no branch, and is asked again", async () => {
+    world.paired = [];
+    await world.ask("land", yes);
+    expect(mocks.land).not.toHaveBeenCalled();
+    expect(now()?.landing?.at).toBe(7);
+    expect(world.told).toEqual([`Chrome on Windows: ${t.asked.land}, ${t.told.dropped}`]);
+  });
+
   it("answered Not now touches no branch", async () => {
     expect(await world.ask("land", { ...yes, yes: false })).toMatchObject({ state: "done" });
     expect(mocks.land).not.toHaveBeenCalled();

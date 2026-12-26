@@ -18,6 +18,8 @@ export const MAX_NOTIFICATIONS = 200;
  * what this many stands for (`@/agents/agentChanges` keeps the same number of them).
  */
 export const MAX_CHANGES = 500;
+/** Whose changes are counted together (`by`): each paired browser's apart, so that none pushes out another's, nor what the agents here did. */
+export const changesOf = (by: string | undefined): string => (by?.startsWith("browser:") ? by : "");
 export const NOTIFICATIONS_KEY = "ui.notifications";
 /** A burst of notifications is one write. */
 const SAVE_DELAY_MS = 1000;
@@ -119,12 +121,18 @@ export function readNotifications(raw: unknown): NotificationEntry[] {
 
 /**
  * The first MAX_NOTIFICATIONS of the entries (newest first) that are not changes, and the first MAX_CHANGES of
- * the changes, each counted apart: a burst of changes never pushes another entry out.
+ * the changes (`changesOf`), each counted apart: a burst of changes never pushes another entry out.
  */
 function capped(entries: NotificationEntry[]): NotificationEntry[] {
   let others = 0;
-  let changes = 0;
-  return entries.filter((entry) => (entry.type === "change" ? ++changes <= MAX_CHANGES : ++others <= MAX_NOTIFICATIONS));
+  const changes = new Map<string, number>();
+  return entries.filter((entry) => {
+    if (entry.type !== "change") return ++others <= MAX_NOTIFICATIONS;
+    const whose = changesOf(entry.by);
+    const count = (changes.get(whose) ?? 0) + 1;
+    changes.set(whose, count);
+    return count <= MAX_CHANGES;
+  });
 }
 
 /**

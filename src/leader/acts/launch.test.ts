@@ -4,6 +4,7 @@
 import { refused, startWorld, TABLET, type World } from "./world.test.helper";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { agentsStore } from "@/agents/agentsStore";
+import { defaultAgentStore } from "@/agents/defaultAgent";
 import { answerStartsWith, startShownStore, type StartAnswer } from "@/agents/startQuestion";
 import { cachedElements, loadScene } from "@/canvas/sceneCache";
 import type { Cli } from "@/follower/actWire";
@@ -48,11 +49,42 @@ it("waits for the PC where what others wrote in the project's setup must be look
   });
   const asked = world.ask("launch", { canvasId: "b1", agent: "claude" });
   await vi.waitFor(() => expect(world.said.at(-1)).toMatchObject({ state: "waiting" }));
+  expect(startShownStore.getState().shown).toMatchObject({ projectId: "b", browser: "Chrome on Windows" });
   expect(standing()).toHaveLength(3);
   startShownStore.setState({ shown: null });
   answer("cancelled");
   expect(await asked).toEqual(refused(t.givenUp));
   expect(standing()).toHaveLength(3);
+});
+
+it("goes on when its tab was closed while it waited, and not when its browser was removed: the PC says so", async () => {
+  let answer: (given: StartAnswer) => void = () => undefined;
+  answerStartsWith((place) => {
+    startShownStore.setState({ shown: place });
+    return new Promise((resolve) => (answer = resolve));
+  });
+  const leave = async (meanwhile: () => void) => {
+    const asked = world.ask("launch", { canvasId: "b1", agent: "claude" });
+    await vi.waitFor(() => expect(startShownStore.getState().shown).not.toBeNull());
+    // All the window hears, of a tab closed as of a browser removed.
+    world.left();
+    meanwhile();
+    startShownStore.setState({ shown: null });
+    answer("start");
+    await asked;
+  };
+  await leave(() => undefined);
+  expect(standing()).toHaveLength(4);
+  await leave(() => (world.paired = [TABLET.id]));
+  expect(standing()).toHaveLength(4);
+  expect(world.told).toEqual([expect.stringContaining("started it"), `Chrome on Windows: ${t.asked.launch}, ${t.told.dropped}`]);
+});
+
+it("leaves the agent this PC last used as it is", async () => {
+  const last = { last: "claude" as const };
+  defaultAgentStore.setState(last);
+  expect(await world.ask("launch", { canvasId: "b1", agent: "codex" })).toMatchObject({ state: "done" });
+  expect(defaultAgentStore.getState()).toMatchObject(last);
 });
 
 it("is refused for what is no agent, is not installed, or stands nowhere", async () => {

@@ -22,6 +22,9 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { runAct } from "./all";
 import { createActs, type Browser } from "./run";
+import { isPaired } from "../install";
+import { actMessages } from "./messages";
+import { tellDone } from "./tell";
 
 const mocks = vi.hoisted(() => ({ link: null as unknown }));
 vi.mock("@excalidraw/excalidraw", () => ({
@@ -70,6 +73,10 @@ export async function startWorld({ rows = ROWS, answers = {} }: { rows?: Row[]; 
     /** The key of each, for its Undo. */
     keys: [] as string[],
     said: [] as Acted[],
+    /** The browsers on the PC's list. */
+    paired: [LAPTOP.id, TABLET.id],
+    /** Its tab was closed, or its connection cut: all the window hears of a Remove too. */
+    left: () => acts.left(1),
     async ask<Name extends ActName>(act: Name, args: ActArgs[Name], browser = LAPTOP): Promise<Acted> {
       const id = crypto.randomUUID();
       await acts.heard(1, browser, id, { act, args } as Asked);
@@ -85,7 +92,7 @@ export async function startWorld({ rows = ROWS, answers = {} }: { rows?: Row[]; 
       vi.useRealTimers();
     },
   };
-  const acts = createActs({ epoch: "run-1", run: runAct, say: (_, acted) => world.said.push(acted) });
+  const acts = createActs({ epoch: "run-1", run: runAct, isPaired, dropped: (browser, act) => act !== "became" && tellDone(browser, { workspaceId: "", what: actMessages.asked[act], did: actMessages.told.dropped }), say: (_, acted) => world.said.push(acted) });
   const unhear = onRecord((one) => {
     const [who, did] = (one.description ?? "").split(" · ");
     if (one.key) world.keys.push(one.key);
@@ -109,6 +116,7 @@ export async function startWorld({ rows = ROWS, answers = {} }: { rows?: Row[]; 
     const args = (raw ?? {}) as { projectId: string; id: string };
     world.commands.push(cmd);
     if (cmd in answers) return answers[cmd];
+    if (cmd === "web_access_state") return { devices: world.paired.map((id) => ({ id, rights: ["chats", "app"] })) };
     if (cmd === "list_workspaces") return [{ id: `${args.projectId}1`, projectId: args.projectId, name: "One", position: 0, pantheon: null, kind: "canvas", folder: null }];
     if (cmd === "agent_nodes") return args.projectId === "b" ? rows.filter((one) => one.kind !== "kanban").map((one) => ({ ...one, workspaceId: "b1" })) : [];
     if (cmd === "list_closed_workspaces") return [];

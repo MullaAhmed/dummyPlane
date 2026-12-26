@@ -5,7 +5,7 @@ import { recordNotification } from "@/notifications/capture";
 import { notificationsMessages } from "@/notifications/messages";
 import { TOAST_MS } from "@/components/ui/sonner";
 import { openNotifications } from "@/notifications/panelStore";
-import { MAX_CHANGES, planeOf } from "@/notifications/store";
+import { changesOf, MAX_CHANGES, planeOf } from "@/notifications/store";
 import { mostlyOutOfSight, panToNode } from "@/canvas/arrive";
 import { screenTabId, screenView } from "@/store/screen";
 import { changeDid, type ChangeLine } from "./changeLine";
@@ -54,10 +54,12 @@ const undoStates = createStore<{ states: Readonly<Record<string, UndoState>> }>(
 
 const setState = (key: string, state: UndoState) => undoStates.setState((s) => ({ states: { ...s.states, [key]: state } }));
 
-/** Keeps the Undo of a change under its key; the panel keeps as many entries as there are Undos, the oldest forgotten first. */
+/** Keeps the Undo of a change under its key; the panel keeps as many entries as there are Undos, the oldest of the same ones (`changesOf`) forgotten first. */
 function register(key: string, handle: Handle) {
   handles.set(key, handle);
-  const forgotten = handles.size > MAX_CHANGES ? [...handles.keys()].slice(0, handles.size - MAX_CHANGES) : [];
+  const whose = changesOf(handle.agentId);
+  const same = handles.size > MAX_CHANGES ? [...handles].flatMap(([old, { agentId }]) => (changesOf(agentId) === whose ? [old] : [])) : [];
+  const forgotten = same.slice(0, Math.max(0, same.length - MAX_CHANGES));
   for (const old of forgotten) handles.delete(old);
   undoStates.setState((s) => {
     const states = { ...s.states, [key]: { status: "ready" } as UndoState };

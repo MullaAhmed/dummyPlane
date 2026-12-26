@@ -34,6 +34,8 @@ export const webAccessMessages = defineMessages({
   pair: "Pair a device",
   pairNamed: (way: string) => `Pair a device over ${way}`,
   scan: "Scan this with your phone's camera, or open the link on the other device",
+  /** What pairing gives, before the link is used: the pairing page says it too (src-tauri/src/chat_client/pair.html). */
+  gives: "What you do there is done on this PC, as you: files, commits and pushes, agents and their terminals. Agents' questions before a delete, approvals of a project's setup, accounts and Full auto stay here.",
   once: "It pairs one device, within 5 minutes",
   expired: "This link has expired",
   newLink: "New link",

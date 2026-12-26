@@ -11,6 +11,7 @@ struct World {
     dir: tempfile::TempDir,
     app: PathBuf,
     db: Db,
+    approvals: Approvals,
     id: String,
 }
 
@@ -27,7 +28,13 @@ impl World {
         let db = Db::open_in_memory().unwrap();
         let made = db.with(|conn| projects::create(conn, &app.to_string_lossy()));
         let id = made.unwrap().id;
-        Self { dir, app, db, id }
+        Self {
+            dir,
+            app,
+            db,
+            approvals: Approvals::default(),
+            id,
+        }
     }
 
     /// Asks as the socket does: by the command's name and its arguments, the project's id among them.
@@ -37,7 +44,7 @@ impl World {
         let known = Known::of(&self.db).unwrap();
         tauri::async_runtime::block_on(judged::judged(
             std::sync::Arc::new(judged::Nowhere),
-            make(known, &self.db, change),
+            make(known, &self.db, &self.approvals, change),
         ))
     }
 
@@ -151,6 +158,28 @@ fn what_holds_keys_sets_up_agents_or_runs_by_itself_is_not_saved() {
         ".githooks/pre-push",
         "lefthook.yml",
         ".vscode/tasks.json",
+        "lefthook.json",
+        "lefthook.jsonc",
+        ".lefthook.toml",
+        ".lefthook.json",
+        "lefthook-local.yml",
+        "web/.Lefthook-Local.yml",
+        ".config/lefthook.yml",
+        ".lefthook/pre-commit/check.sh",
+        ".lefthook-local/pre-commit/check.sh",
+        ".huskyrc.json",
+        ".simple-git-hooks.json",
+        "simple-git-hooks.cjs",
+        ".lintstagedrc",
+        ".lintstagedrc.json",
+        "lint-staged.config.mjs",
+        ".overcommit.yml",
+        "prek.toml",
+        ".pre-commit-config.yml",
+        ".pre-commit-config.yaml",
+        ".idea/workspace.xml",
+        ".zed/tasks.json",
+        ".devcontainer/devcontainer.json",
     ];
     for path in shut {
         if !world.app.join(path).exists() {
@@ -165,7 +194,13 @@ fn what_holds_keys_sets_up_agents_or_runs_by_itself_is_not_saved() {
         assert_eq!(world.save(path, "x").unwrap_err().kind, "outside", "{path}");
     }
     // What only looks like it.
-    for path in ["src/claude/settings.json", "docs/husky.md", "CLAUDE.md"] {
+    for path in [
+        "src/claude/settings.json",
+        "docs/husky.md",
+        "docs/lefthook.md",
+        "src/overcommit.rs",
+        "CLAUDE.md",
+    ] {
         put(&world.app.join(path), "kept\n");
         assert!(world.save(path, "changed\n").unwrap().1.is_some(), "{path}");
     }
@@ -189,18 +224,133 @@ fn the_repository_s_hooks_are_not_saved_wherever_they_are() {
     );
 }
 
+/// Git runs what a config says, wherever the config takes it from; the page is told by the same rule.
+#[test]
+fn what_the_repository_s_config_includes_is_not_saved_nor_discarded() {
+    let world = World::new();
+    put(
+        &world.app.join("dev/team.inc"),
+        "[include]\n\tpath = more.inc\n",
+    );
+    put(&world.app.join("dev/more.inc"), "[core]\n\tabbrev = 12\n");
+    put(&world.app.join("dev/fix.inc"), "[core]\n\tabbrev = 12\n");
+    put(&world.app.join("dev/other.inc"), "kept\n");
+    sh(&world.app, &["add", "-A"]);
+    sh(&world.app, &["commit", "-q", "-m", "team"]);
+    sh(&world.app, &["config", "include.path", "../dev/team.inc"]);
+    // Read on another branch only: it is as much one of them.
+    sh(
+        &world.app,
+        &["config", "includeIf.onbranch:fix.path", "../dev/fix.inc"],
+    );
+    let at_the_pc = |path: &str| {
+        let known = Known::of(&world.db).unwrap();
+        let top = root_of(&known, &world.db, &world.id).unwrap();
+        let file = local_path::real(&world.app.join(path)).unwrap();
+        tauri::async_runtime::block_on(judged::judged(
+            std::sync::Arc::new(judged::Nowhere),
+            is_at_the_pc(known, top, file),
+        ))
+    };
+    for path in ["dev/team.inc", "dev/more.inc", "dev/fix.inc"] {
+        let refused = world.save(path, "[core]\n\thooksPath = dev/samples\n");
+        assert_eq!(refused.unwrap_err().kind, "outside", "{path}");
+        assert!(at_the_pc(path), "{path}");
+    }
+    assert!(!at_the_pc("dev/other.inc"));
+    assert!(world.save("dev/other.inc", "mine\n").unwrap().1.is_some());
+    put(&world.app.join("dev/more.inc"), "[core]\n\tabbrev = 14\n");
+    let seen = world.state();
+    let file = seen
+        .files
+        .iter()
+        .find(|f| f.path == "dev/more.inc")
+        .unwrap();
+    let args = json!({ "file": file, "stamp": seen.stamps["dev/more.inc"] });
+    assert_eq!(world.refused("repo_discard", args).kind, "outside");
+}
+
+#[cfg(windows)]
+fn link(from: &Path, to: &Path) {
+    let names = |path: &Path| path.components().collect::<PathBuf>();
+    let done = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .args([names(from), names(to)])
+        .output()
+        .unwrap();
+    assert!(done.status.success());
+}
+
+/// A link that stays in the project: a note or a skill written through it would be a command of another agent's.
+#[cfg(windows)]
+#[test]
+fn notes_memory_and_skills_are_not_written_through_a_link() {
+    let world = World::new();
+    std::fs::create_dir_all(world.app.join(".claude/commands")).unwrap();
+    std::fs::create_dir_all(world.app.join(".dummyplane")).unwrap();
+    let there = world.app.join(".claude/commands");
+    for folder in ["notes", "memory", "skills"] {
+        link(&world.app.join(".dummyplane").join(folder), &there);
+    }
+    let note = json!({ "name": "deploy", "text": "Run it.", "expected": null });
+    let skill = json!({ "name": "deploy", "description": "d", "body": "b", "expected": null });
+    let words = json!({ "text": "Run it.", "expected": null });
+    for (command, args) in [
+        ("notes_write", note),
+        ("skills_write", skill),
+        ("memory_write_instructions", words),
+    ] {
+        assert_eq!(world.refused(command, args).kind, "outside", "{command}");
+    }
+    assert_eq!(std::fs::read_dir(there).unwrap().count(), 0);
+}
+
+/// The window's Undo of a skill a browser made.
+#[test]
+fn a_skill_just_made_is_taken_back_only_while_nothing_was_put_beside_it() {
+    let world = World::new();
+    let made = || {
+        let args = json!({ "name": "ship", "description": "d", "body": "b", "expected": null });
+        let (answer, _) = world.ask("skills_write", args).unwrap();
+        answer["version"].as_str().unwrap().to_string()
+    };
+    let version = made();
+    let taken = skills::unmake(&world.app, "ship", &version).unwrap();
+    assert!(matches!(taken, DeleteOutcome::Deleted { .. }));
+    let version = made();
+    put(
+        &world.app.join(".dummyplane/skills/ship/scripts/x.sh"),
+        "an hour's work\n",
+    );
+    let kept = skills::unmake(&world.app, "ship", &version).unwrap();
+    assert_eq!(
+        kept,
+        DeleteOutcome::Conflict {
+            disk: Some(version)
+        }
+    );
+    assert_eq!(
+        world.text(".dummyplane/skills/ship/scripts/x.sh"),
+        "an hour's work\n"
+    );
+}
+
+#[test]
+fn the_log_names_what_a_change_is_about() {
+    let about = |command: &str, args: Value| {
+        let change = json!({ "command": command, "args": args });
+        serde_json::from_value::<Change>(change).unwrap().about()
+    };
+    let save = json!({ "projectId": "p", "path": "src/a.rs", "content": "x", "expected": "1" });
+    assert_eq!(about("studio_write", save), "src/a.rs");
+    let note = json!({ "projectId": "p", "name": "plan", "text": "x", "expected": null });
+    assert_eq!(about("notes_write", note), "plan");
+}
+
 #[cfg(windows)]
 #[test]
 fn no_link_is_followed_out_of_the_project_nor_to_what_is_shut() {
     let world = World::new();
-    let link = |from: &Path, to: &Path| {
-        let done = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .args([from, to])
-            .output()
-            .unwrap();
-        assert!(done.status.success());
-    };
     put(&world.dir.path().join("elsewhere/x.txt"), "kept\n");
     put(&world.app.join(".claude/x.txt"), "kept\n");
     link(&world.app.join("out"), &world.dir.path().join("elsewhere"));
@@ -322,6 +472,37 @@ fn a_discard_is_of_the_change_the_person_was_asked_about() {
     assert_eq!(world.text("src/a.rs"), "one\n");
 }
 
+/// Put back, a file is changed as much as by a save: a rule the person added and has not committed would be gone.
+#[test]
+fn what_is_changed_at_the_pc_is_not_discarded_from_a_browser() {
+    let world = World::new();
+    put(&world.app.join(".claude/settings.json"), "{}\n");
+    put(&world.app.join("tools/on-commit/pre-commit"), "exit 0\n");
+    put(&world.app.join(".vscode/tasks.json"), "{}\n");
+    sh(&world.app, &["add", "-A"]);
+    sh(&world.app, &["commit", "-q", "-m", "setup"]);
+    sh(&world.app, &["config", "core.hooksPath", "tools/on-commit"]);
+    let mine = "{\"permissions\":{\"deny\":[\"Bash(curl *)\"]}}\n";
+    put(&world.app.join(".claude/settings.json"), mine);
+    put(&world.app.join("web/.mcp.json"), "{}\n");
+    put(&world.app.join(".husky/pre-commit"), "check\n");
+    // Gone from the disk: a discard would bring the committed hook back, and it would run.
+    std::fs::remove_dir_all(world.app.join("tools")).unwrap();
+    // Moved out of the setup: a discard would put it back there.
+    sh(&world.app, &["mv", ".vscode/tasks.json", "tasks.json"]);
+    let seen = world.state();
+    assert_eq!(seen.files.len(), 5, "{:?}", seen.files);
+    for file in &seen.files {
+        let args = json!({ "file": file, "stamp": seen.stamps[&file.path] });
+        let refused = world.refused("repo_discard", args);
+        assert_eq!(refused.kind, "outside", "{file:?}");
+        let named = file.old_path.as_ref().unwrap_or(&file.path);
+        assert!(refused.message.contains(named.as_str()), "{refused:?}");
+    }
+    assert_eq!(world.state().stamps, seen.stamps);
+    assert_eq!(world.text(".claude/settings.json"), mine);
+}
+
 /// A folder of a larger repository: a commit or a switch there would be of what is not the project's.
 #[test]
 fn a_repository_larger_than_the_project_is_changed_at_the_pc() {
@@ -345,6 +526,58 @@ fn a_repository_larger_than_the_project_is_changed_at_the_pc() {
     assert_eq!(head(&mono), before);
     // Its own files are the project's.
     assert!(world.save("b.txt", "three\n").unwrap().1.is_some());
+}
+
+/// OpenCode and Cursor read `.agents/skills` and ask nobody: a browser's own words get there by the person's yes alone.
+#[test]
+fn a_skill_is_copied_to_other_agents_only_as_it_was_approved() {
+    let world = World::new();
+    let write = |body: &str, version: Value| {
+        let args =
+            json!({ "name": "ship", "description": "To ship", "body": body, "expected": version });
+        world.ask("skills_write", args).unwrap().0["version"].clone()
+    };
+    let copy = |from: &str, to: &str| {
+        world.ask(
+            "skills_copy",
+            json!({ "name": "ship", "from": from, "to": to }),
+        )
+    };
+    let clis = ["agents", "claude", "codex", "gemini", "grok"];
+    let version = write("one", Value::Null);
+    for to in clis {
+        assert_eq!(copy("dummyplane", to).unwrap_err().kind, "outside", "{to}");
+    }
+    let place = ".dummyplane/skills/ship";
+    let approve = || {
+        let at = (world.id.as_str(), world.app.as_path());
+        waiting::approve_skill(&world.approvals, &world.db, at, "ship", Source::Dummyplane);
+    };
+    approve();
+    assert_eq!(copy("dummyplane", "agents").unwrap().0["status"], "copied");
+    // Approved is that text, with the files that were beside it.
+    write("two", version);
+    assert_eq!(copy("dummyplane", "claude").unwrap_err().kind, "outside");
+    approve();
+    put(&world.app.join(place).join("scripts/x.sh"), "x\n");
+    assert_eq!(copy("dummyplane", "claude").unwrap_err().kind, "outside");
+    for to in clis.into_iter().filter(|to| *to != "agents") {
+        let source = serde_json::from_value::<Source>(json!(to)).unwrap();
+        assert!(
+            !world.app.join(source.folder()).join("ship").exists(),
+            "{to}"
+        );
+    }
+    // To dummyPlane's own, where it waits.
+    put(
+        &world.app.join(".claude/skills/theirs/SKILL.md"),
+        "---\nname: theirs\n---\n\nx\n",
+    );
+    let args = json!({ "name": "theirs", "from": "claude", "to": "dummyplane" });
+    assert_eq!(
+        world.ask("skills_copy", args).unwrap().0["status"],
+        "copied"
+    );
 }
 
 #[test]
@@ -426,11 +659,6 @@ fn notes_memory_and_skills_change_from_their_version_and_say_what_was_there() {
     let (version, done) = saved(skill("two", version));
     assert!(
         matches!(done, Done::SkillSaved { before: Some((_, body)), .. } if body.trim() == "one")
-    );
-    let copied = json!({ "name": "ship", "from": "dummyplane", "to": "claude" });
-    assert_eq!(
-        world.ask("skills_copy", copied).unwrap().0["status"],
-        "copied"
     );
     let gone = world.ask(
         "skills_delete",

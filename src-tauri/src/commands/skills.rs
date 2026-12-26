@@ -62,9 +62,15 @@ pub async fn skills_delete(
     project_id: String,
     name: String,
     expected: String,
+    just_made: Option<bool>,
 ) -> AppResult<DeleteOutcome> {
     let root = project_root(&db, &project_id)?;
-    blocking(move || skills::delete(&root, &name, &expected)).await
+    let delete = if just_made == Some(true) {
+        skills::unmake
+    } else {
+        skills::delete
+    };
+    blocking(move || delete(&root, &name, &expected)).await
 }
 
 /// The Undo of a delete, by the `kept` it answered.

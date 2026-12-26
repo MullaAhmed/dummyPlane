@@ -14,7 +14,7 @@ use super::CallError;
 use super::config_text::entries;
 use super::places::{Known, Place, is_shut, outside, parts};
 use crate::git::judged::{Judge, Spot, judged};
-use crate::local_path::{is_network, look, real};
+use crate::local_path::{is_network, look, place, real};
 use crate::repo::RepoState;
 use crate::review::{self, ChangedFile, Changes, FileList, FileText};
 use crate::sync::lock;
@@ -68,7 +68,8 @@ pub struct Repo {
     pub dir: String,
     bench: Arc<Bench>,
     /// Where the repository's files start.
-    root: PathBuf,
+    pub root: PathBuf,
+    spot: Arc<Spot>,
     /// The projects' own parts of it, from its root; none when it is all theirs.
     own: Option<Vec<Vec<String>>>,
 }
@@ -89,6 +90,7 @@ impl Repo {
             known,
             dir,
             root,
+            spot,
             own,
         })
     }
@@ -96,6 +98,24 @@ impl Repo {
     /// `work`, whose git is told where to run: here as it was judged, and in another folder once that one is judged too.
     pub async fn run<F: Future>(&self, work: F) -> F::Output {
         judged(self.bench.clone(), work).await
+    }
+
+    /// The files its config takes more of itself from, or would once a branch or a folder is another: its own config and
+    /// the person's, there or not. Whoever writes in one says what git runs.
+    pub fn included(&self) -> Vec<PathBuf> {
+        let home = crate::commands::agents::user_home();
+        let mut found = Vec::new();
+        for config in [
+            self.spot.git.join("config"),
+            self.spot.git.join("config.worktree"),
+            self.spot.common.join("config"),
+            self.spot.common.join("config.worktree"),
+            home.join(".gitconfig"),
+            home.join(".config/git/config"),
+        ] {
+            includes(&config, &home, 0, &mut found);
+        }
+        found
     }
 
     /// Whether it holds more than the known projects' own.
@@ -342,6 +362,31 @@ fn config(file: &Path) -> Result<Vec<(Key, String)>, CallError> {
         }
     }
     Ok(found)
+}
+
+/// Adds the files `file` includes, and those they include in turn. What cannot be read includes nothing.
+fn includes(file: &Path, home: &Path, deep: usize, found: &mut Vec<PathBuf>) {
+    let Ok(Some(text)) = read_there(file) else {
+        return;
+    };
+    for entry in entries(&text).unwrap_or_default() {
+        let Some(value) = entry.value else { continue };
+        if entry.key != "path" || !entry.section.starts_with("include") || is_network(&value) {
+            continue;
+        }
+        let named = match value.strip_prefix("~/") {
+            Some(rest) => home.join(rest),
+            None => file.parent().unwrap_or(file).join(value),
+        };
+        if let Some(there) = place(&named)
+            && !found.contains(&there)
+        {
+            found.push(there.clone());
+            if deep < INCLUDES_MOST {
+                includes(&there, home, deep + 1, found);
+            }
+        }
+    }
 }
 
 /// The entries of `file` itself, those it includes judged and left out: git takes neither key from them.

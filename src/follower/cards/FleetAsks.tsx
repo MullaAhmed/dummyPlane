@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { missionMessages } from "@/mission/messages";
 import { NEW_AGENT, type LandRequest, type Mission, type SubTask } from "@/mission/mission";
+import { nightRows } from "@/mission/nightRows";
+import { useNodes } from "@/store/nodes";
 import { act, notDone, useActOn } from "../acts";
 import { planMark } from "../actWire";
 import { followerMessages } from "../messages";
@@ -11,10 +13,41 @@ const words = followerMessages.fleet;
 /** One that waits in the queue has no agent yet. */
 type Planned = Omit<SubTask, "agent"> & Partial<Pick<SubTask, "agent">>;
 
-/** Who a task goes to and what it waits for, in one line. */
-function aboutTask({ agent, role, lane, preset, waitsFor }: Planned): string {
+/** Who a task goes to, how hard and how long it is, and what it waits for, in one line. */
+function aboutTask({ agent, role, lane, preset, waitsFor, group, phase, level, budgetMin }: Planned, t: typeof missionMessages): string {
   const who = role?.name ?? lane ?? (!agent || agent === NEW_AGENT ? words.newAgent : agent);
-  return [who, preset?.name, waitsFor?.length ? words.waitsFor(waitsFor) : ""].filter(Boolean).join(" · ");
+  const facts = [group ? `${who} → ${group.name}` : who, phase, preset?.name, level && t.level[level], `${budgetMin} ${t.min}`, waitsFor?.length ? words.waitsFor(waitsFor) : ""];
+  return facts.filter(Boolean).join(" · ");
+}
+
+/** How the mission runs once it is started, as the PC's own panel says it above the same button. */
+function PlanSettings({ mission }: { mission: Mission }) {
+  const t = useMessages(missionMessages);
+  const { overnight, permission, flow, router, boardChoice } = mission;
+  const board = useNodes((s) => {
+    const record = boardChoice ? s.nodes[boardChoice] : undefined;
+    return record?.kind === "kanban" ? record.payload.title : "";
+  });
+  const rows: [string, string][] = [
+    ...(overnight ? nightRows(mission, t) : [[t.night.agents, t.settingsSummary(mission.maxAgents)] satisfies [string, string]]),
+    [t.routerLabel, router === undefined ? words.routerFollows : router ? words.on : words.off],
+    ...(flow?.phases.length ? [[t.phases.label, flow.phases.map(({ title }) => title).join(" → ")] satisfies [string, string]] : []),
+    ...(boardChoice ? [[t.runOnBoard, boardChoice === "new" ? t.newBoard : board || words.itsBoard] satisfies [string, string]] : []),
+  ];
+  return (
+    <div className="mb-3">
+      <h4 className="mb-1 text-xs font-medium text-dp-text-2">{overnight ? t.night.title : t.settings}</h4>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-dp-text-2">{label}</dt>
+            <dd className="min-w-0 break-words tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {overnight && <p className="mt-1 text-xs text-dp-text-2">{t.overnight.permissionHelp[permission ?? "ask"]}</p>}
+    </div>
+  );
 }
 
 /** The plan a go-ahead says yes to: each task, and what its agent will be asked, in full. */
@@ -23,6 +56,7 @@ export function PlanFacts({ mission }: { mission: Mission }) {
   const tasks: readonly Planned[] = [...(mission.plan ?? []), ...(mission.queue ?? [])];
   return (
     <div>
+      <PlanSettings mission={mission} />
       <h4 className="mb-1 text-xs font-medium text-dp-text-2">{`${t.planHeading} · ${t.planSize(tasks.length, 0)}`}</h4>
       <ul className="flex flex-col divide-y divide-dp-line">
         {tasks.map((task) => (
@@ -30,7 +64,7 @@ export function PlanFacts({ mission }: { mission: Mission }) {
             <details className="py-1.5">
               <summary className="cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70">
                 {task.title}
-                <span className="block pl-4 text-xs text-dp-text-2">{aboutTask(task)}</span>
+                <span className="block pl-4 text-xs text-dp-text-2">{aboutTask(task, t)}</span>
               </summary>
               <p className="mt-1 pl-4 break-words whitespace-pre-line text-dp-text-2">{task.brief}</p>
             </details>

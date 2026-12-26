@@ -7,7 +7,7 @@ import { remainingGlobal, type Mission } from "./mission";
 import { missionMessages } from "./messages";
 import { OvernightDialog } from "./OvernightDialog";
 import { cancelOvernight } from "./overnight";
-import type { TicketSource } from "./tickets";
+import { nightRows } from "./nightRows";
 
 /** A quiet action at the end of a line: its words end on the line's 12px edge, its padding in the line's. */
 const LINE_ACTION = "font-normal text-dp-text-2 hover:text-dp-text";
@@ -22,15 +22,8 @@ export function NightSummary({ nodeId, mission }: { nodeId: string; mission: Mis
   const [editing, setEditing] = useState(false);
   const now = useNow(60_000);
   const editable = mission.state === "redaction" || mission.state === "plan";
-  const away = mission.budgetMin ?? 0;
   const left = mission.state === "en_cours" ? remainingGlobal(mission, now) : undefined;
-  const rows: [string, string][] = [
-    [n.away, left === undefined ? n.awayValue(away) : `${n.awayValue(away)} · ${n.left(left)}`],
-    [n.agents, n.agentsValue(mission.maxAgents)],
-    [n.tickets, mission.tickets ? sourceText(n, mission.tickets) : "—"],
-    [n.permission, t.overnight.permissions[mission.permission ?? "ask"]],
-    [n.start, mission.autoLaunch ? t.overnight.starts.auto : t.overnight.starts.wait],
-  ];
+  const rows = nightRows(mission, t, left);
   return (
     <section data-night aria-label={n.title} className="flex flex-col">
       <div className="flex h-7 items-center gap-1">
@@ -59,9 +52,4 @@ export function NightSummary({ nodeId, mission }: { nodeId: string; mission: Mis
       {editing && <OvernightDialog nodeId={nodeId} open onOpenChange={setEditing} />}
     </section>
   );
-}
-
-function sourceText(n: (typeof missionMessages)["night"], source: TicketSource): string {
-  if (source.kind === "backlog") return n.backlog;
-  return source.kind === "linear" ? n.linear(source.team, source.label) : n.github(source.label);
 }

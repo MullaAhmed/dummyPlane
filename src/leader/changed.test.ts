@@ -63,7 +63,7 @@ const CHANGES: [Changed, string, string | null, Record<string, unknown> | null][
   [{ did: "factRemoved", projectId: "p", fact: FACT }, "f: Safari on iPad · deleted the fact", "memory_write_fact", { name: "f", text: "old", expected: null }],
   [{ did: "instructionsSaved", projectId: "p", before: null, version: "2" }, "example-project: Safari on iPad · changed the instructions", "memory_write_instructions", { text: "", expected: "2" }],
   [{ did: "skillSaved", projectId: "p", name: "ship", before: ["To ship", "old"], version: "2" }, "ship: Safari on iPad · changed the skill", "skills_write", { name: "ship", description: "To ship", body: "old", expected: "2" }],
-  [{ did: "skillSaved", projectId: "p", name: "ship", before: null, version: "2" }, "ship: Safari on iPad · changed the skill", "skills_delete", { name: "ship", expected: "2" }],
+  [{ did: "skillSaved", projectId: "p", name: "ship", before: null, version: "2" }, "ship: Safari on iPad · changed the skill", "skills_delete", { name: "ship", expected: "2", justMade: true }],
   [{ did: "skillDeleted", projectId: "p", name: "ship", kept: "k" }, "ship: Safari on iPad · deleted the skill", "skills_restore", { name: "ship", kept: "k" }],
   [{ did: "skillRestored", projectId: "p", name: "ship" }, "ship: Safari on iPad · brought the skill back", null, null],
   [{ did: "skillCopied", projectId: "p", name: "ship", to: "dummyplane" }, "ship: Safari on iPad · copied the skill to .dummyplane/skills", null, null],
@@ -110,7 +110,7 @@ it("has the window's open editors look at the disk at once", async () => {
 });
 
 it("sets a setting as its own row does, from the value the person saw", async () => {
-  const asking = { browser: TABLET, id: "1", about: () => undefined } satisfies Asking;
+  const asking = { browser: TABLET, id: "1", about: () => undefined, from: { name: TABLET.name, stays: () => Promise.resolve(true) } } satisfies Asking;
   await setThemeChoice("expressive");
   await setting({ key: "ui.theme", value: "calm", was: "expressive" }, asking);
   expect(currentPalette()).toBe("calm");

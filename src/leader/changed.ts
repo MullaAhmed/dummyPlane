@@ -12,7 +12,7 @@ import { memoryWriteInstructions, type Fact } from "@/memory/ipc";
 import { memoryChanged } from "@/memory/memoryStore";
 import { undoDeleted, undoWritten } from "@/notes/agentTool";
 import { lookAtNotes } from "@/notes/notesSession";
-import { deleteProjectSkill, restoreProjectSkill, writeProjectSkill } from "@/skills/ipc";
+import { restoreProjectSkill, unmakeProjectSkill, writeProjectSkill } from "@/skills/ipc";
 import { reloadSkills } from "@/skills/skillsStore";
 import { SKILL_FOLDERS, type SkillSource } from "@/skills/types";
 import { workspacesOfProject } from "@/store/places";
@@ -111,7 +111,7 @@ function toldOf(change: Exclude<Changed, { did: "fullAutoOff" }>): Told {
     }
     case "skillSaved": {
       const { name, before, version } = change;
-      const write = () => (before ? writeProjectSkill(projectId, { name, description: before[0], body: before[1] }, version) : deleteProjectSkill(projectId, name, version));
+      const write = () => (before ? writeProjectSkill(projectId, { name, description: before[0], body: before[1] }, version) : unmakeProjectSkill(projectId, name, version));
       return { what: name, did: t.told.skillSaved, undo: back(write, () => void reloadSkills(projectId)) };
     }
     case "skillDeleted": {

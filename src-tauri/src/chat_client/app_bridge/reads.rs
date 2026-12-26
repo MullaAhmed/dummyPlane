@@ -521,7 +521,8 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
         Call::StudioRead { project_id, path } => {
             let known = known()?;
             let file = project_file(&known, &db(), &project_id, &path)?.ok_or_else(outside)?;
-            let at_pc = changes::sets_up(&changes::root_of(&known, &db(), &project_id)?, &file)?;
+            let root = changes::root_of(&known, &db(), &project_id)?;
+            let at_pc = changes::is_at_the_pc(known, root, file).await;
             let opened = studio::studio_read(db(), project_id, path).await?;
             plain(BrowserFile { opened, at_pc })
         }

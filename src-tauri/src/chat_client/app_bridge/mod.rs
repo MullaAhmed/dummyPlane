@@ -688,7 +688,12 @@ impl Pages {
                     match judge(command, args, may) {
                         Ok(Judged::Read(call)) => self.app.run(call, asked),
                         Ok(Judged::Change(change)) => {
-                            log::info!("the app in a browser: {} asks: {name}", browser.name);
+                            // A file it saved is found again here, once its line has left the notifications.
+                            log::info!(
+                                "the app in a browser: {} asks: {name} {:?}",
+                                browser.name,
+                                change.about()
+                            );
                             self.app.change(change, browser.clone(), asked);
                         }
                         Err(error) => asked.answer(Err(error)),

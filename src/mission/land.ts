@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import { createStore, useStore } from "zustand";
 import { isClosedNode } from "@/agents/closedNode";
+import type { FromBrowser } from "@/agents/startQuestion";
 import { messages } from "@/i18n";
 import { missionLand, missionLanding, type Landed, type Landing } from "@/ipc/mission";
 import { toastError } from "@/lib/errorToast";
@@ -115,9 +116,9 @@ export async function askToLand(fleetId: string, askedBy: string): Promise<{ tex
   return { text: t().asked(request.target, request.count, request.branch, request.fastForward) };
 }
 
-/** How an answer ended: `files`, those in the way. */
+/** How an answer ended: `files`, those in the way. `dropped`: its browser was removed meanwhile, and the question stands again. */
 export interface LandEnd {
-  kind: Landed["kind"] | "failed" | "notNow";
+  kind: Landed["kind"] | "failed" | "notNow" | "dropped";
   request: LandRequest;
   files?: string;
   error?: string;
@@ -149,9 +150,9 @@ function sayTo({ to, asker }: { to: string; asker?: string }, line: string) {
 /**
  * The user's answer to the question `at`, from the Fleet's panel or the toast: with "Land again" (`landAgain`), the only
  * way a mission lands. An older question, or one the mission's cleanup took, does nothing. Answers how it ended, for one
- * who is not at the PC (`@/leader/acts/fleets`); null when there was no such question to answer.
+ * who is not at the PC (`@/leader/acts/fleets`: `from`, their browser); null when there was no such question to answer.
  */
-export async function answerLand(fleetId: string, at: number, land: boolean): Promise<LandEnd | null> {
+export async function answerLand(fleetId: string, at: number, land: boolean, from?: FromBrowser): Promise<LandEnd | null> {
   toast.dismiss(toastId(fleetId));
   const mission = missionOf(nodesStore.getState().nodes[fleetId]);
   const request = mission?.landing;
@@ -161,7 +162,7 @@ export async function answerLand(fleetId: string, at: number, land: boolean): Pr
     sayTo(listener(fleetId, request), t().notNow(request.target));
     return { kind: "notNow", request };
   }
-  return bring(fleetId, mission, request);
+  return bring(fleetId, mission, request, from);
 }
 
 /** "Land again", the user's click on what stopped the last one, once they cleared it: the same commit, git asked anew. */
@@ -173,12 +174,13 @@ export async function landAgain(fleetId: string): Promise<void> {
 }
 
 /** Land itself. It runs in turn with the mission's merges while it runs (`oneMergeAtATime`): a moved branch is merged in its worktree. */
-async function bring(fleetId: string, mission: Mission & { project: string; worktree: string }, request: LandRequest): Promise<LandEnd> {
+async function bring(fleetId: string, mission: Mission & { project: string; worktree: string }, request: LandRequest, from?: FromBrowser): Promise<LandEnd> {
   const { project, worktree } = mission;
-  const run = () => missionLand(project, worktree, request.target, request.tip);
+  // Its turn may come long after the click.
+  const run = async () => (from && !(await from.stays()) ? null : missionLand(project, worktree, request.target, request.tip));
   answering.add(fleetId);
   setRefusal(fleetId, undefined);
-  let landed: Landed;
+  let landed: Landed | null;
   try {
     landed = await (mission.state === "en_cours" ? oneMergeAtATime(worktree, run) : run());
   } catch (error) {
@@ -187,6 +189,11 @@ async function bring(fleetId: string, mission: Mission & { project: string; work
     return { kind: "failed", request, error: errorText(error) };
   } finally {
     answering.delete(fleetId);
+  }
+  if (!landed) {
+    const now = missionOf(nodesStore.getState().nodes[fleetId]);
+    if (landable(now) && now.worktree === worktree && !now.landing) setMission(fleetId, { landing: request });
+    return { kind: "dropped", request };
   }
   tell(fleetId, request, landed, worktree);
   return { kind: landed.kind, request, ...("files" in landed ? { files: few(landed.files) } : {}) };

@@ -94,8 +94,6 @@ pub enum Key {
     AutoArrange,
     #[serde(rename = "canvas.arrangeLayout")]
     ArrangeLayout,
-    #[serde(rename = "notifications.native")]
-    Native,
     #[serde(rename = "notifications.follow")]
     Follow,
     #[serde(rename = "notifications.finish")]
@@ -349,6 +347,8 @@ mod tests {
             "worktrees.cleanup",
             "agentPresets.p1",
             "ui.Theme",
+            // What tells the person at the PC that an agent waits for them.
+            "notifications.native",
         ] {
             let args = json!({ "key": key, "value": true, "was": false });
             assert_eq!(ask("setting", args), "arguments", "{key}");
@@ -358,7 +358,7 @@ mod tests {
             ("ui.theme", json!(true)),
             ("canvas.autoArrange", json!("true")),
             ("canvas.arrangeLayout", json!("columns-9")),
-            ("notifications.native", json!(null)),
+            ("notifications.finish", json!(null)),
         ] {
             let args = json!({ "key": key, "value": value, "was": value });
             assert_eq!(ask("setting", args), "arguments", "{key} {value}");

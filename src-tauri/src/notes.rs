@@ -21,7 +21,7 @@ pub const MAX_NOTES: usize = 1000;
 pub const MAX_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_NAME_CHARS: usize = 120;
 
-const NOTES_FOLDER: &str = ".dummyplane/notes";
+pub(crate) const NOTES_FOLDER: &str = ".dummyplane/notes";
 const EXTENSION: &str = ".md";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -86,10 +86,21 @@ pub(crate) fn folder_root(project: &Path, folder: &str, create: bool) -> Result<
     Ok(real)
 }
 
+/// Whether no folder on the way from `base` to `folder` is a link: through one, what is written there lands in another
+/// folder of the project, which may be read as something else than notes or skills.
+pub(crate) fn is_plain_way(base: &Path, folder: &str) -> bool {
+    let mut at = base.to_path_buf();
+    folder.split('/').all(|part| {
+        at.push(part);
+        !at.symlink_metadata()
+            .is_ok_and(|meta| meta.file_type().is_symlink())
+    })
+}
+
 /// The folder that keeps the project's notes and memory. A project opened from a worktree has its main checkout's, as a
 /// worktree is thrown away with what it holds; its own only where that checkout is gone, or does not know the worktree
 /// (`home::main_named_back`): another project's notes would be read, and written.
-fn kept_in(project: &Path) -> PathBuf {
+pub(crate) fn kept_in(project: &Path) -> PathBuf {
     let own = || project.to_path_buf();
     let Some(checkout) = project
         .ancestors()

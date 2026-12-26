@@ -568,7 +568,7 @@ pub fn write(
 }
 
 /// Where a deleted skill waits for its Undo until the app next starts (`clear_deleted`): no CLI reads skills there.
-const DELETED_DIR: &str = ".dummyplane/deleted-skills";
+pub(crate) const DELETED_DIR: &str = ".dummyplane/deleted-skills";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
@@ -606,6 +606,26 @@ pub fn delete(project: &Path, name: &str, expected: &str) -> Result<DeleteOutcom
         return Err(err.to_string());
     }
     Ok(DeleteOutcome::Deleted { kept })
+}
+
+/// Takes back a skill that was just made: as `delete`, if its folder still holds that SKILL.md and nothing else. What was
+/// put beside it since is somebody's work.
+pub fn unmake(project: &Path, name: &str, expected: &str) -> Result<DeleteOutcome, String> {
+    if !is_valid_name(name) {
+        return Err(refused(name));
+    }
+    let root = folder_of(project, Source::Dummyplane, false)?;
+    if let Ok(dir) = skill_dir(&root, name) {
+        let entries = std::fs::read_dir(&dir).map_err(|err| err.to_string())?;
+        if entries
+            .flatten()
+            .any(|entry| entry.file_name() != SKILL_FILE)
+        {
+            let disk = studio::version(&root, &format!("{name}/{SKILL_FILE}"))?;
+            return Ok(DeleteOutcome::Conflict { disk });
+        }
+    }
+    delete(project, name, expected)
 }
 
 /// Moves a deleted skill back, whole, unless its name is taken.

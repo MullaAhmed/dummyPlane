@@ -951,6 +951,17 @@ describe("a message that would run without a check nobody decided on", () => {
     expect(connection.dispatches().map(({ type }) => type)).toEqual(["provider.switch", "message.dispatch"]);
   });
 
+  it("written in a browser that was removed meanwhile is not sent, whatever is answered", async () => {
+    const { connection } = await withCheck(true, async () => "start");
+    const ids = { messageId: "m", commandId: "c" };
+    const stays = vi.fn(async () => false);
+    await expect(session.sendWords("n1", "hello", ids, { name: "Chrome", stays })).resolves.toBe(false);
+    expect(connection.dispatches("message.dispatch")).toEqual([]);
+    stays.mockResolvedValue(true);
+    await expect(session.sendWords("n1", "hello", ids, { name: "Chrome", stays })).resolves.toBe(true);
+    expect(connection.dispatches("message.dispatch")).toHaveLength(1);
+  });
+
   it("is back in the field when they give up, with its files, and nothing is called a failure", async () => {
     const { connection } = await withCheck(true, async () => "cancelled");
     const file = { type: "image", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 3 } as never;

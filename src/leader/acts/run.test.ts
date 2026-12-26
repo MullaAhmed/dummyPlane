@@ -20,6 +20,8 @@ function windowOf(epoch = "run-1") {
   const acts = createActs({
     epoch,
     run,
+    isPaired: () => Promise.resolve(true),
+    dropped: () => undefined,
     say: (page, acted) => {
       said.push([page, acted]);
       pages.get(page)?.(acted);
@@ -195,7 +197,7 @@ describe("a page whose connection is cut under an act", () => {
 
 it("remembers what one browser asked, however much another asks", async () => {
   const said: Acted[] = [];
-  const acts = createActs({ epoch: "run-1", run: async () => undefined, say: (_, acted) => said.push(acted) });
+  const acts = createActs({ epoch: "run-1", run: async () => undefined, isPaired: () => Promise.resolve(true), dropped: () => undefined, say: (_, acted) => said.push(acted) });
   await acts.heard(1, LAPTOP, "first", MESSAGE);
   for (let i = 0; i < 600; i++) await acts.heard(2, TABLET, `t${i}`, MESSAGE);
   await acts.heard(1, LAPTOP, "again", { act: "became", args: { ids: ["first"] } });

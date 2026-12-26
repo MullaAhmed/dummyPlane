@@ -9,6 +9,7 @@ export const actMessages = defineMessages({
   empty: "There is nothing to send",
   notSent: "It was not sent",
   givenUp: "It was given up on the PC",
+  removed: "This browser was removed meanwhile",
   guarded: "It asks before a delete: that is answered on the PC",
   wordless: "What it asks is not here yet. Try again in a moment.",
   answered: "It was answered already",
@@ -38,6 +39,21 @@ export const actMessages = defineMessages({
   changedSince: "It was changed again since",
   skillTaken: "A skill of that name was made since",
   fullAuto: "Full auto",
+  /** What a browser asked for, where nothing came of it. */
+  asked: {
+    message: "Message",
+    approve: "Answer",
+    reply: "Answer",
+    stop: "Stop",
+    pause: "Pause",
+    resume: "Go on",
+    restart: "Restart",
+    close: "Close",
+    launch: "New agent",
+    goAhead: "Start of a mission",
+    land: "Landing",
+    setting: "Setting",
+  },
   /** What was done, after the browser's name. */
   told: {
     committed: (hash: string) => `committed ${hash}`,
@@ -55,6 +71,7 @@ export const actMessages = defineMessages({
     skillRestored: "brought the skill back",
     skillCopied: (folder: string) => `copied the skill to ${folder}`,
     fullAutoOff: "turned it off",
+    dropped: "asked for it, and was removed since: not done",
     settingOn: "turned it on",
     settingOff: "turned it off",
     settingTo: (value: string) => `set it to ${value}`,

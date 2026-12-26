@@ -33,6 +33,10 @@ export const writeProjectSkill = (projectId: string, draft: SkillDraft, expected
 export const deleteProjectSkill = (projectId: string, name: string, expected: string) =>
   call<SkillDeleteOutcome>("skills_delete", { projectId, name, expected });
 
+/** Takes back a skill just made: a conflict too when anything was put beside its SKILL.md since. */
+export const unmakeProjectSkill = (projectId: string, name: string, expected: string) =>
+  call<SkillDeleteOutcome>("skills_delete", { projectId, name, expected, justMade: true });
+
 /** Brings a deleted skill back by the `kept` its delete answered; `taken` when one of its name was made meanwhile. */
 export const restoreProjectSkill = (projectId: string, name: string, kept: string) =>
   call<{ status: "restored" | "taken" }>("skills_restore", { projectId, name, kept });

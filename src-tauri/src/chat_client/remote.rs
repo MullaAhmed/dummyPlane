@@ -284,10 +284,16 @@ impl Drop for Live {
 
 impl Remote {
     pub fn new(file: PathBuf, heard: Heard, app: Arc<Pages>) -> Self {
-        let devices = std::fs::read(&file)
+        let kept: Vec<Device> = std::fs::read(&file)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
+        // Paired before names were kept apart.
+        let mut devices: Vec<Device> = Vec::with_capacity(kept.len());
+        for mut device in kept {
+            device.name = name_apart(&device.name, &devices);
+            devices.push(device);
+        }
         Self {
             file,
             devices: Mutex::new(devices),
@@ -406,11 +412,6 @@ impl Remote {
             uuid::Uuid::new_v4().simple(),
             uuid::Uuid::new_v4().simple()
         );
-        let name: String = name
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(NAME_LONGEST)
-            .collect();
         let now = now_ms();
         let mut devices = lock(&self.devices);
         let before: Vec<String> = devices.iter().map(|d| d.id.clone()).collect();
@@ -425,9 +426,10 @@ impl Remote {
             .into_iter()
             .filter(|id| !devices.iter().any(|d| d.id == *id))
             .collect();
+        let name = name_apart(name, &devices);
         devices.push(Device {
             id: uuid::Uuid::new_v4().simple().to_string(),
-            name: name.trim().to_string(),
+            name,
             hash: hash(&secret),
             way,
             at,
@@ -811,6 +813,42 @@ impl Entrance {
             _ => refuse(conn, "405 Method Not Allowed", "not allowed"),
         }
     }
+}
+
+/// `name` as the list shows it, and no other's on it: what the PC says a browser did is said by its name alone. Without
+/// the characters no screen draws, by which two would only look the same.
+fn name_apart(name: &str, others: &[Device]) -> String {
+    let unseen = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+    };
+    let seen: String = name.chars().filter(|c| !unseen(*c)).collect();
+    let words = seen.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cut = |most: usize| {
+        words
+            .chars()
+            .take(most)
+            .collect::<String>()
+            .trim_end()
+            .to_string()
+    };
+    let mut own = cut(NAME_LONGEST);
+    if own.is_empty() {
+        own = "Browser".into();
+    }
+    let first = own.clone();
+    let mut count = 1;
+    while others
+        .iter()
+        .any(|d| d.name.to_lowercase() == own.to_lowercase())
+    {
+        count += 1;
+        let end = format!(" {count}");
+        let start: String = first.chars().take(NAME_LONGEST - end.len()).collect();
+        own = format!("{}{end}", start.trim_end());
+    }
+    own
 }
 
 fn fresh(device: &Device, now: u64) -> bool {

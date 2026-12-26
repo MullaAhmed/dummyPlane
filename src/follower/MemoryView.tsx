@@ -92,6 +92,7 @@ export function MemoryView({ projectId }: { projectId: string }) {
         <>
           <PaneHead>
             <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.find} aria-label={t.find} className="h-7 max-w-sm" />
+            <span className="ml-auto truncate text-xs text-dp-text-2">{t.agentsRead}</span>
           </PaneHead>
           {found.length === 0 ? (
             <PaneNote>{t.noLearned}</PaneNote>
@@ -186,6 +187,14 @@ interface TextPaneProps {
   remove?: () => Promise<{ status: string }>;
 }
 
+/** A text's name, with who else reads it: what is written there is told to agents. */
+const Read = ({ title }: { title: string }) => (
+  <>
+    {title}
+    <span className="ml-3 text-xs text-dp-text-2">{followerMessages.memory.agentsRead}</span>
+  </>
+);
+
 /** A Markdown text of the project's: read as a page, changed in a field. */
 function TextPane({ draftKey, file, title, io, text, none, notes, onOpen, onChanged, remove }: TextPaneProps) {
   const t = followerMessages.edit;
@@ -211,14 +220,16 @@ function TextPane({ draftKey, file, title, io, text, none, notes, onOpen, onChan
   if (session)
     return (
       <>
-        <Editor session={session} title={title} label={title} onDrop={leave} onDone={() => (hasDraft(draftKey) ? setAsking("leave") : leave())} />
+        <Editor session={session} title={<Read title={title} />} label={title} onDrop={leave} onDone={() => (hasDraft(draftKey) ? setAsking("leave") : leave())} />
         {asking === "leave" && <LeaveDraft name={title} onYes={leave} onNo={() => setAsking(null)} />}
       </>
     );
   return (
     <>
       <PaneHead>
-        <span className="min-w-0 truncate">{title}</span>
+        <span className="min-w-0 truncate">
+          <Read title={title} />
+        </span>
         <span className="ml-auto flex shrink-0 gap-1">
           {remove && (
             <Button variant="ghost" size="sm" onClick={() => setAsking("delete")}>

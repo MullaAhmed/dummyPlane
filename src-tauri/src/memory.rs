@@ -29,8 +29,8 @@ pub const LAUNCH_FACTS_CHARS: usize = 6_000;
 pub const GLOBAL_INSTRUCTIONS_KEY: &str = "memory.instructions";
 
 const MAX_AT_CHARS: usize = 40;
-const MEMORY_FOLDER: &str = ".dummyplane/memory";
-const LEARNED_FOLDER: &str = ".dummyplane/memory/learned";
+pub(crate) const MEMORY_FOLDER: &str = ".dummyplane/memory";
+pub(crate) const LEARNED_FOLDER: &str = ".dummyplane/memory/learned";
 const INSTRUCTIONS_FILE: &str = "instructions.md";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
