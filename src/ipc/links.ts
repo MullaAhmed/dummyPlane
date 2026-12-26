@@ -24,5 +24,5 @@ export interface HomeConnection {
 /** Spends the pairing code (or pairing link) the person pasted for a read-only session; refused for anything wider. */
 export const t3HomeConnect = (pasted: string) => call<HomeConnection>("t3_home_connect", { pasted });
 export const t3HomeState = () => call<HomeConnection>("t3_home_state");
-/** A one-time WebSocket ticket to read with, once the server is checked again. */
-export const t3HomeTicket = () => call<{ port: number; ticket: string }>("t3_home_ticket");
+/** A one-time WebSocket ticket to read with, once the server is checked again; null when T3 Code refuses the session. */
+export const t3HomeTicket = () => call<{ port: number; ticket: string } | null>("t3_home_ticket");

@@ -75,7 +75,10 @@ function HomeUnread({ shown, onConnected }: { shown: Shown; onConnected: () => v
 
 function HomeRead({ shown }: { shown: Shown }) {
   const t = useMessages(linkMessages).home;
-  const [thread, setThread] = useState<HomeThread | null | "loading" | "failed">("loading");
+  const [thread, setThread] = useState<HomeThread | null | "loading" | "failed" | "refused">("loading");
+  const [connecting, setConnecting] = useState(false);
+  /** Read again each time T3 Code is connected anew. */
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let gone = false;
@@ -93,7 +96,7 @@ function HomeRead({ shown }: { shown: Shown }) {
     return () => {
       gone = true;
     };
-  }, [shown.ref.threadId, t.failed]);
+  }, [shown.ref.threadId, t.failed, attempt]);
   const read = typeof thread === "object" ? thread : null;
   const why = read === null ? null : read.running ? t.live : !read.sessionId ? t.noConversation : null;
   const carry = async (sessionId: string) => {
@@ -115,6 +118,20 @@ function HomeRead({ shown }: { shown: Shown }) {
             <Markdown text={message.text} compact />
           </div>
         ))}
+        {thread === "refused" && <p className="text-sm text-dp-text-2">{t.refused}</p>}
+        {thread === "refused" &&
+          (connecting ? (
+            <HomeConnect
+              onConnected={() => {
+                setConnecting(false);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          ) : (
+            <Button type="button" className="self-start" onClick={() => setConnecting(true)}>
+              {t.again}
+            </Button>
+          ))}
       </DialogBody>
       <DialogFooter>
         {why && <span className="mr-auto self-center text-xs text-dp-text-2">{why}</span>}

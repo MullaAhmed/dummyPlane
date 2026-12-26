@@ -42,9 +42,14 @@ export function homeThreadOf(projection: Raw): HomeThread {
   return { title: text(thread.title), running: list(projection.runs).some((run) => LIVE.has(text(run.status))), ...(sessionId ? { sessionId } : {}), messages };
 }
 
-/** Reads thread `threadId` of the person's own T3 Code through the read-only connection; null when it has none such. */
-export async function readHomeThread(threadId: string): Promise<HomeThread | null> {
-  const { port, ticket } = await t3HomeTicket();
+/**
+ * Reads thread `threadId` of the person's own T3 Code through the read-only connection; null when it has none such,
+ * "refused" when T3 Code no longer takes the connection (revoked or expired).
+ */
+export async function readHomeThread(threadId: string): Promise<HomeThread | null | "refused"> {
+  const granted = await t3HomeTicket();
+  if (!granted) return "refused";
+  const { port, ticket } = granted;
   // The ticket was got by Rust with the token, which the page never holds: the client is handed the ticket as is.
   const handed = async () => new Response(JSON.stringify({ ticket }), { status: 200, headers: { "content-type": "application/json" } });
   const connection = await connectEngine(`http://127.0.0.1:${port}`, "", { fetch: handed });

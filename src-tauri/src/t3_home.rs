@@ -262,21 +262,24 @@ pub fn connect(pasted: &Pasted) -> Result<Kept, String> {
     })
 }
 
-/// A one-time WebSocket ticket for a kept connection, once its server is checked again.
-pub fn ticket(kept: &Kept) -> Result<String, String> {
+/// A one-time WebSocket ticket for a kept connection, once its server is checked again; `None` when T3 Code refuses
+/// the kept session. An error is everything else (it does not run, no answer): the session may still be good.
+pub fn ticket(kept: &Kept) -> Result<Option<String>, String> {
     check_install(kept.port, Some(&kept.environment_id))?;
+    ticket_on(kept.port, &kept.token)
+}
+
+/// The ticket T3 Code on `port` gives for `token`: `None` on 401 or 403, its answer to a revoked or expired session.
+fn ticket_on(port: u16, token: &str) -> Result<Option<String>, String> {
     let answer = http(
-        kept.port,
+        port,
         "POST",
         "/api/auth/websocket-ticket",
-        Some(&kept.token),
+        Some(token),
         None,
     )?;
     if answer.status == 401 || answer.status == 403 {
-        return Err(
-            "T3 Code no longer accepts dummyPlane's session (revoked or expired): connect it again"
-                .into(),
-        );
+        return Ok(None);
     }
     #[derive(Deserialize)]
     struct Ticket {
@@ -284,7 +287,7 @@ pub fn ticket(kept: &Kept) -> Result<String, String> {
     }
     let ticket: Ticket =
         serde_json::from_str(&answer.body).map_err(|_| "T3 Code gave no ticket".to_string())?;
-    Ok(ticket.ticket)
+    Ok(Some(ticket.ticket))
 }
 
 /// The Windows Credential Manager: the one place the token is kept (see the module).
@@ -417,14 +420,15 @@ pub struct HomeTicket {
     pub ticket: String,
 }
 
+/// `None` when T3 Code refuses the kept session: the page offers to connect again. Nothing is forgotten here.
 #[tauri::command]
-pub async fn t3_home_ticket() -> Result<HomeTicket, String> {
+pub async fn t3_home_ticket() -> Result<Option<HomeTicket>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let kept = kept().ok_or("T3 Code is not connected")?;
-        Ok(HomeTicket {
+        Ok(ticket(&kept)?.map(|ticket| HomeTicket {
             port: kept.port,
-            ticket: ticket(&kept)?,
-        })
+            ticket,
+        }))
     })
     .await
     .map_err(|error| error.to_string())?
@@ -473,6 +477,37 @@ mod tests {
         }
     }
 
+    /// A server on this PC that answers one request with `status` and `body`.
+    fn answering(status: &'static str, body: &'static str) -> u16 {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 1024]).unwrap();
+            let answer = format!("HTTP/1.0 {status}\r\n\r\n{body}");
+            stream.write_all(answer.as_bytes()).unwrap();
+        });
+        port
+    }
+
+    #[test]
+    fn a_refused_session_is_told_apart_from_an_answer_with_a_ticket() {
+        for status in ["401 Unauthorized", "403 Forbidden"] {
+            assert_eq!(ticket_on(answering(status, "{}"), "t"), Ok(None));
+        }
+        let granted = answering("200 OK", r#"{"ticket":"abc"}"#);
+        assert_eq!(ticket_on(granted, "t"), Ok(Some("abc".into())));
+    }
+
+    #[test]
+    fn a_server_that_fails_or_is_not_there_is_no_refusal() {
+        assert!(ticket_on(answering("500 Internal Server Error", ""), "t").is_err());
+        let free = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        assert!(ticket_on(port, "t").is_err());
+    }
+
     #[test]
     fn keeps_only_a_read_only_grant() {
         assert!(read_only("orchestration:read"));
@@ -514,7 +549,11 @@ mod tests {
         })
         .unwrap();
         assert!(!kept.token.is_empty());
-        assert!(!ticket(&kept).unwrap().is_empty());
+        assert!(
+            ticket(&kept)
+                .unwrap()
+                .is_some_and(|ticket| !ticket.is_empty())
+        );
         assert!(
             connect(&Pasted {
                 code,

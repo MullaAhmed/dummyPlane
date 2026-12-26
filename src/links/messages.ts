@@ -32,6 +32,8 @@ export const linkMessages = defineMessages({
     connecting: "Connecting…",
     connected: "T3 Code connected, read only",
     connectFailed: "Could not connect T3 Code",
+    refused: "T3 Code no longer accepts this connection: it was revoked or has expired",
+    again: "Connect again",
     pickTitle: "Or pick its conversation",
     pickNone: "No conversation of T3 Code found on this PC",
     readOnly: "Read only: it stays in your T3 Code",
