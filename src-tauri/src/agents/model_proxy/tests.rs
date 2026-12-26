@@ -571,3 +571,54 @@ fn it_is_kept_by_windows_and_forgotten() {
     let last = ModelProxy::open(&app, dir.path());
     assert!(!last.is_on() && !last.state().key_set);
 }
+
+#[test]
+fn a_chat_s_pass_ends_with_the_chat() {
+    let (url, heard) = stand_in(|_| answer("200 OK", "", "{}"));
+    let trial = trial(&url, Speaks::Both, true);
+    let kit = trial.proxy.for_chats("dp-1", true).unwrap().unwrap();
+    let ask = |chat: &str| {
+        let headers = format!("Authorization: Bearer {}{chat}\r\n", kit.pass);
+        call(&kit, "POST", "/v1/messages", &headers, "{}")
+    };
+    // Said to be open a moment after its first call.
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| ask(".thread-1"));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        trial.proxy.chat_opened("node-1", "thread-1");
+        assert!(first.join().unwrap().starts_with("HTTP/1.1 200"));
+    });
+    trial.proxy.chat_opened("node-2", "thread-2");
+    trial.proxy.chat_ended("node-1");
+    for closed in [".thread-1", "", ".", ".thread-3"] {
+        let back = ask(closed);
+        assert!(back.contains("closed in dummyPlane"), "{closed}: {back}");
+    }
+    // Another chat of the same kit goes on.
+    assert!(ask(".thread-2").starts_with("HTTP/1.1 200"));
+    assert_eq!(heard.try_iter().count(), 2);
+    // The engine's own calls are no chat's.
+    let own = trial.proxy.for_engine("engine").unwrap().unwrap();
+    let back = call(&own, "POST", "/v1/messages", &bearer(&own), "{}");
+    assert!(back.starts_with("HTTP/1.1 200"), "{back}");
+}
+
+#[test]
+fn a_chat_s_settings_say_where_the_pass_is_and_do_not_hold_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let trial = trial("https://gw.example", Speaks::Both, true);
+    let grant = trial.proxy.for_chats("dp-1", true).unwrap().unwrap();
+    let way = ChatWay {
+        grant: grant.clone(),
+        apart: vec!["corp.example".into()],
+        program: "bridge".into(),
+    };
+    let mut settings = json!({});
+    way.write(&mut settings, &dir.path().join("settings.json"))
+        .unwrap();
+    let whole = settings.to_string();
+    assert!(!whole.contains(&grant.pass), "{whole}");
+    assert!(whole.contains("corp.example"), "{whole}");
+    let kept = std::fs::read_to_string(dir.path().join(PASS_FILE)).unwrap();
+    assert_eq!(kept, grant.pass);
+}

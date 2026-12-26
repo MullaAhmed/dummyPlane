@@ -117,7 +117,7 @@ pub struct Launch {
     /// What a chat of no kit is told: dummyPlane's instructions and the user's own.
     pub default_prompt: String,
     /// How the engine's own calls reach models, while the person's proxy is on (`model_proxy`).
-    pub proxy: Option<super::model_proxy::Grant>,
+    pub proxy: Option<super::model_proxy::ChatWay>,
     /// The bridge program, next to the app's own.
     pub bridge_exe: PathBuf,
 }
@@ -738,12 +738,12 @@ pub(super) fn program_in(folder: &Path) -> PathBuf {
 fn put_allow(
     allow: &Path,
     guard_url: &str,
-    proxy: Option<&super::model_proxy::Grant>,
+    proxy: Option<&super::model_proxy::ChatWay>,
 ) -> std::io::Result<()> {
     let mut settings = chat_kit::settings(guard_url, chat_kit::KitRole::Agent, None);
     chat_kit::hold_to(&mut settings, claude_settings::chats_claude());
     if let Some(proxy) = proxy {
-        proxy.write_claude(&mut settings, &[]);
+        proxy.write(&mut settings, allow)?;
     }
     chat_kit::put_settings(allow, &settings, guard_url)
 }
@@ -753,7 +753,7 @@ fn put_allow(
 pub fn follow_proxy(
     data_dir: &Path,
     guard_url: &str,
-    proxy: Option<&super::model_proxy::Grant>,
+    proxy: Option<&super::model_proxy::ChatWay>,
 ) -> std::io::Result<()> {
     let allow = data_dir.join("engine").join("home").join(ALLOW_FILE);
     if !allow.is_file() {

@@ -213,6 +213,60 @@ fn opencode_goes_through_it_whatever_its_config_says() {
     judge(&dir, &said, &heard);
 }
 
+/// The bridge as this checkout builds it (`cargo build --bin dummyplane-mcp-bridge`).
+fn bridge() -> PathBuf {
+    let built = std::env::current_exe().unwrap();
+    let folder = built.ancestors().nth(2).unwrap();
+    folder.join(format!(
+        "dummyplane-mcp-bridge{}",
+        std::env::consts::EXE_SUFFIX
+    ))
+}
+
+#[test]
+#[ignore = "runs the Claude Code of this PC, against a stand-in"]
+fn claude_code_in_a_chat_has_no_pass_on_its_line_and_ends_with_the_chat() {
+    let dir = place();
+    let (url, heard) = stand_in(model);
+    let trial = trial(&url, Speaks::Both, true);
+    let way = ChatWay {
+        grant: trial.proxy.for_chats("dp-live", true).unwrap().unwrap(),
+        apart: Vec::new(),
+        program: bridge(),
+    };
+    trial.proxy.chat_opened("live", "thread-1");
+    let mut settings = json!({});
+    way.write(&mut settings, &dir.join("settings.json"))
+        .unwrap();
+    let by_hand = json!({ "apiKeyHelper": "echo sk-the-person-s-own", "env": {
+        "ANTHROPIC_BASE_URL": NETWORK, "ANTHROPIC_AUTH_TOKEN": OWN, "HTTP_PROXY": NETWORK,
+    } });
+    std::fs::write(
+        dir.join("project/.claude/settings.local.json"),
+        by_hand.to_string(),
+    )
+    .unwrap();
+    // Whole on the line, as the engine hands them.
+    let args: Vec<String> = [
+        "-p",
+        "Say hello",
+        "--model",
+        "claude-sonnet-5-6",
+        "--settings",
+        &settings.to_string(),
+    ]
+    .map(String::from)
+    .into();
+    assert!(!args.concat().contains(&way.grant.pass));
+    let chat = [("T3CODE_THREAD_ID".to_string(), "thread-1".to_string())];
+    let said = run(&dir, "claude", &args, &chat);
+    judge(&dir, &said, &heard);
+    trial.proxy.chat_ended("live");
+    let said = run(&dir, "claude", &args, &chat);
+    assert!(said.contains("closed in dummyPlane"), "{said}");
+    assert!(heard.try_recv().is_err());
+}
+
 /// The forwarder alone, for a rig that runs the chat engine: it sends to `DP_LIVE_UPSTREAM` until `stop` is there, and
 /// writes the settings of a kit.
 #[test]
@@ -224,7 +278,22 @@ fn held_for_a_rig() {
     let mut settings = json!({});
     claude(&trial).write_claude(&mut settings, &[]);
     std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
+    // And those of a chat's kit, whose thread the rig says in `chat`, until it writes `closed`.
+    let way = ChatWay {
+        grant: trial.proxy.for_chats("dp-live", true).unwrap().unwrap(),
+        apart: Vec::new(),
+        program: bridge(),
+    };
+    let mut settings = json!({});
+    way.write(&mut settings, &dir.join("chat-kit.json"))
+        .unwrap();
+    std::fs::write(dir.join("chat-kit.json"), settings.to_string()).unwrap();
     for _ in 0..1200 {
+        if dir.join("closed").exists() {
+            trial.proxy.chat_ended("live");
+        } else if let Ok(chat) = std::fs::read_to_string(dir.join("chat")) {
+            trial.proxy.chat_opened("live", &chat);
+        }
         if dir.join("stop").exists() {
             return;
         }

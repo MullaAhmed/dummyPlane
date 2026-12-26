@@ -23,10 +23,12 @@ use serde_json::{Value, json};
 use crate::pty::shell::Agent;
 use crate::sync::lock;
 use crate::vault;
-use forward::Shared;
+use forward::{Shared, Whose};
 
 /// The variable that holds an agent's pass, for a tool that reads its key from one it is told the name of.
 pub const PASS_ENV: &str = "DUMMYPLANE_MODEL_PASS";
+/// The file beside a chat's settings that holds its kit's pass.
+const PASS_FILE: &str = "model-pass";
 /// The provider's name in Codex's and opencode's settings.
 const PROVIDER: &str = "dummyplane";
 /// This PC, by the names a tool may call it: what goes to the forwarder never goes through a network proxy, which would
@@ -94,6 +96,35 @@ pub struct State {
 pub struct Grant {
     base: String,
     pass: String,
+}
+
+/// How the engine's Claudes reach the proxy. The engine hands Claude its settings on the command line, which any program
+/// of the person's can read: the pass is not in them. They name a program that gives it (`dummyplane-mcp-bridge
+/// --model-pass`), from a file, with the id of the chat it runs in after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatWay {
+    pub grant: Grant,
+    /// As `Grant::write_claude`'s.
+    pub apart: Vec<String>,
+    /// The bridge.
+    pub program: PathBuf,
+}
+
+impl ChatWay {
+    /// Puts what `file` will hold, a chat's settings, on the proxy, and its pass beside that file.
+    pub fn write(&self, settings: &mut Value, file: &Path) -> std::io::Result<()> {
+        let kept = file.with_file_name(PASS_FILE);
+        crate::agents::chat_kit::put(&kept, self.grant.pass.as_bytes())?;
+        self.grant.write_claude(settings, &self.apart);
+        settings["env"]["ANTHROPIC_AUTH_TOKEN"] = json!("");
+        let said = |path: &Path| path.display().to_string().replace('\\', "/");
+        settings["apiKeyHelper"] = json!(format!(
+            "\"{}\" --model-pass \"{}\"",
+            said(&self.program),
+            said(&kept)
+        ));
+        Ok(())
+    }
 }
 
 /// The proxy of one app.
@@ -219,6 +250,11 @@ impl ModelProxy {
     /// How `holder` (a terminal's node, a chat's kit), which runs `agent`, reaches models: none while the proxy is off. An
     /// error, in words for the person: it is on, and this agent must not start.
     pub fn grant(&self, holder: &str, agent: Agent) -> Result<Option<Grant>, String> {
+        self.give(holder, agent, false)
+    }
+
+    /// `of_chats`: the pass is a kit's, which only its open chats use (`chat_opened`).
+    fn give(&self, holder: &str, agent: Agent, of_chats: bool) -> Result<Option<Grant>, String> {
         let held = lock(&self.held);
         // A shell and a command are the person's own; Ollama's models are on this PC.
         if !held.on || matches!(agent, Agent::Shell | Agent::Custom | Agent::Ollama) {
@@ -237,7 +273,7 @@ impl ModelProxy {
         }
         let mut passes = lock(&self.shared.passes);
         let pass = (passes.iter())
-            .find(|(_, whose)| *whose == holder)
+            .find(|(_, whose)| whose.holder == holder)
             .map(|(pass, _)| pass.clone())
             .unwrap_or_else(|| {
                 let pass = format!(
@@ -245,7 +281,8 @@ impl ModelProxy {
                     uuid::Uuid::new_v4().simple(),
                     uuid::Uuid::new_v4().simple()
                 );
-                passes.insert(pass.clone(), holder.to_string());
+                let holder = holder.to_string();
+                passes.insert(pass.clone(), Whose { holder, of_chats });
                 pass
             });
         Ok(Some(Grant {
@@ -254,17 +291,32 @@ impl ModelProxy {
         }))
     }
 
-    /// What a chat's kit, or the engine itself, is started with: as `grant`, but where the kit was made for the proxy and it
+    /// What the engine's own calls (a chat's title) are started with: they are no chat's.
+    pub fn for_engine(&self, holder: &str) -> Result<Option<Grant>, String> {
+        self.grant(holder, Agent::Claude)
+    }
+
+    /// What a chat's kit is started with: as `grant`, but where the kit was made for the proxy and it
     /// is off now, an address where nobody answers. Its chat is moved to another kit before its next turn; were it not, it
     /// would fail there, not go on with the person's account.
     pub fn for_chats(&self, holder: &str, made_for_it: bool) -> Result<Option<Grant>, String> {
-        let given = self.grant(holder, Agent::Claude)?;
+        let given = self.give(holder, Agent::Claude, true)?;
         Ok(given.or_else(|| made_for_it.then(Grant::nowhere)))
     }
 
     /// `holder` ended: its pass is worth nothing from now on.
     pub fn revoke(&self, holder: &str) {
-        lock(&self.shared.passes).retain(|_, whose| whose != holder);
+        lock(&self.shared.passes).retain(|_, whose| whose.holder != holder);
+    }
+
+    /// `node` shows the chat `chat` from now on: its calls go through.
+    pub fn chat_opened(&self, node: &str, chat: &str) {
+        lock(&self.shared.chats).insert(chat.to_string(), node.to_string());
+    }
+
+    /// `node` shows no chat any more: what still runs of the one it showed calls no model.
+    pub fn chat_ended(&self, node: &str) {
+        lock(&self.shared.chats).retain(|_, of| of != node);
     }
 
     /// Calls the proxy once each way it is said to speak, with the key; says how each went.

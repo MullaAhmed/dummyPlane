@@ -19,7 +19,7 @@ use crate::agents::extensions::{self, Places};
 use crate::agents::guard_addon;
 use crate::agents::heard_calls::{self, Missed as MissedCalls, Step};
 use crate::agents::mode_gate::Held;
-use crate::agents::model_proxy::{Grant, ModelProxy};
+use crate::agents::model_proxy::{ChatWay, Grant, ModelProxy};
 use crate::agents::{presets, prompts};
 use crate::commands::agents::{self, AgentState};
 use crate::db::Db;
@@ -188,7 +188,12 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
     });
     let proxy = (app.state::<ModelProxy>())
         .for_chats(&spec.id(), spec.proxied)
-        .map_err(chat_kit::refused)?;
+        .map_err(chat_kit::refused)?
+        .map(|grant| {
+            let apart = places.as_ref().map(Places::no_proxy).unwrap_or_default();
+            chat_way(grant, apart)
+        })
+        .transpose()?;
     Ok(Composed {
         proxy,
         prompt: told(app, spec, added.rules.as_deref(), &hold),
@@ -238,7 +243,30 @@ fn kit_in(
 }
 
 /// Whose pass the engine's own calls carry.
-pub const ENGINE_HOLDER: &str = "engine";
+const ENGINE_HOLDER: &str = "engine";
+
+/// How the engine's own calls reach models. While the proxy is on and cannot be used, they go nowhere: they must not hold
+/// the engine, and the page says why.
+pub fn engine_way(app: &AppHandle) -> Result<Option<ChatWay>, String> {
+    (app.state::<ModelProxy>().for_engine(ENGINE_HOLDER))
+        .unwrap_or_else(|_| Some(Grant::nowhere()))
+        .map(|grant| chat_way(grant, Vec::new()))
+        .transpose()
+}
+
+fn chat_way(grant: Grant, apart: Vec<String>) -> Result<ChatWay, String> {
+    let program = bridge_next_to(&own_exe()?);
+    Ok(ChatWay {
+        grant,
+        apart,
+        program,
+    })
+}
+
+fn own_exe() -> Result<PathBuf, String> {
+    std::env::current_exe()
+        .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))
+}
 
 /// Where the engine's chats ask the guard, this run.
 pub fn guard_url(app: &AppHandle) -> Result<String, String> {
@@ -253,8 +281,7 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         .try_state::<AgentState>()
         .and_then(|state| Some((state.mcp_url()?, state.chat_guard_url()?)))
         .ok_or("engine-failed: dummyPlane's tool server is not running")?;
-    let app_exe = std::env::current_exe()
-        .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
+    let app_exe = own_exe()?;
     let exe_override = crate::agents::engine_fetch::pointed_at(
         std::env::var_os(EXE_VARIABLE),
         cfg!(debug_assertions),
@@ -276,10 +303,7 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         mcp_url,
         guard_url,
         default_prompt: told(app, &KitSpec::default(), None, &Hold::default()),
-        // One that cannot be used must not hold the engine: its calls fail then, and the page says why.
-        proxy: (app.state::<ModelProxy>())
-            .for_chats(ENGINE_HOLDER, false)
-            .unwrap_or_else(|_| Some(Grant::nowhere())),
+        proxy: engine_way(app)?,
         bridge_exe: bridge_next_to(&app_exe),
     })
 }
@@ -553,12 +577,14 @@ pub async fn engine_prefetch(app: AppHandle) -> Result<Ahead, String> {
 /// From now on, a tool call of the chat `thread_id` acts as `node_id`, and its commands are judged against `folder`.
 #[tauri::command]
 pub fn engine_bind_chat(
+    proxy: State<'_, ModelProxy>,
     engine: State<'_, EngineState>,
     node_id: String,
     thread_id: String,
     folder: String,
 ) {
     engine.bind_chat(&node_id, &thread_id, &folder);
+    proxy.chat_opened(&node_id, &thread_id);
 }
 
 /// Holds the calls of the chat `thread_id` to a stricter mode until the engine is told of it; none lets them go.
@@ -569,8 +595,13 @@ pub fn engine_hold_chat(engine: State<'_, EngineState>, thread_id: String, mode:
 
 /// The node shows no chat any more.
 #[tauri::command]
-pub fn engine_unbind_chat(engine: State<'_, EngineState>, node_id: String) {
+pub fn engine_unbind_chat(
+    proxy: State<'_, ModelProxy>,
+    engine: State<'_, EngineState>,
+    node_id: String,
+) {
     engine.unbind_chat(&node_id);
+    proxy.chat_ended(&node_id);
 }
 
 #[cfg(test)]

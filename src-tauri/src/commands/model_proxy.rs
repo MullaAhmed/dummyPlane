@@ -7,9 +7,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::agents::extensions::Places;
-use crate::agents::model_proxy::{self, Grant, ModelProxy, Speaks, Tried};
+use crate::agents::model_proxy::{self, ModelProxy, Speaks, Tried};
 use crate::agents::{codex_profile, engine};
-use crate::commands::engine::{ENGINE_HOLDER, guard_url};
+use crate::commands::engine::{engine_way, guard_url};
 use crate::pty::shell::Agent;
 
 /// The tools a person starts as agents of dummyPlane, in the catalog's order. Ollama runs its own models here.
@@ -53,14 +53,12 @@ fn told(proxy: &ModelProxy) -> Told {
 
 /// Has the engine's own calls follow what was changed, from its next one on. Chats follow at their next turn.
 fn follow(app: &AppHandle) {
-    let proxy = (app.state::<ModelProxy>().for_chats(ENGINE_HOLDER, false))
-        .unwrap_or_else(|_| Some(Grant::nowhere()));
     let done = app
         .path()
         .app_data_dir()
         .map_err(|err| err.to_string())
         .and_then(|data| {
-            engine::follow_proxy(&data, &guard_url(app)?, proxy.as_ref())
+            engine::follow_proxy(&data, &guard_url(app)?, engine_way(app)?.as_ref())
                 .map_err(|err| err.to_string())
         });
     if let Err(err) = done {

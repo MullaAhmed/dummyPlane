@@ -22,6 +22,8 @@ const CONNECTION_LIMIT: usize = 256;
 const UNKNOWN_LIMIT: usize = 64;
 /// How long a connection may take to say who it is.
 const HEAD_TIME: Duration = Duration::from_secs(10);
+/// How long a chat nobody opened yet is waited for.
+const CHAT_WAIT: Duration = Duration::from_secs(3);
 /// How often an agent that waits for its answer is looked at: one that left has its call dropped.
 const LOOK: Duration = Duration::from_millis(250);
 /// How long an agent known by its pass may take to send its request, or to read the answer.
@@ -44,7 +46,33 @@ pub struct Shared {
     /// None while the proxy is off.
     pub setup: Mutex<Option<Arc<Setup>>>,
     /// Pass → whose it is.
-    pub passes: Mutex<HashMap<String, String>>,
+    pub passes: Mutex<HashMap<String, Whose>>,
+    /// The open chats: thread → its node.
+    pub chats: Mutex<HashMap<String, String>>,
+}
+
+/// Whose a pass is.
+#[derive(Clone)]
+pub struct Whose {
+    pub holder: String,
+    /// It is a kit's, whose chats share its settings: each says which one it is after the pass (`.` and its id).
+    pub of_chats: bool,
+}
+
+impl Shared {
+    /// Whether `chat` is open, a moment waited for: a chat's first call may come before the app has said that it is.
+    fn is_open(&self, chat: &str) -> bool {
+        let until = Instant::now() + CHAT_WAIT;
+        loop {
+            if lock(&self.chats).contains_key(chat) {
+                return true;
+            }
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
 }
 
 /// Starts the forwarder; answers its port. It runs as long as the app does: off, it refuses in words.
@@ -240,8 +268,10 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
             "not for a web page",
         );
     }
-    let known = pass_of(&head).is_some_and(|pass| lock(&shared.passes).contains_key(pass));
-    if !known {
+    let said = pass_of(&head).unwrap_or_default();
+    let (pass, chat) = said.split_once('.').unwrap_or((said, ""));
+    let whose = lock(&shared.passes).get(pass).cloned();
+    let Some(whose) = whose else {
         // 400 and not 401: a tool answers 401 by asking the person to sign in, which would put it on their own account.
         return refuse(
             &mut conn,
@@ -249,7 +279,7 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
             "invalid_request_error",
             "dummyPlane's model proxy does not know this agent. Restart it in dummyPlane.",
         );
-    }
+    };
     if !seat.known() {
         return refuse(
             &mut conn,
@@ -260,6 +290,14 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
     }
     conn.set_read_timeout(Some(PATIENCE))?;
     conn.set_write_timeout(Some(PATIENCE))?;
+    if whose.of_chats && !shared.is_open(chat) {
+        return refuse(
+            &mut conn,
+            "400 Bad Request",
+            "invalid_request_error",
+            "This chat is closed in dummyPlane, so its calls no longer go through the model proxy.",
+        );
+    }
     let setup = lock(&shared.setup).clone();
     let Some(setup) = setup else {
         return refuse(

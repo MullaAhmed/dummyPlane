@@ -7,6 +7,9 @@
 //! is written for it. A request dummyPlane does not answer gets a JSON-RPC error instead, so the chat never waits for
 //! nothing. Standard library only: a program this small starts at once, once per chat.
 //!
+//! `--model-pass <file>`: another errand, for a chat's Claude (`apiKeyHelper`), which has no other way to be given its pass
+//! for the model proxy off the command line: writes the file's text, a dot and the chat's id, and ends.
+//!
 //! Environment: `DUMMYPLANE_MCP_URL` (`http://127.0.0.1:<port>/mcp`), `DUMMYPLANE_MCP_KEY` (the engine key, sent as a
 //! bearer token), `T3CODE_THREAD_ID` (sent as `X-dummyPlane-Chat`).
 
@@ -41,6 +44,17 @@ struct Response {
 }
 
 fn main() {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|errand| errand == "--model-pass") {
+        let kept = args.next().map(std::fs::read_to_string);
+        let Some(Ok(kept)) = kept else {
+            eprintln!("dummyPlane's pass for the model proxy could not be read");
+            std::process::exit(1);
+        };
+        let chat = std::env::var("T3CODE_THREAD_ID").unwrap_or_default();
+        println!("{}", model_pass(&kept, &chat));
+        return;
+    }
     let config = std::sync::Arc::new(Config {
         target: std::env::var("DUMMYPLANE_MCP_URL")
             .map_err(|_| "DUMMYPLANE_MCP_URL is not set".to_string())
@@ -71,6 +85,14 @@ fn main() {
     }
     for thread in open {
         let _ = thread.join();
+    }
+}
+
+/// The pass as the forwarder reads it: a call that is no chat's says none.
+fn model_pass(kept: &str, chat: &str) -> String {
+    match chat {
+        "" => kept.trim().to_string(),
+        chat => format!("{}.{chat}", kept.trim()),
     }
 }
 
@@ -423,6 +445,12 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
+
+    #[test]
+    fn a_pass_says_which_chat_it_is_used_by() {
+        assert_eq!(model_pass("dp-pass-1\n", "thread-1"), "dp-pass-1.thread-1");
+        assert_eq!(model_pass("dp-pass-1", ""), "dp-pass-1");
+    }
 
     fn done(raw: &[u8], closed: bool) -> Response {
         match parse_response(raw, closed) {
