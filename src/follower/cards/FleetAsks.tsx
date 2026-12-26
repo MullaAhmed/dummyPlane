@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { missionMessages } from "@/mission/messages";
 import { NEW_AGENT, type LandRequest, type Mission, type SubTask } from "@/mission/mission";
-import { act } from "../acts";
+import { act, notDone, useActOn } from "../acts";
 import { planMark } from "../actWire";
 import { followerMessages } from "../messages";
 
@@ -45,6 +45,9 @@ export function PlanFacts({ mission }: { mission: Mission }) {
 export function FleetAsks({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
   const [under, setUnder] = useState(false);
+  const last = useActOn(nodeId);
+  // The line under this says it already, when it was asked from here.
+  const said = last?.act === "goAhead" && notDone(last) !== null;
   const starting = mission.state === "lancement" || under;
   const start = () => {
     setUnder(true);
@@ -53,7 +56,7 @@ export function FleetAsks({ nodeId, mission }: { nodeId: string; mission: Missio
   if (mission.state === "plan" || mission.state === "lancement")
     return (
       <div className="flex shrink-0 flex-col gap-2 border-t border-dp-line px-3 py-2">
-        {mission.error && <p className="max-h-20 overflow-y-auto text-xs break-words text-dp-text">{`${t.launchFailed.title}: ${mission.error}`}</p>}
+        {mission.error && !said && <p className="max-h-20 overflow-y-auto text-xs break-words text-dp-text">{`${t.launchFailed.title}: ${mission.error}`}</p>}
         <Button size="sm" disabled={starting} onClick={start} className="self-end">
           {starting ? t.launching : t.launch}
         </Button>

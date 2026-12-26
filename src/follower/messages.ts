@@ -55,6 +55,7 @@ export const followerMessages = defineMessages({
   act: {
     away: "The PC cannot be reached: nothing was done",
     lost: "It did not reach the PC: nothing was done",
+    unread: "The PC could not read what was asked: nothing was done. Reload this page and try again.",
     unknown: "dummyPlane started again meanwhile. Look whether it was done before you try again.",
     cut: "The connection was cut. This page asks what became of it once the PC is back.",
     waiting: "A question about it is open on the PC: someone there answers it first",

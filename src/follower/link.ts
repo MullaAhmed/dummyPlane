@@ -1,5 +1,6 @@
 import { createStore } from "zustand";
 import { WIRE_VERSION, type AppFrame, type PageFrame, type Right } from "@/host/wire";
+import { followerMessages } from "./messages";
 
 /*
  * The page's one connection to the PC, and its coming back after a cut, as T3 Code's client does: after 250 ms, then from
@@ -117,7 +118,7 @@ export function createLink({ open, standing: ask = standing }: LinkDeps) {
         for (const listener of docs) listener(message.body);
         return;
       case "acted":
-        for (const listener of refusals) listener(message.id, message.error.message);
+        for (const listener of refusals) listener(message.id, message.error.kind === "arguments" ? followerMessages.act.unread : message.error.message);
         return;
     }
   }

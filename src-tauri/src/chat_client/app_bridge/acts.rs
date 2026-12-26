@@ -14,7 +14,9 @@ use super::CallError;
 
 /// The ids asked about at once at most: more than a page has under way.
 const IDS_MOST: usize = 100;
-const NAME_LONGEST: usize = 300;
+/// A request's id is long: the engine makes it of its turn's, of its run's, each written into the next (317 bytes for a
+/// chat's second turn).
+const NAME_LONGEST: usize = 4096;
 
 /// The id of a node, a thread or a request: the window looks it up, and does nothing with one it does not find.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -269,6 +271,17 @@ mod tests {
         }
         assert_eq!(ask("became", json!({ "ids": ["../x"] })), "arguments");
         assert_eq!(ask("became", json!({ "ids": vec![ID; 101] })), "arguments");
+    }
+
+    #[test]
+    fn a_request_is_named_as_the_engine_names_it() {
+        let id = format!(
+            "runtime-request:provider:claudeAgent:provider-turn:provider-turn%3A{}:native-request:toolu_1:{ID}",
+            "turn%253Arun-attempt%253Arun%25253Athread%25253A".repeat(20)
+        );
+        let args = |id: &str| json!({ "nodeId": "n", "threadId": "t", "requestId": id, "decision": "accept" });
+        assert!(judge("approve", args(&id), &|_| true).is_ok());
+        assert!(judge("approve", args(&"x".repeat(5000)), &|_| true).is_err());
     }
 
     #[test]
