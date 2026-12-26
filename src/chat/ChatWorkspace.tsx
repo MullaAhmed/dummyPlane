@@ -14,8 +14,8 @@ import { DOT_OF_TONE } from "@/nodes/terminal/StatusDot";
 import { useWorktree, workplaceOf } from "@/nodes/terminal/worktree";
 import type { TerminalPayload } from "@/nodes/types";
 import { IconButton } from "@/shell/buttons";
-import { useLaneOccupied, useWindowWidth } from "@/shell/lane";
-import { FLOAT_INSET, LANE_TOP, LANE_WIDTH, workArea } from "@/shell/layout";
+import { useWindowWidth } from "@/shell/lane";
+import { DOCK_RIGHT } from "@/shell/layout";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { BesideButtons, ChatBeside, useOpenPane } from "./beside/ChatBeside";
 import { ChatView } from "./ChatView";
@@ -50,14 +50,13 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
   /** The agent on screen, for the keyboard's rule below, which is set once. */
   const shownRef = useRef(nodeId);
   shownRef.current = nodeId;
-  const place = workArea(useLaneOccupied());
   const wanted = useChatView((s) => s.list);
   // With something open beside the conversation, the list steps aside where the chat would be left too narrow for both
   // (`ChatView`'s @3xl): it shows again when there is room, or when it is asked for.
   const width = useWindowWidth();
-  const listRoom = (useSplitSize(LIST_SPLIT) ?? LANE_WIDTH) + FLOAT_INSET;
+  const listRoom = useSplitSize(LIST_SPLIT) ?? LIST_WIDTH;
   const pane = useOpenPane();
-  const squeezed = pane !== null && width - place.right - FLOAT_INSET - listRoom < ROOM_FOR_BOTH;
+  const squeezed = pane !== null && width - DOCK_RIGHT - listRoom < ROOM_FOR_BOTH;
   const [forced, setForced] = useState(false);
   useEffect(() => {
     if (!squeezed) setForced(false);
@@ -88,10 +87,11 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
   // At the list itself while it shows; at the same edge, the start of the chat's head, once it is hidden.
   const toggle = <ListToggle listed={listed} toggle={toggleList} />;
   const menu = listed ? null : toggle;
-  const side = useSide(width - place.right - FLOAT_INSET - (listed ? listRoom : 0), pane ? ROOM_FOR_BOTH : ROOM_FOR_CHAT);
+  const side = useSide(width - DOCK_RIGHT - (listed ? listRoom : 0), pane ? ROOM_FOR_BOTH : ROOM_FOR_CHAT);
   const bar = <SideBar nodeId={nodeId} side={side} />;
   return (
-    <div className="absolute inset-0 z-20 flex" style={{ gap: FLOAT_INSET, paddingTop: LANE_TOP, paddingBottom: FLOAT_INSET, paddingLeft: FLOAT_INSET, paddingRight: place.right }}>
+    // The columns of the docked frame (ProjectView, `[data-chat-frame]`): edge to edge, parted by hairlines.
+    <div className="flex h-full w-full min-w-0">
       {listed && <ListColumn head={toggle} openId={threadOfPayload(payload) ?? (nodeId !== null && listedTerminal(payload) ? terminalRowId(nodeId) : null)} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {nodeId !== null && payload?.chatAside ? (
@@ -109,8 +109,10 @@ export function ChatWorkspace({ nodeId }: { nodeId: string | null }) {
   );
 }
 
-/** The list's width is the person's to set, kept under this name; it starts at the lane's. */
-const LIST_SPLIT = "chat-list";
+/** The list's width is the person's to set, kept under this name. */
+export const LIST_SPLIT = "chat-list";
+/** What it starts at: a side list's width. */
+export const LIST_WIDTH = 256;
 /** The least a list keeps. */
 const LIST_MIN = 224;
 
@@ -122,14 +124,14 @@ function listMost(row: HTMLElement | null | undefined): number {
   if (!row) return LIST_MIN;
   const style = getComputedStyle(row);
   const inner = row.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-  return Math.max(LIST_MIN, Math.floor(inner - FLOAT_INSET - ROOM_FOR_BOTH));
+  return Math.max(LIST_MIN, Math.floor(inner - ROOM_FOR_BOTH));
 }
 /** The chat's width under which the conversation gives way to what stands beside it (`ChatView`, `@3xl/view`: 48rem). */
 const ROOM_FOR_BOTH = 768;
 /** And alone, beside the panel of what stands around its agent (`./side`). */
 const ROOM_FOR_CHAT = 520;
 
-function ListToggle({ listed, toggle }: { listed: boolean; toggle: () => void }) {
+export function ListToggle({ listed, toggle }: { listed: boolean; toggle: () => void }) {
   const t = useMessages(chatListMessages);
   return (
     <IconButton data-list-toggle="" label={listed ? t.hide : t.show} hint={`${listed ? t.hide : t.show} · Ctrl+B`} aria-pressed={listed} onClick={toggle}>
@@ -139,22 +141,22 @@ function ListToggle({ listed, toggle }: { listed: boolean; toggle: () => void })
 }
 
 /** The list, at the left of the chat: the right lane stays the Agents panel's (`@/shell/lane`). */
-function ListColumn({ openId, head }: { openId: string | null; head: ReactNode }) {
+export function ListColumn({ openId, head, foot }: { openId: string | null; head: ReactNode; foot?: ReactNode }) {
   const t = useMessages(chatMessages).view;
   const { shown, actions } = useChatList(openId);
   const column = useRef<HTMLDivElement>(null);
   const width = useSplitSize(LIST_SPLIT);
   // Its right edge, in the gap between it and the chat, is dragged to widen or narrow it.
   return (
-    <div ref={column} style={width === null ? undefined : { width }} className={`relative flex max-w-[50%] shrink-0 flex-col ${width === null ? "w-84" : ""}`}>
-      <ChatList shown={shown} actions={actions} head={head} />
+    <div ref={column} style={width === null ? undefined : { width }} className={`relative flex max-w-[50%] shrink-0 flex-col ${width === null ? "w-64" : ""}`}>
+      <ChatList shown={shown} actions={actions} head={head} foot={foot} />
       <SplitHandle
         splitKey={LIST_SPLIT}
         axis="x"
         grow={1}
         label={t.resizeList}
-        measure={() => ({ size: column.current?.getBoundingClientRect().width ?? LANE_WIDTH, min: LIST_MIN, max: listMost(column.current?.parentElement) })}
-        className="-right-3"
+        measure={() => ({ size: column.current?.getBoundingClientRect().width ?? LIST_WIDTH, min: LIST_MIN, max: listMost(column.current?.parentElement) })}
+        className="-right-1.5 z-10"
       />
     </div>
   );
@@ -164,7 +166,7 @@ function ListColumn({ openId, head }: { openId: string | null; head: ReactNode }
 function NoChat({ menu, bar }: { menu: ReactNode; bar: ReactNode }) {
   const t = useMessages(chatListMessages);
   return (
-    <section data-chat-view="" aria-label={t.title} className="dp-glass-strong dp-page flex h-full flex-col rounded-xl">
+    <section data-chat-view="" aria-label={t.title} className="flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center px-2">{menu}</header>
       {bar}
       <UnlessDamaged>

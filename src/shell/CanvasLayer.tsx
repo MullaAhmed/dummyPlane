@@ -29,7 +29,7 @@ export function CanvasLayer({ chatOpen, fallback }: Props) {
     <ErrorBoundary key={canvasId} scope="canvas" fallback={fallback}>
       <div inert={covered} className={cn("absolute inset-0", covered && "[content-visibility:hidden]")}>
         {/* Unseen under the chat view, which is glass and narrower than the window; still there for what goes to an agent. */}
-        <div inert={chatOpen && framed} className={cn("absolute inset-0", chatOpen && (framed ? "[content-visibility:hidden]" : "opacity-0"))}>
+        <div data-canvas-under="" inert={chatOpen && framed} className={cn("absolute inset-0", chatOpen && (framed ? "opacity-0 [content-visibility:hidden]" : "opacity-0"))}>
           {/* For the rest of the app it stays the canvas on screen there. */}
           <Canvas workspaceId={canvasId} covered={covered} />
         </div>

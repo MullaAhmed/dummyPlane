@@ -9,12 +9,13 @@ vi.mock("@/engine/clientGate", () => ({ answerClientGate: () => new Promise(() =
 const connected = vi.hoisted(() => vi.fn((): Promise<{ url?: string }> => new Promise(() => undefined)));
 vi.mock("@/engine/sessions", () => ({ connected }));
 vi.mock("@/ipc/chatClient", () => ({ chatClientOpen: () => new Promise(() => undefined) }));
-vi.mock("./bridge", async () => ({ pageThreadStore: (await import("zustand")).createStore(() => ({ threadId: undefined })), nodeOnPage: () => null, connectClient: () => () => undefined, pathOfThread: () => "/e/t", tellClient: () => undefined }));
+vi.mock("./bridge", async () => ({ clientTiedStore: (await import("zustand")).createStore(() => ({ tied: false })), onAroundPress: () => () => undefined, pageThreadStore: (await import("zustand")).createStore(() => ({ threadId: undefined })), nodeOnPage: () => null, connectClient: () => () => undefined, pathOfThread: () => "/e/t", tellClient: () => undefined }));
 vi.mock("../Damaged", () => ({ UnlessDamaged: ({ children }: { children: unknown }) => children }));
 vi.mock("./FramedBrowser", () => ({ FramedBrowser: () => <div data-framed-browser="" /> }));
 vi.mock("../terminal/ChatDock", () => ({ ChatDock: () => <section data-chat-dock="" /> }));
 
 const { ChatClientWorkspace, chatClientStore } = await import("./ChatClientWorkspace");
+const { clientTiedStore } = await import("./bridge");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -28,6 +29,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clientTiedStore.setState({ tied: false });
   act(() => root.unmount());
   host.remove();
 });
@@ -39,10 +41,25 @@ it("marks the pane once the page has drawn, so its unseen blur is dropped", () =
   // Loading, the pane is seen around the page's empty frame: its glass stays.
   expect(pane.hasAttribute("data-page-shown")).toBe(false);
   act(() => void frame.dispatchEvent(new Event("load")));
+  // Loaded, the page still draws T3's own start: the frame's ground stands over it until its screen is drawn.
+  expect(pane.hasAttribute("data-page-shown")).toBe(false);
+  expect(frame.className).toContain("opacity-0");
+  expect(host.querySelector("[role=status]")).not.toBeNull();
+  act(() => clientTiedStore.setState({ tied: true }));
   expect(pane.hasAttribute("data-page-shown")).toBe(true);
+  expect(frame.className).not.toContain("opacity-0");
+  expect(host.querySelector("[role=status]")).toBeNull();
+});
+
+it("draws no bar of its own over the page: T3's header carries the app's controls", () => {
+  act(() => root.render(<ChatClientWorkspace nodeId={null} />));
+  const pane = host.querySelector<HTMLElement>("[data-chat-client]")!;
+  expect(host.querySelector("[data-chat-side-bar]")).toBeNull();
+  expect(pane.firstElementChild!.hasAttribute("data-client-frame")).toBe(true);
 });
 
 it("lays the app's own browser in the frame's own box, which the bar over the page is no part of", () => {
+  act(() => clientTiedStore.setState({ tied: true }));
   act(() => root.render(<ChatClientWorkspace nodeId={null} />));
   const box = host.querySelector<HTMLElement>("[data-client-frame]")!;
   // Placed by the frame's coordinates: one more thing in the box, or the box not positioned, would move it off its slot.
@@ -83,6 +100,6 @@ it("starts the engine again on Try again, once the failed start is over, and say
 });
 
 it("drops the pane's blur only behind a drawn page, and never while the dock stands on it", () => {
-  const rule = /:root\[data-palette\] \[data-chat-client\]\[data-page-shown\]:has\(> \[data-client-frame\]\):not\(:has\(> \[data-chat-dock\]\)\) \{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;\s*\}/;
+  const rule = /:root\[data-palette\] \[data-chat-frame\]:has\(\[data-chat-client\]\[data-page-shown\] > \[data-client-frame\]\):not\(:has\(\[data-chat-dock\]\)\) \{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;\s*\}/;
   expect(readSource("index.css")).toMatch(rule);
 });

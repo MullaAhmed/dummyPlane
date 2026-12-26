@@ -152,7 +152,7 @@ describe("the chat view over the canvas", () => {
 
   it("puts its list aside while a pane beside the chat would leave no room for the conversation, unless it is asked for", async () => {
     const width = window.innerWidth;
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1100 });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
     try {
       await act(async () => openChatView("quill"));
       await act(async () => window.dispatchEvent(new Event("resize")));

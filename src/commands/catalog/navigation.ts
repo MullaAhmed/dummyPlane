@@ -5,7 +5,7 @@ import { framesFromScene, hiddenNodeIds } from "@/canvas/groups";
 import { stepTerminal, terminalOrder } from "@/canvas/terminalOrder";
 import { fitScene, zoomTo } from "@/canvas/viewActions";
 import { agentsPanelStore, setAgentsPanel } from "@/agents/agentsPanelState";
-import { gitWindowStore, openGitWindow } from "@/git/gitWindowStore";
+import { canOpenGitWindow, openGitWindow } from "@/git/gitWindowStore";
 import { currentWaitingAgents } from "@/agents/waitingAgents";
 import { focusCommandBar } from "@/shell/commandBarFocus";
 import { projectsStore } from "@/store/projects";
@@ -74,11 +74,11 @@ export const NAVIGATION: readonly Command[] = [
       if (projectId) void startHarnessReview(projectId);
     },
   }),
-  // The branch chip's window, from the keyboard: offered where the chip is, in a repository.
+  // The branch chip's window, from the keyboard: offered where the chip is, in a repository. On the Code page, its Changes.
   command("git.window", {
     section: nav,
     shortcut: "Ctrl+Shift+B",
-    available: (ctx) => ctx.project && gitWindowStore.getState().repo !== null,
+    available: (ctx) => canOpenGitWindow(ctx.project),
     run: () => openGitWindow(),
   }),
   command("project.home", { section: nav, available: inProject, run: () => projectsStore.getState().goHome() }),

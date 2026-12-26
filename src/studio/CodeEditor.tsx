@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { autocompletion, closeBrackets, closeBracketsKeymap, closeCompletion, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting } from "@codemirror/language";
-import { closeSearchPanel, highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { closeSearchPanel, highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, StateEffect, StateField, Transaction, type Extension } from "@codemirror/state";
 import {
   Decoration,
@@ -122,7 +122,17 @@ function themeFor(palette: ThemeChoice): Extension {
         // The scale's radii, like the Input, the Button and the menus. `--radius-md` is not emitted unless a class uses it as a var: its value is the fallback.
         ".cm-textfield": { backgroundColor: "var(--dp-field)", border: "1px solid var(--dp-field-edge)", borderRadius: "var(--radius-md, 8px)" },
         ".cm-textfield:hover": { borderColor: "var(--dp-field-edge-hover)" },
-        ".cm-button": { backgroundImage: "none", backgroundColor: "var(--dp-field)", border: "1px solid var(--dp-line)", borderRadius: "var(--radius-md, 8px)" },
+        ".cm-button": { backgroundImage: "none", backgroundColor: "transparent", border: "1px solid var(--dp-field-edge)", borderRadius: "var(--radius-md, 8px)" },
+        ".cm-button:hover": { backgroundColor: "var(--dp-hover)", "--dp-text-3": "var(--dp-text-2)" },
+        // Find and replace: the app's own field and button sizes, in the app's font, under the file's tab.
+        ".cm-panel.cm-search": { padding: "6px 36px 6px 12px", fontFamily: "var(--font-sans, sans-serif)", fontSize: "13px" },
+        ".cm-panel.cm-search input.cm-textfield": { height: "28px", verticalAlign: "middle", padding: "0 8px", margin: "3px 6px 3px 0", fontSize: "13px", width: "220px" },
+        ".cm-panel.cm-search .cm-button": { height: "28px", verticalAlign: "middle", padding: "0 10px", margin: "3px 6px 3px 0", fontSize: "13px" },
+        ".cm-panel.cm-search label": { display: "inline-flex", alignItems: "center", height: "28px", verticalAlign: "middle", gap: "6px", margin: "3px 10px 3px 4px", fontSize: "12px", color: "var(--dp-text-2)" },
+        ".cm-panel.cm-search input[type=checkbox]": { margin: 0, width: "14px", height: "14px", accentColor: "var(--dp-accent)" },
+        ".cm-panel.cm-search [name=close]": { top: "8px", right: "10px", width: "28px", height: "28px", fontSize: "18px", color: "var(--dp-text-2)", borderRadius: "var(--radius-md, 8px)" },
+        ".cm-panel.cm-search [name=close]:hover": { backgroundColor: "var(--dp-hover)", "--dp-text-3": "var(--dp-text-2)", color: "var(--dp-text)" },
+        ".cm-panel.cm-search :is(input, button):focus-visible": { outline: "2px solid color-mix(in srgb, var(--dp-accent) 70%, transparent)", outlineOffset: "0" },
         ".cm-tooltip": { backgroundColor: "var(--dp-surface)", border: "1px solid var(--dp-line)", borderRadius: "var(--radius-lg)" },
         ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--dp-accent-soft)", color: "var(--dp-text)" },
         ".cm-dp-flash": { backgroundColor: "var(--dp-accent-soft)" },
@@ -135,6 +145,9 @@ function themeFor(palette: ThemeChoice): Extension {
     syntaxHighlighting(syntaxStyleFor(palette)),
   ];
 }
+
+/** CodeMirror's find panel is in lower case: the app's words. */
+const FIND_WORDS = { next: "Next", previous: "Previous", all: "Select all", "match case": "Match case", regexp: "Regular expression", "by word": "Whole word", replace: "Replace", "replace all": "Replace all" };
 
 export interface CodeEditorHandle {
   /** Closes what Esc closes in the editor, if anything is open. */
@@ -193,6 +206,8 @@ export function CodeEditor({ path, text, revision, onChange, onSave, ref }: Code
           rectangularSelection(),
           highlightActiveLine(),
           highlightSelectionMatches(),
+          search({ top: true }),
+          EditorState.phrases.of(FIND_WORDS),
           keymap.of([
             {
               key: "Mod-s",

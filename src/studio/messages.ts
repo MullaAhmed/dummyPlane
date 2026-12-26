@@ -6,8 +6,16 @@ const fileOf = (path: string) => (path.length > 32 ? (path.split("/").pop() ?? p
 export const studioMessages = defineMessages({
   open: "Code Studio",
   title: (name: string) => `Code Studio · ${name}`,
-  // The files panel: its toggle's name (pressed or not) and the tree's.
+  // The page's own title, in its head.
+  page: "Code",
+  // The page's first tab, and the tree's name.
   files: "Files",
+  // The tree's toggle (pressed or not), the edge of its column, and the way back to it from an empty page.
+  tree: "File tree",
+  resize: "Resize the column",
+  showTree: "Show the files",
+  findFile: "Find a file",
+  tryAgain: "Try again",
   refresh: "Refresh the tree",
   filterLabel: "Filter the files",
   filterPlaceholder: "Filter the files…",
@@ -19,7 +27,7 @@ export const studioMessages = defineMessages({
   // The project has more files than the tree can list: a file past the cut is in the project, not in the list or the filter.
   treeListCut: (count: number) => `Only the first ${count} entries are listed: the filter searches these only`,
   empty: "The repository is empty",
-  pickFile: "Pick a file in the tree",
+  pickFile: "No file open",
   readingFile: "Reading the file…",
   readFailed: (path: string) => `Could not open ${path}`,
   readNext: "Open it in another editor, or pick another file",
@@ -58,7 +66,7 @@ export const studioMessages = defineMessages({
     cancel: "Cancel",
   },
   preview: "Preview",
-  edit: "Code",
+  previewTitle: "Show it as it reads",
   insert: "Insert",
   insertTitle: "Insert this file on the last canvas shown",
   // The ＋ menu's Markdown: a file of the project, rendered on the canvas.

@@ -74,8 +74,8 @@ describe("the colours of T3's client", () => {
           return other ? token(other[1]!) : value;
         };
         const colours = clientColours(token);
-        // T3's sidebar and header stand on the ground of our own pages beside them in light; dark keeps its surface.
-        for (const role of ["sidebar", "toolbar", "chrome"]) expect(colours[`--app-theme-${role}`]).toBe(token(palette === "calm" ? "--dp-page-solid" : "--dp-surface"));
+        // T3's sidebar and header stand on the ground of the docked bar and rail round the page: one frame.
+        for (const role of ["sidebar", "toolbar", "chrome"]) expect(colours[`--app-theme-${role}`]).toBe(token("--dp-page-solid"));
         const role = (r: string) => colours[`--app-theme-${r}`];
         const canvas = solid(role("canvas")!, "#000000");
         // Every role T3 has is given, so none keeps T3's own theme.

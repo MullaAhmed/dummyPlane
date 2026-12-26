@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { Archive, ChevronLeft, Ellipsis, FolderGit2, Layers, MessageSquarePlus, Plus, Search } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Ellipsis, FolderGit2, Layers, MessageSquarePlus, Plus, Search } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import type { MenuId } from "@/engine/manage/menu";
 import { keepListed, noSelection, rangeTo, toggle, type Selection } from "@/engine/manage/select";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { IconButton } from "@/shell/buttons";
 import { ChatListDialog } from "./ChatListDialogs";
 import { ChatMenuItems, SnoozeItems, type Asking, type MenuActions } from "./ChatListMenu";
@@ -20,6 +21,8 @@ interface ListProps {
   actions: ChatListActions;
   /** What the list's head begins with: the button that puts it away (`../ChatWorkspace.tsx`). */
   head?: ReactNode;
+  /** What its foot ends with, beside the archive: the ways to what the list does not hold (`../client`). */
+  foot?: ReactNode;
 }
 
 /**
@@ -35,7 +38,7 @@ export function ChatList(props: ListProps) {
   );
 }
 
-function List({ shown, actions, head }: ListProps) {
+function List({ shown, actions, head, foot }: ListProps) {
   const t = useMessages(chatListMessages);
   const { list, openId, found, archive } = shown;
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -111,7 +114,7 @@ function List({ shown, actions, head }: ListProps) {
   };
 
   return (
-    <aside aria-label={t.title} data-chat-list="" className="dp-glass-strong dp-page flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl">
+    <aside aria-label={t.title} data-chat-list="" className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-dp-line px-2">
         {head}
         {archive ? (
@@ -206,11 +209,12 @@ function List({ shown, actions, head }: ListProps) {
         <PickedBar ids={[...picked.ids]} shown={shown} clear={() => setChosen(noSelection)} {...menu} />
       ) : (
         !archive && (
-          <footer className="flex shrink-0 border-t border-dp-line p-1.5">
+          <footer className="flex shrink-0 items-center border-t border-dp-line p-1.5">
             <Button type="button" variant="ghost" size="sm" className="gap-2 px-2 font-normal text-dp-text-2 hover:text-dp-text" onClick={() => actions.showArchive(true)}>
               <Archive aria-hidden />
               {t.archive.open}
             </Button>
+            {foot && <span className="ml-auto flex shrink-0 items-center gap-0.5">{foot}</span>}
           </footer>
         )
       )}
@@ -219,14 +223,53 @@ function List({ shown, actions, head }: ListProps) {
   );
 }
 
-function Part({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+/** The sections put away until asked for: what is finished or asleep, counted on its heading. Kept over a start. */
+const FOLDS_KEY = "dp.chat.list.open";
+const FOLDED: readonly string[] = ["snoozed", "settled"];
+function keptOpen(): string[] {
+  try {
+    const read: unknown = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "[]");
+    return Array.isArray(read) ? read.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A part of the list under its heading. `fold`: its name where it is one that folds; it then opens by its heading. */
+function Part({ title, count, fold, children }: { title: string; count: number; fold?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(() => fold === undefined || keptOpen().includes(fold));
+  const flip = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem(FOLDS_KEY, JSON.stringify(open ? keptOpen().filter((id) => id !== fold) : [...keptOpen(), fold]));
+    } catch {
+      // No storage: it holds until the list is drawn anew.
+    }
+  };
+  const heading = (
+    <>
+      {title}
+      <span className="font-mono font-normal tabular-nums">{count}</span>
+    </>
+  );
   return (
-    <section className="pb-3">
-      <h3 className="flex items-baseline gap-2 px-2 pb-1 text-xs font-medium text-dp-text-2">
-        {title}
-        <span className="font-mono font-normal tabular-nums">{count}</span>
-      </h3>
-      {children}
+    <section data-list-part={fold} className={open ? "pb-3" : "pb-1"}>
+      {fold === undefined ? (
+        <h3 className="flex items-baseline gap-2 px-2 pb-1 text-xs font-medium text-dp-text-2">{heading}</h3>
+      ) : (
+        <h3>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={flip}
+            className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs font-medium text-dp-text-2 outline-none transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
+          >
+            {heading}
+            <ChevronRight aria-hidden className={cn("ml-auto size-3.5 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-90")} />
+          </button>
+        </h3>
+      )}
+      {open && children}
     </section>
   );
 }
@@ -234,7 +277,7 @@ function Part({ title, count, children }: { title: string; count: number; childr
 function Section({ section: { id, count, blocks }, row }: { section: ListedSection; row: (one: ListedRow, more?: { namesGroup?: boolean }) => ReactNode }) {
   const t = useMessages(chatListMessages);
   return (
-    <Part title={t.sections[id]} count={count}>
+    <Part title={t.sections[id]} count={count} fold={FOLDED.includes(id) ? id : undefined}>
       {id === "settled" && <p className="px-2 pb-1.5 text-xs leading-4 text-pretty text-dp-text-2">{t.settledHow}</p>}
       {blocks.map(({ group, rows }) =>
         group ? (

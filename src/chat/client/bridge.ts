@@ -44,6 +44,7 @@ import { screenTabId } from "@/store/screen";
 import { chatChanges } from "@/engine/manage/live";
 import { openThread } from "@/engine/openThread";
 import { cardsOfChats } from "../list/canvasChats";
+import { doingOf } from "../list/doing";
 import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
@@ -52,7 +53,7 @@ import { answerAsk, askOf, onAsks } from "./asks";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; sidebar?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -131,6 +132,8 @@ export function agentsMessage() {
     return [
       {
         threadId: payload.engine.threadId,
+        // What it is on, for its row in the page's list: a name alone says nothing of the work.
+        ...(doingOf(payload) ? { doing: doingOf(payload) } : {}),
         ...(guarded.length > 0 ? { guarded } : {}),
         // Its agents' marks, as the card draws them: two agents of one chat differ (`agentMarks`).
         ...(chat ? { marks: marksOf(chat.entries) } : {}),
@@ -247,6 +250,23 @@ export function nodeOnPage(threadId: string | null | undefined): string | null {
 
 let frame: { window: Window; origin: string } | null = null;
 
+/** How long the frame waits for the page to say its screen is drawn before it shows it all the same. */
+const DRAWN_LATEST = 4000;
+
+/** Whether the page is tied to the app and drawn: it has the app's colours and words, and is shown from then on. */
+export const clientTiedStore = createStore<{ tied: boolean }>()(() => ({ tied: false }));
+
+/** One of dummyPlane's own controls in the page's header was pressed (`./Around.tsx` says what they are). */
+export type AroundPress = "notes" | "steps" | "board" | "canvas" | "waiting";
+const AROUND: readonly AroundPress[] = ["notes", "steps", "board", "canvas", "waiting"];
+let aroundPressed: ((what: AroundPress) => void) | null = null;
+export function onAroundPress(heard: (what: AroundPress) => void): () => void {
+  aroundPressed = heard;
+  return () => {
+    if (aroundPressed === heard) aroundPressed = null;
+  };
+}
+
 /** Sends to the client, once its page is there. */
 export function tellClient(message: object) {
   frame?.window.postMessage(message, frame.origin);
@@ -282,6 +302,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     const { width, height } = iframe.getBoundingClientRect();
     return { frame: { width, height }, onScreen };
   });
+  let late: ReturnType<typeof setTimeout> | undefined;
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
@@ -292,6 +313,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     // Its sidebar hidden, or shown again: kept as well.
     const sidebar = readSidebar(message.sidebar);
     if (sidebar !== null) keepSidebar(sidebar);
+    const pressedAround = AROUND.find((what) => what === message.around);
+    if (pressedAround) aroundPressed?.(pressedAround);
     // A column of T3's the person resized: its width is kept here, for the next page (`./layout.ts`).
     if (message.layout && isWidthKey(message.layout.key) && readWidth(message.layout.width) !== null) {
       setSplit(splitKeyOf(message.layout.key), readWidth(message.layout.width));
@@ -307,7 +330,11 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(copyMessage());
       tellClient(agentsMessage());
       tellClient(browserMessage());
+      // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
+      late = setTimeout(() => clientTiedStore.setState({ tied: frame !== null }), DRAWN_LATEST);
     }
+    // T3's shell is in the page, in the app's colours: a frame later it is what the person sees.
+    if (message.drawn === true && frame) requestAnimationFrame(() => clientTiedStore.setState({ tied: frame !== null }));
     if (message.browser !== undefined) wishes.take(message.browser);
     if (typeof message.route === "string") {
       onScreen = threadOfPath(message.route, environmentId);
@@ -359,6 +386,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     window.removeEventListener("pointerup", onRelease, true);
     for (const off of unsubscribe) off();
     frame = null;
+    clearTimeout(late);
+    clientTiedStore.setState({ tied: false });
     wishes.stop();
     framedBrowserStore.setState({ wish: null });
     pageThreadStore.setState({ threadId: undefined });

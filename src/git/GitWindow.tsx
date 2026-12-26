@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { ChevronDown, GitBranch, RotateCw, Undo2, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { Check, ChevronDown, FileCode2, GitBranch, RotateCw, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
+import { SideColumn } from "@/components/SideColumn";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -60,35 +61,17 @@ export function GitWindow() {
   return path ? <GitDrawer key={path} path={path} /> : null;
 }
 
-function GitDrawer({ path }: { path: string }) {
+/**
+ * A folder's repository, read, committed and pushed: what the git window and the Code page (src/studio) both show.
+ * `root` holds the view, for the keyboard after a commit. While not `on` nothing is read; it is, each time it is on again.
+ */
+export function useRepository(path: string, root: RefObject<HTMLElement | null>, on = true) {
   const t = useMessages(gitMessages);
-  const [tab, setTab] = useState<"changes" | "history">("changes");
   const [repo, setRepo] = useState<RepoState | null>(null);
   const [error, setError] = useState<GitProblem | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [failure, setFailure] = useState<GitProblem | null>(null);
   const [pushing, setPushing] = useState(false);
-  // What opened it (the branch chip, or what had the keyboard before the palette or the shortcut): Escape and Close give the keyboard back to it.
-  const opener = useOpener();
-  const aside = useRef<HTMLElement>(null);
-  // A work window: the toasts keep off it (shell/toastLift.ts).
-  const asideRef = useKeepToastsOff(aside);
-  const place = useWorkWindowPlace();
-  const dismiss = useCallback(() => {
-    returnFocus(opener, aside.current) || returnFocus(document.querySelector<HTMLElement>("[data-git-chip]"), aside.current);
-    gitWindowStore.getState().close();
-  }, [opener]);
-
-  // Opened, it takes the keyboard once read: on the first changed file, else on its tab. Not when the user went elsewhere meanwhile.
-  const entered = useRef(false);
-  useEffect(() => {
-    if (entered.current || (!repo && !error)) return;
-    entered.current = true;
-    const root = aside.current;
-    const active = document.activeElement;
-    if (active && active !== document.body && active !== opener && !root?.contains(active)) return;
-    enterGitWindow(root);
-  }, [repo, error, opener]);
 
   // An older answer arriving late must not overwrite a newer one.
   const reads = useRef(0);
@@ -107,19 +90,8 @@ function GitDrawer({ path }: { path: string }) {
   }, [path]);
 
   useEffect(() => {
-    void read();
-  }, [read]);
-
-  useEffect(() => {
-    // An Escape a menu, a dialog or a field already used is theirs, as in the review panel.
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable === true;
-      if (e.key === "Escape" && !e.defaultPrevented && !typing) dismiss();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [dismiss]);
+    if (on) void read();
+  }, [read, on]);
 
   const again = () => {
     setRefresh((n) => n + 1);
@@ -136,10 +108,10 @@ function GitDrawer({ path }: { path: string }) {
   useEffect(() => {
     if (!repo || !afterCommit.current) return;
     afterCommit.current = false;
-    const root = aside.current;
-    const next = root?.querySelector<HTMLElement>("[data-git-push]:not(:disabled)") ?? root?.querySelector<HTMLElement>("[data-git-message]") ?? root?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+    const view = root.current;
+    const next = view?.querySelector<HTMLElement>("[data-git-push]:not(:disabled)") ?? view?.querySelector<HTMLElement>("[data-git-message]") ?? view?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
     next?.focus();
-  }, [repo]);
+  }, [repo, root]);
 
   const push = async () => {
     const target = repo?.pushTo;
@@ -158,7 +130,46 @@ function GitDrawer({ path }: { path: string }) {
   };
 
   // An action's failure first; a read that failed while the repository is shown says so above it.
-  const shown = failure ?? (repo ? error : null);
+  return { repo, error, shown: failure ?? (repo ? error : null), failure, setFailure, refresh, again, committed, push, pushing };
+}
+
+function GitDrawer({ path }: { path: string }) {
+  const t = useMessages(gitMessages);
+  const [tab, setTab] = useState<"changes" | "history">("changes");
+  // What opened it (the branch chip, or what had the keyboard before the palette or the shortcut): Escape and Close give the keyboard back to it.
+  const opener = useOpener();
+  const aside = useRef<HTMLElement>(null);
+  // A work window: the toasts keep off it (shell/toastLift.ts).
+  const asideRef = useKeepToastsOff(aside);
+  const { repo, error, shown, failure, setFailure, refresh, again, committed, push, pushing } = useRepository(path, aside);
+  const place = useWorkWindowPlace();
+  const dismiss = useCallback(() => {
+    returnFocus(opener, aside.current) || returnFocus(document.querySelector<HTMLElement>("[data-git-chip]"), aside.current);
+    gitWindowStore.getState().close();
+  }, [opener]);
+
+  // Opened, it takes the keyboard once read: on the first changed file, else on its tab. Not when the user went elsewhere meanwhile.
+  const entered = useRef(false);
+  useEffect(() => {
+    if (entered.current || (!repo && !error)) return;
+    entered.current = true;
+    const root = aside.current;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== opener && !root?.contains(active)) return;
+    enterGitWindow(root);
+  }, [repo, error, opener]);
+
+  useEffect(() => {
+    // An Escape a menu, a dialog or a field already used is theirs, as in the review panel.
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable === true;
+      if (e.key === "Escape" && !e.defaultPrevented && !typing) dismiss();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dismiss]);
+
   return (
     <aside
       ref={asideRef}
@@ -171,8 +182,7 @@ function GitDrawer({ path }: { path: string }) {
         <GitBranch className="size-4 shrink-0 text-dp-text-2" />
         <span className="shrink-0 text-sm font-medium">{t.title}</span>
         {repo && <BranchMenu path={path} branch={repo.branch} onSwitched={again} onFailure={setFailure} />}
-        {repo && repo.ahead > 0 && <span className="shrink-0 font-mono text-xs text-dp-text-2 tabular-nums">{t.ahead(repo.ahead)}</span>}
-        {repo && repo.behind > 0 && <span className="shrink-0 font-mono text-xs text-dp-wait tabular-nums">{t.behind(repo.behind)}</span>}
+        {repo && <Distance repo={repo} />}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {/* After a refused push, Push is not the way on: the problem's "Pull and push again" is, and Push steps back to the outline. */}
           {repo && <PushButton repo={repo} pushing={pushing} quiet={failure?.pullFirst === true} onPush={() => void push()} />}
@@ -210,8 +220,19 @@ function GitDrawer({ path }: { path: string }) {
   );
 }
 
+/** How far the branch is from what it pushes to. */
+export function Distance({ repo }: { repo: RepoState }) {
+  const t = useMessages(gitMessages);
+  return (
+    <>
+      {repo.ahead > 0 && <span className="shrink-0 font-mono text-xs text-dp-text-2 tabular-nums">{t.ahead(repo.ahead)}</span>}
+      {repo.behind > 0 && <span className="shrink-0 font-mono text-xs text-dp-wait tabular-nums">{t.behind(repo.behind)}</span>}
+    </>
+  );
+}
+
 /** A failure in the window: the title and the next step, the terminal when what is left is done there, git's line last. */
-function Problem({ problem, place, path }: { problem: GitProblem; place: "band" | "pane"; path: string }) {
+export function Problem({ problem, place, path }: { problem: GitProblem; place: "band" | "pane"; path: string }) {
   const t = useMessages(gitMessages).problem;
   const canOpen = useCanOpenTerminal();
   const close = () => gitWindowStore.getState().close();
@@ -227,7 +248,7 @@ function Problem({ problem, place, path }: { problem: GitProblem; place: "band" 
  * The branch in the header, and the menu of the project's local branches it opens. A switch is git's
  * `switch` of an existing branch: when local changes would be overwritten, git refuses and says so here.
  */
-function BranchMenu({ path, branch, onSwitched, onFailure }: { path: string; branch: string; onSwitched: () => Promise<void>; onFailure: (failure: GitProblem | null) => void }) {
+export function BranchMenu({ path, branch, onSwitched, onFailure }: { path: string; branch: string; onSwitched: () => Promise<void>; onFailure: (failure: GitProblem | null) => void }) {
   const t = useMessages(gitMessages).branch;
   const [open, setOpen] = useState(false);
   const [names, setNames] = useState<string[] | null>(null);
@@ -292,12 +313,14 @@ function BranchMenu({ path, branch, onSwitched, onFailure }: { path: string; bra
                 aria-current={name === branch ? "true" : undefined}
                 title={name === branch ? t.current : undefined}
                 onSelect={() => void switchTo(name)}
-                className="font-mono"
+                // The branch it is on is marked, not greyed like one that cannot be had.
+                className="font-mono data-disabled:opacity-100"
               >
-                {name}
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                {name === branch && <Check aria-hidden className="size-4 shrink-0" />}
               </DropdownMenuItem>
             ))}
-            {/* The current branch is always listed, greyed: "none" is the case where it is the only one. */}
+            {/* The current branch is always listed: "none" is the case where it is the only one. */}
             {names.every((name) => name === branch) && <p className="px-2 py-1.5 text-xs text-dp-text-3">{t.none}</p>}
           </>
         )}
@@ -307,7 +330,7 @@ function BranchMenu({ path, branch, onSwitched, onFailure }: { path: string; bra
 }
 
 /** Greyed, with why, when there is nothing to push or nowhere to. */
-function PushButton({ repo, pushing, quiet, onPush }: { repo: RepoState; pushing: boolean; quiet: boolean; onPush: () => void }) {
+export function PushButton({ repo, pushing, quiet, onPush }: { repo: RepoState; pushing: boolean; quiet: boolean; onPush: () => void }) {
   const t = useMessages(gitMessages).push;
   const target = repo.pushTo;
   const ready = target !== null && (repo.ahead > 0 || repo.upstream === null);
@@ -329,7 +352,8 @@ function PushButton({ repo, pushing, quiet, onPush }: { repo: RepoState; pushing
   );
 }
 
-function ChangesTab(props: {
+/** The changed files, the commit and the diff of the one picked. */
+export function ChangesTab(props: {
   path: string;
   files: ChangedFile[];
   stamps: Record<string, string>;
@@ -339,8 +363,15 @@ function ChangesTab(props: {
   /** A commit was made: the window reads again and hands the keyboard on. */
   onCommitted: () => void;
   onFailure: (failure: GitProblem | null) => void;
+  /** On the Code page: its list is a column of that name, as wide as the person made it, and a head stands over the diff. */
+  page?: {
+    split: string;
+    splitLabel: string;
+    /** Opens a changed file in the editor; undefined for one that cannot be. */
+    open: (file: ChangedFile) => (() => void) | undefined;
+  };
 }) {
-  const { path, files, stamps, cut, refresh, onChanged, onCommitted, onFailure } = props;
+  const { path, files, stamps, cut, refresh, onChanged, onCommitted, onFailure, page } = props;
   const t = useMessages(gitMessages).changes;
   const words = useMessages(reviewMessages);
   // What is left out, not what is in: a new file arrives checked.
@@ -352,6 +383,8 @@ function ChangesTab(props: {
   // The list is one tab stop (P2-16): the row that has it, moved by the arrows.
   const [stop, setStop] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  // The view it is in, for the keyboard once the list is gone.
+  const view = useRef<Element | null>(null);
   const keysHint = useId();
   // After a discard, the row that takes the keyboard once the list is read again: the file's own when it is
   // still there (the discard failed), else the next one, else the one before.
@@ -378,7 +411,7 @@ function ChangesTab(props: {
     const index = path === null ? -1 : files.findIndex((file) => file.path === path);
     // The discarded row is gone: its focus would fall to the page. An empty list leaves the tab's own name.
     if (index >= 0) focusRow(index);
-    else document.querySelector<HTMLElement>('[data-git-window] [role="tab"][data-state="active"]')?.focus();
+    else view.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus();
   }, [files]);
 
   /** The list's keys, on a row: the arrows, Home and End move; Space includes; Delete asks to discard; Enter is the row's click. */
@@ -422,6 +455,7 @@ function ChangesTab(props: {
   // The only way to `repoDiscard`: the dialog's button.
   const discard = async (file: ChangedFile) => {
     const at = files.findIndex((other) => other.path === file.path);
+    view.current = list.current?.closest("[data-git-window], [data-code-workspace]") ?? null;
     afterDiscard.current = { discarded: file.path, next: files[at + 1]?.path ?? files[at - 1]?.path ?? null };
     setAsking(null);
     onFailure(null);
@@ -430,10 +464,9 @@ function ChangesTab(props: {
   };
 
   if (files.length === 0) return <EmptyState>{t.clean}</EmptyState>;
-  return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex w-80 shrink-0 flex-col border-r border-dp-line">
-        <label className="flex h-8 shrink-0 items-center gap-2 border-b border-dp-line px-3 text-xs text-dp-text-2">
+  const side = (
+    <>
+        <label className={cn("flex shrink-0 items-center gap-2 border-b border-dp-line px-3 text-xs text-dp-text-2", page ? "h-10" : "h-8")}>
           <Checkbox
             aria-label={t.includeAll}
             checked={chosen.length === files.length ? true : chosen.length === 0 ? false : "indeterminate"}
@@ -496,9 +529,12 @@ function ChangesTab(props: {
                     )}
                   </button>
                 </CutHint>
-                <IconButton tabIndex={-1} label={t.discard(file.path)} onClick={() => setAsking(file)}>
-                  <Undo2 />
-                </IconButton>
+                {/* On the page the head over the diff has it, and the row keeps its width for the path. */}
+                {!page && (
+                  <IconButton tabIndex={-1} label={t.discard(file.path)} onClick={() => setAsking(file)}>
+                    <Undo2 />
+                  </IconButton>
+                )}
               </li>
             );
           })}
@@ -520,8 +556,39 @@ function ChangesTab(props: {
             </AccentButton>
           </GreyedHint>
         </div>
-      </div>
-      {selected && <GitDiff key={selected.path} path={path} file={selected} refresh={refresh} />}
+    </>
+  );
+  const diff = selected && <GitDiff key={selected.path} path={path} file={selected} refresh={refresh} />;
+  const open = selected ? page?.open(selected) : undefined;
+  return (
+    <div className="flex min-h-0 flex-1">
+      {page ? (
+        <SideColumn splitKey={page.split} label={page.splitLabel}>
+          {side}
+        </SideColumn>
+      ) : (
+        <div className="flex w-80 shrink-0 flex-col border-r border-dp-line">{side}</div>
+      )}
+      {page && selected ? (
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div data-diff-head className="flex h-10 shrink-0 items-center gap-1 border-b border-dp-line pr-2 pl-3 text-xs text-dp-text-2">
+            <span className="flex min-w-0 flex-1 font-mono">
+              <PathTail path={selected.path} />
+            </span>
+            <Button variant="ghost" size="sm" disabled={!open} onClick={open} className="text-dp-text-2">
+              <FileCode2 />
+              {t.openFile}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setAsking(selected)} className="text-dp-text-2">
+              <Undo2 />
+              {t.discardOne}
+            </Button>
+          </div>
+          {diff}
+        </div>
+      ) : (
+        diff
+      )}
       <DiscardDialog file={asking} onCancel={() => setAsking(null)} onConfirm={(file) => void discard(file)} />
     </div>
   );

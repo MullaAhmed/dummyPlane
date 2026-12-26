@@ -13,6 +13,7 @@
 
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
 import { agentMark, whoSent as readWho } from "dp:sender";
+import "./cohesive.css";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
@@ -69,17 +70,35 @@ type Agent = {
   asks?: Ask;
   /** Full auto's quiet lines (`./fullAuto.ts`): from the app alone. */
   fullAuto?: FullAutoLine[];
+  /** What it is on, in its card's words (its step under way, else its task): the third line of its row in the list. */
+  doing?: string;
   /** Its agents' marks, as the card draws them (src/engine/together/sender.ts `agentMarks`). */
   marks?: Record<string, { initial: string; tint: string }>;
 };
 /** An agent in terminal view: its conversation's imported thread (`import:<instance>:<session>`) is read only. */
 type Terminal = Omit<Agent, "threadId" | "waiting" | "readOnly" | "back" | "guarded" | "asks"> & { session: string; readOnly: string };
+/**
+ * What the canvas shows around the agent of the thread on screen, for T3's own header (the PanelLayoutControls.tsx
+ * patch): where its work stands, its notes and its boards, which of them the app's panel beside the page shows, and
+ * another agent that waits for the person. The words are the app's.
+ */
+type Around = {
+  threadId: string | null;
+  step?: { at: string; title: string; failed?: string };
+  notes?: { label: string; count: number };
+  board?: { label: string; count: number };
+  open?: "notes" | "steps" | "board" | null;
+  waiting?: { label: string; hint: string };
+  canvas?: string;
+  hints?: { open: Record<string, string>; close: string };
+};
 type FromApp =
   | { dp: "open"; path: string }
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string> }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
   | { dp: "sidebar" }
+  | { dp: "around"; around: Around | null }
   | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; asks?: AskWords; closed?: string }
   | { dp: "notSent"; threadId: string; key: string; why: string }
@@ -104,6 +123,7 @@ const savedFiles = new Map<string, Saved>();
 /** Messages to ask the app about, sent together at the end of the render. */
 const asking = new Map<string, { text: string; saved: boolean }>();
 let version = 0;
+let around: Around | null = null;
 let closedWord = "Closed";
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
 /** The answers that did not go, by thread, with why. */
@@ -151,6 +171,9 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
     // The app's answer to the hello: from then on, the page talks with that origin alone.
     parentOrigin = window.parent === window ? null : parentOriginOf(event, window.parent, allowed);
     if (parentOrigin !== null) {
+      // In the app's frame: the brand stands once, in the app's bar over the page (`./cohesive.css`).
+      document.documentElement.dataset.dpFramed = "";
+      sayDrawn();
       said = "";
       sayRoute();
       tell({ ready: true });
@@ -185,6 +208,11 @@ function take(message: FromApp) {
       }
     }
   }
+  if (message.dp === "around") {
+    around = message.around && typeof message.around === "object" ? message.around : null;
+    version += 1;
+    for (const listener of listeners) listener();
+  }
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = { ...words, ...message.sender };
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
@@ -213,6 +241,21 @@ function take(message: FromApp) {
   if (message.dp === "sidebar") [...document.querySelectorAll<HTMLElement>("[data-sidebar-control] [data-slot=sidebar-trigger]")].find((button) => button.offsetWidth > 0)?.click();
   // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.
   if (message.dp === "release" && Number.isFinite(message.x) && Number.isFinite(message.y)) press.release(message.x, message.y);
+}
+
+/**
+ * Says once that T3's own screen is drawn (its shell is in the page), not its start any more: the app keeps its own
+ * ground over the frame until then, so the start's black page never shows between the app's bars.
+ */
+function sayDrawn() {
+  const drawn = () => document.querySelector("[data-slot=sidebar-wrapper]") !== null;
+  if (drawn()) return tell({ drawn: true });
+  const watch = new MutationObserver(() => {
+    if (!drawn()) return;
+    watch.disconnect();
+    tell({ drawn: true });
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
 }
 
 // The app's colours, held: T3 applies its own theme again when its settings or the system's scheme change (its
@@ -300,6 +343,18 @@ const bridge = {
     return () => listeners.delete(listener);
   },
   version: () => version,
+  /** What a row of the list says its agent is on: null for a thread with no card, or an agent with nothing said. */
+  doing(threadId: string, _version?: number): string | null {
+    return agents.get(threadId)?.doing ?? null;
+  },
+  /** What stands around the agent of the thread on screen, for T3's header: null on another page, or outside the app. */
+  around(_version?: number): Around | null {
+    return around && around.threadId !== null && around.threadId === threadOfPath(location.pathname) ? around : null;
+  },
+  /** A press on one of them: the app opens its panel beside the page, shows the card, or goes to who waits. */
+  aroundPress(what: "notes" | "steps" | "board" | "canvas" | "waiting") {
+    tell({ around: what });
+  },
   /** What T3's lists hide (`useDelegatedUnderParent`, patched): its own set, and every thread with no card on the canvas. */
   subscribeListed(listener: () => void) {
     listedListeners.add(listener);

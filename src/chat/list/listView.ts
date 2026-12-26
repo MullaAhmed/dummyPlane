@@ -7,6 +7,8 @@ import type { AgentId } from "@/ipc/pty";
 export interface ChatCardFacts {
   nodeId: string;
   name: string;
+  /** What it is on: the step under way, else its task as its card's title says it (where that is more than its name). */
+  doing?: string;
   column?: string;
   /** Its agent goes on in its terminal view: the chat shows read-only until it is back (`@/engine/continueAsTerminal`). */
   terminal?: true;

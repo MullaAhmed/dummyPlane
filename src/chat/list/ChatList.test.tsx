@@ -175,4 +175,32 @@ describe("a chat's pull request on its row", () => {
     expect(mark("a")?.textContent).toBe("Pull request#7Merged");
     expect(mark("b")).toBeNull();
   });
+
+  it("folds what is finished away behind its heading, counted, and says what an agent is on beside its state", async () => {
+    localStorage.removeItem("dp.chat.list.open");
+    const chats = [chat("a", { title: "Quill" }), chat("done", { title: "Storm", settled: true, settledAt: minutesAgo(5) })];
+    const of = (id: string) => chats.find((one) => one.id === id);
+    const list = chatSections(chats, { now: NOW }, { a: { nodeId: "n-a", name: "Quill", doing: "Fix the guard" } });
+    await act(async () =>
+      root.render(
+        <ChatList
+          shown={{ list, now: NOW, openId: null, read: true, query: "", found: null, archive: null, tags: [], groups: [], chatOf: of, menuOf: (ids) => menuFor(ids.flatMap((id) => of(id) ?? []), { now: NOW, groupsOn: true }), cardsOf: () => 0 }}
+          actions={actions}
+        />,
+      ),
+    );
+    // A name and a dot alone say nothing of the work: the row names it.
+    expect(host.querySelector('[data-chat-row="a"] [data-chat-doing]')!.textContent).toContain("Fix the guard");
+    // The settled one is counted on its heading, and drawn only once the heading is pressed.
+    const heading = host.querySelector<HTMLButtonElement>('[data-list-part="settled"] button[aria-expanded]')!;
+    expect(heading.getAttribute("aria-expanded")).toBe("false");
+    expect(heading.textContent).toContain("1");
+    expect(host.querySelector('[data-chat-row="done"]')).toBeNull();
+    await act(async () => heading.click());
+    expect(heading.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector('[data-chat-row="done"]')).not.toBeNull();
+    // Kept over a start.
+    expect(JSON.parse(localStorage.getItem("dp.chat.list.open")!)).toEqual(["settled"]);
+    localStorage.removeItem("dp.chat.list.open");
+  });
 });

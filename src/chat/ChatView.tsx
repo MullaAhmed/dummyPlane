@@ -45,7 +45,7 @@ export function ChatView({ agent, state, folder, worktree, shown, actions, onSho
   const { Icon } = AGENTS[agent];
   const sized = useSplitSize(SIDE_SPLIT);
   return (
-    <section data-chat-view="" aria-label={shown.name} className="dp-glass-strong dp-page @container/view flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl">
+    <section data-chat-view="" aria-label={shown.name} className="@container/view flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
       <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4 has-[>[data-list-toggle]]:pl-2">
         {menu}
         <Icon aria-hidden className="size-4 shrink-0" />

@@ -30,7 +30,7 @@ export function InTerminalView({ nodeId, payload, menu, bar }: { nodeId: string;
     }
   };
   return (
-    <section data-chat-view="" data-in-terminal="" aria-label={name} className="dp-glass-strong dp-page flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl">
+    <section data-chat-view="" data-in-terminal="" aria-label={name} className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
       <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4 has-[>[data-list-toggle]]:pl-2">
         {menu}
         <Icon aria-hidden className="size-4 shrink-0" />

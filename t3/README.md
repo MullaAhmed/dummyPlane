@@ -174,10 +174,16 @@ which is a thread group here: T3's own group heading folds the family, a family 
 waiting. The older settled threads' "N more" counts only those with a card. Search still finds a closed chat, marked
 Closed where T3 names the PC (`CommandPaletteThreadItems.tsx` patch), and opening it brings its card back.
 
-What the canvas shows around an agent (its quick notes, its steps, the boards wired to it) stands in dummyPlane's own
-frame round the page, not in it: a bar over the page says who the agent is and where its work stands, and opens a panel beside it
-(`src/chat/side`, the same over the own view). Both go by the thread on the page's screen (`route` over the bridge,
-`pageThreadStore`) and read the canvas's own records, so nothing of it crosses the bridge.
+The page stands in dummyPlane's docked frame (`src/shell/layout.ts`, Docked): over the Chat view the app's title bar and
+its rail leave their floating places and stand flush with the window's edges, and the page fills the rest, T3's layout
+whole (its sidebar, its header, its composer, its details card). The app draws no bar of its own over the page. What
+the canvas shows around an agent (where its work stands, its quick notes, the boards wired to it, the way to its card,
+another agent that waits) stands in T3's own header, before its panel toggles and drawn as they are (the
+`PanelLayoutControls.tsx` patch, `src/chat/client/Around.tsx`: the app says what they are, the page says which was
+pressed); a press opens the app's panel beside the page (`src/chat/side`). A row of the list says what its agent is on
+(its step under way, else its task) on the line where T3 names the machine (the `SidebarThreadRow.tsx` patch, `doing`).
+In the frame the sidebar's wordmark is not drawn: the title bar right above it carries the mark (`t3/cohesive.css`).
+Until the page is tied to the app the frame's own ground stands in its place, never T3's black start.
 
 T3's sidebar hides by its own button and Ctrl+B; the app keeps it hidden over a start as it keeps the widths
 (`#dp-layout=`), and passes Ctrl+B on (`sidebar`) when the keyboard is in the frame round the page.
