@@ -74,9 +74,24 @@ const WAITING_MOST: usize = 32 * 1024 * 1024;
 const CALLS_MOST: usize = 32;
 /// A browser's words for the window, over all its pages: so many a second, and so many bytes, with a few seconds' worth at
 /// once. One that says more is read more slowly.
-const DOCS_A_SECOND: f64 = 40.0;
-const DOC_BYTES_A_SECOND: f64 = 512.0 * 1024.0;
-const DOCS_AT_ONCE: f64 = 4.0;
+const DOCS: Rate = Rate {
+    words: 40.0,
+    bytes: 512.0 * 1024.0,
+    at_once: 4.0,
+};
+/// What it types into terminals: a hand, a key held down and a mouse that moves stay under it, and an agent that reads it
+/// all goes on working.
+const TYPED: Rate = Rate {
+    words: 200.0,
+    bytes: 64.0 * 1024.0,
+    at_once: 2.0,
+};
+/// Terminals it opens: each is a thread and a whole screen. Their bytes are not counted.
+const WATCHES: Rate = Rate {
+    words: 12.0,
+    bytes: 1.0,
+    at_once: 5.0,
+};
 const PING_EVERY: Duration = Duration::from_secs(20);
 /// A page answers each ping: one that says nothing for so long is gone.
 const SILENT_MOST: Duration = Duration::from_secs(70);
@@ -195,20 +210,34 @@ pub struct Pages {
 struct Browser {
     calls: AtomicUsize,
     docs: Mutex<Allowance>,
+    typed: Mutex<Allowance>,
+    watches: Mutex<Allowance>,
+    /// Terminals shown to it, over all its pages: each counts until its thread has ended.
+    viewers: AtomicUsize,
+}
+
+/// So many words and bytes a second, with some seconds' worth at once.
+#[derive(Clone, Copy)]
+struct Rate {
+    words: f64,
+    bytes: f64,
+    at_once: f64,
 }
 
 /// Words and bytes left to say, as time gives them back.
 struct Allowance {
+    rate: Rate,
     words: f64,
     bytes: f64,
     at: Instant,
 }
 
 impl Allowance {
-    fn new(at: Instant) -> Self {
+    fn new(rate: Rate, at: Instant) -> Self {
         Self {
-            words: DOCS_A_SECOND * DOCS_AT_ONCE,
-            bytes: DOC_BYTES_A_SECOND * DOCS_AT_ONCE,
+            rate,
+            words: rate.words * rate.at_once,
+            bytes: rate.bytes * rate.at_once,
             at,
         }
     }
@@ -217,10 +246,15 @@ impl Allowance {
     fn take(&mut self, size: usize, now: Instant) -> Duration {
         let past = now.saturating_duration_since(self.at).as_secs_f64();
         self.at = now;
-        let back = |left: f64, rate: f64| (left + past * rate).min(rate * DOCS_AT_ONCE);
-        self.words = back(self.words, DOCS_A_SECOND) - 1.0;
-        self.bytes = back(self.bytes, DOC_BYTES_A_SECOND) - size as f64;
-        let owed = (-self.words / DOCS_A_SECOND).max(-self.bytes / DOC_BYTES_A_SECOND);
+        let Rate {
+            words,
+            bytes,
+            at_once,
+        } = self.rate;
+        let back = |left: f64, rate: f64| (left + past * rate).min(rate * at_once);
+        self.words = back(self.words, words) - 1.0;
+        self.bytes = back(self.bytes, bytes) - size as f64;
+        let owed = (-self.words / words).max(-self.bytes / bytes);
         Duration::from_secs_f64(owed.max(0.0))
     }
 }
@@ -282,6 +316,12 @@ impl Page {
 
     fn is_ended(&self) -> bool {
         lock(&self.out).ended.is_some()
+    }
+
+    /// Reads on once `allowance` has room for what it just read.
+    fn keep_to(&self, allowance: &Mutex<Allowance>, size: usize) {
+        let wait = lock(allowance).take(size, Instant::now());
+        self.pause(wait);
     }
 
     /// Waits before it reads on; not once the page has ended.
@@ -540,7 +580,10 @@ impl Pages {
         browsers.retain(|_, browser| browser.strong_count() > 0);
         let new = Arc::new(Browser {
             calls: AtomicUsize::new(0),
-            docs: Mutex::new(Allowance::new(Instant::now())),
+            docs: Mutex::new(Allowance::new(DOCS, Instant::now())),
+            typed: Mutex::new(Allowance::new(TYPED, Instant::now())),
+            watches: Mutex::new(Allowance::new(WATCHES, Instant::now())),
+            viewers: AtomicUsize::new(0),
         });
         browsers.insert(id.to_string(), Arc::downgrade(&new));
         new
@@ -634,6 +677,8 @@ impl Pages {
                 ws::CLOSE => return Some(1000),
                 ws::BINARY if message.payload.len() > TYPED_MOST => return Some(TOO_LONG),
                 ws::BINARY => {
+                    // Before it is written, and before the gate's lock: a question never waits for a browser's keys.
+                    page.keep_to(&page.browser.typed, message.payload.len());
                     if !watched.typed(page, &message.payload, &|| may(Right::Terminals)) {
                         return Some(NOT_A_FRAME);
                     }
@@ -666,6 +711,7 @@ impl Pages {
                     }
                 }
                 Ok(FromPage::Watch { stream, node_id }) => {
+                    page.keep_to(&page.browser.watches, 0);
                     if !may(Right::App) {
                         return None;
                     }
@@ -678,9 +724,7 @@ impl Pages {
                     return Some(TOO_LONG);
                 }
                 Ok(FromPage::Doc { body }) => {
-                    let size = message.payload.len();
-                    let wait = lock(&page.browser.docs).take(size, Instant::now());
-                    page.pause(wait);
+                    page.keep_to(&page.browser.docs, message.payload.len());
                     self.app.told(Told::Doc { page: id, body });
                 }
                 Ok(FromPage::Act {
