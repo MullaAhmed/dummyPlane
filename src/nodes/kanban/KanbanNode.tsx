@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSPr
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { cn } from "@/lib/utils";
 import { Calendar, ChevronRight, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { toast } from "sonner";
 import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";

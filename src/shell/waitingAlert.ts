@@ -14,7 +14,7 @@ import { deciderWaitsStore } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { nodesStore } from "@/store/nodes";
 import { textQuestionsStore } from "@/store/textQuestions";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@/host";
 import { shellMessages } from "./messages";
 
 const warn = (error: unknown) => console.warn("Windows notification failed", error);

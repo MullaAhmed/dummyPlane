@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, FolderPlus } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { SectionCard, SectionRows } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
 import { AccentButton } from "@/shell/buttons";

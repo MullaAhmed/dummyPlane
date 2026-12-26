@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { messages, useMessages } from "@/i18n";

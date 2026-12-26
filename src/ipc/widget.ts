@@ -1,4 +1,4 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@/host";
 import { call } from "./invoke";
 import type { WidgetSnapshot, WidgetTarget } from "@/widget/snapshot";
 

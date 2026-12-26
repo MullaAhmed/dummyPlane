@@ -1,4 +1,4 @@
-import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
+import { check, type DownloadEvent, type Update } from "@/host";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { createStore, useStore } from "zustand";

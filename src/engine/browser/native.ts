@@ -3,7 +3,7 @@
  * engine's: the same `Browser`, fed by the app's tab list and its "browser-native" news. Going somewhere, back, forward
  * and reload go straight to the tab. Contract: src/ipc/nativeBrowser.ts. Design: docs/design/native-browser.md.
  */
-import type { UnlistenFn } from "@tauri-apps/api/event";
+import { type UnlistenFn } from "@/host";
 import { createStore } from "zustand";
 import {
   nativeClose,

@@ -1,4 +1,4 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { isWebLink } from "@/nodes/terminal/links";
 
 /** Every word of a pull request and its checks is other people's: only a web address opens, through the app's opener. */

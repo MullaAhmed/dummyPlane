@@ -1,5 +1,4 @@
-import { Channel } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { createChannel, type Channel, listen, type UnlistenFn } from "@/host";
 import type { EffortLevel } from "@/mission/router";
 import type { ExtensionChoice } from "./claudeExtensions";
 import type { SubagentExtras } from "./subagentExtras";
@@ -209,7 +208,7 @@ export function toBytes(message: ArrayBuffer | number[]): Uint8Array {
 // Output stays as bytes end to end: decoding chunk by chunk would corrupt UTF-8
 // sequences split across reads, while xterm's write(Uint8Array) decodes statefully.
 function byteChannel(onData: (bytes: Uint8Array) => void): Channel<ArrayBuffer | number[]> {
-  const channel = new Channel<ArrayBuffer | number[]>();
+  const channel = createChannel<ArrayBuffer | number[]>();
   channel.onmessage = (message) => onData(toBytes(message));
   return channel;
 }

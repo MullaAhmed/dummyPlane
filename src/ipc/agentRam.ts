@@ -1,4 +1,4 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@/host";
 import { call } from "./invoke";
 
 /** Mirrors Rust's `AgentMemory`: the memory one agent's terminal and all it started use (their private working sets, as Task Manager's Memory column counts them). */

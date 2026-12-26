@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { routeThreadLink } from "@/links/route";
 import { messages } from "@/i18n";
 import { cn } from "@/lib/utils";

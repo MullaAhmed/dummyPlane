@@ -1,4 +1,4 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@/host";
 import { call } from "@/ipc/invoke";
 
 /** One line of a subagent's transcript, as the backend summarises it. */

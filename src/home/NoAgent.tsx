@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Copy, ExternalLink, RefreshCw } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { Button } from "@/components/ui/button";

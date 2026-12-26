@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "@/host";
 import { messages } from "@/i18n";
 import { LINKS_EVENT, linksTake } from "@/ipc/links";
 import { toastError } from "@/lib/errorToast";

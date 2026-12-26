@@ -1,6 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
+import { invoke, listen, getCurrentWindow, UserAttentionType } from "@/host";
 import { createStore, useStore } from "zustand";
 import { nativeNotificationsStore } from "./nativeNotifications";
 

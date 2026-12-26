@@ -1,4 +1,4 @@
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@/host";
 import { AGENTS } from "@/agents/catalog";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";

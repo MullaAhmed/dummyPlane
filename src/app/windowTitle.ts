@@ -1,4 +1,4 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@/host";
 import type { Project } from "@/ipc/db";
 import { projectsStore, type ProjectsView } from "@/store/projects";
 

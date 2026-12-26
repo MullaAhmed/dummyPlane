@@ -1,18 +1,16 @@
-import { invoke } from "@tauri-apps/api/core";
-import { LogLevel } from "@tauri-apps/plugin-log";
+import { log, type LogLine } from "@/host";
 
 export interface LogTarget {
   warn: (message: string) => Promise<void>;
   error: (message: string) => Promise<void>;
 }
 
-/** The plugin names the log's target after the caller's stack (`webview::write@http://localhost:1420/src/app/log.ts:12:54`): a short one reads better. */
-const send = (level: LogLevel) => (message: string) => invoke<void>("plugin:log|log", { level, message, location: "webview" });
+const send = (level: LogLine) => (message: string) => log(level, message);
 
 /** A line in the log file for what is no warning (`console.info` does not reach it): never fails the caller. */
 export function logInfo(message: string) {
   try {
-    void send(LogLevel.Info)(message).catch(() => undefined);
+    void send("info")(message).catch(() => undefined);
   } catch {
     // No Tauri here (a test, a static preview): the line is lost, nothing else.
   }
@@ -52,7 +50,7 @@ const text = (values: unknown[]) => {
  * to the log file a user can send. Writing to the
  * file never fails the caller.
  */
-export function installLogging(target: LogTarget = { warn: send(LogLevel.Warn), error: send(LogLevel.Error) }, cons: Console = console, win: Window = window) {
+export function installLogging(target: LogTarget = { warn: send("warn"), error: send("error") }, cons: Console = console, win: Window = window) {
   const write = (level: keyof LogTarget, message: string) => void target[level](message).catch(() => undefined);
   for (const level of ["warn", "error"] as const) {
     const original = cons[level].bind(cons);

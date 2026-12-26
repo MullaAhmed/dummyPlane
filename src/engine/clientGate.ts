@@ -15,7 +15,7 @@
  * - a chat in terminal view (`./chatAside.ts`) is read only: no send, mode, model, rewind, unarchive, launch, delete.
  * Whatever is answered is checked again by the proxy.
  */
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "@/host";
 import { viewportCenter } from "@/agents/placement";
 import { canvasStore } from "@/canvas/canvasStore";
 import { call } from "@/ipc/invoke";

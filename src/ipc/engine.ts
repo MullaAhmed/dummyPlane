@@ -1,5 +1,4 @@
-import { Channel } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { createChannel, listen, type UnlistenFn } from "@/host";
 import type { PresetLaunch } from "@/agentPresets/ipc";
 import type { Getting } from "@/engine/getting";
 import type { ExtensionChoice } from "./claudeExtensions";
@@ -99,7 +98,7 @@ export const engineBeginAnew = () => call<void>("engine_begin_anew");
 
 /** Downloads the engine, checks it and puts it in place, once for each version. Fails with `engine-fetch: <why>`. */
 export function engineGet(told: (progress: Getting) => void): Promise<void> {
-  const channel = new Channel<Getting>();
+  const channel = createChannel<Getting>();
   channel.onmessage = told;
   return call<void>("engine_get", { told: channel });
 }

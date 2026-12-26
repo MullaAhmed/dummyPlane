@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "@/host";
 import { call } from "./invoke";
 
 /** A browser paired with web access. Times in milliseconds since 1970. */

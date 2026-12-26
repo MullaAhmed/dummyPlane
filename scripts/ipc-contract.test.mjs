@@ -12,8 +12,8 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const INJECTED = /^&?(?:tauri::)?(?:State|AppHandle|Window|WebviewWindow|Webview)\b/;
 /** The raw request: its body is bytes, not named arguments (`save_pasted_image`). */
 const RAW_REQUEST = /^(?:tauri::ipc::)?Request\b/;
-/** The wrapper itself forwards a command it is given. */
-const WRAPPER = "src/ipc/invoke.ts";
+/** The wrappers themselves forward a command they are given. */
+const WRAPPERS = ["src/ipc/invoke.ts", "src/host/index.ts", "src/host/tauri.ts"];
 
 const camel = (name) => name.replace(/^_+/, "").replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
 
@@ -90,13 +90,13 @@ function rustCommands({ lib, rust }, problems) {
 function tsCalls({ ts }, problems) {
   const calls = [];
   for (const [file, src] of Object.entries(ts)) {
-    if (file === WRAPPER) continue;
-    // The names `call` (from the wrapper) and `invoke` (from Tauri) are bound to in this file, aliases included.
+    if (WRAPPERS.includes(file)) continue;
+    // The names `call` (from the wrapper) and `invoke` (from the host) are bound to in this file, aliases included.
     const names = [];
-    for (const im of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*"(@\/ipc\/invoke|\.\/invoke|@tauri-apps\/api\/core)"/g)) {
+    for (const im of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*"(@\/ipc\/invoke|\.\/invoke|@\/host)"/g)) {
       for (const item of im[1].split(",")) {
         const [orig, alias] = item.trim().replace(/^type\s+/, "").split(/\s+as\s+/);
-        if ((orig === "call" && !im[2].startsWith("@tauri")) || (orig === "invoke" && im[2].startsWith("@tauri"))) names.push(alias ?? orig);
+        if (orig === (im[2] === "@/host" ? "invoke" : "call")) names.push(alias ?? orig);
       }
     }
     if (!names.length) continue;
@@ -280,7 +280,7 @@ pub async fn pty_kill(pty: State<'_, PtyManager>, node_id: String) -> AppResult<
     expect(checkIpcContract({ lib, rust, ts: ts(`${spread.replace("{ extra: x }", "{ extras: x }")}\n${kill}`) })).toEqual([
       'src/ipc/pty.ts:2: "pty_write" takes no "extras" (takes ["nodeId","data","extra"])',
     ]);
-    const plugin = { "src/app/log.ts": 'import { invoke } from "@tauri-apps/api/core";\nconst send = () => invoke<void>("plugin:log|log", { level: 1 });' };
+    const plugin = { "src/app/log.ts": 'import { invoke } from "@/host";\nconst send = () => invoke<void>("plugin:log|log", { level: 1 });' };
     expect(checkIpcContract({ lib, rust, ts: { ...ts(`${write}\n${kill}`), ...plugin } })).toEqual([]);
   });
 });

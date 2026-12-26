@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { routeThreadLink } from "@/links/route";
 
 /**

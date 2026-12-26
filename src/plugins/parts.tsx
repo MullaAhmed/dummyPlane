@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { AGENTS } from "@/agents/catalog";
 import { installPresetPlugin } from "@/agentPresets/installPlugin";
 import { KIT_CHIP } from "@/agentPresets/PresetKit";

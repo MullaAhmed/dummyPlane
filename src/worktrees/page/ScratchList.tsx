@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderOpen } from "lucide-react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@/host";
 import { Figures } from "@/components/Figures";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";

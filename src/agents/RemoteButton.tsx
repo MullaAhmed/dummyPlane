@@ -1,5 +1,5 @@
 import { Smartphone } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { toast } from "sonner";
 import {
   DropdownMenu,
