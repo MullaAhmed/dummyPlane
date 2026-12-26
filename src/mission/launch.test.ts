@@ -282,6 +282,18 @@ describe("the model router", () => {
     expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ cwd: "C:/code/proj", model: "claude-opus-5-6" }), "new");
   });
 
+  it("gives a linked chat its own mode back after the mission: asking when its card names none, or takes it next", async () => {
+    for (const own of [{}, { mode: "auto", next: "asks" }] as const) {
+      await setup({ permission: "work", plan: [{ ...plan[0], level: "eleve" }, { ...plan[1], level: "faible" }] });
+      nodesStore.getState().update("batman", { engine: { threadId: "t-own", model: "claude-opus-5-6", ...own } });
+      const mode = () => terminalOf(nodesStore.getState().nodes.batman)?.engine?.mode;
+      await launchMission("chef");
+      expect(mode()).toBe("auto");
+      endMission("chef", "Fini.");
+      expect(mode()).toBe("asks");
+    }
+  });
+
   it("never lets an agent whose own router is off veto the Fleet's: the mission's router still starts it on its level", async () => {
     await setup({ router: true, plan: [{ ...plan[0], level: "moyen" }, { ...plan[1], level: "faible" }] });
     nodesStore.getState().update("batman", { router: undefined, model: "claude-opus-5-6" });

@@ -36,7 +36,7 @@ import { outReport, outStep } from "@/mcp/protocol";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRestarting, isRunning } from "@/store/terminalStatus";
 import { agentActivityStore } from "@/store/agentActivity";
-import { asMissionChat, chatModel, endAgents, isChat, missionMode, opensChat, stopAgent } from "./chats";
+import { asMissionChat, chatModel, endAgents, isChat, missionMode, ownMode, opensChat, stopAgent } from "./chats";
 import { hasSpawnedAtWork, markLaunching } from "@/agents/spawnFamily";
 import { atWork, takenOver, wakeable, wakeFinished, wakingUp } from "@/agents/finishedStop";
 import { subagentSettingsStore } from "@/app/subagentSettings";
@@ -152,7 +152,7 @@ export function restartIn(nodeId: string, cwd: string, model?: string, permissio
  */
 async function moveChat(nodeId: string, payload: TerminalPayload, cwd: string, model?: string, permission?: Permission, addDirs?: string[], mode?: ChatMode): Promise<void> {
   const own = payload.engine!;
-  const engine = { threadId: crypto.randomUUID(), model: model || own.model, mode: mode ?? (permission ? missionMode(permission) : (own.mode ?? "asks")), ...(own.effort ? { effort: own.effort } : {}) };
+  const engine = { threadId: crypto.randomUUID(), model: model || own.model, mode: mode ?? (permission ? missionMode(permission) : ownMode(own)), ...(own.effort ? { effort: own.effort } : {}) };
   stopAgent(nodeId);
   nodesStore.getState().update(nodeId, { cwd, permission, addDirs, engine });
   const moved = terminalOf(nodesStore.getState().nodes[nodeId]);
@@ -303,7 +303,7 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
         ...(model ? { model } : {}),
         ...(linkedPayload && !routesLinked(mission, linkedPayload) ? { keptModel: true as const } : {}),
         // A linked chat goes back to its own model and mode at the mission's end.
-        ...(linkedPayload?.engine ? { ownChat: { model: linkedPayload.engine.model, mode: linkedPayload.engine.mode ?? "auto" } } : {}),
+        ...(linkedPayload?.engine ? { ownChat: { model: linkedPayload.engine.model, mode: ownMode(linkedPayload.engine) } } : {}),
         ...(task.group ? { group: task.group.id } : {}),
         ...(key ? { shared: true as const } : {}),
         // git named the group's worktree after its first agent.
