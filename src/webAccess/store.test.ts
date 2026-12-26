@@ -28,6 +28,8 @@ vi.mock("@/engine/cardsAnywhere", () => ({ readEveryProject }));
 vi.mock("@/engine/clientGate", () => ({ answerClientGate: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/engine/sessions", () => ({ connected: vi.fn(() => Promise.resolve({})) }));
 vi.mock("@/engine/link", () => ({ engineLink: { connection: null, onChange: vi.fn() } }));
+const keeping = vi.hoisted(() => ({ end: vi.fn(), keep: vi.fn() }));
+vi.mock("@/engine/openProject", () => ({ keepOpenProject: () => (keeping.keep(), keeping.end) }));
 vi.mock("@/lib/errorToast", async (original) => ({ ...(await original<object>()), toastError }));
 
 import { canvasAgentsStore } from "@/agents/canvasAgents";
@@ -158,4 +160,16 @@ it("answers a page alone, and never moves this PC's view", () => {
   answerPage(3, { route: "/env/closed" });
   expect(bridge.bringBack).toHaveBeenCalledWith("closed", false);
   answerPage(3, null);
+});
+
+it("puts the open project in the pages' list from the first page that speaks, until web access ends", () => {
+  feedPages()();
+  vi.clearAllMocks();
+  const end = feedPages();
+  expect(keeping.keep).not.toHaveBeenCalled();
+  answerPage(1, { route: "/" });
+  answerPage(2, { route: "/", cwd: "C:/code/elsewhere" });
+  expect(keeping.keep.mock.calls).toEqual([[]]);
+  end();
+  expect(keeping.end).toHaveBeenCalledTimes(1);
 });

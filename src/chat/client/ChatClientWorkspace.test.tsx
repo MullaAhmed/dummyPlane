@@ -8,6 +8,8 @@ vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "
 vi.mock("@/engine/clientGate", () => ({ answerClientGate: () => new Promise(() => undefined) }));
 const connected = vi.hoisted(() => vi.fn((): Promise<{ url?: string }> => new Promise(() => undefined)));
 vi.mock("@/engine/sessions", () => ({ connected }));
+const keeping = vi.hoisted(() => ({ on: 0 }));
+vi.mock("@/engine/openProject", () => ({ keepOpenProject: () => (keeping.on++, () => void keeping.on--) }));
 vi.mock("@/ipc/chatClient", () => ({ chatClientOpen: () => new Promise(() => undefined) }));
 vi.mock("./bridge", async () => ({ clientTiedStore: (await import("zustand")).createStore(() => ({ tied: false })), onAroundPress: () => () => undefined, pageThreadStore: (await import("zustand")).createStore(() => ({ threadId: undefined })), nodeOnPage: () => null, connectClient: () => () => undefined, pathOfThread: () => "/e/t", tellClient: () => undefined }));
 vi.mock("../Damaged", () => ({ UnlessDamaged: ({ children }: { children: unknown }) => children }));
@@ -102,4 +104,11 @@ it("starts the engine again on Try again, once the failed start is over, and say
 it("drops the pane's blur only behind a drawn page, and never while the dock stands on it", () => {
   const rule = /:root\[data-palette\] \[data-chat-frame\]:has\(\[data-chat-client\]\[data-page-shown\] > \[data-client-frame\]\):not\(:has\(\[data-chat-dock\]\)\) \{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;\s*\}/;
   expect(readSource("index.css")).toMatch(rule);
+});
+
+it("keeps the open project in the page's list for as long as it is shown", () => {
+  act(() => root.render(<ChatClientWorkspace nodeId={null} />));
+  expect(keeping.on).toBe(1);
+  act(() => root.render(null));
+  expect(keeping.on).toBe(0);
 });
