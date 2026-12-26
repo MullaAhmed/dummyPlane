@@ -94,6 +94,10 @@ export function cachedElements(workspaceId: string): readonly ExcalidrawElement[
   return cache.get(workspaceId)?.initialData.elements ?? undefined;
 }
 
+/** The pictures of a workspace as last known, as they are saved; none of one never read. */
+export const cachedPictures = (workspaceId: string): StoredFile[] =>
+  Object.values(cache.get(workspaceId)?.initialData.files ?? {}).map((f) => ({ id: f.id, mimeType: f.mimeType, dataUrl: f.dataURL, created: f.created }));
+
 const savingKey = (workspaceId: string) => `scene:${workspaceId}`;
 
 /**
