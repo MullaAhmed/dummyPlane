@@ -100,20 +100,30 @@ const want = JSON.parse(fs.readFileSync(path.join(vendor, "package.json"), "utf8
 const pnpm = pnpmOf(want);
 run(pnpm, ["install", "--frozen-lockfile", "--prefer-offline", "--filter", "@t3tools/web..."], { cwd: vendor });
 
+// What draws agents' outputs in the page (src/outputPage), by the app's own Vite and dependencies: files of the bundle.
+const outputs = path.join(here, ".cache", "outputs");
+let told = { script: "", styles: [], files: [] };
+if (!args.includes("--plain")) {
+  run(process.execPath, [path.join(root, "node_modules", "vite", "bin", "vite.js"), "build", "--logLevel", "warn", "--config", path.join(here, "outputs.vite.config.ts")], { cwd: root, env: { ...process.env, DP_OUTPUTS_OUT: outputs } });
+  told = JSON.parse(fs.readFileSync(path.join(outputs, "told.json"), "utf8"));
+}
+
 const config = path.join(web, "dummyplane.vite.config.ts");
 fs.copyFileSync(path.join(here, "vite.config.ts"), config);
 const ours = path.join(here, ".cache", "our-files.json");
 fs.rmSync(ours, { force: true });
-const env = { ...process.env, DP_ROOT: root, DP_CHAT_OUT: out, DP_OURS: ours };
+const env = { ...process.env, DP_ROOT: root, DP_CHAT_OUT: out, DP_OURS: ours, DP_OUTPUTS: JSON.stringify({ script: told.script, styles: told.styles }) };
 if (args.includes("--plain")) env.DP_NO_OVERRIDES = "1";
 const vp = path.join(vendor, "node_modules", ".bin", win ? "vp.cmd" : "vp");
 run(vp, ["build", "--config", "dummyplane.vite.config.ts"], { cwd: web, env, shell: win });
+
+if (told.script) fs.cpSync(path.join(outputs, "assets"), path.join(out, "assets"), { recursive: true });
 
 // T3's brand never ships (TRADEMARK.md): the build fails on a trace of it.
 if (!args.includes("--plain")) run(process.execPath, [path.join(here, "brand-check.mjs"), out]);
 
 // What it was made of, so that an app is never built with an older one (src-tauri/build.rs).
-if (!args.includes("--plain")) writeStamp(out, JSON.parse(fs.readFileSync(ours, "utf8")));
+if (!args.includes("--plain")) writeStamp(out, [...JSON.parse(fs.readFileSync(ours, "utf8")), ...told.files]);
 
 const size = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(path.join(dir, e.name)) : fs.statSync(path.join(dir, e.name)).size), 0);
 fs.rmSync(path.join(out, "NO-CLIENT.txt"), { force: true });

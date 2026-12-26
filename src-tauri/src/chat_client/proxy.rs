@@ -605,7 +605,9 @@ pub fn route(method: &str, path: &str) -> Route {
         || under("/api/attachments/upload/")
         || under("/api/preview/tunnel")
         || under("/api/preview-stream/")
-        || (under("/api/voice/") && !under("/api/voice/cloud/"));
+        // Reading a reply aloud with the PC's own voices: a formula's words. No microphone, no speech model to download,
+        // link or choose, no key of a speech service.
+        || (method == "POST" && path == "/api/voice/synthesis/math");
     if forward {
         Route::Forward
     } else {

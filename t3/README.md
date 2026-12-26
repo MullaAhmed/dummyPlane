@@ -5,7 +5,7 @@ client, built from the source of the same release, rebranded, and served by dumm
 what ties them to one release. `node t3/update.mjs [<version>]` moves them all to another (see "On an update").
 
 **The one rule: T3's files stay as upstream.** Every vendored file is byte for byte the one at the pinned commit.
-Ours lives beside it: settings, build overrides, slots, and 15 patches at most.
+Ours lives beside it: settings, build overrides, slots, and patches, each small and with its why.
 
 ## Files
 
@@ -15,9 +15,11 @@ Ours lives beside it: settings, build overrides, slots, and 15 patches at most.
 | `sync.mjs` | Copies the client's source from the pinned commit into `vendor/t3code/` (untracked) | ours |
 | `manifest.json` | `upstream`: every vendored file and its git blob hash. `overrides`, `patches`: ours, each with the upstream blob it was written against | `sync.mjs` writes `upstream`; the rest by hand |
 | `rpc-tags.json` | Every WebSocket RPC method and every `orchestration.dispatchCommand` type of the pinned contracts | `sync.mjs` |
+| `links.mjs` | T3's addresses the build rewrites in the bundle, and the rule its brand scan fails on: no link of ours leads to T3's sites | ours |
 | `gate.json` | The class of each of them for the proxy: `pass`, `gate` or `refuse` | by hand, on every update |
 | `vite.config.ts` | Our build config laid over T3's own (`apps/web/vite.config.ts`, untouched): overrides, licences, cloud off, output | ours |
 | `build.mjs` | Sync if needed, install with T3's pnpm and lockfile, build into `src-tauri/chat-client/` (untracked) | ours |
+| `outputs.vite.config.ts`, `scope-css.mjs` | Build `src/outputPage`, what draws agents' outputs in the page, with the app's own Vite and dependencies, and hold its stylesheet to those outputs alone | ours |
 | `stamp.mjs` | Whether the built client is made of the sources as they are; `src-tauri/build.rs` asks it | ours |
 | `../src-tauri/tauri.chat-client.conf.json` | Ships `chat-client/` as a resource; merged by the release build only (`tauri build --config`), so `tauri dev` and `cargo test` need no bundle | ours |
 
@@ -70,7 +72,7 @@ repository:
    `manifest.json` `patches` as `{ "upstreamBlob", "why", "edits": [[find, replace], ...] }` and applied as the build
    reads the module (`patchesPlugin`, first of all the build's transforms: T3's message compiler reprints a module, so
    a find is matched on the upstream file as it is), so the vendored file stays as upstream. A `find` that is not there
-   exactly once stops the build; the same rule (`t3/edits.mjs`) re-applies them on an update. 15 at most.
+   exactly once stops the build; the same rule (`t3/edits.mjs`) re-applies them on an update. Few and small: most hide what would be refused.
 
 ## The proxy and the gate (`src-tauri/src/chat_client/`)
 
@@ -83,7 +85,11 @@ repository:
   calls, images, fonts and frames, no plugin, no `<base>`. A thread's text can neither load nor send anything away.
 - The page never holds the engine's token: the proxy calls the engine with its own session, issued with
   `t3 auth session issue --scope ...` (`chat_client::SCOPES`: no terminal, no relay, no access writes, no provider
-  logins, no server upkeep, no settings or source-control writes).
+  logins, no server upkeep, no source-control or file writes). `settings:write` is held for three methods alone, each judged by
+  name in the gate: `server.updateSettings` with the settings `gate.json` lists (snooze, auto-settle, usage prices), and
+  a shortcut added or removed, never one that runs a project's script.
+- The engine's traces (`server.getTraceDiagnostics`) are refused: they hold the text of failures. The page draws no
+  section for them.
 - HTTP routes the page may reach are listed in `proxy::route`; any other is refused, and so is any path with a dot
   segment or an encoded `.`, `/` or `\`.
 - The RPC socket: only text frames (and close, ping, pong) from the page; any other closes it (1003): the engine reads a
@@ -104,10 +110,27 @@ repository:
   engine-made worktree).
 - T3's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle opens dummyPlane's own terminal
   dock under the page.
+- The right panel's "Open a surface" menu greys nothing in a started thread (`ChatRightPanel.tsx` override). Terminal opens
+  that same dock, only where the app frames the page and the chat is not read only: never in web access, and the engine's
+  terminals stay refused. Pull request asks for one when there is none; Linked items and Subagents open on T3's own empty
+  panels. Subagents lists the agents dummyPlane opened too (`entities.ts` patch, `t3/families.ts`): each is a chat of its
+  own to the engine, and the app says who spawned it.
 - The columns of the client are the person's to resize, and stay so. The page's storage is a new origin at every start, so the app
   keeps the widths of T3's columns (`src/chat/client/layout.ts`): the page says each it saves, and opens with them in
   its address (`#dp-layout=`), written into its storage before T3 reads it (`t3/columns.ts`). A drag that began in the page and is let go over the app,
   outside the frame, is ended by the page when the app says where it saw the release (`t3/pressRelease.ts`).
+- How the person set the page up (T3's own settings, and what it keeps open or shut) is carried over a start the same way, each by
+  name (`src/chat/client/pageSettings.ts`): never a draft, a history, a consent, a theme or a sign-in. The address stays new at each
+  start: whatever else a page left in its storage is gone with it. A paired browser's page has an address that stays, and keeps its own.
+
+- Nothing is drawn that is then refused: which of T3's settings, pages and shortcuts show is `t3/shown.ts`, read by the
+  patches through the bridge. What dummyPlane sets itself leads to its own Settings, in the window alone. Not offered
+  either: New worktree, a switch of branch, Save plan to workspace, commit and push, dictation (the frame has no
+  microphone). Pull requests and issues are read here and written on their own page.
+- Usage is read once the person said so: T3's question in the window's page is answered to the app, which writes it on
+  its own instances (`src/engine/usageRead.ts`), as the page has no right to change one. A browser is not asked.
+- A request of the chat (an approval, a question, a secret) is asked by T3's card alone; the slot says only what
+  dummyPlane itself asks (`agentsMessage`, `src/chat/client/bridge.ts`).
 
 ## On an update: `node t3/update.mjs [<version>]`
 
@@ -193,6 +216,24 @@ rule (`src/engine/browser/sleepRule.ts`, imported as `dp:sleep`): closed as T3 c
 woken where it stood, at the same address, size and profile (T3's `reopenClosedView`). Never a still page, one typed
 into, nor one an agent drives. The code is in the `ChatBannerLane.tsx` override; the `ServerBrowserSurface.tsx` patch
 tells it what it sees. Measured on a scratch engine: 0.83 cores for a hidden moving tab before, 0 asleep.
+
+No link of the client leads to T3's sites (`t3/links.mjs`): a thread's link is `dummyplane://open/threads/<environment>/<thread>`,
+here as on the canvas (`src/links/t3Link.ts`), and the links older messages hold to T3's hosted app still open. What
+only T3's site does is not shown: prompt links, pairing through its hosted app, its star prompt, its privacy policy.
+The brand scan fails the build on any other address of T3's a new release brings: hide it, or list it there.
+
+An agent's output (`show_output`) stands in the conversation at the call that first showed it, full width, drawn by the app's
+own parts (`src/outputPage`, OpenUI's kit) and not over the page: a frame of another origin scrolls apart from the app. T3's rows
+hold it as the row of a page an agent renders, which no fold hides (the `session-logic.ts`, `useIncrementalTimelineEntries.ts` and
+`TimelineAssistantRows.tsx` patches, `t3/outputs.ts`). The engine keeps a tool's answer out of the history, so the page asks the
+app which output each call made (`src/chat/client/outputs.ts`); the app answers with the output as its node holds it, and again at
+each change, so the canvas and the chat never differ. A later call that changes it stays a tool line; one deleted says so. A
+press goes to the app, which checks it as the node's own: a button sends only words of that output's program, to its agent while
+it runs; a link is http(s); an image is one the program names.
+What draws is a script of the page's own (about 0.8 MB compressed), loaded with the first output, never at the start; its sheet
+holds under `.dp-outputs` alone. The page's policy is unchanged: no eval (zod is told so), no inline script, no other origin.
+In web access the app says nothing of outputs: the block is drawn from the thread's own calls, its buttons and images off, "As
+shown in this chat". A change made elsewhere (another agent's, an Undo, a deletion) is not seen there.
 
 ### What the client still lacks
 

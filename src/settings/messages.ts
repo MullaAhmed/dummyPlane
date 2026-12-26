@@ -91,6 +91,8 @@ export const settingsMessages = defineMessages({
   presetsPointerLink: "Library › Presets",
   /** The switch of `@/app/selectCopySetting`. */
   copyOnSelect: "Copy selected text",
+  /** The switch of `@/engine/usageRead`: the Chat view's Usage page. */
+  usageRead: "Read what agents used",
   /** "Check deletes in Codex terminals": the line in front, its button, and what is behind it, a paragraph each. */
   codexGuard: {
     front: "These terminals cannot ask you, so dummyPlane refuses commands that delete a folder outside the agent's own. It does not check single files, nor see what a script or program does once it runs.",
@@ -112,6 +114,7 @@ export const settingsMessages = defineMessages({
   },
   hints: {
     copyOnSelect: "Text you select with the mouse is copied when you let go",
+    usageRead: "For the Usage page in Chat: your saved sessions and your limits",
     defaultAgent: "Used by New agent, the ring and the ＋ menu",
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",

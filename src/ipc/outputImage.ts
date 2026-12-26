@@ -37,7 +37,7 @@ export async function readOutputImage(path: string): Promise<OutputImage> {
 }
 
 /** Why an image is not shown, in the words of the placeholder (`src/openui/image.tsx`). */
-export type ImageRefusal = "notFound" | "refused" | "tooLarge" | "unreadable";
+export type ImageRefusal = "notFound" | "refused" | "tooLarge" | "unreadable" | "elsewhere";
 
 /**
  * A refusal of the command by its kind: not found, too large, refused (not an image, not a regular file, a path that
@@ -52,6 +52,9 @@ export function refusalOf(error: unknown): ImageRefusal {
       return "refused";
     case "tooLarge":
       return "tooLarge";
+    // A browser of web access: this PC's files are not read there (`@/outputPage/doors`).
+    case "elsewhere":
+      return "elsewhere";
     default:
       return "unreadable";
   }

@@ -8,6 +8,7 @@ import { useMessages } from "@/i18n"
 import { componentsMessages } from "@/components/messages"
 import { closeAutoFocusTo, RememberOpener } from "@/lib/focusReturn"
 import { originFrom, placeDialog, recentPress } from "@/lib/nearPress"
+import { portalHost } from "./portalHost"
 
 function Dialog({
   ...props
@@ -24,7 +25,7 @@ function DialogTrigger({
 function DialogPortal({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
+  return <DialogPrimitive.Portal data-slot="dialog-portal" container={portalHost()} {...props} />
 }
 
 function DialogClose({

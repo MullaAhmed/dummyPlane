@@ -27,6 +27,8 @@ const vendor = path.join(root, "vendor", "t3code");
 const { applyEdits } = (await import(pathToFileURL(path.join(root, "t3", "edits.mjs")).href)) as {
   applyEdits: (code: string, edits: [string, string][]) => { ok: true; code: string } | { ok: false; find: string };
 };
+// No link to T3's sites, by the same list as the scan's.
+const { ownLinks } = (await import(pathToFileURL(path.join(root, "t3", "links.mjs")).href)) as { ownLinks: (code: string) => string };
 const overridesDir = path.join(root, "src", "t3-overrides");
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "t3", "manifest.json"), "utf8")) as {
   overrides: Record<string, { upstreamBlob: string | null; why: string }>;
@@ -82,8 +84,7 @@ export const BRAND_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
   [/T3 Code/g, "dummyPlane"],
   [/T3 Connect/g, "Connect"],
 ];
-// Its sites' addresses stay: they are what its links are parsed and written as (a copied thread link is T3's format,
-// so links stay interchangeable). They are never contacted: the live check reads the page's network log.
+// Its sites' addresses become dummyPlane's own (t3/links.mjs): a copied thread link opens in dummyPlane, never on T3's site.
 
 /** dummyPlane's bridge (t3/bridge.ts), loaded by the page before the app. */
 function bridgePlugin(): Plugin {
@@ -111,7 +112,7 @@ function bridgePlugin(): Plugin {
 }
 
 function brandPlugin(): Plugin {
-  const rename = (code: string) => BRAND_WORDS.reduce((text, [from, to]) => text.replace(from, to), code);
+  const rename = (code: string) => BRAND_WORDS.reduce((text, [from, to]) => text.replace(from, to), ownLinks(code));
   return {
     name: "dummyplane:brand",
     enforce: "post",
@@ -241,6 +242,8 @@ export default defineConfig(async (env) => {
   ]) {
     define[`import.meta.env.${key}`] = JSON.stringify("");
   }
+  // What draws agents' outputs, built before (t3/build.mjs): the names of its script and sheet, for the bridge.
+  define.__DP_OUTPUTS__ = process.env.DP_OUTPUTS || '{"script":"","styles":[]}';
   return {
     ...config,
     plugins: [overridesPlugin(), ...(plain ? [] : [patchesPlugin(), patchStylesPlugin()]), ...(plugins as Plugin[]), ...(plain ? [] : [brandPlugin(), leaveOutPlugin(), bridgePlugin(), ourFilesPlugin()])],

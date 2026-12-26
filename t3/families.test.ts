@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inFamilyOrder } from "./families";
+import { familyUnder, inFamilyOrder } from "./families";
 
 const g = (id: string) => ({ id });
 const row = (id: string, group: string | null, activeOrderKey: string | null = null) => ({ id, group: group ? g(group) : null, activeOrderKey });
@@ -30,5 +30,19 @@ describe("a family of agents in the client's list", () => {
     const rows = [row("quill", "m"), row("moss", "m"), row("wren", "m")];
     const parents = new Map([["quill", "boss"], ["wren", "boss"], ["moss", "quill"]]);
     expect(ids(inFamilyOrder(rows, parents))).toEqual(["quill", "moss", "wren"]);
+  });
+});
+
+describe("the sub-agents under a thread, for T3's Subagents panel", () => {
+  const parents = new Map([["moss", "quill"], ["quill", "boss"], ["wren", "boss"], ["other", "else"]]);
+
+  it("are those it spawned and theirs, each with the one that spawned it", () => {
+    expect(familyUnder("boss", parents)).toEqual([["quill", "boss"], ["wren", "boss"], ["moss", "quill"]]);
+    expect(familyUnder("quill", parents)).toEqual([["moss", "quill"]]);
+    expect(familyUnder("wren", parents)).toEqual([]);
+  });
+
+  it("end where a loop of parents would go round", () => {
+    expect(familyUnder("a", new Map([["a", "b"], ["b", "a"]]))).toEqual([["b", "a"]]);
   });
 });

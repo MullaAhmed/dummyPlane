@@ -1,6 +1,8 @@
 import { AgentAccessSetting } from "@/chat/beside/browser/AgentAccess";
 import { NativeBrowserRow } from "@/chat/beside/browser/NativeSetting";
 import { setSelectCopy, useSelectCopy } from "@/app/selectCopySetting";
+import { takeUsageAnswer } from "@/chat/usageAnswer";
+import { useUsageRead } from "@/engine/usageRead";
 import { setModelRouterOn, useModelRouter } from "@/app/modelRouterSetting";
 import { MAX_SPAWNED_CHOICES, setLowPriority, setMaxSpawned, setStopFinished, setStopIdle, setSubagentTerminalsSetting, useSubagentSettings } from "@/app/subagentSettings";
 import { Button } from "@/components/ui/button";
@@ -27,6 +29,7 @@ export function AgentsSection() {
   const s = useMessages(settingsMessages);
   const subagentTerminals = useSubagentSettings((state) => state.terminals);
   const copyOnSelect = useSelectCopy();
+  const usageRead = useUsageRead() === "allowed";
   const maxSpawned = useSubagentSettings((state) => state.maxSpawned);
   const stopFinished = useSubagentSettings((state) => state.stopFinished);
   const stopIdle = useSubagentSettings((state) => state.stopIdle);
@@ -102,6 +105,7 @@ export function AgentsSection() {
       </SettingsGroup>
       <SettingsGroup label={s.groups.selecting}>
         <ToggleRow data-setting="copy-on-select" label={s.copyOnSelect} hint={s.hints.copyOnSelect} checked={copyOnSelect} onCheckedChange={(on) => void setSelectCopy(on)} />
+        <ToggleRow data-setting="usage-read" label={s.usageRead} hint={s.hints.usageRead} checked={usageRead} onCheckedChange={(on) => void takeUsageAnswer(on ? "allowed" : "denied")} />
       </SettingsGroup>
       <AgentAccessSetting>
         <NativeBrowserRow />

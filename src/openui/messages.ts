@@ -23,5 +23,6 @@ export const openuiMessages = defineMessages({
   imagePath: "Not an absolute local path",
   imageTooLarge: "Image is over 20 MB",
   imageUnreadable: "Image could not be read",
+  imageElsewhere: "Shown on the PC only",
   imageBroken: "Image could not be drawn",
 });

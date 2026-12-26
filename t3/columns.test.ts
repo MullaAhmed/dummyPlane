@@ -79,6 +79,20 @@ it("keeps T3's sidebar hidden over a start, and tells the app each change", () =
   expect(shown.localStorage.getItem(T3_SIDEBAR_KEY)).toBeNull();
 });
 
+it("carries the page's own settings over a start, and tells the app each it may keep", () => {
+  const settings = { "t3code:client-settings:v1": '{"chatWidth":"wide"}', "t3code.renderTable": "true" };
+  const win = page(`/env/thread${layoutHash({}, [], false, settings)}`);
+  keep(win);
+  for (const [key, value] of Object.entries(settings)) expect(win.localStorage.getItem(key)).toBe(value);
+  expect(win.location.hash).toBe("");
+  expect(told).toEqual([]);
+  win.localStorage.setItem("t3code:client-settings:v1", '{"chatWidth":"full","voiceMicrophone":"desk"}');
+  win.localStorage.setItem("t3code:composer-drafts:v1", '{"draft":"mine"}');
+  expect(told).toEqual([{ setting: { key: "t3code:client-settings:v1", value: '{"chatWidth":"full"}' } }]);
+  // T3's own write stays whole.
+  expect(win.localStorage.getItem("t3code:client-settings:v1")).toContain("voiceMicrophone");
+});
+
 it("seeds nothing it should not: a width of no column of T3's, or no width", () => {
   const win = page(`/env/thread#dp-layout=${encodeURIComponent(JSON.stringify({ "t3code:settings": 300, chat_thread_sidebar_width: "wide" }))}`);
   keep(win);

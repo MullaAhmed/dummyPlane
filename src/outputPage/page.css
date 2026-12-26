@@ -1,0 +1,16 @@
+/* The app's own stylesheet (src/index.css), read by t3/outputs.vite.config.ts in this file's place: its tokens, its layers, and the
+   classes of what an output is drawn with alone. Then scoped to `.dp-outputs` (t3/scope-css.mjs). */
+
+/* Our root is a part of the page here: it stands on the page's ground. */
+:root {
+  background: none;
+}
+
+/* T3's page draws every focus ring 2 px inside its element, over the words of a tab: ours stand around it, as on the canvas. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    outline-offset: 0;
+  }
+}

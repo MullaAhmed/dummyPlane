@@ -9,7 +9,8 @@ import { GeneratedText } from "@/openui/GeneratedText";
 import { LANE_TOP } from "@/shell/layout";
 import { useWorkWindowPlace } from "@/shell/lane";
 import { outputMessages } from "./messages";
-import { OutputMenuRows, useOutput, useVerdict } from "./useOutput";
+import { OutputMenuRows, useOutput } from "./useOutput";
+import { useVerdict } from "./useVerdict";
 import { VerdictMark } from "./VerdictMark";
 import { useZoomWheel, ZoomBox, ZoomControl } from "./ZoomControl";
 

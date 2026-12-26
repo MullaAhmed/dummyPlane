@@ -15,16 +15,19 @@
 import { agentMark, whoSent as readWho } from "dp:sender";
 import "./cohesive.css";
 import { appOrigins, parentOriginOf } from "./handshake";
-import { inFamilyOrder } from "./families";
+import { familyUnder, inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
-import { connectRemote, isRemote } from "./remote";
+import { connectRemote, inAppWindow, isRemote } from "./remote";
 import { offerWholeApp } from "./wholeApp";
 import { watchSlot } from "./panelSlot";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { errorOver } from "./errorOver";
+import { outputsOf, type Row as TurnRow } from "./outputs";
+import type { OutputLook, OutputState } from "../src/outputPage/shown";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
+import { commandHidden, pageHidden, PLACES, placeOf, settingHidden, type Place } from "./shown";
 
 type Read =
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
@@ -94,7 +97,9 @@ type Around = {
 };
 type FromApp =
   | { dp: "open"; path: string }
-  | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string> }
+  | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string>; look?: Omit<OutputLook, "scheme"> }
+  | { dp: "outputs"; items: Record<string, string | null>; unread?: string[]; outputs: Record<string, OutputState> }
+  | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
   | { dp: "sidebar" }
@@ -135,6 +140,32 @@ const browserListeners = new Set<() => void>();
 let listed: Listed | null = null;
 const listedListeners = new Set<() => void>();
 let hidden: { delegated: ReadonlySet<string>; listed: Listed | null; set: ReadonlySet<string> } | null = null;
+
+/** Where outputs are drawn (`./outputs.ts`): what draws them is loaded with the first, its stylesheet before it. */
+declare const __DP_OUTPUTS__: { script: string; styles: string[] };
+let placed = 0;
+const placedListeners = new Set<() => void>();
+const outputs = outputsOf({
+  win: window,
+  tell,
+  remote: isRemote(window),
+  changed: () => {
+    placed += 1;
+    for (const listener of placedListeners) listener();
+  },
+  load: async () => {
+    await Promise.all(
+      __DP_OUTPUTS__.styles.map(
+        (href) =>
+          new Promise<void>((resolve, reject) => {
+            const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href, onload: () => resolve(), onerror: () => reject(new Error(`${href} did not load`)) });
+            document.head.append(link);
+          }),
+      ),
+    );
+    return import(/* @vite-ignore */ __DP_OUTPUTS__.script);
+  },
+});
 
 /** Web access: the page's way to the app, none in the app's own frame. */
 let remote: ReturnType<typeof connectRemote> | null = null;
@@ -177,6 +208,7 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
       said = "";
       sayRoute();
       tell({ ready: true });
+      outputs.connected();
     }
     return;
   }
@@ -191,7 +223,10 @@ function take(message: FromApp) {
   if (message.dp === "theme") {
     theme = { scheme: message.scheme === "dark" ? "dark" : "light", vars: Object.fromEntries(Object.entries(message.vars).filter(([name, value]) => name.startsWith("--") && typeof value === "string")) };
     holdTheme();
+    if (message.look && typeof message.look.palette === "string") outputs.look({ ...message.look, scheme: theme.scheme });
   }
+  if (message.dp === "outputs") outputs.take(message);
+  if (message.dp === "outputImage") outputs.image(message);
   if (message.dp === "agents") {
     agents.clear();
     for (const agent of message.agents) agents.set(agent.threadId, agent);
@@ -306,7 +341,26 @@ const NO_LINES: FullAutoLine[] = [];
 /** The lines of each thread, kept by the identity of what the app last sent, so that the timeline's merge holds. */
 const linesKept = new Map<string, { sent: unknown; lines: FullAutoLine[] }>();
 
+/**
+ * Whether the page is in the app's window, known from the start (`parentOrigin` waits for the hello): what a row draws
+ * must not change under it. A browser of the person's has no Settings, canvas or Windows notifications beside it.
+ */
+const inWindow = inAppWindow(window);
+
 const bridge = {
+  /** What T3's settings show here (`./shown.ts`): its rows and sections, its shortcuts, its pages. */
+  settingHidden: (id: string | undefined): boolean => settingHidden(id, inWindow),
+  commandHidden,
+  pageHidden,
+  /** Where dummyPlane sets what a page that is not shown would, and the links at the foot of T3's settings menu. */
+  placeOf,
+  places: () => (inWindow ? PLACES : []),
+  inWindow,
+  openSettings: (place: Place) => tell({ settings: place }),
+  /** The person's answer to T3's question on usage: the app writes it (src/engine/usageRead.ts). Null in a browser. */
+  allowUsage: inWindow ? (answer: "allowed" | "denied") => tell({ usage: answer }) : null,
+  /** An MCP server's sign-in: shown on the chat's card, in the app's window alone. */
+  signIn: (threadId: string): (() => void) | null => (inWindow && agents.has(threadId) ? () => tell({ signIn: threadId }) : null),
   /**
    * Full auto's quiet lines among T3's timeline rows, for the thread on screen (the patch of MessagesTimeline.tsx).
    * `_key`: the lines' key as the page last read it. T3's React compiler keeps an answer until an argument changes, so
@@ -375,6 +429,13 @@ const bridge = {
     if (hidden?.delegated !== delegated || hidden.listed !== listed) hidden = { delegated, listed, set: offCanvas(delegated, listed) };
     return hidden.set;
   },
+  /** The sub-agents dummyPlane opened under a thread, as text, so that it only differs when they do (`./families.ts`). */
+  subagentsOf: (threadId: string): string => JSON.stringify(listed ? familyUnder(threadId, listed.parents) : []),
+  /** Whether dummyPlane's own terminals can open under the page: framed by the app, on a chat it writes to here. */
+  terminalHere(threadId: string): boolean {
+    const agent = agents.get(threadId);
+    return parentOrigin !== null && agent !== undefined && agent.readOnly === undefined;
+  },
   /** The terminal drawer of a thread opened or closed: dummyPlane's own dock shows under the page. */
   terminal: (threadId: string | null, open: boolean) => tell({ terminal: { threadId, open } }),
   /**
@@ -414,6 +475,14 @@ const bridge = {
   },
   /** The person's press on that card: the app answers in its own words, or puts the question aside in both views. */
   answerAsked: (threadId: string, key: string, answer: "yes" | "no" | "aside") => tell({ asked: { threadId, key, answer } }),
+  /** Where outputs stand among a thread's rows (`./outputs.ts`), and what tells that they moved. */
+  outputPlaces: (key: string | null, rows: readonly TurnRow[]) => outputs.placesIn(key, rows),
+  outputsMoved: () => placed,
+  subscribeOutputs(listener: () => void) {
+    placedListeners.add(listener);
+    return () => void placedListeners.delete(listener);
+  },
+  mountOutput: (place: string, title: string, at: HTMLElement) => outputs.mount(place, title, at),
   /** Whether what T3 said went wrong in a thread is over (`./errorOver.ts`). */
   errorOver,
   /** The app's words for the rows of senders (src/chat/messages.ts `sender`). */

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { connectRemote, isRemote } from "./remote";
+import { connectRemote, inAppWindow, isRemote } from "./remote";
 
 class Events {
   static CLOSED = 2;
@@ -44,6 +44,10 @@ it("is a browser's page only where its server wrote so, and never framed, but by
   expect(isRemote(page('<meta name="dp-remote" content="1">', by("http://pc", "/app/p/c")))).toBe(true);
   expect(isRemote(page('<meta name="dp-remote" content="1">', by("http://pc", "/apple")))).toBe(false);
   expect(isRemote(page('<meta name="dp-remote" content="1">', by("http://else", "/app/")))).toBe(false);
+  // The window is beside its own frame alone.
+  expect(inAppWindow(page("", true))).toBe(true);
+  expect(inAppWindow(page("", false))).toBe(false);
+  expect(inAppWindow(page(`<meta name="dp-remote" content="1">`, by("http://pc", "/app/p/c")))).toBe(false);
 });
 
 it("hears the app once the server knows it, and asks only what can be answered", () => {

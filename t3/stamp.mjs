@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const STAMP = "dp-stamp.json";
 /** What decides a build and is no module of it. */
-const ALWAYS = ["t3/lock.json", "t3/manifest.json", "t3/vite.config.ts", "t3/edits.mjs", "t3/build.mjs", ...fs.readdirSync(path.join(root, "t3", "public")).map((name) => `t3/public/${name}`)];
+const ALWAYS = ["t3/lock.json", "t3/manifest.json", "t3/vite.config.ts", "t3/edits.mjs", "t3/links.mjs", "t3/build.mjs", ...fs.readdirSync(path.join(root, "t3", "public")).map((name) => `t3/public/${name}`)];
 
 /** A file's hash, the same whichever line ends its checkout gave it; null for one that is gone. */
 function hashOf(file) {

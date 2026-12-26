@@ -94,6 +94,7 @@ export function Placeholder(props: { reason: Reason; alt: string; path: string }
     path: t.imagePath,
     tooLarge: t.imageTooLarge,
     unreadable: t.imageUnreadable,
+    elsewhere: t.imageElsewhere,
     broken: t.imageBroken,
     web: t.imageWeb,
   }[props.reason];

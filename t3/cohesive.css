@@ -91,3 +91,13 @@ html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
     display: none;
   }
 }
+
+/*
+ * The page's ground follows the theme, in web access too. T3 copies a surface's colour onto it (useTheme.ts
+ * syncBrowserChromeTheme), and when the theme changes it reads that surface while its colour still fades: the last
+ * theme's shade stayed, seen as a line beside the sidebar.
+ */
+html[data-theme-id="dummyplane"],
+html[data-theme-id="dummyplane"] body {
+  background-color: var(--background) !important;
+}

@@ -10,6 +10,7 @@ import { engineGetting } from "./getting";
 import { applyShellItem, emptyShell } from "./shell";
 import { now } from "./timing";
 import { Undecided } from "./undecided";
+import { usageAccess } from "./usageRead";
 
 /**
  * The one connection to the engine, for every chat of the app: the engine is started (or found running) once, its
@@ -150,7 +151,7 @@ const claudeInstance = (instanceId: string, { launchArgs, home }: Registration) 
   operation: "upsert",
   instanceId,
   // The engine runs the instance's Claude with `CLAUDE_CONFIG_DIR` there, and reads its sessions from there.
-  instance: { driver: "claudeAgent", config: { launchArgs, ...(home ? { homePath: home } : {}) } },
+  instance: { driver: "claudeAgent", config: { launchArgs, ...(home ? { homePath: home } : {}) }, ...usageAccess() },
 });
 
 /** Each new instance has the engine start Claude once to look at it: one that did not change is left alone. */

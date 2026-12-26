@@ -500,11 +500,32 @@ pub fn decide(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
             };
             root_ask(tag, resolved(&target))
         }
+        // The page's own shortcuts.
+        "server.upsertKeybinding" | "server.removeKeybinding" => {
+            let replaced = payload.get("replace").is_none_or(shortcut_ok);
+            if shortcut_ok(payload) && replaced {
+                Decision::Pass
+            } else {
+                Decision::Refuse(words(tag))
+            }
+        }
+        // Only how the client's list behaves and what its Usage page counts with, each named in `nestedFields` ("/patch"):
+        // no provider, no key, no server, no permission, no folder. Anything else is dummyPlane's own to set.
+        "server.updateSettings" => match payload.get("patch").and_then(Value::as_object) {
+            Some(patch) if !patch.is_empty() => Decision::Pass,
+            _ => Decision::Refuse(words(tag)),
+        },
         // Closing a page, or the server it shows, is never held back.
         "preview.close" | "preview.stopLocalServer" => Decision::Pass,
         _ if tag.starts_with("preview.") => ask("browser", None),
         _ => Decision::Refuse(words(tag)),
     }
+}
+
+/// A shortcut the client saves: on a command of the client's own, never on a project's script (what it would run is a
+/// shell command of the project's, `script.<id>.run`).
+fn shortcut_ok(rule: &Value) -> bool {
+    text(rule, "command").is_some_and(|command| !command.starts_with("script."))
 }
 
 /// The app is asked whether `path` is (or is inside) a folder of its own: a project's, a workspace's, a chat's. A path
@@ -862,9 +883,27 @@ mod tests {
     }
 
     #[test]
+    fn no_report_or_feedback_leaves_for_anyone() {
+        for tag in ["agentFeedback.answerRequest", "provider.uploadFeedback"] {
+            let answer = json!({ "threadId": "t", "turnItemId": "i", "answer": "send" });
+            assert_eq!(decide(tag, &answer, &NONE), Decision::Refuse(words(tag)));
+        }
+    }
+
+    #[test]
+    fn the_engine_s_traces_are_not_read_from_the_page() {
+        // The words of a failure can quote what a program was started with.
+        let tag = "server.getTraceDiagnostics";
+        assert_eq!(decide(tag, &json!({}), &NONE), Decision::Refuse(words(tag)));
+        assert_eq!(
+            decide("server.getProcessDiagnostics", &json!({}), &NONE),
+            Decision::Pass
+        );
+    }
+
+    #[test]
     fn cloud_settings_logins_and_handoffs_are_refused() {
         for tag in [
-            "server.updateSettings",
             "provider.auth.start",
             "peerLinks.link",
             "guestShare.create",
@@ -908,6 +947,101 @@ mod tests {
             ),
             Decision::Ask(Ask { about: "root", .. })
         ));
+    }
+
+    #[test]
+    fn only_named_settings_are_written_from_the_client() {
+        let write = |payload: Value| decide("server.updateSettings", &payload, &NONE);
+        for patch in [
+            json!({ "snoozePresets": [{ "kind": "after", "minutes": 60 }] }),
+            json!({ "snoozeLimitedThreads": true }),
+            json!({ "sidebarAutoSettleOnMerge": false }),
+            json!({ "sidebarAutoSettleAfterDays": null, "sidebarAutoSettleKeepPullRequests": true }),
+            json!({ "usagePriceOverrides": { "claude-x": null } }),
+        ] {
+            // As the client sends it: with what it has of the settings already, which only shortens the answer.
+            let sent =
+                json!({ "patch": patch, "sparseResult": true, "settingsDefaultsDigest": "c2cc" });
+            assert_eq!(write(sent), Decision::Pass, "{patch}");
+        }
+        for patch in [
+            json!({}),
+            json!(null),
+            json!("text"),
+            // What dummyPlane sets, and what would let an agent or a page do more.
+            json!({ "defaultRuntimeMode": "full-access" }),
+            json!({ "enableAgentBrowserAccess": true }),
+            json!({ "projectAgentBrowserAccessOverrides": { "p": true } }),
+            json!({ "mcpServers": { "x": {} } }),
+            json!({ "providerInstances": {} }),
+            json!({ "providers": {} }),
+            json!({ "agentFeedback": { "mode": "auto" } }),
+            json!({ "autoResumeLimitedThreads": true }),
+            json!({ "continueThreadsAfterServerUpdate": true }),
+            json!({ "defaultProjectScripts": [] }),
+            json!({ "projectSettingsOverrides": {} }),
+            json!({ "worktreeCleanup": { "mode": "off" } }),
+            json!({ "worktreesDirectory": "C:/" }),
+            json!({ "guestSharingEnabled": true }),
+            json!({ "enablePreviewTunnel": true }),
+            json!({ "cloudSpeechCredentials": { "openai": "k" } }),
+            // A named one brings no other with it.
+            json!({ "snoozeLimitedThreads": true, "defaultRuntimeMode": "full-access" }),
+        ] {
+            assert!(refused(&write(json!({ "patch": patch }))), "{patch}");
+        }
+        assert!(refused(&write(json!({}))));
+        // No agent's setup beside a patch that would pass.
+        assert!(refused(&write(json!({
+            "patch": { "snoozeLimitedThreads": true },
+            "providerInstanceMutation": { "operation": "remove", "instanceId": "dp-1" },
+        }))));
+    }
+
+    #[test]
+    fn a_shortcut_is_the_clients_own_never_a_projects_script() {
+        let save = json!({ "key": "mod+k", "command": "chat.new", "replace": { "key": "mod+j", "command": "chat.new" } });
+        assert_eq!(
+            decide("server.upsertKeybinding", &save, &NONE),
+            Decision::Pass
+        );
+        let gone = json!({ "key": "mod+k", "command": "chat.new", "when": "!terminalFocus" });
+        assert_eq!(
+            decide("server.removeKeybinding", &gone, &NONE),
+            Decision::Pass
+        );
+        for bad in [
+            json!({ "key": "mod+k", "command": "script.build.run" }),
+            json!({ "key": "mod+k", "command": "chat.new", "replace": { "key": "x", "command": "script.build.run" } }),
+            json!({ "key": "mod+k", "command": "chat.new", "replace": "chat.new" }),
+            json!({ "key": "mod+k", "command": "chat.new", "path": "C:/x" }),
+            json!({ "key": "mod+k" }),
+        ] {
+            assert!(
+                refused(&decide("server.upsertKeybinding", &bad, &NONE)),
+                "{bad}"
+            );
+        }
+        assert!(refused(&decide(
+            "server.removeKeybinding",
+            &json!({ "command": "script.build.run" }),
+            &NONE
+        )));
+    }
+
+    #[test]
+    fn the_session_holds_no_right_a_refused_call_would_need() {
+        // The engine's own second wall: what it refuses whatever the gate lets by.
+        for scope in [
+            "filesystem:write",
+            "providers:manage",
+            "source-control:write",
+            "environment:maintain",
+            "access:write",
+            "relay:write",
+        ] {
+            assert!(!super::super::SCOPES.contains(&scope), "{scope}");
+        }
     }
 
     #[test]

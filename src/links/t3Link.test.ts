@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findT3Link, openLinkOf, parseLink, parseOpenLink, parseT3Link, t3ThreadLink } from "./t3Link";
+import { findT3Link, openLinkOf, parseLink, parseOpenLink, parseT3Link, t3ThreadLink, threadLink } from "./t3Link";
 
 const ENV = "42918a75-1b2c-4d3e-8f90-0123456789ab";
 const THREAD = "a146d979-0b1c-4d2e-9f30-abcdefabcdef";
@@ -64,6 +64,9 @@ describe("parseOpenLink", () => {
     ["no url", "dummyplane://open?thread=x"],
     ["another verb", `dummyplane://send?url=${encodeURIComponent(inner)}`],
     ["a path after open", `dummyplane://open/run?url=${encodeURIComponent(inner)}`],
+    ["a path that is no thread", "dummyplane://open/new?prompt=hi"],
+    ["a thread of a bad environment", `dummyplane://open/threads/nope/${THREAD}`],
+    ["a segment too many", `dummyplane://open/threads/${ENV}/${THREAD}/delete`],
     ["a nested hand-off", `dummyplane://open?url=${encodeURIComponent(`dummyplane://open?url=${encodeURIComponent(inner)}`)}`],
     ["a hostile inner link", `dummyplane://open?url=${encodeURIComponent(`https://evil.com/threads/${ENV}/${THREAD}`)}`],
     ["a node link", "dummyplane://terminal/abc"],
@@ -78,6 +81,17 @@ describe("parseOpenLink", () => {
 });
 
 describe("links out", () => {
+  it("gives dummyPlane's own link, which reads back, never one to T3's site", () => {
+    for (const threadId of [THREAD, `import:claudeAgent:${THREAD}`]) {
+      const link = threadLink({ environmentId: ENV, threadId });
+      expect(link).toBe(`dummyplane://open/threads/${ENV}/${threadId}`);
+      expect(parseLink(link)).toEqual({ environmentId: ENV, threadId });
+      // As the Chat view writes it: every reserved character escaped.
+      expect(parseLink(link.replace(threadId, encodeURIComponent(threadId)))).toEqual({ environmentId: ENV, threadId });
+    }
+    expect(findT3Link(`see (${threadLink(ref)}) please`)?.ref).toEqual(ref);
+  });
+
   it("writes T3's form and the hand-off, which read back", () => {
     expect(t3ThreadLink(ref)).toBe(`https://app.t3.codes/threads/${ENV}/${THREAD}`);
     const imported = { environmentId: ENV, threadId: `import:claudeAgent:${THREAD}` };

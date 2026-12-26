@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Fails when the built Chat view client shows T3's brand (TRADEMARK.md): its name, its sites, its wordmark's drawing or
-// one of its icons, anywhere in the bundle but the licence manifest (whose copyright lines stay as written).
+// Fails when the built Chat view client shows T3's brand (TRADEMARK.md): its name, a link to its sites or its
+// repository (t3/links.mjs), its wordmark's drawing or one of its icons, anywhere in the bundle but the licence manifest (whose copyright lines stay as written).
 //   node t3/brand-check.mjs [<built client folder>]   (default src-tauri/chat-client)
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { t3LinksIn } from "./links.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -17,7 +18,6 @@ const walk = (dir) =>
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** Words that must not be shown. */
-// Its sites' addresses are not words on screen: links are parsed and written in T3's format (t3/vite.config.ts).
 const WORDS = [/T3 Code/, /T3 Connect/, /T3 Tools/];
 /** The licence manifest: the MIT notices of T3 and of every package keep their copyright lines. */
 const NOTICES = new Set(["third-party-licenses.json"]);
@@ -43,6 +43,7 @@ for (const file of walk(bundle)) {
     const m = word.exec(text);
     if (m) hits.push(`${rel}: "${text.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, " ")}"`);
   }
+  for (const { index } of t3LinksIn(text)) hits.push(`${rel}: a T3 link "${text.slice(Math.max(0, index - 40), index + 60).replace(/\s+/g, " ")}"`);
   for (const d of drawings) if (text.includes(d)) hits.push(`${rel}: T3's wordmark`);
 }
 if (hits.length) {

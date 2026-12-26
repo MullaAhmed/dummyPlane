@@ -18,6 +18,9 @@ function framedHere(win: Window): boolean {
 /** The server wrote that this page is a browser's, not the app's frame: on its own there, or in the whole app's page. */
 export const isRemote = (win: Window): boolean => (win.parent === win || framedHere(win)) && win.document.querySelector('meta[name="dp-remote"]') !== null;
 
+/** Whether the app's own window frames this page. The whole app in a browser does too, with nothing of the window beside it. */
+export const inAppWindow = (win: Window): boolean => win.parent !== win && !isRemote(win);
+
 /** `take` gets each message of the app's; `arrived`, each time the server knows the page (anew after a cut). */
 export function connectRemote(win: Window & typeof globalThis, take: (message: unknown) => void, arrived: () => void) {
   let page: number | null = null;
