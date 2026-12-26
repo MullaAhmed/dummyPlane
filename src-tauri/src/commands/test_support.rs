@@ -25,6 +25,7 @@ pub fn run_terminal(pty: &PtyManager, node_id: &str) -> mpsc::Receiver<()> {
         initial_input: None,
         interrupt: None,
         watch_agents: false,
+        browsers: Default::default(),
     };
     let (tx, rx) = mpsc::channel();
     pty.spawn(

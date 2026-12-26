@@ -4,6 +4,7 @@ use std::thread::JoinHandle;
 
 use portable_pty::{Child, ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
+use super::browsers::Gate;
 use super::output::{Output, Viewer};
 use super::paste::{ImageMarks, PasteMode};
 use super::scrollback::{Capture, capture_time};
@@ -40,6 +41,8 @@ pub struct Session {
     interrupt: Mutex<Option<&'static [u8]>>,
     /// A plain Shell, whose agent started by hand is looked for (`watch`).
     pub watch_agents: bool,
+    /// What a paired browser types passes it, and nothing else does.
+    pub gate: Arc<Gate>,
     pub pid: Option<u32>,
 }
 
@@ -115,6 +118,7 @@ impl Session {
             images: Mutex::new(ImageMarks::default()),
             interrupt: Mutex::new(plan.interrupt),
             watch_agents: plan.watch_agents,
+            gate: Arc::new(Gate::new(plan.browsers)),
             pid: child.process_id(),
         });
         let reader = spawn_reader(reader, session.clone(), on_output);
@@ -144,11 +148,15 @@ impl Session {
 
     /// Writes the agent's interrupt key; `None` for a plain shell.
     pub fn interrupt(&self) -> AppResult<Option<&'static [u8]>> {
-        let key = *lock(&self.interrupt);
+        let key = self.interrupt_key();
         if let Some(key) = key {
             self.write(key)?;
         }
         Ok(key)
+    }
+
+    pub fn interrupt_key(&self) -> Option<&'static [u8]> {
+        *lock(&self.interrupt)
     }
 
     /// The key an agent started by hand in this shell is interrupted with; none once it has left.
@@ -231,9 +239,13 @@ impl Session {
     }
 
     /// One more viewer, beside the desktop's.
-    #[cfg_attr(not(test), allow(dead_code))] // Stage 4b of docs/design/web-whole-app.md calls it.
     pub fn view(&self) -> Viewer {
         Viewer::new(&self.output)
+    }
+
+    #[cfg(test)]
+    pub fn viewers(&self) -> usize {
+        lock(&self.output).viewers()
     }
 
     /// The exit is reported: no viewer waits for more.

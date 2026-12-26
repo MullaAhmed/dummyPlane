@@ -50,8 +50,15 @@ fn own_folders(places: &Places) -> Vec<String> {
 }
 
 /// Writes the add-on of the terminal `node` under `dir`, anew at each start: none of it comes from a project's folder.
-/// `rules` are the app's own `ask` rules, whose questions stay the person's too.
-pub fn write(dir: &Path, node: &str, places: &Places, rules: &[String]) -> io::Result<Addon> {
+/// `rules` are the app's own `ask` rules, whose questions stay the person's too. `tell`: where it says that a question is
+/// about to show (`HookServer::question_url`), empty for a chat, whose questions are not on a terminal's screen.
+pub fn write(
+    dir: &Path,
+    node: &str,
+    places: &Places,
+    rules: &[String],
+    tell: &str,
+) -> io::Result<Addon> {
     let folder = dir.join(format!("{node}.guard"));
     let loaded = dir.join(format!("{node}.guard-loaded"));
     if let Err(err) = std::fs::remove_file(&loaded)
@@ -63,6 +70,9 @@ pub fn write(dir: &Path, node: &str, places: &Places, rules: &[String]) -> io::R
         "own": places.own_plugins(),
         "folders": own_folders(places),
         "rules": rules,
+        "kept": kept_by(rules),
+        "tell": tell,
+        "config": slashed(&places.config),
         "loaded": slashed(&loaded),
     });
     let described = folder.join(".claude-plugin").join("plugin.json");
@@ -79,6 +89,21 @@ pub fn write(dir: &Path, node: &str, places: &Places, rules: &[String]) -> io::R
     let module = MODULE.replace("__CONFIG__", &config.to_string());
     std::fs::write(code, module)?;
     Ok(Addon { folder, loaded })
+}
+
+/// What a shell line names when it reaches for what `rules` keep, by whichever spelling of the drive: their folders from
+/// the drive on, and Claude's own by its name.
+fn kept_by(rules: &[String]) -> Vec<String> {
+    let folders = rules.iter().filter_map(|rule| {
+        let path = rule.strip_prefix("Edit(//")?;
+        let path = &path[path.find('/').filter(|_| cfg!(windows)).unwrap_or(0)..];
+        let end = path.find('*').unwrap_or(path.len());
+        let path = path[..end].trim_end_matches('/').to_lowercase();
+        (path.len() > 1).then_some(path)
+    });
+    std::iter::once("/.claude".to_string())
+        .chain(folders)
+        .collect()
 }
 
 /// Removes `path` and what lies under it, but for the files `kept`, as far as it can: a file that is held stays.
@@ -181,7 +206,8 @@ mod tests {
         let hooks = dir.path().join("hooks");
         put(&hooks.join("n1.guard-loaded"), "loaded");
         let rules = ["Edit(//c/x/settings.json)".to_string()];
-        let addon = write(&hooks, "n1", &places, &rules).unwrap();
+        let tell = "http://127.0.0.1:1/question/n1?t=x";
+        let addon = write(&hooks, "n1", &places, &rules, tell).unwrap();
         // The mark of the start before does not count for this one.
         assert!(!addon.loaded.exists());
         let module =
@@ -190,12 +216,26 @@ mod tests {
         assert!(module.contains("mine@market") && !module.contains("off@market"));
         assert!(module.contains("profile/skills/"));
         assert!(module.contains("Edit(//c/x/settings.json)"));
+        assert!(module.contains(tell));
         assert!(
             addon
                 .folder
                 .join(".claude-plugin")
                 .join("plugin.json")
                 .is_file()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn what_the_rules_keep_is_named_from_the_drive_on() {
+        let rules = [
+            "Edit(//c/Users/Me/.claude/settings*.json)",
+            "Edit(//d/Data/hooks/**)",
+        ];
+        assert_eq!(
+            kept_by(&rules.map(String::from)),
+            ["/.claude", "/users/me/.claude/settings", "/data/hooks"]
         );
     }
 
@@ -227,7 +267,7 @@ mod tests {
         link(&folder.join("skills"), &outside);
         // A link where a folder of ours stands: it goes, and nothing is written through it.
         link(&folder.join(".claude-plugin"), &outside);
-        write(&dir.path().join("hooks"), "n1", &places, &[]).unwrap();
+        write(&dir.path().join("hooks"), "n1", &places, &[], "").unwrap();
         for gone in ["types", "hooks/other.ts", ".mcp.json", "skills"] {
             assert!(folder.join(gone).symlink_metadata().is_err(), "{gone}");
         }
@@ -259,7 +299,7 @@ mod tests {
             .share_mode(0)
             .open(folder.join("types/held.d.ts"))
             .unwrap();
-        let addon = write(dir.path(), "n1", &places, &[]).unwrap();
+        let addon = write(dir.path(), "n1", &places, &[], "").unwrap();
         assert!(addon.folder.join("hooks/register.ts").is_file());
         assert!(!folder.join("types/free.d.ts").exists());
     }

@@ -1,5 +1,7 @@
 pub mod activity;
 pub mod browser_guard;
+#[cfg(all(test, windows))]
+mod browsers_live;
 pub mod chat_kit;
 pub mod claude_account;
 pub mod claude_sessions;

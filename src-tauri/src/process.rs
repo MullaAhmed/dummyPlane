@@ -303,6 +303,52 @@ fn session_of(command_line: &str) -> Option<String> {
     found
 }
 
+/// A process, held so that it is told apart from a later one with its number.
+pub struct Alive {
+    #[cfg(windows)]
+    handle: std::os::windows::io::OwnedHandle,
+    #[cfg(unix)]
+    pid: u32,
+}
+
+impl Alive {
+    /// None when there is no such process, or it may not be looked at.
+    #[cfg(windows)]
+    pub fn of(pid: u32) -> Option<Self> {
+        use std::os::windows::io::{FromRawHandle, OwnedHandle};
+        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
+        // SAFETY: the handle opened is owned at once, and closed with this.
+        let handle = unsafe {
+            let raw = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            (!raw.is_null()).then(|| OwnedHandle::from_raw_handle(raw))?
+        };
+        Some(Self { handle }).filter(Self::runs)
+    }
+
+    #[cfg(windows)]
+    pub fn runs(&self) -> bool {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+        // SAFETY: the handle is this one's own; asked without waiting.
+        unsafe { WaitForSingleObject(self.handle.as_raw_handle(), 0) == WAIT_TIMEOUT }
+    }
+
+    #[cfg(unix)]
+    pub fn of(pid: u32) -> Option<Self> {
+        Some(Self { pid }).filter(Self::runs)
+    }
+
+    #[cfg(unix)]
+    pub fn runs(&self) -> bool {
+        unsafe extern "C" {
+            fn kill(pid: i32, signal: i32) -> i32;
+        }
+        // SAFETY: signal 0 reaches no process, it only says whether there is one.
+        i32::try_from(self.pid).is_ok_and(|pid| pid > 0 && unsafe { kill(pid, 0) } == 0)
+    }
+}
+
 /// Gives `pid`, a process just spawned, the nice value the `nice` command gives: what it starts inherits it.
 #[cfg(unix)]
 fn be_nice(pid: u32) {

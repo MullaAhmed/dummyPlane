@@ -6,6 +6,7 @@ use std::io::{self, Read, Write};
 use base64::Engine as _;
 
 pub const TEXT: u8 = 0x1;
+pub const BINARY: u8 = 0x2;
 pub const CLOSE: u8 = 0x8;
 pub const PING: u8 = 0x9;
 pub const PONG: u8 = 0xA;

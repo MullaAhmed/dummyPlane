@@ -132,7 +132,7 @@ last built in `dist`.
 
 ## The app's socket
 `/dp/app`, one WebSocket for each page of the whole app (stage 3a of docs/design/web-whole-app.md). The frames and their
-types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`. Binary frames are kept for terminals.
+types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`, and terminals in binary ones.
 
 - **Opened** by a paired browser with the right `app`, from this origin, through the door as any call.
 - **`hello`** is the first frame of each connection: the wire's version, the page's number, dummyPlane's version, the rights.
@@ -163,7 +163,47 @@ types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`. Binary 
 - **An end says little**, as a browser tells a page nothing of a refused or cut socket (code 1006). The page asks `/dp/me`:
   401, it was removed, so it goes to pair; 200, with its rights, it tries again; no answer, the PC is gone, and it tries
   again: after 250 ms, then from 1 s doubling up to 5 minutes, and at once when it is shown again or the
-  network is back. The door's own codes: 1003 a binary frame, 1007 not one of these frames, 1009 too long, 1013 too slow.
+  network is back. The door's own codes: 1003 neither text nor binary, 1007 not one of these frames, 1009 too long, 1013
+  too slow.
+
+## Terminals
+`watch` names a terminal and gives it a number; its frames follow in binary (`app_bridge/pty.rs`, `src/host/wire.ts`).
+
+- **Watched** by a browser with the right `app`, up to 24 at once for a page. The whole screen first, then what follows, only
+  as fast as the page takes it: one that falls behind gets the whole screen again, and holds up nobody. The size is the
+  PC's; a page sets none. Remove cuts it at once.
+- **Typed into** by a browser with the right `terminals`, asked anew at each frame: keys, a message sent with Enter, the
+  agent's own interrupt key. All of it passes the terminal's one gate in Rust (`pty/browsers.rs`).
+
+**The gate is shut** for every browser, and the page says why:
+
+| While | Known by |
+|---|---|
+| The delete guard's question waits, or one about a change to the person's Claude setup, a sub-agent's too; then until what was allowed has run | Claude's hook, and our add-on, which holds the dialog back until the gate is shut |
+| The agent starts, or has left its shell | The add-on says that the session is open, once Claude's own first questions (the folder's trust, project servers, a login) are over; it counts for that process alone |
+| Another dialog of Claude's own is open | Claude's record of its session |
+
+- It is opened by certain signs only: the call's own `PostToolUse` (Yes), or its result in the session's transcript (No),
+  by the call's id. What gives no such sign stays shut until the agent is started again.
+- What a browser typed just before a question is given 1.5 s to be read as text before the dialog shows.
+- Each key carries the state it was typed in, and is dropped under another: one held up on the way answers nothing.
+- A question that cannot be told of is refused instead of asked, where browsers may type at all.
+
+| Terminal | A browser |
+|---|---|
+| Claude Code, with our add-on loaded and a record that says what it waits on (2.1.358 does) | Types, but for the above |
+| An older Claude Code | Watches |
+| Codex, Gemini | Types once a first turn has ended. dummyPlane's guard refuses in Codex and asks nothing; Gemini has none |
+| Any other agent | Watches: when its own first questions are over cannot be told |
+| A plain shell, and an agent started in it by hand | Types. dummyPlane asks nothing there, and who types there can run anything |
+
+What it cannot do:
+- A dialog that Claude opens by itself in mid-session, other than for a call, is known about half a second after it shows.
+- An ordinary approval (a command, a file) is a browser's to answer, as in T3 Code. A command that changes the person's
+  Claude setup without naming its folder looks like an ordinary one.
+- A person who types at a browser can do there what they can at the PC: `!` before a command in Claude, or a plain shell, runs
+  it with no question. The gate keeps an agent's question from being answered elsewhere; it does not make a browser with the
+  right `terminals` harmless.
 
 ## How T3 Code does it
 Read in its source at v0.1.16 (our engine) and on main of 2026-12-25.
@@ -184,7 +224,7 @@ Later versions pass over more virtual adapters, repair a Serve route that went s
 strictly.
 
 ## Limits
-- Chats only, until the whole app's page is served (stage 3b): no canvas, boards, fleets or terminals.
+- Terminals are not on a page yet: their screens come with stage 4b's second half.
 - dummyPlane's own guard questions (a recursive delete outside the agent's folder) are answered in the app's window alone.
 - T3's voice input opens a socket (`/ws/voice`) that the route table refuses, here and in the app's own Chat view.
 - The built-in browser is a window of the app's and does not show in the page.

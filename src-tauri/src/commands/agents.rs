@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -36,6 +36,8 @@ use crate::library::approvals::Approvals;
 use crate::library::hold::{self, CodexHold, Hold, Way};
 use crate::library::setup::Program;
 use crate::memory;
+use crate::pty::PtyManager;
+use crate::pty::browsers::{Gate, Question};
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeLaunch, CodexLaunch, Role, find_git_bash, real_program,
     usable_add_dir, which_locate,
@@ -442,6 +444,13 @@ fn emit_subagents(app: &AppHandle, emits: Vec<Emit>) {
 /// The app behind the hook server.
 struct AppSink(AppHandle);
 
+impl AppSink {
+    /// What stands between paired browsers and the terminal `node_id`; none while it does not run.
+    fn gate(&self, node_id: &str) -> Option<Arc<Gate>> {
+        self.0.try_state::<PtyManager>()?.gate(node_id)
+    }
+}
+
 impl HookSink for AppSink {
     fn hit(&self, hit: HookHit) {
         on_hook(&self.0, hit);
@@ -464,6 +473,32 @@ impl HookSink for AppSink {
         let taken_back = lock(&state.unheard).heard(node_id, status_line);
         if taken_back {
             say_unheard(&self.0, node_id, None);
+        }
+    }
+
+    fn asks(&self, node_id: &str, question: Question) -> Duration {
+        let gate = self.gate(node_id);
+        gate.map_or(Duration::ZERO, |gate| gate.ask(question))
+    }
+
+    fn answered(&self, node_id: &str, id: &str) {
+        if let Some(gate) = self.gate(node_id) {
+            gate.answered(id);
+        }
+    }
+
+    fn opened(&self, node_id: &str, agent: Agent, config: Option<&Path>) {
+        // Codex and Gemini say it at each turn, Claude as each session starts.
+        if agent == Agent::Claude || self.gate(node_id).is_some_and(|gate| !gate.is_open()) {
+            self.0
+                .state::<PtyManager>()
+                .agent_opened(node_id, agent, config);
+        }
+    }
+
+    fn transcript(&self, node_id: &str, path: &Path) {
+        if let Some(gate) = self.gate(node_id) {
+            gate.transcript(path);
         }
     }
 
@@ -1217,9 +1252,15 @@ fn hooks_with(
                 .as_ref()
                 .filter(|_| version.is_none_or(|version| version >= guard_addon::SINCE))
                 .and_then(|places| {
-                    guard_addon::write(&state.hooks_dir, node_id, places, &ask)
-                        .inspect_err(|err| log::error!("add-on of {node_id} not written: {err}"))
-                        .ok()
+                    guard_addon::write(
+                        &state.hooks_dir,
+                        node_id,
+                        places,
+                        &ask,
+                        &server.question_url(node_id),
+                    )
+                    .inspect_err(|err| log::error!("add-on of {node_id} not written: {err}"))
+                    .ok()
                 });
             let left_out = addon
                 .as_ref()
