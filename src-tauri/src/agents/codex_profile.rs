@@ -1,5 +1,6 @@
 //! What gives a Codex session dummyPlane's tools and role: a profile file,
-//! `$CODEX_HOME/dummyplane-<nodeId>.config.toml`, loaded with `codex -p`. Codex
+//! `$CODEX_HOME/dummyplane_<app>_<nodeId>.config.toml`, loaded with `codex -p`
+//! (`<app>`: which copy of dummyPlane wrote it, `app_mark`). Codex
 //! takes neither an instructions file nor an MCP config file on its command line,
 //! and the role is too long for a command typed into a shell. Codex layers the
 //! profile on the user's own config for this session only: nothing is saved in
@@ -11,13 +12,17 @@ use std::path::{Path, PathBuf};
 
 use super::hooks_server::valid_node_id;
 use super::mcp_files::{LINEAR, LINEAR_READONLY_URL};
+use crate::app_mark;
 use crate::library::hold::CodexHold;
 use crate::pty::shell::Role;
 
 /// The variable that carries a Codex session's MCP token.
 pub const TOKEN_ENV: &str = "DUMMYPLANE_MCP_TOKEN";
 
-const PREFIX: &str = "dummyplane-";
+/// Not `OLD_PREFIX`: a copy from before the marks deletes at its start whatever begins with that.
+const PREFIX: &str = "dummyplane_";
+/// What profiles began with before they said whose they are.
+const OLD_PREFIX: &str = "dummyplane-";
 const SUFFIX: &str = ".config.toml";
 
 /// The server dummyPlane's tools go by, as for Claude.
@@ -58,7 +63,7 @@ pub fn codex_home() -> Option<PathBuf> {
 
 /// The name `codex -p` takes; a node id is letters, digits, `-` and `_`, so it is never quoted.
 pub fn profile_name(node_id: &str) -> String {
-    format!("{PREFIX}{node_id}")
+    format!("{PREFIX}{}_{node_id}", app_mark::this())
 }
 
 fn profile_path(home: &Path, node_id: &str) -> PathBuf {
@@ -383,21 +388,64 @@ pub fn remove(home: &Path, node_id: &str) {
     }
 }
 
-/// Profiles a previous run left: their sessions and tokens are gone. Only dummyPlane's.
+/// The profiles in `home` whose name, less its ending, `which` takes.
+fn profiles(home: &Path, which: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(home).into_iter().flatten().flatten();
+    entries
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            name.strip_suffix(SUFFIX).is_some_and(&which)
+        })
+        .map(|entry| entry.path())
+        .collect()
+}
+
+/// Profiles a previous run of this copy left: their sessions and tokens are gone. Another copy's are its own: it may run
+/// now.
 pub fn clear(home: &Path) {
-    let Ok(entries) = std::fs::read_dir(home) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if let Some(id) = name
-            .strip_prefix(PREFIX)
-            .and_then(|rest| rest.strip_suffix(SUFFIX))
-            && valid_node_id(id)
-        {
-            let _ = std::fs::remove_file(entry.path());
-        }
+    let own = profile_name("");
+    for left in profiles(home, |name| {
+        name.strip_prefix(&own).is_some_and(valid_node_id)
+    }) {
+        let _ = std::fs::remove_file(left);
     }
+}
+
+/// How long the writer of an old profile is given to open its port again: it does at once when its server failed
+/// (`hooks_server::serve_for_good`).
+pub const SECOND_LOOK: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Profiles of before the marks, which could be any copy's: each goes only when its writer is over at two looks, `apart`
+/// from each other.
+pub fn clear_old(home: &Path, apart: std::time::Duration) {
+    let mut left = profiles(home, |name| {
+        name.strip_prefix(OLD_PREFIX).is_some_and(valid_node_id)
+    });
+    left.retain(|profile| writer_is_gone(profile));
+    if left.is_empty() {
+        return;
+    }
+    std::thread::sleep(apart);
+    for profile in left.iter().filter(|profile| writer_is_gone(profile)) {
+        let _ = std::fs::remove_file(profile);
+    }
+}
+
+/// Whether the copy of dummyPlane that wrote this profile is surely over: it holds the port the profile names for as long
+/// as it runs, and its terminals end with it. False in any doubt: no such port in it, or a port that cannot be taken.
+fn writer_is_gone(profile: &Path) -> bool {
+    let port = std::fs::read_to_string(profile)
+        .ok()
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .and_then(|held| {
+            let url = held.get("mcp_servers")?.get(SERVER)?.get("url")?.as_str()?;
+            let (port, _) = url.strip_prefix("http://127.0.0.1:")?.split_once('/')?;
+            port.parse::<u16>().ok()
+        });
+    // Taken for an instant: Windows would try a connection to a closed port for two seconds.
+    port.is_some_and(|port| {
+        port != 0 && std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).is_ok()
+    })
 }
 
 /// Codex's thread ids are UUIDs.
@@ -507,7 +555,7 @@ mod tests {
         let started = std::time::Instant::now();
         let err = list_servers_within(
             &codex,
-            "dummyplane-n1",
+            "dummyplane_000000000000_n1",
             &[],
             dir.path(),
             std::time::Duration::from_millis(500),
@@ -695,10 +743,11 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let calls = RefCell::new(0);
         let path = prepare(home.path(), "n1", &profile(Role::Fleet, false), |name| {
-            assert_eq!(name, "dummyplane-n1");
+            assert_eq!(name, "dummyplane_000000000000_n1");
             *calls.borrow_mut() += 1;
             let text =
-                std::fs::read_to_string(home.path().join("dummyplane-n1.config.toml")).unwrap();
+                std::fs::read_to_string(home.path().join("dummyplane_000000000000_n1.config.toml"))
+                    .unwrap();
             Ok(
                 if text.contains("[mcp_servers.\"vercel\"]\nenabled = false") {
                     on(&["dummyplane"])
@@ -709,7 +758,10 @@ mod tests {
         })
         .unwrap();
         assert_eq!(*calls.borrow(), 2);
-        assert_eq!(path, home.path().join("dummyplane-n1.config.toml"));
+        assert_eq!(
+            path,
+            home.path().join("dummyplane_000000000000_n1.config.toml")
+        );
     }
 
     #[test]
@@ -723,7 +775,10 @@ mod tests {
             Err("Codex keeps MCP servers on: stubborn".to_string())
         );
         assert!(
-            !home.path().join("dummyplane-n1.config.toml").exists(),
+            !home
+                .path()
+                .join("dummyplane_000000000000_n1.config.toml")
+                .exists(),
             "its profile goes with it"
         );
         let unknown = prepare(home.path(), "n1", &profile(Role::Fleet, false), |_| {
@@ -733,7 +788,12 @@ mod tests {
             unknown,
             Err("Codex's MCP servers could not be listed: boom".to_string())
         );
-        assert!(!home.path().join("dummyplane-n1.config.toml").exists());
+        assert!(
+            !home
+                .path()
+                .join("dummyplane_000000000000_n1.config.toml")
+                .exists()
+        );
         // A trusted project's config could point dummyPlane's server, and its token, elsewhere.
         let elsewhere = prepare(home.path(), "n1", &profile(Role::Fleet, false), |_| {
             Ok(vec![Listed {
@@ -767,7 +827,8 @@ mod tests {
         prepare(home.path(), "m1", &profile(Role::Manager, false), |_| {
             *calls.borrow_mut() += 1;
             let text =
-                std::fs::read_to_string(home.path().join("dummyplane-m1.config.toml")).unwrap();
+                std::fs::read_to_string(home.path().join("dummyplane_000000000000_m1.config.toml"))
+                    .unwrap();
             Ok(
                 if text.contains("[mcp_servers.\"vercel\"]\nenabled = false") {
                     on(&["dummyplane"])
@@ -838,18 +899,43 @@ mod tests {
     }
 
     #[test]
-    fn clears_only_dummyplane_s_profiles() {
+    fn a_start_clears_its_own_profiles_and_those_nobody_uses_any_more() {
         let home = tempfile::tempdir().unwrap();
-        for file in [
-            "dummyplane-a.config.toml",
-            "dummyplane-b_2.config.toml",
-            "work.config.toml",
-            "config.toml",
-            "dummyplane-..config.toml",
+        let server = || std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let on = |port: u16| {
+            let url = format!("http://127.0.0.1:{port}/mcp");
+            let profile = Profile {
+                mcp_url: &url,
+                ..profile(Role::Agent, false)
+            };
+            profile_toml(&profile, &[])
+        };
+        let running = server();
+        let alive = on(running.local_addr().unwrap().port());
+        let over = {
+            let ended = server();
+            on(ended.local_addr().unwrap().port())
+        };
+        let own = format!("{}{SUFFIX}", profile_name("b_2"));
+        let other = app_mark::mark_of("dev.dummyplane.engine-ui");
+        let other = format!("{PREFIX}{other}_b_2{SUFFIX}");
+        for (file, text) in [
+            (own.as_str(), alive.as_str()),
+            // Another copy's, even one that is over: its own next start clears it.
+            (&other, &over),
+            // Of before the marks: whoever wrote it, its server answers or it does not.
+            ("dummyplane-running.config.toml", &alive),
+            ("dummyplane-ended.config.toml", &over),
+            ("dummyplane-unknown.config.toml", "model = 'x'"),
+            ("dummyplane-broken.config.toml", "x"),
+            ("work.config.toml", &over),
+            ("config.toml", &over),
+            ("dummyplane-..config.toml", &over),
         ] {
-            std::fs::write(home.path().join(file), "x").unwrap();
+            std::fs::write(home.path().join(file), text).unwrap();
         }
         clear(home.path());
+        clear_old(home.path(), std::time::Duration::ZERO);
         let mut left: Vec<_> = std::fs::read_dir(home.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -860,9 +946,40 @@ mod tests {
             vec![
                 "config.toml",
                 "dummyplane-..config.toml",
+                "dummyplane-broken.config.toml",
+                "dummyplane-running.config.toml",
+                "dummyplane-unknown.config.toml",
+                other.as_str(),
                 "work.config.toml"
             ]
         );
+    }
+
+    #[test]
+    fn an_old_profile_stays_when_its_writer_s_port_opens_again() {
+        let home = tempfile::tempdir().unwrap();
+        let first = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = first.local_addr().unwrap().port();
+        let file = home.path().join("dummyplane-n1.config.toml");
+        let url = format!("http://127.0.0.1:{port}/mcp");
+        std::fs::write(&file, format!("[mcp_servers.dummyplane]\nurl = '{url}'\n")).unwrap();
+        drop(first);
+        std::thread::scope(|scope| {
+            let clearing =
+                scope.spawn(|| clear_old(home.path(), std::time::Duration::from_millis(1500)));
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let again = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+            clearing.join().unwrap();
+            drop(again);
+        });
+        assert!(file.exists());
+    }
+
+    /// A copy from before the marks deletes at its start all that `dummyplane-<node>` can name: never one of these.
+    #[test]
+    fn a_profile_is_not_one_an_older_copy_clears() {
+        assert!(!profile_name("n1").starts_with(OLD_PREFIX));
+        assert!(valid_node_id(&profile_name("n1")));
     }
 
     #[test]

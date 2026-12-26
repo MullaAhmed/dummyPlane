@@ -338,6 +338,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     ));
     if let Some(home) = codex_profile::codex_home() {
         codex_profile::clear(&home);
+        std::thread::spawn(move || codex_profile::clear_old(&home, codex_profile::SECOND_LOOK));
     }
     // The skills seen forking before: refused from the first call of this run.
     forked_skills::init(app.path().app_data_dir()?.join("forked-skills.json"));
