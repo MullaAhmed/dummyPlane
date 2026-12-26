@@ -6,6 +6,7 @@
  * keeps it with its own sizes (`@/lib/split`), and the next page is opened with them in its address, `#dp-layout=…`,
  * which the page writes into its storage before T3 reads it (`t3/columns.ts`).
  */
+import { readSettings } from "./pageSettings";
 
 /** The storage keys of T3's columns, as T3 writes them (the page and the app agree on this list alone). */
 export const T3_WIDTH_KEYS = ["chat_thread_sidebar_width", "t3code:preview-panel-width", "t3code:diff-file-tree-width", "t3code.fileExplorerWidth"] as const;
@@ -104,11 +105,15 @@ export function readWidth(raw: unknown): number | null {
 
 const PREFIX = "#dp-layout=";
 
-/** The address fragment that carries `widths`, `folds` and a hidden sidebar to a page that opens: empty when there is none to carry. */
-export function layoutHash(widths: Record<string, unknown>, folds: string[] = [], sidebarHidden = false): string {
+/** Where the page's own settings stand in it (`./pageSettings.ts`): no key of T3's. */
+const SETTINGS_FIELD = "dp:settings";
+
+/** The address fragment that carries `widths`, `folds`, a hidden sidebar and the page's `settings` to a page that opens: empty when there is none to carry. */
+export function layoutHash(widths: Record<string, unknown>, folds: string[] = [], sidebarHidden = false, settings: Record<string, string> = {}): string {
   const kept: Record<string, unknown> = Object.fromEntries(Object.entries(widths).flatMap(([key, raw]) => (isWidthKey(key) && readWidth(raw) !== null ? [[key, readWidth(raw)]] : [])));
   if (folds.length > 0) kept[T3_FOLDS_KEY] = folds;
   if (sidebarHidden) kept[T3_SIDEBAR_KEY] = false;
+  if (Object.keys(settings).length > 0) kept[SETTINGS_FIELD] = settings;
   return Object.keys(kept).length === 0 ? "" : PREFIX + encodeURIComponent(JSON.stringify(kept));
 }
 
@@ -142,6 +147,16 @@ export function sidebarHiddenOf(hash: string): boolean {
     return (JSON.parse(decodeURIComponent(hash.slice(PREFIX.length))) as Record<string, unknown> | null)?.[T3_SIDEBAR_KEY] === false;
   } catch {
     return false;
+  }
+}
+
+/** The page's settings an address fragment carries, by T3's key: only those the app may keep. */
+export function settingsOf(hash: string): Record<string, string> {
+  if (!hash.startsWith(PREFIX)) return {};
+  try {
+    return readSettings((JSON.parse(decodeURIComponent(hash.slice(PREFIX.length))) as Record<string, unknown> | null)?.[SETTINGS_FIELD]);
+  } catch {
+    return {};
   }
 }
 
