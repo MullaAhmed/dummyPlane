@@ -56,25 +56,4 @@ export const linkMessages = defineMessages({
     noThread: "This chat has no thread yet",
     failed: "Could not copy the link",
   },
-  scheme: {
-    title: "Open T3 links with dummyPlane",
-    hint: "T3 links from the browser and from Windows open in this app",
-    on: "dummyPlane opens these links",
-    other: "Another copy of dummyPlane opens these links",
-    off: "Windows does not open these links with dummyPlane",
-    take: "Open them here",
-    release: "Stop",
-    onlyWindows: "Only on Windows for now",
-    failed: "Could not change what opens these links",
-  },
-  /** Settings › General › T3 links (src/settings/sections/LinksGroup.tsx). */
-  settings: {
-    group: "T3 links",
-    home: "Your T3 Code",
-    homeOff: "Not connected: its threads cannot be read here",
-    homeOn: (port: number) => `Connected read only, on port ${port}`,
-    disconnect: "Disconnect",
-    disconnected: "T3 Code disconnected",
-    revokeNext: "Revoke dummyPlane in T3 Code › Settings › Sharing & access too",
-  },
 });

@@ -4,7 +4,7 @@ A small extension for Chrome and Edge. On a T3 Code thread (`https://app.t3.code
 
 ## Install
 
-1. In dummyPlane, switch on Settings › General › T3 links, so that Windows knows `dummyplane://` links. This needs the installed app.
+1. Start the installed dummyPlane once: it tells Windows about `dummyplane://` links, unless another copy already has them.
 2. Open `chrome://extensions` (or `edge://extensions`) and switch on **Developer mode**.
 3. Choose **Load unpacked** and pick this `extension` folder.
 4. The first time, the browser asks whether to open dummyPlane. Allow it.

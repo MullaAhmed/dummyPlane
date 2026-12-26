@@ -291,10 +291,9 @@ pub fn ticket(kept: &Kept) -> Result<String, String> {
 #[cfg(windows)]
 mod vault {
     use std::ptr::null_mut;
-    use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, GetLastError};
+    use windows_sys::Win32::Foundation::GetLastError;
     use windows_sys::Win32::Security::Credentials::{
-        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree,
-        CredReadW, CredWriteW,
+        CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW, CredWriteW,
     };
 
     fn wide(text: &str) -> Vec<u16> {
@@ -349,7 +348,11 @@ mod vault {
         Some(blob)
     }
 
+    #[cfg(test)]
     pub fn delete(name: &str) -> Result<(), String> {
+        use windows_sys::Win32::Foundation::ERROR_NOT_FOUND;
+        use windows_sys::Win32::Security::Credentials::CredDeleteW;
+
         let target = wide(name);
         // SAFETY: a plain call on a string that outlives it.
         if unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
@@ -371,9 +374,6 @@ mod vault {
     }
     pub fn read(_: &str) -> Option<Vec<u8>> {
         None
-    }
-    pub fn delete(_: &str) -> Result<(), String> {
-        Ok(())
     }
 }
 
@@ -408,12 +408,6 @@ pub fn t3_home_state() -> HomeState {
         connected: kept.is_some(),
         port: kept.map(|kept| kept.port),
     }
-}
-
-/// Forgets the connection here; the session stays listed in T3 Code until the person revokes it there.
-#[tauri::command]
-pub fn t3_home_disconnect() -> Result<(), String> {
-    vault::delete(CREDENTIAL)
 }
 
 /// The port and a one-time WebSocket ticket, for the page to read a thread with: never the token.
