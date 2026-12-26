@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,6 +20,7 @@ use crate::commands::full_auto::full_auto_turn_off;
 use crate::commands::studio::project_root;
 use crate::db::Db;
 use crate::git::judged;
+use crate::library::{approvals::Approvals, made::is_approved_skill};
 use crate::local_path;
 use crate::memory::{self, Fact};
 use crate::notes::{self, RemoveOutcome};
@@ -26,6 +28,7 @@ use crate::repo;
 use crate::review::ChangedFile;
 use crate::skills::{self, CopyOutcome, DeleteOutcome, RestoreOutcome, Source};
 use crate::studio::{self, WriteOutcome};
+use crate::sync::lock;
 
 /// A change as a browser asks it.
 #[derive(Debug, Deserialize)]
@@ -244,7 +247,7 @@ async fn run(app: &AppHandle, change: Change) -> Made {
         return made(now, was.then_some(Done::FullAutoOff {}));
     }
     let db = app.state::<Db>();
-    make(Known::of(&db)?, &db, change).await
+    make(Known::of(&db)?, &db, &app.state::<Approvals>(), change).await
 }
 
 /// The project's folder, when it is one of this PC's.
@@ -402,8 +405,18 @@ fn fact_named(root: &Path, name: &str) -> Result<Option<Fact>, String> {
     Ok(all.into_iter().find(|fact| fact.name == name))
 }
 
+/// One change of a skill at a time: a copy goes with the very text that was found approved.
+static SKILLS: Mutex<()> = Mutex::new(());
+
+fn waits_at_the_pc() -> CallError {
+    CallError::door(
+        "outside",
+        "This skill is not approved as it stands: approve it on the PC, then copy it.",
+    )
+}
+
 /// Everything but Full auto, which is the app's own.
-async fn make(known: Known, db: &Db, change: Change) -> Made {
+async fn make(known: Known, db: &Db, approvals: &Approvals, change: Change) -> Made {
     let root = |project: &str| root_of(&known, db, project);
     match change {
         Change::RepoCommit {
@@ -611,6 +624,7 @@ async fn make(known: Known, db: &Db, change: Change) -> Made {
         } => {
             let (root, skill) = (root(&project_id)?, name.clone());
             let (outcome, before) = disk(move || {
+                let _one = lock(&SKILLS);
                 let before = match &expected {
                     Some(_) => Some(skills::read(&root, Source::Dummyplane, &skill)?),
                     None => None,
@@ -634,7 +648,11 @@ async fn make(known: Known, db: &Db, change: Change) -> Made {
             expected,
         } => {
             let (root, skill) = (root(&project_id)?, name.clone());
-            let outcome = disk(move || skills::delete(&root, &skill, &expected)).await?;
+            let outcome = disk(move || {
+                let _one = lock(&SKILLS);
+                skills::delete(&root, &skill, &expected)
+            })
+            .await?;
             let done = match &outcome {
                 DeleteOutcome::Deleted { kept } => Some(Done::SkillDeleted {
                     project_id,
@@ -651,7 +669,11 @@ async fn make(known: Known, db: &Db, change: Change) -> Made {
             kept,
         } => {
             let (root, skill) = (root(&project_id)?, name.clone());
-            let outcome = disk(move || skills::restore(&root, &skill, &kept)).await?;
+            let outcome = disk(move || {
+                let _one = lock(&SKILLS);
+                skills::restore(&root, &skill, &kept)
+            })
+            .await?;
             let done = (outcome == RestoreOutcome::Restored)
                 .then_some(Done::SkillRestored { project_id, name });
             made(outcome, done)
@@ -663,7 +685,17 @@ async fn make(known: Known, db: &Db, change: Change) -> Made {
             to,
         } => {
             let (root, skill) = (root(&project_id)?, name.clone());
-            let outcome = disk(move || skills::copy(&root, &skill, from, to)).await?;
+            // Another agent's folder is read by programs that ask nobody (OpenCode, Cursor): what waits for an approval
+            // would reach them by the copy. dummyPlane's own skills wait in turn.
+            let approved = (to != Source::Dummyplane).then(|| approvals.of(db, &project_id).0);
+            let outcome = off(move || {
+                let _one = lock(&SKILLS);
+                if approved.is_some_and(|known| !is_approved_skill(&known, &root, &skill, from)) {
+                    return Err(waits_at_the_pc());
+                }
+                skills::copy(&root, &skill, from, to).map_err(CallError::text)
+            })
+            .await??;
             let done = matches!(outcome, CopyOutcome::Copied { .. }).then_some(Done::SkillCopied {
                 project_id,
                 name,

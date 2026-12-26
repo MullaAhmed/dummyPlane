@@ -12,6 +12,16 @@ use crate::studio::{self, WriteOutcome};
 
 type Made = Vec<(Piece, Option<String>)>;
 
+/// Whether every file of a skill is approved as it stands now. One with a link, or that cannot be read whole, is not.
+pub fn is_approved_skill(known: &Known, project: &Path, name: &str, from: Source) -> bool {
+    let shown = format!("{}/{name}", from.folder());
+    let place = place_of(project, &shown);
+    super::fingerprint::folder(&project.join(&shown), &place).is_ok_and(|folder| {
+        let pieces = folder.pieces(&place);
+        !pieces.is_empty() && pieces.iter().all(|piece| known.approves(piece))
+    })
+}
+
 /// Who saves, and where.
 #[derive(Clone, Copy)]
 pub struct Mine<'a> {

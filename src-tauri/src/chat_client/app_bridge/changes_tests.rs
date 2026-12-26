@@ -5,12 +5,14 @@ use serde_json::json;
 use super::super::repos::tests::{put, repository, sh};
 use super::*;
 use crate::db::projects;
+use crate::library::{approvals::How, fingerprint};
 
 /// One project in a folder of its own.
 struct World {
     dir: tempfile::TempDir,
     app: PathBuf,
     db: Db,
+    approvals: Approvals,
     id: String,
 }
 
@@ -27,7 +29,13 @@ impl World {
         let db = Db::open_in_memory().unwrap();
         let made = db.with(|conn| projects::create(conn, &app.to_string_lossy()));
         let id = made.unwrap().id;
-        Self { dir, app, db, id }
+        Self {
+            dir,
+            app,
+            db,
+            approvals: Approvals::default(),
+            id,
+        }
     }
 
     /// Asks as the socket does: by the command's name and its arguments, the project's id among them.
@@ -37,7 +45,7 @@ impl World {
         let known = Known::of(&self.db).unwrap();
         tauri::async_runtime::block_on(judged::judged(
             std::sync::Arc::new(judged::Nowhere),
-            make(known, &self.db, change),
+            make(known, &self.db, &self.approvals, change),
         ))
     }
 
@@ -378,6 +386,65 @@ fn a_repository_larger_than_the_project_is_changed_at_the_pc() {
     assert!(world.save("b.txt", "three\n").unwrap().1.is_some());
 }
 
+/// OpenCode and Cursor read `.agents/skills` and ask nobody: a browser's own words get there by the person's yes alone.
+#[test]
+fn a_skill_is_copied_to_other_agents_only_as_it_was_approved() {
+    let world = World::new();
+    let write = |body: &str, version: Value| {
+        let args =
+            json!({ "name": "ship", "description": "To ship", "body": body, "expected": version });
+        world.ask("skills_write", args).unwrap().0["version"].clone()
+    };
+    let copy = |from: &str, to: &str| {
+        world.ask(
+            "skills_copy",
+            json!({ "name": "ship", "from": from, "to": to }),
+        )
+    };
+    let clis = ["agents", "claude", "codex", "gemini", "grok"];
+    let version = write("one", Value::Null);
+    for to in clis {
+        assert_eq!(copy("dummyplane", to).unwrap_err().kind, "outside", "{to}");
+    }
+    let place = ".dummyplane/skills/ship";
+    let approve = || {
+        let folder = fingerprint::folder(&world.app.join(place), place).unwrap();
+        let pieces: Vec<_> = folder
+            .pieces(place)
+            .into_iter()
+            .map(|p| (p, None))
+            .collect();
+        world
+            .approvals
+            .approve(&world.db, &world.id, &pieces, How::Approved);
+    };
+    approve();
+    assert_eq!(copy("dummyplane", "agents").unwrap().0["status"], "copied");
+    // Approved is that text, with the files that were beside it.
+    write("two", version);
+    assert_eq!(copy("dummyplane", "claude").unwrap_err().kind, "outside");
+    approve();
+    put(&world.app.join(place).join("scripts/x.sh"), "x\n");
+    assert_eq!(copy("dummyplane", "claude").unwrap_err().kind, "outside");
+    for to in clis.into_iter().filter(|to| *to != "agents") {
+        let source = serde_json::from_value::<Source>(json!(to)).unwrap();
+        assert!(
+            !world.app.join(source.folder()).join("ship").exists(),
+            "{to}"
+        );
+    }
+    // To dummyPlane's own, where it waits.
+    put(
+        &world.app.join(".claude/skills/theirs/SKILL.md"),
+        "---\nname: theirs\n---\n\nx\n",
+    );
+    let args = json!({ "name": "theirs", "from": "claude", "to": "dummyplane" });
+    assert_eq!(
+        world.ask("skills_copy", args).unwrap().0["status"],
+        "copied"
+    );
+}
+
 #[test]
 fn notes_memory_and_skills_change_from_their_version_and_say_what_was_there() {
     let world = World::new();
@@ -457,11 +524,6 @@ fn notes_memory_and_skills_change_from_their_version_and_say_what_was_there() {
     let (version, done) = saved(skill("two", version));
     assert!(
         matches!(done, Done::SkillSaved { before: Some((_, body)), .. } if body.trim() == "one")
-    );
-    let copied = json!({ "name": "ship", "from": "dummyplane", "to": "claude" });
-    assert_eq!(
-        world.ask("skills_copy", copied).unwrap().0["status"],
-        "copied"
     );
     let gone = world.ask(
         "skills_delete",
