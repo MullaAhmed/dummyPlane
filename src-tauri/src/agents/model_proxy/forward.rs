@@ -10,6 +10,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use super::{Setup, Speaks};
+use crate::chat_client::proxy::let_go;
 use crate::chat_client::proxy::{Head, parse_head};
 use crate::sync::lock;
 
@@ -93,10 +94,13 @@ pub fn start(shared: Arc<Shared>) -> io::Result<u16> {
                 let _ = std::thread::Builder::new()
                     .name("model-proxy-conn".into())
                     .spawn(move || {
+                        let (mut conn, mut seat) = (conn, seat);
                         // A socket's error: never what went through it.
-                        if let Err(err) = serve(&shared, port, conn, seat) {
+                        if let Err(err) = serve(&shared, port, &mut conn, &mut seat) {
                             log::debug!("model proxy: {}", err.kind());
                         }
+                        // Closed at once, a refusal's words may be lost, and the agent would not say why it stopped.
+                        let_go(&mut conn);
                     });
             }
         })?;
@@ -243,13 +247,13 @@ fn refuse(to: &mut impl Write, status: &str, kind: &str, words: &str) -> io::Res
     to.flush()
 }
 
-fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io::Result<()> {
+fn serve(shared: &Shared, port: u16, conn: &mut TcpStream, seat: &mut Seat) -> io::Result<()> {
     conn.set_write_timeout(Some(HEAD_TIME))?;
     conn.set_nodelay(true)?;
-    let (text, rest) = read_head(&mut conn, Instant::now() + HEAD_TIME)?;
+    let (text, rest) = read_head(conn, Instant::now() + HEAD_TIME)?;
     let Some(head) = parse_head(&text) else {
         return refuse(
-            &mut conn,
+            conn,
             "400 Bad Request",
             "invalid_request_error",
             "bad request",
@@ -262,7 +266,7 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
         .is_some_and(|host| ours.iter().any(|our| host.eq_ignore_ascii_case(our)));
     if !hosted || head.header("origin").is_some() {
         return refuse(
-            &mut conn,
+            conn,
             "403 Forbidden",
             "permission_error",
             "not for a web page",
@@ -274,7 +278,7 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
     let Some(whose) = whose else {
         // 400 and not 401: a tool answers 401 by asking the person to sign in, which would put it on their own account.
         return refuse(
-            &mut conn,
+            conn,
             "400 Bad Request",
             "invalid_request_error",
             "dummyPlane's model proxy does not know this agent. Restart it in dummyPlane.",
@@ -282,7 +286,7 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
     };
     if !seat.known() {
         return refuse(
-            &mut conn,
+            conn,
             "503 Service Unavailable",
             "overloaded_error",
             "Too many calls at once through dummyPlane's model proxy. Try again.",
@@ -292,7 +296,7 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
     conn.set_write_timeout(Some(PATIENCE))?;
     if whose.of_chats && !shared.is_open(chat) {
         return refuse(
-            &mut conn,
+            conn,
             "400 Bad Request",
             "invalid_request_error",
             "This chat is closed in dummyPlane, so its calls no longer go through the model proxy.",
@@ -301,7 +305,7 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
     let setup = lock(&shared.setup).clone();
     let Some(setup) = setup else {
         return refuse(
-            &mut conn,
+            conn,
             "400 Bad Request",
             "invalid_request_error",
             "The model proxy was turned off in dummyPlane. Restart this agent to go on without it.",
@@ -313,17 +317,17 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
     };
     if call_of(&head.method, path, setup.speaks).is_none() {
         return refuse(
-            &mut conn,
+            conn,
             "404 Not Found",
             "not_found_error",
             "dummyPlane's model proxy does not pass this call on.",
         );
     }
-    let body = match read_body(&mut conn, &head, rest) {
+    let body = match read_body(conn, &head, rest) {
         Ok(body) => body,
         Err(err) if err.kind() == io::ErrorKind::InvalidData => {
             return refuse(
-                &mut conn,
+                conn,
                 "413 Payload Too Large",
                 "request_too_large",
                 "The request is too large or badly formed.",
@@ -335,7 +339,7 @@ fn serve(shared: &Shared, port: u16, mut conn: TcpStream, mut seat: Seat) -> io:
         Some(query) => format!("{path}?{query}"),
         None => path.to_string(),
     };
-    tauri::async_runtime::block_on(pass_on(&setup, &head, path, &target, body, &mut conn))
+    tauri::async_runtime::block_on(pass_on(&setup, &head, path, &target, body, conn))
 }
 
 async fn pass_on(

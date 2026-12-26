@@ -347,7 +347,7 @@ impl Conn {
 /// Ends a connection. Closed at once, Windows may reset it (it does with something of the client's unread, as after a
 /// refusal), and the answer may be lost on its way: the client is told that no more comes and is left to close, and what
 /// it still sends is read and thrown away for a moment.
-pub(super) fn let_go(stream: &mut TcpStream) {
+pub(crate) fn let_go(stream: &mut TcpStream) {
     let until = Instant::now() + LET_GO_WITHIN;
     let mut chunk = [0u8; 16 * 1024];
     let mut left = LET_GO_MOST;
