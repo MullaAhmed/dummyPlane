@@ -4,6 +4,7 @@ import { defaultLaunchOptions, type LaunchOptions } from "@/agents/launchAgent";
 import { nameForNewAgent } from "@/agents/naming";
 import { personMayStart } from "@/agents/personStart";
 import { viewportCenter } from "@/agents/placement";
+import { framesOf } from "@/canvas/framesOf";
 import { addTerminal, placeTerminal, type Point } from "@/agents/terminals";
 import { canvasStore } from "@/canvas/canvasStore";
 import { groupAt } from "@/canvas/groups";
@@ -12,7 +13,7 @@ import { toastError } from "@/lib/errorToast";
 import { newTerminalPayload } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { currentWorkArea } from "@/shell/lane";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { asChat, asLaunchedChat, CHAT_MODEL } from "./launchChat";
 import { warmEngine } from "./link";
 import { engineMessages } from "./messages";
@@ -47,7 +48,7 @@ export async function placeChatOf(
   // A thread the engine has already is opened, not started.
   if (!given?.threadId && !(await personMayStart(workspaceId, ["claude"], given?.cwd))) return null;
   const asked = now();
-  const group = groupAt(canvasStore.getState().frames, center);
+  const group = groupAt(framesOf(workspaceId), center);
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
   const options = defaultLaunchOptions(workspaceId);
   const launch = given ? { ...options, cwd: given.cwd, title: given.title ?? "" } : options;
@@ -64,7 +65,7 @@ export async function placeChatOf(
 
 /** "Chat": at `at`, else at the center of the view. */
 export function placeChat(at?: Point) {
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   if (!workspaceId) return;
   const center = at ?? viewportCenter(canvasStore.getState().view, currentWorkArea());
   void addChat(workspaceId, center).catch((error: unknown) => toastError(messages(engineMessages).placeFailed, { error }));

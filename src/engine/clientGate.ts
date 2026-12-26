@@ -14,18 +14,19 @@
  * - an imported thread with no card is read by nothing, and a launch never goes on from a thread that is;
  * - a chat in terminal view (`./chatAside.ts`) is read only: no send, mode, model, rewind, unarchive, launch, delete.
  * Whatever is answered is checked again by the proxy.
+ *
+ * A page lists the chats of every project, whichever the window shows: each ask is judged by its own chat's project, its
+ * folder and its card's mode. The card is read first, wherever it stands (`./cardsAnywhere.ts`): one not found would pass
+ * for a chat that has none.
  */
 import { listen } from "@/host";
-import { viewportCenter } from "@/agents/placement";
-import { canvasStore } from "@/canvas/canvasStore";
 import { call } from "@/ipc/invoke";
 import { messages } from "@/i18n";
-import { currentWorkArea } from "@/shell/lane";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
 import { agentBrowserAllowed } from "./browser/access";
 import { backendStore, refreshBackend } from "./browser/backend";
 import { openInNative } from "./browser/nativeRoutes";
+import { canvasFor, readCardsOf, readEveryProject, readTerminalOf } from "./cardsAnywhere";
 import { ceilingOf } from "./chatMode";
 import { capped, modeAsked } from "./clientGateModes";
 
@@ -41,7 +42,7 @@ import { placeChatOf } from "./placeChat";
 import type { Raw } from "./reducer";
 import { shellStore } from "./roster";
 import { connected } from "./sessions";
-import { terminalOfImport } from "./terminalImports";
+import { sessionOfImport, terminalOfImport } from "./terminalImports";
 import { Undecided, personSendsOn } from "./undecided";
 import { isKnownFolder } from "./clientRoots";
 import { asideNodeOf, refusedAside } from "./chatAside";
@@ -76,8 +77,6 @@ async function liveCard(threadId: string): Promise<string | undefined> {
   return ready(nodeId) ? nodeId : undefined;
 }
 
-const center = () => viewportCenter(canvasStore.getState().view, currentWorkArea());
-
 /** A thread the client's sidebar starts: its card first, then its kit, its mode and its name. */
 async function launch(ask: GateAsk): Promise<GateAnswer> {
   const { payload } = ask;
@@ -85,19 +84,21 @@ async function launch(ask: GateAsk): Promise<GateAnswer> {
   const threadId = text(payload.threadId) ?? crypto.randomUUID();
   // A thread that is goes on from its own card, in its own mode (an import came in full access): only a new one here.
   if (isImported(threadId) || chatOfThread(threadId) || shellStore.getState().shell.records[threadId]) return refuse(words().reuse);
-  const workspaceId = workspacesStore.getState().activeId;
   const projectId = text(payload.projectId);
   const project = projectId ? shellStore.getState().shell.projects[projectId] : undefined;
   const strategy = (payload.workspaceStrategy as Raw | undefined) ?? {};
   const cwd = text(strategy.worktreePath) ?? text(payload.worktreePath) ?? text(project?.workspaceRoot);
-  if (!workspaceId || !cwd) return refuse(words().noFolder);
+  if (!cwd) return refuse(words().noFolder);
   // A worktree that is: one of dummyPlane's own (the gate refuses one the engine would make).
   if (text(strategy.worktreePath) && !isKnownFolder(cwd)) return refuse(words().outside);
+  // The canvas of the project that folder is of, whose question and rules are asked: never the one that is on screen by chance.
+  const at = await canvasFor(cwd);
+  if (!at) return refuse(words().outside);
   // A chat runs on a Claude kit: a model of another provider picked in the client gives way to the one the person's
   // chats start on.
   const picked = text((payload.modelSelection as Raw | undefined)?.model);
   const model = picked?.startsWith("claude") ? picked : await launchModel(cwd).catch(() => CHAT_MODEL);
-  const nodeId = await placeChatOf(workspaceId, center(), { threadId, cwd, model });
+  const nodeId = await placeChatOf(at.workspaceId, at.center, { threadId, cwd, model });
   if (!nodeId) return refuse(words().noCard);
   const connection = await connected();
   let instance: string;
@@ -149,9 +150,13 @@ async function imported(ask: GateAsk): Promise<GateAnswer> {
   // A chat's thread, or one a terminal writes (read only: its sends, modes and models are refused), is seen as it is.
   if (chatOfThread(threadId) || asideNodeOf(threadId) || terminalOfImport(threadId)) return pass;
   const session = threadId.split(":").slice(2).join(":");
-  const workspaceId = workspacesStore.getState().activeId;
-  if (!session || !workspaceId) return refuse(words().importFirst);
-  const opened = await openConversation({ session }, { workspaceId, center: center() });
+  if (!session) return refuse(words().importFirst);
+  const { records, archived, projects } = shellStore.getState().shell;
+  const record = records[threadId] ?? archived[threadId];
+  const cwd = text(record?.worktreePath) ?? text(projects[text(record?.projectId) ?? ""]?.workspaceRoot);
+  const at = cwd ? await canvasFor(cwd) : null;
+  if (!at) return refuse(words().outside);
+  const opened = await openConversation({ session }, at);
   if (!opened.ok) return refuse(opened.why);
   // A chat's own session opens as that chat: this copy stays shut.
   return terminalOf(nodesStore.getState().nodes[opened.nodeId])?.engine?.threadId === threadId ? pass : refuse(words().chatsOwn);
@@ -202,8 +207,19 @@ function rename(ask: GateAsk): GateAnswer {
   return pass;
 }
 
+/** Reads the card of the chat `ask` is about, and the terminal that writes an import's session, of whatever project. */
+async function readCard(ask: GateAsk) {
+  const threadId = ask.threadId ?? text(ask.payload.threadId);
+  if (!threadId || chatOfThread(threadId)) return;
+  await readCardsOf([threadId]);
+  const session = sessionOfImport(threadId);
+  if (session) await readTerminalOf(session);
+}
+
 /** What the gate answers `ask`. */
 export async function judge(ask: GateAsk): Promise<GateAnswer> {
+  // A project that cannot be read refuses it: whether the chat has a card, and what it may do, is not known then.
+  await readCard(ask);
   // A chat in terminal view: its agent writes the conversation from a terminal; the client only reads it.
   if (refusedAside(ask.about, ask.threadId ?? text(ask.payload.threadId) ?? "")) {
     return refuse(messages(engineMessages).terminal.why.inTerminal);
@@ -247,6 +263,8 @@ let listening: Promise<() => void> | undefined;
 
 /** Answers the proxy's questions while the Chat view's client is on. Once: later calls share the first. */
 export function answerClientGate(): Promise<() => void> {
+  // Read ahead, so that the first ask about a chat of a project not opened yet does not wait for it.
+  readEveryProject().catch((error: unknown) => console.warn("a project could not be read", error));
   listening ??= listen<GateAsk>("chat-client-gate", ({ payload: ask }) => {
     void judge(ask)
       .catch((error: unknown): GateAnswer => {
