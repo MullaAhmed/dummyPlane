@@ -19,6 +19,7 @@ import { installMissionClock } from "@/mission/clock";
 import { installFleetDecisions } from "@/mission/decisions";
 import { installKeepAwake } from "@/mission/keepAwake";
 import { installWebAccess } from "@/webAccess/store";
+import { installLeader } from "@/leader/install";
 import { installMissionEvents } from "@/mission/events";
 import { installRedelivery } from "@/mission/redeliver";
 import { installCloseWatch } from "@/mission/closeWatch";
@@ -175,6 +176,8 @@ export function boot(): Promise<void> {
     installKeepAwake();
     // Turned on by the person, the Chat view is in their browser from the app's start.
     installWebAccess();
+    // And the browsers that look at the whole app are told what is on the canvases.
+    void installLeader().catch((error: unknown) => console.warn("browsers are not told of the canvases", error));
     // Before the alerts: a Fleet's decision is a wait (a plan's go-ahead, Land, Clean up), and one already standing is no news.
     installFleetDecisions();
     // Before the alerts: the autonomous agents' waits the Decider answers are spared the user from the first.

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>dummyPlane</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The whole app in a browser. The build holds back every file of it (scripts/app-page.mjs): this asks for them only on a
+         screen of 960 by 500 or more (src/follower/size.ts), and goes to the chats on a smaller one. -->
+    <script data-app-gate>
+      (function () {
+        if (window.innerWidth < 960 || window.innerHeight < 500) return location.replace("/");
+        /* first-paint */
+        var held = /* held */ [];
+        held.forEach(function (one) {
+          var tag = document.createElement(one.tag);
+          for (var name in one.attrs) tag.setAttribute(name, one.attrs[name] === true ? "" : one.attrs[name]);
+          document.head.appendChild(tag);
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/follower/main.tsx"></script>
+  </body>
+</html>

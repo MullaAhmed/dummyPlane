@@ -1,0 +1,111 @@
+import { MessageSquare } from "lucide-react";
+import { plainText } from "@/agents/taskSummary";
+import { Button } from "@/components/ui/button";
+import type { Mission } from "@/mission/mission";
+import { StatusPill } from "@/nodes/terminal/StatusPill";
+import { isAsleep } from "@/nodes/types";
+import { GeneratedText } from "@/openui/GeneratedText";
+import { Markdown } from "@/openui/plainParts";
+import { useStore } from "zustand";
+import type { ChatEnd } from "../doc";
+import { followerMessages } from "../messages";
+import { mirrorStore } from "../mirror";
+import { openChat, StandMark, StateRow, useStand } from "../state";
+import { Card, Missing } from "./NodeCard";
+import { Scroller } from "./Scroller";
+
+/**
+ * An agent or a Fleet: where it stands, what it was asked, what it last reported, and the way to its chat, where the
+ * person answers it. An agent in a terminal says where its screen is.
+ */
+export function AgentCard({ nodeId }: { nodeId: string }) {
+  const t = followerMessages.agent;
+  const stand = useStand(nodeId);
+  if (!stand) return <Missing text={followerMessages.canvas.missingNode} />;
+  const { payload, fleet, status, activity, threadId, pill } = stand;
+  const waiting = pill.tone === "waiting";
+  const task = plainText(payload?.task ?? "");
+  const said = waiting && activity?.message ? plainText(activity.message) : "";
+  const report = payload?.lastReport;
+  const chat = useStore(mirrorStore, (s) => s.chats[nodeId]);
+  const words = chat && chat.said.length > 0 ? chat : null;
+  return (
+    <Card
+      mark={<StandMark stand={stand} />}
+      name={stand.name}
+      about={stand.work}
+      waiting={waiting}
+      className="bg-dp-terminal-head"
+      end={<StatusPill status={status} activity={activity} report={report?.status} asleep={isAsleep(payload)} shell={payload?.agent === "shell"} word={pill} />}
+    >
+      <Scroller atEnd={words !== null && !report} className="flex flex-col gap-3 p-4 text-(length:--text-ui) leading-5">
+        {words && <ChatWords chat={words} />}
+        {chat?.error && <p className="rounded-md border border-dp-danger px-3 py-2 break-words whitespace-pre-line">{chat.error}</p>}
+        {(said || chat?.wants) && (
+          <section className="rounded-md border border-dp-wait px-3 py-2">
+            <h4 className="text-xs font-medium text-dp-wait">{t.asks}</h4>
+            <p className="mt-1 break-words whitespace-pre-line">{said || chat?.wants}</p>
+          </section>
+        )}
+        {fleet?.mission && <MissionFacts mission={fleet.mission} />}
+        {task && !report && !words && <p className="break-words whitespace-pre-line text-dp-text-2">{task}</p>}
+        {report && (
+          <section data-generated="" className="min-w-0">
+            <h4 className="mb-1 text-xs font-medium text-dp-text-2">{t.report}</h4>
+            <GeneratedText text={report.ui ?? report.summary} reading />
+          </section>
+        )}
+      </Scroller>
+      <footer data-node-chrome="" className="flex h-11 shrink-0 items-center gap-2 border-t border-dp-line px-3 dp-chrome-text text-dp-text-2">
+        {threadId ? (
+          <Button size="sm" variant="outline" onClick={() => openChat(threadId)} className="ml-auto gap-1.5 text-(length:--text-ui) font-normal">
+            <MessageSquare />
+            {t.openChat}
+          </Button>
+        ) : (
+          <span className="truncate">{t.onPc}</span>
+        )}
+      </footer>
+    </Card>
+  );
+}
+
+/** The last words of a chat, as its card on the PC shows them. */
+function ChatWords({ chat }: { chat: ChatEnd }) {
+  return chat.said.map(({ who, name, text }, i) =>
+    who === "agent" ? (
+      <Markdown key={i} text={text} reading />
+    ) : (
+      <div key={i} className="max-w-[85%] self-end rounded-xl bg-dp-hover px-3 py-2 break-words whitespace-pre-line">
+        {name && <p className="mb-0.5 text-xs text-dp-text-2">{name}</p>}
+        {text}
+      </div>
+    ),
+  );
+}
+
+/** A Fleet's mission: its goal, who works on it and what waits its turn. */
+function MissionFacts({ mission }: { mission: Mission }) {
+  const t = followerMessages.agent;
+  const queued = mission.queue?.length ?? 0;
+  return (
+    <section className="flex flex-col gap-2">
+      {mission.task && (
+        <div>
+          <h4 className="text-xs font-medium text-dp-text-2">{t.mission}</h4>
+          <p className="mt-1 line-clamp-4 break-words whitespace-pre-line">{mission.task}</p>
+        </div>
+      )}
+      {mission.members.length > 0 && (
+        <div>
+          <h4 className="mb-1 text-xs font-medium text-dp-text-2">{t.team}</h4>
+          {mission.members.map((member) => (
+            <StateRow key={member.nodeId} nodeId={member.nodeId} />
+          ))}
+        </div>
+      )}
+      {queued > 0 && <p className="text-dp-text-2">{t.queue(queued)}</p>}
+      {mission.summary && <GeneratedText text={mission.summaryUi ?? mission.summary} reading />}
+    </section>
+  );
+}

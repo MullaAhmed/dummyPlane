@@ -6,8 +6,12 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { createStore } from "zustand";
 import type { StoredFile } from "@/ipc/db";
+import { subagentNodesStore } from "@/nodes/subagent/store";
+import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
-import { canvasTopic, createJoiner, nodesTopic, readTopic, withCanvasChange, withNodesChange, type Ask, type Place, type Said, type Told, type Topic } from "./doc";
+import { subagentsStore } from "@/store/subagents";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import { agentsTopic, canvasTopic, createJoiner, nodesTopic, readTopic, withAgentsChange, withCanvasChange, withNodesChange, type AgentNow, type Ask, type ChatEnd, type Place, type Said, type Told, type Topic } from "./doc";
 import type { Link } from "./link";
 
 export interface CanvasCopy {
@@ -21,11 +25,13 @@ export interface MirrorState {
   /** The projects whose nodes are there. */
   nodesOf: readonly string[];
   canvases: Readonly<Record<string, CanvasCopy>>;
+  /** The end of each chat of the project looked at, by its node. */
+  chats: Readonly<Record<string, ChatEnd>>;
   /** The documents that are not there any more: a canvas closed, a project taken off the list. */
   gone: readonly Topic[];
 }
 
-const EMPTY: MirrorState = { places: null, nodesOf: [], canvases: {}, gone: [] };
+const EMPTY: MirrorState = { places: null, nodesOf: [], canvases: {}, chats: {}, gone: [] };
 export const createMirrorStore = () => createStore<MirrorState>()(() => EMPTY);
 export const mirrorStore = createMirrorStore();
 
@@ -33,16 +39,37 @@ export const mirrorStore = createMirrorStore();
 export interface MirrorInto {
   store: ReturnType<typeof createMirrorStore>;
   setNodes: (nodes: Record<string, NodeRecord>) => void;
+  setAgents: (agents: Record<string, AgentNow>) => void;
 }
-const PAGE: MirrorInto = { store: mirrorStore, setNodes: (nodes) => nodesStore.setState({ nodes }) };
 
-export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { store: mirrorStore, setNodes: putNodes }: MirrorInto = PAGE) {
+/** Of each agent, the part `pick` reads, for those that have one. */
+const partOf = <T>(agents: Record<string, AgentNow>, pick: (one: AgentNow) => T | undefined): Record<string, T> =>
+  Object.fromEntries(Object.entries(agents).flatMap(([id, one]) => {
+    const part = pick(one);
+    return part === undefined ? [] : [[id, part]];
+  }));
+
+const PAGE: MirrorInto = {
+  store: mirrorStore,
+  setNodes: (nodes) => nodesStore.setState({ nodes }),
+  setAgents: (agents) => {
+    terminalStatusStore.setState({ statuses: partOf(agents, (one) => one.status) });
+    agentActivityStore.setState({ activities: partOf(agents, (one) => one.activity) });
+    subagentsStore.setState({ running: partOf(agents, (one) => one.subagents) });
+    mirrorStore.setState({ chats: partOf(agents, (one) => one.chat) });
+    subagentNodesStore.setState({ agents: Object.fromEntries(Object.entries(agents).flatMap(([elementId, { sub }]) => (sub ? [[sub.agentId, { ...sub, elementId }]] : []))) });
+  },
+};
+
+export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { store: mirrorStore, setNodes: putNodes, setAgents }: MirrorInto = PAGE) {
   const joiner = createJoiner();
   let epoch: string | null = null;
   /** The last number of each document looked at; null, none of it yet. */
   const seen = new Map<Topic, number | null>();
   /** The nodes of each project, as told: the store holds them all together. */
   const byProject = new Map<string, Record<string, NodeRecord>>();
+
+  let agents: Record<string, AgentNow> = {};
 
   const ask = () => {
     if (seen.size === 0) return;
@@ -61,6 +88,7 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
       mirrorStore.setState((s) => ({ nodesOf: s.nodesOf.filter((id) => id !== of.id) }));
       setNodes();
     }
+    if (of?.kind === "agents") setAgents((agents = {}));
     if (of?.kind === "canvas") mirrorStore.setState((s) => ({ canvases: Object.fromEntries(Object.entries(s.canvases).filter(([id]) => id !== of.id)) }));
   }
 
@@ -75,6 +103,7 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
       setNodes();
       return mirrorStore.setState((s) => ({ nodesOf: s.nodesOf.includes(of.id) ? s.nodesOf : [...s.nodesOf, of.id] }));
     }
+    if (of.kind === "agents") return setAgents((agents = value as Record<string, AgentNow>));
     setCanvas(of.id, ({ pictures }) => ({ elements: value as ExcalidrawElement[], pictures }));
   }
 
@@ -118,15 +147,17 @@ export function createMirror(link: Pick<Link, "ask" | "onDoc" | "onArrival">, { 
     for (const change of told.changes) {
       if ("places" in change) mirrorStore.setState({ places: change.places });
       else if ("nodes" in change && of.kind === "nodes") byProject.set(of.id, withNodesChange(byProject.get(of.id) ?? {}, change.nodes));
+      else if ("agents" in change && of.kind === "agents") agents = withAgentsChange(agents, change.agents);
       else if ("canvas" in change && of.kind === "canvas") setCanvas(of.id, ({ elements, pictures }) => ({ elements: withCanvasChange(elements, change.canvas), pictures }));
     }
     if (of.kind === "nodes") setNodes();
+    if (of.kind === "agents") setAgents(agents);
   }
 
   return {
-    /** What the page looks at now: `projectId`'s nodes and the canvas `workspaceId`, and always the places. */
+    /** What the page looks at now: `projectId`'s nodes and agents and the canvas `workspaceId`, and always the places. */
     look(projectId: string | null, workspaceId: string | null) {
-      const wanted: Topic[] = ["places", ...(projectId ? [nodesTopic(projectId)] : []), ...(workspaceId ? [canvasTopic(workspaceId)] : [])];
+      const wanted: Topic[] = ["places", ...(projectId ? [nodesTopic(projectId), agentsTopic(projectId)] : []), ...(workspaceId ? [canvasTopic(workspaceId)] : [])];
       const same = wanted.length === seen.size && wanted.every((topic) => seen.has(topic));
       if (same) return;
       for (const topic of [...seen.keys()]) if (!wanted.includes(topic)) forget(topic);

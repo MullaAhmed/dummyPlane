@@ -30,16 +30,20 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it("is a browser's page only where its server wrote so, and never framed", () => {
+it("is a browser's page only where its server wrote so, and never framed, but by the whole app of its own address", () => {
   const doc = (head: string) => new DOMParser().parseFromString(`<head>${head}</head>`, "text/html");
-  const page = (head: string, framed: boolean) => {
-    const made = { document: doc(head) } as unknown as { parent: unknown; document: Document };
-    made.parent = framed ? {} : made;
+  const page = (head: string, framed: boolean | object) => {
+    const made = { document: doc(head), location: { origin: "http://pc" } } as unknown as { parent: unknown; document: Document };
+    made.parent = framed === true ? {} : framed || made;
     return made as unknown as Window;
   };
   expect(isRemote(page('<meta name="dp-remote" content="1">', false))).toBe(true);
   expect(isRemote(page('<meta name="dp-remote" content="1">', true))).toBe(false);
   expect(isRemote(page("", false))).toBe(false);
+  const by = (origin: string, pathname: string) => ({ location: { origin, pathname } });
+  expect(isRemote(page('<meta name="dp-remote" content="1">', by("http://pc", "/app/p/c")))).toBe(true);
+  expect(isRemote(page('<meta name="dp-remote" content="1">', by("http://pc", "/apple")))).toBe(false);
+  expect(isRemote(page('<meta name="dp-remote" content="1">', by("http://else", "/app/")))).toBe(false);
 });
 
 it("hears the app once the server knows it, and asks only what can be answered", () => {

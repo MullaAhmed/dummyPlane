@@ -1,20 +1,25 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { StoredFile } from "@/ipc/db";
+import type { SubagentEntry } from "@/nodes/subagent/store";
+import type { AgentActivity } from "@/store/agentActivity";
 import type { NodeRecord } from "@/store/nodes";
+import type { TerminalStatus } from "@/store/terminalStatus";
 import type { Workspace } from "@/store/workspaces";
 
 /*
  * What dummyPlane's window tells a browser that follows it, and what a browser may ask (docs/design/web-whole-app.md).
- * The window owns three kinds of document, each with a number that goes up with every change:
+ * The window owns four kinds of document, each with a number that goes up with every change:
  * - `places`: the projects and their tabs;
  * - `nodes:<project>`: the records of the nodes of one project's canvases (boards, outputs, notes, fleets, agents);
+ * - `agents:<project>`: where each of its agents stands, as the window says it: a chat's state and what the Decider has in
+ *   hand are known there alone;
  * - `canvas:<workspace>`: the elements of one canvas, live ones only, and its pictures.
  * A browser names the ones it looks at, with the last number it has of each, and gets what it missed, or all of it anew.
  * It has nothing else to say: the types hold no way to change a document, and the window reads none (`src/leader/docs.ts`).
  * Rust carries these as they are, and reads nothing of them.
  */
 
-export type Topic = "places" | `nodes:${string}` | `canvas:${string}`;
+export type Topic = "places" | `nodes:${string}` | `agents:${string}` | `canvas:${string}`;
 
 /** The one question. The topics named replace those watched before; a number is the last one the browser has. */
 export interface Ask {
@@ -32,6 +37,28 @@ export interface Place {
   path: string;
   missing: boolean;
   tabs: Tab[];
+}
+
+/** Where a node stands: an agent's process and what it does, or the sub-agent of a session that a node shows. */
+export interface AgentNow {
+  status?: TerminalStatus;
+  /** As the person reads it: a decision asked, a wait the Decider answers. */
+  activity?: AgentActivity;
+  /** How many sub-agents its session runs itself. */
+  subagents?: number;
+  /** The end of its chat, when it is one: its whole conversation is in the chats' own page. */
+  chat?: ChatEnd;
+  sub?: Omit<SubagentEntry, "elementId">;
+}
+export interface ChatEnd {
+  said: { who: "person" | "agent" | "other"; name?: string; text: string }[];
+  /** What it asks the person to allow. */
+  wants?: string;
+  error?: string;
+}
+export interface AgentsChange {
+  put?: Record<string, AgentNow>;
+  gone?: string[];
 }
 
 /** A change to a map of records: those put, whole or by field, and those gone. */
@@ -52,15 +79,16 @@ export interface CanvasChange {
 export interface Whole {
   places: Place[];
   nodes: Record<string, NodeRecord>;
+  agents: Record<string, AgentNow>;
   canvas: ExcalidrawElement[];
 }
 
-export type Change = { places: Place[] } | { nodes: NodesChange } | { canvas: CanvasChange };
+export type Change = { places: Place[] } | { nodes: NodesChange } | { agents: AgentsChange } | { canvas: CanvasChange };
 
 /** What the window says of a topic. */
 export type Told =
   /** All of it, as of `seq`. */
-  | { topic: Topic; epoch: string; seq: number; whole: Whole["places"] | Whole["nodes"] | Whole["canvas"] }
+  | { topic: Topic; epoch: string; seq: number; whole: Whole["places"] | Whole["nodes"] | Whole["agents"] | Whole["canvas"] }
   /** The changes that lead from `from` to `seq`. */
   | { topic: Topic; epoch: string; seq: number; from: number; changes: Change[] }
   /** A picture of a canvas: each on its own, after the elements that show it. */
@@ -105,16 +133,31 @@ export function createJoiner() {
 }
 
 export const nodesTopic = (projectId: string): Topic => `nodes:${projectId}`;
+export const agentsTopic = (projectId: string): Topic => `agents:${projectId}`;
 export const canvasTopic = (workspaceId: string): Topic => `canvas:${workspaceId}`;
 
 /** A topic's kind and what it is of; null for text that names none. */
-export function readTopic(topic: string): { kind: "places" } | { kind: "nodes" | "canvas"; id: string } | null {
+export function readTopic(topic: string): { kind: "places" } | { kind: "nodes" | "agents" | "canvas"; id: string } | null {
   if (topic === "places") return { kind: "places" };
-  const found = /^(nodes|canvas):([\w-]{1,80})$/.exec(topic);
-  return found ? { kind: found[1] as "nodes" | "canvas", id: found[2] } : null;
+  const found = /^(nodes|agents|canvas):([\w-]{1,80})$/.exec(topic);
+  return found ? { kind: found[1] as "nodes" | "agents" | "canvas", id: found[2] } : null;
 }
 
 const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** What leads from where the agents stood to where they stand; null when nothing does. */
+export function agentsChange(before: Readonly<Record<string, AgentNow>>, now: Readonly<Record<string, AgentNow>>): AgentsChange | null {
+  const put = Object.fromEntries(Object.entries(now).filter(([id, one]) => !same(before[id], one)));
+  const gone = Object.keys(before).filter((id) => !(id in now));
+  if (Object.keys(put).length + gone.length === 0) return null;
+  return { ...(Object.keys(put).length > 0 ? { put } : {}), ...(gone.length > 0 ? { gone } : {}) };
+}
+
+export function withAgentsChange(agents: Readonly<Record<string, AgentNow>>, change: AgentsChange): Record<string, AgentNow> {
+  const next = { ...agents, ...change.put };
+  for (const id of change.gone ?? []) delete next[id];
+  return next;
+}
 
 /** What leads from `before` to `now`; null when nothing does. A record kept is the same object, as the store keeps it. */
 export function nodesChange(before: Readonly<Record<string, NodeRecord>>, now: Readonly<Record<string, NodeRecord>>): NodesChange | null {

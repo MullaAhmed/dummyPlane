@@ -4,8 +4,12 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasAgentsStore } from "@/agents/canvasAgents";
 import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
+import { chatStore } from "@/engine/chatStore";
+import { emptyChat } from "@/engine/reducer";
+import { agentActivityStore } from "@/store/agentActivity";
+import { terminalStatusStore } from "@/store/terminalStatus";
 import { forgetReadProjects } from "@/engine/cardsAnywhere";
-import { canvasTopic, inPieces, createJoiner, liveOf, nodesTopic, type Said, type Told } from "@/follower/doc";
+import { canvasTopic, inPieces, createJoiner, liveOf, nodesTopic, type AgentNow, type Said, type Told } from "@/follower/doc";
 import { createMirror, createMirrorStore, type Mirror, type MirrorState } from "@/follower/mirror";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { projectsStore, type Project } from "@/store/projects";
@@ -54,6 +58,7 @@ afterEach(() => {
 function pageOf(leader: () => Leader, id: number) {
   const store = createMirrorStore();
   let nodes: Record<string, NodeRecord> = {};
+  let agents: Record<string, AgentNow> = {};
   let hear: (body: unknown) => void = () => undefined;
   let arrive: () => void = () => undefined;
   let open = true;
@@ -67,7 +72,7 @@ function pageOf(leader: () => Leader, id: number) {
       onDoc: (listener) => ((hear = listener), () => undefined),
       onArrival: (listener) => ((arrive = listener), () => undefined),
     },
-    { store, setNodes: (next) => (nodes = next) },
+    { store, setNodes: (next) => (nodes = next), setAgents: (next) => (agents = next) },
   );
   mirror.start();
   return {
@@ -89,6 +94,7 @@ function pageOf(leader: () => Leader, id: number) {
     },
     state: (): MirrorState => store.getState(),
     nodes: () => nodes,
+    agents: () => agents,
   };
 }
 type Page = ReturnType<typeof pageOf>;
@@ -319,4 +325,24 @@ it("a message too long goes in pieces, put together only when all came in order"
   const joiner = createJoiner();
   expect(pieces.map((piece) => joiner.take(piece)).filter(Boolean)).toEqual([plain(told)]);
   expect([...pieces.slice(0, 3), ...pieces.slice(4)].map((piece) => joiner.take(piece)).filter(Boolean)).toEqual([]);
+});
+
+it("tells where the agents stand as the window says it, and the end of a chat, not all of it", async () => {
+  const { pages: [page], settle } = world(1);
+  const agent = (more: object = {}) => ({ workspaceId: "a1", kind: "terminal", payload: { title: "", name: "Hulk", agent: "claude", cwd: "C:/a", shell: "default", command: "", ...more } }) as unknown as NodeRecord;
+  nodesStore.setState({ nodes: { t: agent(), other: { ...agent(), workspaceId: "b1" } as NodeRecord } });
+  terminalStatusStore.getState().set("t", { state: "running" });
+  terminalStatusStore.getState().set("other", { state: "running" });
+  agentActivityStore.getState().apply({ nodeId: "t", activity: "working", since: 5 });
+  const message = (n: number) => ({ kind: "message", id: `m${n}`, role: n % 2 ? "user" : "assistant", text: `words ${n}`, streaming: false, run: 1, at: n });
+  chatStore.setState({ chats: { t: { ...emptyChat, entries: [1, 2, 3, 4, 5].map(message) } as never } });
+  page.mirror.look("a", "a1");
+  await settle();
+  expect(page.agents()).toEqual({ t: { status: { state: "running" }, activity: { activity: "working", since: 5 }, chat: { said: [{ who: "person", text: "words 3" }, { who: "agent", text: "words 4" }, { who: "person", text: "words 5" }] } } });
+  terminalStatusStore.getState().set("t", { state: "exited", code: 1 });
+  agentActivityStore.getState().remove("t");
+  chatStore.setState({ chats: {} });
+  await settle();
+  expect(page.agents()).toEqual({ t: { status: { state: "exited", code: 1 } } });
+  expect(page.told.filter((told) => told.topic === "agents:a" && "whole" in told)).toHaveLength(1);
 });

@@ -3,7 +3,7 @@ import type { ChangedFile } from "@/ipc/review";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { reviewMessages } from "./messages";
-import type { DiffLine } from "./review";
+import type { DiffLine } from "./diff";
 
 /** A diff or a file longer than this shows its start only. */
 export const MAX_LINES = 4000;

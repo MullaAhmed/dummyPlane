@@ -19,6 +19,7 @@ import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
 import { connectRemote, isRemote } from "./remote";
+import { offerWholeApp } from "./wholeApp";
 import { watchSlot } from "./panelSlot";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { errorOver } from "./errorOver";
@@ -389,4 +390,5 @@ if (isRemote(window)) {
     said = "";
     sayRoute();
   });
+  void offerWholeApp(window);
 }

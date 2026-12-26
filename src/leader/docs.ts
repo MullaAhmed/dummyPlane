@@ -9,9 +9,20 @@
 import { knownNodes, canvasAgentsStore } from "@/agents/canvasAgents";
 import { cachedElements, cachedPictures, loadScene, onScenesChanged } from "@/canvas/sceneCache";
 import { readEveryProject } from "@/engine/cardsAnywhere";
-import { canvasChange, inPieces, liveOf, nodesChange, readTopic, type Ask, type Change, type Place, type Said, type Told, type Topic, type Whole } from "@/follower/doc";
+import { chatStore } from "@/engine/chatStore";
+import type { ChatMessage, ChatState } from "@/engine/reducer";
+import { whoSent } from "@/engine/together/sender";
+import { agentsChange, canvasChange, inPieces, liveOf, nodesChange, readTopic, type AgentNow, type Ask, type ChatEnd, type Change, type Place, type Said, type Told, type Topic, type Whole } from "@/follower/doc";
 import type { StoredFile } from "@/ipc/db";
+import { cutWhole } from "@/lib/cut";
+import { subagentNodesStore } from "@/nodes/subagent/store";
+import { agentActivityStore, personActivities } from "@/store/agentActivity";
+import { deciderWaitsStore } from "@/store/deciderWaits";
+import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { subagentsStore } from "@/store/subagents";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import { textQuestionsStore } from "@/store/textQuestions";
 import { holdProject, projectIdOf, workspacesOfProject } from "@/store/places";
 import { projectsStore } from "@/store/projects";
 import { isOutput, workspacesStore } from "@/store/workspaces";
@@ -68,6 +79,53 @@ function nodesNow(projectId: string): Record<string, NodeRecord> {
   return Object.fromEntries(Object.entries(knownNodes()).filter(([id, record]) => !isClosed(id) && projectIdOf(record.workspaceId) === projectId));
 }
 
+/** How much of a sub-agent's words a browser is told: what its node shows, not its whole session. */
+const SUB_LINES = 40;
+
+/** How much of a chat its card in a browser shows: its last words, not its conversation. */
+const CHAT_MESSAGES = 3;
+const CHAT_CHARS = 1_500;
+
+function chatEnd(chat: ChatState | undefined): ChatEnd | undefined {
+  if (!chat) return undefined;
+  const said = chat.entries.filter((entry): entry is ChatMessage => entry.kind === "message" && entry.text.trim() !== "").slice(-CHAT_MESSAGES);
+  const wants = Object.values(chat.approvals).find((one) => one.status === "pending")?.prompt;
+  const error = chat.errors[chat.errors.length - 1];
+  if (said.length === 0 && !wants && !error) return undefined;
+  return {
+    said: said.map((message) => {
+      if (message.role === "assistant") return { who: "agent", text: cutWhole(message.text, CHAT_CHARS) };
+      const { sender, text } = whoSent(message);
+      return sender ? { who: "other", name: ("name" in sender && sender.name) || "dummyPlane", text: cutWhole(sender.text, CHAT_CHARS) } : { who: "person", text: cutWhole(text, CHAT_CHARS) };
+    }),
+    ...(wants ? { wants: cutWhole(wants, CHAT_CHARS) } : {}),
+    ...(error ? { error: cutWhole(error, CHAT_CHARS) } : {}),
+  };
+}
+
+/** Where the agents of a project stand, and the sub-agents its canvases show. */
+function agentsNow(projectId: string): Record<string, AgentNow> {
+  const nodes = nodesNow(projectId);
+  const { activities: own } = agentActivityStore.getState();
+  const shown = personActivities();
+  const { statuses } = terminalStatusStore.getState();
+  const { running } = subagentsStore.getState();
+  const { chats } = chatStore.getState();
+  const agents: Record<string, AgentNow> = {};
+  for (const [id, { kind }] of Object.entries(nodes)) {
+    if (kind !== "terminal" && kind !== "fleet") continue;
+    // Blocked is its report's word, which its pill says by itself (`useActivity`).
+    const activity = shown[id]?.decision === "blocked" ? own[id] : shown[id];
+    const chat = chatEnd(chats[id]);
+    const now: AgentNow = { ...(chat ? { chat } : {}), ...(statuses[id] ? { status: statuses[id] } : {}), ...(activity ? { activity } : {}), ...(running[id] ? { subagents: running[id] } : {}) };
+    if (Object.keys(now).length > 0) agents[id] = now;
+  }
+  for (const { elementId, ...sub } of Object.values(subagentNodesStore.getState().agents)) {
+    if (elementId && nodes[sub.nodeId]) agents[elementId] = { sub: { ...sub, lines: sub.lines.slice(-SUB_LINES) } };
+  }
+  return agents;
+}
+
 export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
   const docs = new Map<Topic, Doc>();
   const pages = new Map<number, Set<Topic>>();
@@ -86,6 +144,7 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
     if (!of) return null;
     if (of.kind === "places") return placesNow();
     if (of.kind === "nodes") return projectsStore.getState().projects.some((p) => p.id === of.id) ? nodesNow(of.id) : null;
+    if (of.kind === "agents") return projectsStore.getState().projects.some((p) => p.id === of.id) ? agentsNow(of.id) : null;
     const elements = cachedElements(of.id);
     return elements && projectIdOf(of.id) ? liveOf(elements) : null;
   }
@@ -108,6 +167,10 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
     if (topic.startsWith("nodes:")) {
       const nodes = nodesChange(before as Whole["nodes"], now as Whole["nodes"]);
       return nodes && { nodes };
+    }
+    if (topic.startsWith("agents:")) {
+      const agents = agentsChange(before as Whole["agents"], now as Whole["agents"]);
+      return agents && { agents };
     }
     const canvas = canvasChange(before as Whole["canvas"], now as Whole["canvas"]);
     return canvas && { canvas };
@@ -220,6 +283,7 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
       const off = [
         nodesStore.subscribe(changed),
         canvasAgentsStore.subscribe(changed),
+        ...[chatStore, terminalStatusStore, agentActivityStore, subagentsStore, subagentNodesStore, fleetDecisionsStore, deciderWaitsStore, textQuestionsStore].map((store) => (store.subscribe as (heard: () => void) => () => void)(changed)),
         projectsStore.subscribe((state, before) => state.projects !== before.projects && changed()),
         workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && changed()),
         onScenesChanged(changed),

@@ -5,8 +5,18 @@
 const ASKED = ["route", "who", "back", "asked"];
 const AGAIN_MS = 3000;
 
-/** The server wrote that this page is a browser's, not the app's frame. */
-export const isRemote = (win: Window): boolean => win.parent === win && win.document.querySelector('meta[name="dp-remote"]') !== null;
+/** Whether the whole app in a browser frames this page (src/follower/Chats.tsx): a page of this same address, under /app/. */
+function framedHere(win: Window): boolean {
+  try {
+    return win.parent.location.origin === win.location.origin && /^\/app(\/|$)/.test(win.parent.location.pathname);
+  } catch {
+    // Another site's page: its address is not for this one to read.
+    return false;
+  }
+}
+
+/** The server wrote that this page is a browser's, not the app's frame: on its own there, or in the whole app's page. */
+export const isRemote = (win: Window): boolean => (win.parent === win || framedHere(win)) && win.document.querySelector('meta[name="dp-remote"]') !== null;
 
 /** `take` gets each message of the app's; `arrived`, each time the server knows the page (anew after a cut). */
 export function connectRemote(win: Window & typeof globalThis, take: (message: unknown) => void, arrived: () => void) {
