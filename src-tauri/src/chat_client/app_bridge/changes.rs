@@ -19,6 +19,7 @@ use crate::commands::full_auto::full_auto_turn_off;
 use crate::commands::studio::project_root;
 use crate::db::Db;
 use crate::git::judged;
+use crate::local_path;
 use crate::memory::{self, Fact};
 use crate::notes::{self, RemoveOutcome};
 use crate::repo;
@@ -323,11 +324,32 @@ pub fn sets_up(top: &Path, file: &Path) -> Result<bool, CallError> {
         .ok_or_else(outside)
 }
 
-fn only_at_the_pc() -> CallError {
+fn only_at_the_pc(path: &str) -> CallError {
     CallError::door(
         "outside",
-        "This file sets up agents or runs by itself: change it on the PC.",
+        &format!("{path} sets up agents or runs by itself: change it on the PC."),
     )
+}
+
+/// What of a folder a browser reads and changes nothing of, whatever the change: its setup, and its repository's hooks.
+struct AtPc {
+    top: PathBuf,
+    hooks: Option<PathBuf>,
+}
+
+impl AtPc {
+    async fn of(repo: &Repo, top: PathBuf) -> Result<Self, CallError> {
+        let folder = top.clone();
+        let hooks = repo.run(off(move || repo::hooks(&folder))).await?;
+        Ok(Self { top, hooks })
+    }
+
+    /// Whether `file`, where it really is or would be, is among it.
+    fn holds(&self, file: &Path) -> Result<bool, CallError> {
+        let hooks = self.hooks.as_ref();
+        Ok(sets_up(&self.top, file)?
+            || hooks.is_some_and(|hooks| parts(file).starts_with(&parts(hooks))))
+    }
 }
 
 /// Saves a file as it was judged: where it really is, neither shut, nor setup, nor among the repository's hooks.
@@ -344,17 +366,12 @@ async fn save_file(
     let Some(file) = project_file(&known, db, &project_id, &path)? else {
         return gone();
     };
-    if sets_up(&root, &file)? {
-        return Err(only_at_the_pc());
-    }
     let repo = {
         let place = Place::from(root.as_path());
         off(move || Repo::of(known, &place)).await??
     };
-    let folder = root.clone();
-    let hooks = repo.run(off(move || repo::hooks(&folder))).await?;
-    if hooks.is_some_and(|hooks| parts(&file).starts_with(&parts(&hooks))) {
-        return Err(only_at_the_pc());
+    if AtPc::of(&repo, root.clone()).await?.holds(&file)? {
+        return Err(only_at_the_pc(&path));
     }
     let named = path.clone();
     let (outcome, before) = disk(move || {
@@ -455,6 +472,14 @@ async fn make(known: Known, db: &Db, change: Change) -> Made {
         } => {
             let repo = repo_of(known.clone(), &root(&project_id)?).await?;
             repo.change(&file)?;
+            // Put back, a file is changed too: to what was committed, or to nothing. A renamed one is two.
+            let kept = AtPc::of(&repo, repo.root.clone()).await?;
+            for path in std::iter::once(&file.path).chain(&file.old_path) {
+                let there = local_path::place(&repo.root.join(path)).ok_or_else(outside)?;
+                if kept.holds(&there)? {
+                    return Err(only_at_the_pc(path));
+                }
+            }
             let path = file.path.clone();
             let discard = crate::commands::repo::repo_discard(repo.dir.clone(), file, stamp);
             repo.run(discard).await?;

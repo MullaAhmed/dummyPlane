@@ -68,7 +68,7 @@ pub struct Repo {
     pub dir: String,
     bench: Arc<Bench>,
     /// Where the repository's files start.
-    root: PathBuf,
+    pub root: PathBuf,
     /// The projects' own parts of it, from its root; none when it is all theirs.
     own: Option<Vec<Vec<String>>>,
 }

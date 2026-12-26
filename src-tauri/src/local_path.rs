@@ -95,6 +95,18 @@ fn go(at: &mut PathBuf, left: &mut Vec<OsString>, path: &Path) -> Option<()> {
     at.has_root().then_some(())
 }
 
+/// The real place `path` has or would have, when it is not there: its nearest folder's, and the names left. None when it
+/// may not be looked at.
+pub fn place(path: &Path) -> Option<PathBuf> {
+    for at in path.ancestors() {
+        if let Some(real) = look(at)? {
+            let left = path.strip_prefix(at).ok()?;
+            return Some(real.join(left));
+        }
+    }
+    None
+}
+
 /// Whether `path` is a file, its link followed only on this PC.
 pub fn is_file(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|meta| {

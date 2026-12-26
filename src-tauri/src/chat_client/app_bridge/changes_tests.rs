@@ -322,6 +322,37 @@ fn a_discard_is_of_the_change_the_person_was_asked_about() {
     assert_eq!(world.text("src/a.rs"), "one\n");
 }
 
+/// Put back, a file is changed as much as by a save: a rule the person added and has not committed would be gone.
+#[test]
+fn what_is_changed_at_the_pc_is_not_discarded_from_a_browser() {
+    let world = World::new();
+    put(&world.app.join(".claude/settings.json"), "{}\n");
+    put(&world.app.join("tools/on-commit/pre-commit"), "exit 0\n");
+    put(&world.app.join(".vscode/tasks.json"), "{}\n");
+    sh(&world.app, &["add", "-A"]);
+    sh(&world.app, &["commit", "-q", "-m", "setup"]);
+    sh(&world.app, &["config", "core.hooksPath", "tools/on-commit"]);
+    let mine = "{\"permissions\":{\"deny\":[\"Bash(curl *)\"]}}\n";
+    put(&world.app.join(".claude/settings.json"), mine);
+    put(&world.app.join("web/.mcp.json"), "{}\n");
+    put(&world.app.join(".husky/pre-commit"), "check\n");
+    // Gone from the disk: a discard would bring the committed hook back, and it would run.
+    std::fs::remove_dir_all(world.app.join("tools")).unwrap();
+    // Moved out of the setup: a discard would put it back there.
+    sh(&world.app, &["mv", ".vscode/tasks.json", "tasks.json"]);
+    let seen = world.state();
+    assert_eq!(seen.files.len(), 5, "{:?}", seen.files);
+    for file in &seen.files {
+        let args = json!({ "file": file, "stamp": seen.stamps[&file.path] });
+        let refused = world.refused("repo_discard", args);
+        assert_eq!(refused.kind, "outside", "{file:?}");
+        let named = file.old_path.as_ref().unwrap_or(&file.path);
+        assert!(refused.message.contains(named.as_str()), "{refused:?}");
+    }
+    assert_eq!(world.state().stamps, seen.stamps);
+    assert_eq!(world.text(".claude/settings.json"), mine);
+}
+
 /// A folder of a larger repository: a commit or a switch there would be of what is not the project's.
 #[test]
 fn a_repository_larger_than_the_project_is_changed_at_the_pc() {
