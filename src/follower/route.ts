@@ -1,13 +1,13 @@
 /**
  * What this browser looks at, which is its own: its project, its canvas and its page, whatever the window shows. It is in the
  * address, so that a reload, a bookmark or a second tab keeps it: `/app/<project>/<canvas>`, or `code`, `changes`,
- * `memory` or `chats` in the canvas's place (`chats/<thread>` for one chat). `/app/<project>/<canvas>/<node>` is a terminal of
- * that canvas opened large.
+ * `memory`, `settings` or `chats` in the canvas's place (`chats/<thread>` for one chat). `/app/<project>/<canvas>/<node>` is a
+ * terminal of that canvas opened large.
  */
 import { createStore, useStore } from "zustand";
 import type { Place } from "./doc";
 
-export const PAGES = ["code", "changes", "memory", "chats"] as const;
+export const PAGES = ["code", "changes", "memory", "chats", "settings"] as const;
 export type PageName = (typeof PAGES)[number];
 
 export interface Route {

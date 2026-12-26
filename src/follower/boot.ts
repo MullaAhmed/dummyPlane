@@ -10,6 +10,7 @@ import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import type { Place } from "./doc";
 import { actWith, createActor } from "./acts";
+import { changeWith } from "./changes";
 import { followerHost } from "./host";
 import { createTerminals, terminalsWith } from "./terminal/stream";
 import { installFollowerLinks } from "./links";
@@ -47,6 +48,7 @@ export function bootFollower(open: () => WebSocket = () => new WebSocket(socketA
   actWith(actor);
   const terminals = createTerminals(mine);
   terminalsWith(terminals);
+  changeWith(mine);
   const places = () => mirrorStore.getState().places;
   const look = () => {
     const route = routeStore.getState();
@@ -78,5 +80,6 @@ export function bootFollower(open: () => WebSocket = () => new WebSocket(socketA
     link = null;
     actWith(null);
     terminalsWith(null);
+    changeWith(null);
   };
 }

@@ -249,6 +249,7 @@ pub(crate) fn remove_in(
         Err(err) if err.kind() == ErrorKind::NotFound => return gone,
         Err(err) => return Err(err.to_string()),
     }
+    let _writing = studio::writing();
     let OpenedFile { text, version } = studio::read(root, &file)?;
     if expected != Some(version.as_str()) {
         return Ok(RemoveOutcome::Conflict {

@@ -13,5 +13,5 @@ it("are the same for Rust and for the window, and none is what only the PC may d
   // `became` asks what became of the others, and is answered before any is run.
   expect(listed.sort()).toEqual(["became", ...done].sort());
   // Full auto, the Library's approvals, a worktree's setup, accounts, pairing, installs and worktrees have no act.
-  expect(done.sort()).toEqual(["approve", "close", "goAhead", "land", "launch", "message", "pause", "reply", "restart", "resume", "stop"]);
+  expect(done.sort()).toEqual(["approve", "close", "goAhead", "land", "launch", "message", "pause", "reply", "restart", "resume", "setting", "stop"]);
 });

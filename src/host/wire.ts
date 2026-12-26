@@ -4,6 +4,8 @@
  * `t`. Terminals' bytes travel in binary frames ("Terminals", below).
  */
 
+import type { Changed } from "@/leader/changed";
+
 /** Raised when a message changes in a way an older page would read wrongly: a page of another one reloads itself. */
 export const WIRE_VERSION = 1;
 export const WIRE_PATH = "/dp/app";
@@ -190,7 +192,9 @@ export const FROM_PAGE = {
 /** What the window hears of the pages: the Tauri event `app-bridge-told`, for the main window alone. */
 export type BridgeTold = { page: number; kind: "arrived" | "left" } | { page: number; kind: "doc"; body: unknown }
   /** `browser`: the paired one the page is in, by Rust's word. */
-  | { page: number; kind: "act"; browser: { id: string; name: string }; id: string; act: string; args: object };
+  | { page: number; kind: "act"; browser: { id: string; name: string }; id: string; act: string; args: object }
+  /** What a browser changed without the window (src-tauri/src/chat_client/app_bridge/changes.rs), once it was. */
+  | { kind: "changed"; browser: { id: string; name: string }; change: Changed };
 export const BRIDGE_TOLD = "app-bridge-told";
 
 /** What it says to them: the command `app_bridge_say`, `page` null for every one of them. */

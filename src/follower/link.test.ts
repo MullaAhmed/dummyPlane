@@ -67,7 +67,7 @@ it("says at once that the PC is away, leaves no call waiting, and comes back by 
   const call = link.call("a");
   last().cut();
   expect(linkStore.getState().state).toBe("away");
-  await expect(call).rejects.toMatchObject({ kind: "io" });
+  await expect(call).rejects.toMatchObject({ kind: "unanswered" });
   for (let tries = 0; tries < 4; tries++) {
     const count = Socket.all.length;
     await vi.advanceTimersByTimeAsync(waitBefore(tries) - 1);

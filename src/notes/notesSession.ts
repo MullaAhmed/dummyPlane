@@ -23,6 +23,9 @@ export function notesSession(projectId: string): FileSession {
   return session;
 }
 
+/** The project's open note is compared with the disk now: something was written there. */
+export const lookAtNotes = (projectId: string): void => void sessions.get(projectId)?.getState().poll();
+
 countUnsaved({
   // Named as the files are on disk, so the quit's question names the note.
   tabs: () =>

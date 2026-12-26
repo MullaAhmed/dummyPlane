@@ -16,6 +16,9 @@ export interface Act {
   now: ActState | { state: "sent" } | { state: "away" };
 }
 
+/** What stands in a node's place for an act on a setting: how each goes is said on its own row. */
+export const settingPlace = (key: string) => `setting:${key}`;
+
 export const actsStore = createStore<{ acts: readonly Act[] }>()(() => ({ acts: [] }));
 
 type Done = Extract<ActState, { state: "done" }>;
@@ -47,7 +50,7 @@ export function createActor(link: Pick<Link, "act" | "onDoc" | "onArrival" | "on
     /** Asks for an act. Answers once it is done; null when it was not, its why then in the store. */
     do<Name extends ActName>(act: Name, args: ActArgs[Name]): Promise<Done | null> {
       const id = crypto.randomUUID();
-      const nodeId = "nodeId" in args ? args.nodeId : null;
+      const nodeId = "nodeId" in args ? args.nodeId : "key" in args ? settingPlace(args.key) : null;
       // A new act on a node takes the place of what was said of the last ones there.
       actsStore.setState(({ acts }) => ({ acts: [...acts.filter((one) => one.nodeId !== nodeId || !isOver(one)), { id, act, nodeId, now: { state: "sent" } }] }));
       return new Promise((resolve) => {

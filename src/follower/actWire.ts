@@ -7,11 +7,26 @@
  * Each has an id of the page's making, and the window runs an id once: a page whose connection was cut asks what became
  * of it (`became`) and is told, or told that it will never run.
  */
+import type { ArrangeLayout } from "@/agents/arrangeLayout";
+import type { ThemeChoice } from "@/app/theme";
 import type { AgentId } from "@/ipc/pty";
 import type { Mission } from "@/mission/mission";
 
 /** The CLIs a browser may start: agents alone, never a shell or a command. */
 export type Cli = Exclude<AgentId, "ollama" | "shell" | "custom">;
+
+/** The settings a browser may set, and their values: Rust and the window have the same short list. */
+export interface SettingValues {
+  "ui.theme": ThemeChoice;
+  "ui.copyOnSelect": boolean;
+  "canvas.autoArrange": boolean;
+  "canvas.arrangeLayout": ArrangeLayout;
+  "notifications.native": boolean;
+  "notifications.follow": boolean;
+  "notifications.finish": boolean;
+  "notifications.cornerWidget": boolean;
+}
+export type SettingKey = keyof SettingValues;
 
 export interface ActArgs {
   /** A message of the person's to an agent that is a chat. */
@@ -37,6 +52,8 @@ export interface ActArgs {
   goAhead: { nodeId: string; plan: string };
   /** The answer to a Fleet's question to land, which `at` names: work on the person's own branch, never pushed. */
   land: { nodeId: string; at: number; yes: boolean };
+  /** `was`: what the person saw it at, as someone may have set it since. */
+  setting: { [Key in SettingKey]: { key: Key; value: SettingValues[Key]; was: SettingValues[Key] } }[SettingKey];
 }
 /** `value` with the keys of its objects in one order: Rust, which carries the documents, sorts them. */
 const inOrder = (_: string, value: unknown): unknown =>

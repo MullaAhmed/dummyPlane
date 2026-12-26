@@ -602,9 +602,9 @@ describe("pushing", () => {
     expect(button("Push 2 → origin/main")!.dataset.variant).toBe("default");
   });
 
-  it("has one caller in the whole application: the window's button", () => {
+  it("has two callers in the whole application: the window's button, and a browser's (src/follower/changes.ts)", () => {
     const callers = Object.entries(sourceFiles()).filter(([, text]) => /repoPush|repo_push/.test(text));
-    expect(callers.map(([path]) => path.replace(/\\/g, "/").replace(/^.*src\//, "")).sort()).toEqual(["git/GitWindow.tsx", "ipc/repo.ts"]);
+    expect(callers.map(([path]) => path.replace(/\\/g, "/").replace(/^.*src\//, "")).sort()).toEqual(["follower/changes.ts", "git/GitWindow.tsx", "ipc/repo.ts"]);
   });
 });
 

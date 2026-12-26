@@ -2,6 +2,7 @@
 //! its name. The arguments are typed here, not passed on: a place comes out by `Known::open` alone, and one the app's own
 //! window gives that a browser may not (another Claude account's folder) is refused.
 
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use serde::{Deserialize, Serialize};
@@ -10,6 +11,7 @@ use tauri::async_runtime::Mutex;
 use tauri::ipc::{InvokeResponseBody, IpcResponse, Response};
 use tauri::{AppHandle, Manager, State};
 
+use super::changes;
 use super::places::{self, Known, Place, Word, is_shut, outside};
 use super::repos::{Repo, names};
 use super::{Asked, CallError};
@@ -23,7 +25,9 @@ use crate::db::Db;
 use crate::error::AppError;
 use crate::git::judged;
 use crate::pty::shell::Agent;
+use crate::repo::RepoState;
 use crate::review::ChangedFile;
+use crate::studio::OpenedFile;
 use crate::worktrees::commands as worktrees;
 
 /// A read as a browser asks it, its arguments by the names the app's own page gives them.
@@ -284,6 +288,25 @@ fn bytes(answer: Result<Response, AppError>) -> Answered {
     }
 }
 
+/// A project's file as a browser reads it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserFile {
+    #[serde(flatten)]
+    opened: OpenedFile,
+    /// It sets up the agents: it is changed at the PC alone (`changes`).
+    at_pc: bool,
+}
+
+/// `repo_state` as a browser has it.
+#[derive(Serialize)]
+struct BrowserState {
+    #[serde(flatten)]
+    state: RepoState,
+    /// The repository is larger than the project: it is changed at the PC alone (`changes`).
+    above: bool,
+}
+
 /// The rows of a project's agents, without the command a custom one runs: it may hold a key.
 fn without_commands(mut rows: Vec<crate::db::nodes::AgentNode>) -> Result<Answer, CallError> {
     for row in &mut rows {
@@ -305,14 +328,22 @@ async fn repo_at(known: Known, place: Place) -> Result<Repo, CallError> {
 }
 
 /// Off the async runtime: it reads the disk.
-async fn off<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, CallError> {
+pub(super) async fn off<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, CallError> {
     judged::blocking(work)
         .await
         .map_err(|err| CallError::text(err.to_string()))
 }
 
-/// A file of a project's by its path from the project's folder: none when it is not there. Its folder is judged first.
-fn project_file(known: &Known, db: &Db, project: &str, path: &str) -> Result<bool, CallError> {
+/// Where a file of a project's really is, by its path from the project's folder: none when it is not there. Its folder is
+/// judged first.
+pub(super) fn project_file(
+    known: &Known,
+    db: &Db,
+    project: &str,
+    path: &str,
+) -> Result<Option<PathBuf>, CallError> {
     let root = studio::project_root(db, project)?;
     if names(path).iter().any(|name| name == "..") || is_shut(&names(path)) {
         return Err(outside());
@@ -320,14 +351,14 @@ fn project_file(known: &Known, db: &Db, project: &str, path: &str) -> Result<boo
     let file = root.join(path);
     let folder = file.parent().ok_or_else(outside)?;
     if folder.symlink_metadata().is_err() {
-        return Ok(false);
+        return Ok(None);
     }
-    let folder = std::path::PathBuf::from(known.open_path(folder)?);
+    let folder = PathBuf::from(known.open_path(folder)?);
     let there = folder.join(file.file_name().ok_or_else(outside)?);
     if there.symlink_metadata().is_err() {
-        return Ok(false);
+        return Ok(None);
     }
-    known.open_path(&there).map(|_| true)
+    known.open_path(&there).map(|real| Some(real.into()))
 }
 
 /// The reads that keep the PC busy: one at a time of each, whoever asks.
@@ -488,13 +519,14 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
             plain(tree)
         }
         Call::StudioRead { project_id, path } => {
-            if !project_file(&known()?, &db(), &project_id, &path)? {
-                return Err(outside());
-            }
-            of(studio::studio_read(db(), project_id, path).await)
+            let known = known()?;
+            let file = project_file(&known, &db(), &project_id, &path)?.ok_or_else(outside)?;
+            let at_pc = changes::sets_up(&changes::root_of(&known, &db(), &project_id)?, &file)?;
+            let opened = studio::studio_read(db(), project_id, path).await?;
+            plain(BrowserFile { opened, at_pc })
         }
         Call::StudioVersion { project_id, path } => {
-            if !project_file(&known()?, &db(), &project_id, &path)? {
+            if project_file(&known()?, &db(), &project_id, &path)?.is_none() {
                 return plain(None::<String>);
             }
             of(studio::studio_version(db(), project_id, path).await)
@@ -509,7 +541,10 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
         }
         Call::RepoState { path } => {
             let repo = repo_at(known()?, path).await?;
-            plain(repo.state(repo.run(repo::repo_state(repo.dir.clone())).await?))
+            plain(BrowserState {
+                above: repo.reaches_above(),
+                state: repo.state(repo.run(repo::repo_state(repo.dir.clone())).await?),
+            })
         }
         Call::RepoHistory { path } => {
             let repo = repo_at(known()?, path).await?;
@@ -664,7 +699,11 @@ mod tests {
             .with(|conn| projects::create(conn, &app.to_string_lossy()))
             .unwrap();
         let known = Known::of(&db).unwrap();
-        let there = |path: &str| project_file(&known, &db, &project.id, path).map_err(|e| e.kind);
+        let there = |path: &str| {
+            project_file(&known, &db, &project.id, path)
+                .map(|file| file.is_some())
+                .map_err(|e| e.kind)
+        };
         assert_eq!(there("src/a.rs"), Ok(true));
         assert_eq!(there("src/gone.rs"), Ok(false));
         assert_eq!(there("gone/a.rs"), Ok(false));

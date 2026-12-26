@@ -81,7 +81,7 @@ function nameOf(raw: unknown): string | ToolResult {
 }
 
 /** The Undo of a write: a new note is deleted, an edited one gets its old text back, while the disk still holds what the agent wrote. */
-async function undoWritten(projectId: string, name: string, written: string, before: string | null): Promise<UndoOutcome> {
+export async function undoWritten(projectId: string, name: string, written: string, before: string | null): Promise<UndoOutcome> {
   const u = messages(editMessages).undo;
   if (before === null) {
     const removed = await notesRemove(projectId, name, written);
@@ -94,7 +94,7 @@ async function undoWritten(projectId: string, name: string, written: string, bef
 }
 
 /** The Undo of a delete: the note is written back if no note of that name exists since. */
-async function undoDeleted(projectId: string, name: string, text: string): Promise<UndoOutcome> {
+export async function undoDeleted(projectId: string, name: string, text: string): Promise<UndoOutcome> {
   const saved = await notesWrite(projectId, name, text, null);
   return saved.status === "saved" ? { done: true } : { done: false, why: messages(editMessages).undo.projectNoteBackSince };
 }

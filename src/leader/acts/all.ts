@@ -3,6 +3,7 @@ import { goAhead, land } from "./fleets";
 import { launch } from "./launch";
 import { actMessages } from "./messages";
 import { Refused, type Run } from "./run";
+import { setting } from "./setting";
 import { approve, message, reply } from "./talk";
 import { pause, resume, stop } from "./work";
 
@@ -31,6 +32,8 @@ export const runAct: Run = (asked, asking) => {
       return goAhead(asked.args, asking);
     case "land":
       return land(asked.args, asking);
+    case "setting":
+      return setting(asked.args, asking);
     default:
       return Promise.reject(new Refused(actMessages.failed));
   }

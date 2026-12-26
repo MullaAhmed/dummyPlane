@@ -4,6 +4,7 @@
  */
 import { appBridgeSay, onAppBridgeTold } from "@/ipc/webAccess";
 import type { Asked } from "@/follower/actWire";
+import { browserChanged } from "./changed";
 import { runAct } from "./acts/all";
 import { createActs } from "./acts/run";
 import { createLeader } from "./docs";
@@ -18,7 +19,8 @@ export async function installLeader(): Promise<() => void> {
   const leader = createLeader({ say, epoch });
   const acts = createActs({ say, epoch, run: runAct });
   const unlisten = await onAppBridgeTold((told) => {
-    if (told.kind === "left") {
+    if (told.kind === "changed") browserChanged(told.browser, told.change);
+    else if (told.kind === "left") {
       leader.left(told.page);
       acts.left(told.page);
     }

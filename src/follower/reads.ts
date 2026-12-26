@@ -9,14 +9,34 @@ export const READS: ReadonlySet<string> = new Set([
   // A project's files, its memory and its notes
   "studio_tree",
   "studio_read",
+  "studio_version",
   "memory_instructions",
+  "memory_instructions_version",
   "memory_learned",
   "notes_all",
+  "notes_read",
+  "notes_version",
+  "skills_list",
+  "skills_read",
   // What changed in a folder
   "review_changes",
   "review_file_diff",
   "review_default_base",
+  "repo_state",
+  "repo_branches",
+  "full_auto_state",
 ]);
 
-/** The keys of the settings a follower reads: how the interface looks, and nothing of what it does. */
-export const SETTING_KEYS: ReadonlySet<string> = new Set(["ui.theme", "ui.textColor", "ui.ground"]);
+/** The keys of the settings a follower reads: how the interface looks, and those its Settings page sets (`actWire.ts`). */
+export const SETTING_KEYS: ReadonlySet<string> = new Set([
+  "ui.theme",
+  "ui.textColor",
+  "ui.ground",
+  "ui.copyOnSelect",
+  "canvas.autoArrange",
+  "canvas.arrangeLayout",
+  "notifications.native",
+  "notifications.follow",
+  "notifications.finish",
+  "notifications.cornerWidget",
+]);

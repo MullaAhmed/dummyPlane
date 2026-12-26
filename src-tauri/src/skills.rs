@@ -586,6 +586,7 @@ pub fn delete(project: &Path, name: &str, expected: &str) -> Result<DeleteOutcom
     }
     let root = folder_of(project, Source::Dummyplane, false)?;
     let file = format!("{name}/{SKILL_FILE}");
+    let _writing = studio::writing();
     let disk = studio::version(&root, &file)?;
     if disk.as_deref() != Some(expected) {
         return Ok(DeleteOutcome::Conflict { disk });

@@ -61,6 +61,10 @@ impl App for Stub {
             _ => lock(&self.held).push(asked),
         }
     }
+    fn change(&self, change: Change, browser: Named, asked: Asked) {
+        let _ = self.ran.send(format!("{}: {change:?}", browser.id));
+        asked.answer(Ok(Answer::Value(json!("changed"))));
+    }
     fn told(&self, told: Told) {
         let _ = self.told.send(told);
     }
@@ -330,9 +334,64 @@ fn samples() -> Vec<(&'static str, Value)> {
     ]
 }
 
+/// Each change with the arguments a browser's page gives it.
+fn changes() -> Vec<(&'static str, Value)> {
+    let file = json!({ "path": "a.rs", "oldPath": null, "status": "modified", "added": 1, "removed": null });
+    let with = |more: Value| {
+        let mut args = json!({ "projectId": "p1" });
+        args.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        args
+    };
+    let named = with(json!({ "name": "a", "expected": "v" }));
+    vec![
+        (
+            "repo_commit",
+            with(json!({ "files": [file], "message": "m", "branch": "main", "stamps": {} })),
+        ),
+        (
+            "repo_push",
+            with(json!({ "branch": "main", "target": "origin/main", "head": "a1" })),
+        ),
+        ("repo_switch", with(json!({ "branch": "main" }))),
+        ("repo_discard", with(json!({ "file": file, "stamp": "s" }))),
+        (
+            "studio_write",
+            with(json!({ "path": "a.rs", "content": "x", "expected": "v" })),
+        ),
+        (
+            "notes_write",
+            with(json!({ "name": "a", "text": "x", "expected": null })),
+        ),
+        ("notes_remove", named.clone()),
+        (
+            "memory_write_fact",
+            with(json!({ "name": "a", "about": "b", "text": "x", "expected": "v" })),
+        ),
+        ("memory_remove_fact", named.clone()),
+        (
+            "memory_write_instructions",
+            with(json!({ "text": "x", "expected": "v" })),
+        ),
+        (
+            "skills_write",
+            with(json!({ "name": "a", "description": "d", "body": "x", "expected": null })),
+        ),
+        ("skills_delete", named),
+        ("skills_restore", with(json!({ "name": "a", "kept": "k" }))),
+        (
+            "skills_copy",
+            with(json!({ "name": "a", "from": "claude", "to": "dummyplane" })),
+        ),
+        ("full_auto_turn_off", json!({})),
+    ]
+}
+
 fn args_of(command: &str) -> Value {
     samples()
         .into_iter()
+        .chain(changes())
         .find(|(name, _)| *name == command)
         .map_or(json!({}), |(_, args)| args)
 }
@@ -342,6 +401,10 @@ fn every_command_answers_by_its_group_and_the_browser_s_rights() {
     let sampled: HashSet<&str> = samples().iter().map(|(name, _)| *name).collect();
     let reads: HashSet<&str> = GROUPS[0].1.iter().copied().collect();
     assert_eq!(sampled, reads, "a sample of each read");
+    let made = changes().into_iter().map(|(name, _)| name).chain(LATER);
+    let made: HashSet<&str> = made.collect();
+    let listed: HashSet<&str> = GROUPS[1].1.iter().copied().collect();
+    assert_eq!(made, listed, "a sample of each change, but those of later");
     for rights in [
         &[][..],
         &[Right::Chats],
@@ -360,8 +423,9 @@ fn every_command_answers_by_its_group_and_the_browser_s_rights() {
             let wanted = match group_of(&command).unwrap() {
                 Group::Window | Group::Never | Group::Desktop => "refused",
                 _ if !may(right_for(&command)) => "right",
-                Group::Read => "run",
-                Group::Change | Group::Adapt => "later",
+                Group::Adapt => "later",
+                Group::Change if LATER.contains(&command.as_str()) => "later",
+                Group::Read | Group::Change => "run",
             };
             assert_eq!(said, wanted, "{command} with {rights:?}: {judged:?}");
         }
@@ -374,11 +438,11 @@ fn every_command_answers_by_its_group_and_the_browser_s_rights() {
 }
 
 #[test]
-fn a_read_takes_its_own_arguments_and_no_other() {
+fn a_call_takes_its_own_arguments_and_no_other() {
     let kind = |command: &str, args: Value| {
         judge(command.into(), args, &|_| true).map_or_else(|e| e.kind, |_| "run")
     };
-    for (command, args) in samples() {
+    for (command, args) in samples().into_iter().chain(changes()) {
         let mut more = args.clone();
         more["extra"] = json!(1);
         assert_eq!(kind(command, more), "arguments", "{command}");
@@ -405,6 +469,20 @@ fn a_read_takes_its_own_arguments_and_no_other() {
         ("git_status", json!({ "path": 5 })),
         ("agent_models", json!({ "agent": "other", "cwd": "C:/app" })),
         ("claude_sessions_list", json!({ "cwd": null })),
+        // A folder in the project's place, a branch that is an option, a save of no version, a folder of its own choosing.
+        ("repo_switch", json!({ "path": "C:/app", "branch": "main" })),
+        (
+            "repo_switch",
+            json!({ "projectId": "p1", "branch": "--force" }),
+        ),
+        (
+            "studio_write",
+            json!({ "projectId": "p1", "path": "a.rs", "content": "x", "expected": null }),
+        ),
+        (
+            "skills_copy",
+            json!({ "projectId": "p1", "name": "a", "from": "claude", "to": "C:/x" }),
+        ),
     ] {
         assert_eq!(kind(command, args.clone()), "arguments", "{command} {args}");
     }
@@ -647,6 +725,37 @@ fn an_act_goes_to_the_window_with_the_browser_it_is_from() {
     // What is no frame of ours ends the page.
     page.say(&json!({ "t": "act", "id": "1", "act": "message", "args": args }));
     assert_eq!(page.closed(), NOT_A_FRAME);
+}
+
+#[test]
+fn a_change_goes_with_the_browser_it_is_from_and_none_without_the_right() {
+    let (pages, ran, _) = stub();
+    let mut one = page_of(&pages, "tablet", ALL);
+    one.hear();
+    let (command, args) = changes().remove(2);
+    assert_eq!(one.call(1, command, args.clone())["value"], "changed");
+    let wait = Duration::from_secs(5);
+    let made = ran.recv_timeout(wait).unwrap();
+    assert!(made.starts_with("tablet: RepoSwitch"), "{made}");
+    let mut chats = page(&pages, &[Right::Chats]);
+    chats.hear();
+    assert_eq!(chats.call(1, command, args)["error"]["kind"], "right");
+    assert!(ran.try_recv().is_err());
+    // As `BridgeTold` of `src/host/wire.ts`.
+    let told = Told::Changed {
+        browser: Named {
+            id: "d".into(),
+            name: "Safari".into(),
+        },
+        change: Done::Switched {
+            project_id: "p".into(),
+            branch: "fix".into(),
+        },
+    };
+    assert_eq!(
+        serde_json::to_value(told).unwrap(),
+        json!({ "kind": "changed", "browser": { "id": "d", "name": "Safari" }, "change": { "did": "switched", "projectId": "p", "branch": "fix" } })
+    );
 }
 
 #[test]

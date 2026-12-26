@@ -3,7 +3,8 @@ import type { OpenedFile, WriteOutcome } from "@/ipc/studio";
 import { detectEol, toLf, withEndings, type Eol } from "./text";
 
 export interface StudioIo {
-  read: (file: string) => Promise<OpenedFile>;
+  /** `version` null: there is none yet, and a save makes it. */
+  read: (file: string) => Promise<Omit<OpenedFile, "version"> & { version: string | null }>;
   version: (file: string) => Promise<string | null>;
   write: WriteFile;
 }

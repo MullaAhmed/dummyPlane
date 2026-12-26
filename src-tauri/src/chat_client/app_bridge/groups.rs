@@ -7,7 +7,7 @@ use super::super::remote::Right;
 pub enum Group {
     /// Only reads: answered over the socket (`reads`).
     Read,
-    /// Changes what the window does not hold in memory: a later stage's, over the socket too.
+    /// Changes what the window does not hold in memory: made over the socket (`changes`), and the window is told of it.
     Change,
     /// A terminal's, or the chat page's, in a form of its own: a terminal is watched and typed into by the frames of `pty`,
     /// never by these commands.

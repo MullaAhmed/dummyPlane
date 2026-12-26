@@ -1,12 +1,13 @@
 //! The socket a page of the whole app in a browser speaks over (`/dp/app`; its frames are in `src/host/wire.ts`): it reads
-//! what the commands of `reads` answer, hears the events of `EVENTS`, asks the app's window for the acts of `acts`, and
-//! talks with it in words that are carried unread (`doc`).
+//! what the commands of `reads` answer, makes the changes of `changes`, hears the events of `EVENTS`, asks the app's window
+//! for the acts of `acts`, and talks with it in words that are carried unread (`doc`).
 //!
 //! The door (`remote`) lets the page in, and cuts the socket when its browser is taken off. Each call is judged anew: its
 //! command's group (`groups`), then what the browser may do as it stands on the list now, then its arguments. Nothing a
-//! page sends reaches the app but through `App::run`, with a `Call` that names what it is.
+//! page sends reaches the app but through `App::run` and `App::change`, with a `Call` or a `Change` that names what it is.
 
 pub mod acts;
+pub mod changes;
 #[cfg(all(windows, feature = "bridge-check"))]
 pub mod check;
 mod config_text;
@@ -35,6 +36,7 @@ use super::ws;
 use crate::error::AppError;
 use crate::sync::lock;
 use acts::{Act, ActId};
+use changes::{Change, Done, LATER};
 use groups::{Group, group_of, right_for};
 use pty::{TYPED_MOST, Terminal, Watched};
 pub use reads::{Answer, Call};
@@ -144,6 +146,11 @@ pub enum Told {
         #[serde(flatten)]
         act: Act,
     },
+    /// A change this browser made without the window (`changes`).
+    Changed {
+        browser: Named,
+        change: Done,
+    },
 }
 
 /// A paired browser, as the list has it.
@@ -158,6 +165,8 @@ pub trait App: Send + Sync {
     fn version(&self) -> String;
     /// Runs `call` and answers it by `asked`, whatever the time it takes; the caller does not wait.
     fn run(&self, call: Call, asked: Asked);
+    /// As `run`, for a change `browser` makes: the window is told of it.
+    fn change(&self, change: Change, browser: Named, asked: Asked);
     fn told(&self, told: Told);
     /// The terminal `node`, whether it runs or not.
     fn terminal(&self, node: &str) -> Arc<dyn Terminal>;
@@ -458,8 +467,15 @@ enum FromPage {
     },
 }
 
+/// What a page's call is, once judged.
+#[derive(Debug)]
+enum Judged {
+    Read(Call),
+    Change(Change),
+}
+
 /// Whether `command` may be called by a browser with these rights, and what it is then.
-fn judge(command: String, args: Value, may: &dyn Fn(Right) -> bool) -> Result<Call, CallError> {
+fn judge(command: String, args: Value, may: &dyn Fn(Right) -> bool) -> Result<Judged, CallError> {
     let group = group_of(&command)
         .ok_or_else(|| CallError::door("unknown", "dummyPlane has no such command."))?;
     if matches!(group, Group::Window | Group::Never | Group::Desktop) {
@@ -472,14 +488,19 @@ fn judge(command: String, args: Value, may: &dyn Fn(Right) -> bool) -> Result<Ca
     if !may(right_for(&command)) {
         return Err(CallError::door("right", "This browser may not do this."));
     }
-    if group != Group::Read {
+    if group == Group::Adapt || LATER.contains(&command.as_str()) {
         return Err(CallError::door(
             "later",
             "This cannot be done from a browser yet.",
         ));
     }
     let args = if args.is_null() { json!({}) } else { args };
-    serde_json::from_value(json!({ "command": command, "args": args })).map_err(|err| CallError {
+    let named = json!({ "command": command, "args": args });
+    match group {
+        Group::Change => serde_json::from_value(named).map(Judged::Change),
+        _ => serde_json::from_value(named).map(Judged::Read),
+    }
+    .map_err(|err| CallError {
         kind: "arguments",
         message: err.to_string(),
     })
@@ -618,8 +639,13 @@ impl Pages {
                         asked.answer(Err(CallError::door("busy", words)));
                         continue;
                     }
+                    let name = command.clone();
                     match judge(command, args, may) {
-                        Ok(call) => self.app.run(call, asked),
+                        Ok(Judged::Read(call)) => self.app.run(call, asked),
+                        Ok(Judged::Change(change)) => {
+                            log::info!("the app in a browser: {} asks: {name}", browser.name);
+                            self.app.change(change, browser.clone(), asked);
+                        }
                         Err(error) => asked.answer(Err(error)),
                     }
                 }
@@ -720,6 +746,13 @@ impl App for Running {
     fn run(&self, call: Call, asked: Asked) {
         let app = self.0.clone();
         tauri::async_runtime::spawn(async move { reads::answer(&app, call, asked).await });
+    }
+
+    fn change(&self, change: Change, browser: Named, asked: Asked) {
+        let app = self.0.clone();
+        tauri::async_runtime::spawn(
+            async move { changes::answer(&app, change, browser, asked).await },
+        );
     }
 
     fn told(&self, told: Told) {
