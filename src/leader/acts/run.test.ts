@@ -192,3 +192,12 @@ describe("a page whose connection is cut under an act", () => {
     expect(under).toHaveLength(0);
   });
 });
+
+it("remembers what one browser asked, however much another asks", async () => {
+  const said: Acted[] = [];
+  const acts = createActs({ epoch: "run-1", run: async () => undefined, say: (_, acted) => said.push(acted) });
+  await acts.heard(1, LAPTOP, "first", MESSAGE);
+  for (let i = 0; i < 600; i++) await acts.heard(2, TABLET, `t${i}`, MESSAGE);
+  await acts.heard(1, LAPTOP, "again", { act: "became", args: { ids: ["first"] } });
+  expect(said.at(-1)).toMatchObject({ acted: "first", state: "done" });
+});

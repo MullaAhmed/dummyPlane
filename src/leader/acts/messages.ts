@@ -10,6 +10,7 @@ export const actMessages = defineMessages({
   notSent: "It was not sent",
   givenUp: "It was given up on the PC",
   guarded: "It asks before a delete: that is answered on the PC",
+  wordless: "What it asks is not here yet. Try again in a moment.",
   answered: "It was answered already",
   notItsAnswer: "These are not the answers it asked for",
   notTaken: "The answer did not reach it. Try again.",

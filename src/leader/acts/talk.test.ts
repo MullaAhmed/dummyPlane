@@ -66,6 +66,13 @@ describe("an answer from a browser", () => {
     expect(world.told).toEqual(["Chrome on Windows: Bea, allowed what it asked"]);
   });
 
+  it("is no yes while the words of what is asked are not here: they may be the guard's", async () => {
+    world.projection = { ...GUARDED, turnItems: [] };
+    for (const decision of ["accept", "acceptForSession"] as const) expect(await world.ask("approve", { ...allow, requestId: "g", decision })).toEqual(refused(t.wordless));
+    expect(world.sent).toEqual([]);
+    expect(await world.ask("approve", { ...allow, requestId: "g", decision: "decline" })).toMatchObject({ state: "done" });
+  });
+
   it("is never one to the delete guard, by a Yes, a No or for the chat", async () => {
     world.projection = GUARDED;
     for (const decision of ["accept", "acceptForSession", "decline"] as const) expect(await world.ask("approve", { ...allow, requestId: "g", decision })).toEqual(refused(t.guarded));

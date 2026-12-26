@@ -196,7 +196,7 @@ async function respond(ask: GateAsk): Promise<GateAnswer> {
   const answered = (await connection.call("orchestration.getThreadProjection", { threadId, fields: ["runtimeRequests", "turnItems"] })) as Raw;
   const held = (answered.projection as Raw | undefined) ?? answered;
   const found = respondable({ threadId, runtimeRequests: list(held.runtimeRequests), turnItems: list(held.turnItems) }, requestId);
-  return found === "ok" ? pass : refuse(words().inDummyPlane);
+  return found === "ok" || (found === "wordless" && ask.payload.decision === "decline") ? pass : refuse(words().inDummyPlane);
 }
 
 /** One name: a chat renamed in the client is its card renamed, which renames its thread (`@/chat/chatNames`). */

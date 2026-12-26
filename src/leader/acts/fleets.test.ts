@@ -18,8 +18,9 @@ vi.mock("@/mission/events", async (original) => ({ ...(await original<object>())
 const session = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/b", shell: "default", command: "", role: "orchestrator" };
 const TASK = { title: "Sign-in", brief: "Fix it", agent: "nouveau", budgetMin: 10 };
 const PLAN: Mission = { ...NEW_MISSION, state: "plan", name: "Auth", task: "Rework it", plan: [TASK] };
-/** The plan as a browser has it: as the window reads it, through JSON. */
-const told = JSON.parse(JSON.stringify(readMission(PLAN))) as Mission;
+/** The plan as a browser has it: as the window reads it, through JSON and Rust, which sorts the keys. */
+const sorted = (_: string, value: unknown) => (typeof value === "object" && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort()) : value);
+const told = JSON.parse(JSON.stringify(readMission(PLAN), sorted)) as Mission;
 const landing = { target: "main", branch: "dummyplane/auth", tip: "a1b2c3d4".repeat(5), commits: ["a1b2c3d API"], count: 1, fastForward: true, at: 7 };
 const DONE: Mission = { ...NEW_MISSION, state: "terminee", name: "Auth", project: "C:/b", slug: "auth", branch: "dummyplane/auth", worktree: "C:/w/auth", base: "main", landing };
 

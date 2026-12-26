@@ -58,6 +58,8 @@ export async function approve({ nodeId, threadId, requestId, decision }: ActArgs
     const approval = asked.approvals.find((one) => one.requestId === requestId && one.threadId === threadId);
     if (!approval) throw new Refused(t.answered);
     if (approval.guarded) throw new Refused(t.guarded);
+    // It may be the guard's: only its words say so.
+    if (approval.wordless && decision !== "decline") throw new Refused(t.wordless);
     await taken(answerApproval(approval, decision));
   });
   tellDone(asking.browser, { workspaceId: record.workspaceId, nodeId, what: name, did: t.told[decision === "decline" ? "denied" : "allowed"] });

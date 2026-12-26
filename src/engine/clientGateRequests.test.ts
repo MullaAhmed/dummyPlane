@@ -22,6 +22,12 @@ describe("what the client may answer (N6)", () => {
     expect(respondable(thread("r3", "toolu_3", `${OPEN}:other] rm -rf x`), "r3")).toBe("guarded");
   });
 
+  it("never says yes to a request whose words come later: they may be the guard's", () => {
+    const { turnItems, ...early } = thread("r4", "toolu_4", "rm -rf ../other", `${OPEN}:toolu_4] A recursive delete`);
+    expect(respondable({ ...early, turnItems: [] }, "r4")).toBe("wordless");
+    expect(respondable({ ...early, turnItems }, "r4")).toBe("guarded");
+  });
+
   it("never answers a request it cannot find among those that wait", () => {
     expect(respondable(thread("r1", "toolu_1", "npm test"), "r9")).toBe("unknown");
     expect(respondable({ threadId: "t", runtimeRequests: [], turnItems: [] }, "r1")).toBe("unknown");

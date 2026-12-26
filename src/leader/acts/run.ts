@@ -28,7 +28,7 @@ export class Refused extends Error {}
 /** Does an act, and says the node it made, if any; rejects with `Refused` when it is not to be done. */
 export type Run = (asked: Exclude<Asked, { act: "became" }>, asking: Asking) => Promise<string | void>;
 
-/** The acts remembered, so that one sent again is not done again. */
+/** The acts of a browser remembered, so that one sent again is not done again. */
 const KEPT = 500;
 
 interface Kept {
@@ -45,23 +45,23 @@ export interface ActsDeps {
 }
 
 export function createActs({ say, run, epoch }: ActsDeps) {
-  /** By browser, then id: one browser neither learns nor stops what another asked. */
-  const kept = new Map<string, Kept>();
-  const keyOf = (browser: Browser, id: string) => `${browser.id}\n${id}`;
+  /** By browser, then id: one browser neither learns nor stops what another asked, nor has it forgotten. */
+  const kept = new Map<string, Map<string, Kept>>();
+  const of = (browser: Browser) => kept.get(browser.id) ?? kept.set(browser.id, new Map()).get(browser.id)!;
 
   const tell = (page: number, id: string, now: ActState) => say(page, { acted: id, run: epoch, ...now });
 
-  function put(key: string, one: Kept) {
-    kept.set(key, one);
-    for (const [old, { now }] of kept) {
-      if (kept.size <= KEPT) break;
-      if (settled(now)) kept.delete(old);
+  function put(browser: Browser, id: string, one: Kept) {
+    const mine = of(browser).set(id, one);
+    for (const [old, { now }] of mine) {
+      if (mine.size <= KEPT) break;
+      if (settled(now)) mine.delete(old);
     }
   }
 
   async function begin(page: number, browser: Browser, id: string, asked: Exclude<Asked, { act: "became" }>) {
     const one: Kept = { now: { state: "running" }, pages: new Set([page]) };
-    put(keyOf(browser, id), one);
+    put(browser, id, one);
     const turn = (now: ActState) => {
       one.now = now;
       for (const each of one.pages) tell(each, id, now);
@@ -92,22 +92,21 @@ export function createActs({ say, run, epoch }: ActsDeps) {
     async heard(page: number, browser: Browser, id: string, asked: Asked): Promise<void> {
       if (asked.act === "became") {
         for (const one of asked.args.ids) {
-          const key = keyOf(browser, one);
-          const known = kept.get(key);
+          const known = of(browser).get(one);
           // Said not to have been done: it must not be done later, by a frame still on its way.
-          if (!known) put(key, { now: { state: "lost" }, pages: new Set() });
+          if (!known) put(browser, one, { now: { state: "lost" }, pages: new Set() });
           else known.pages.add(page);
           tell(page, one, known?.now ?? { state: "lost" });
         }
         return;
       }
-      const known = kept.get(keyOf(browser, id));
+      const known = of(browser).get(id);
       if (!known) return begin(page, browser, id, asked);
       known.pages.add(page);
       tell(page, id, known.now);
     },
     left(page: number) {
-      for (const { pages } of kept.values()) pages.delete(page);
+      for (const mine of kept.values()) for (const { pages } of mine.values()) pages.delete(page);
     },
   };
 }

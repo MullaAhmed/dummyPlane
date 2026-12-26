@@ -38,9 +38,13 @@ export interface ActArgs {
   /** The answer to a Fleet's question to land, which `at` names: work on the person's own branch, never pushed. */
   land: { nodeId: string; at: number; yes: boolean };
 }
+/** `value` with the keys of its objects in one order: Rust, which carries the documents, sorts them. */
+const inOrder = (_: string, value: unknown): unknown =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
+
 /** What a go-ahead says yes to, in a few characters: the same for the same plan, wherever it is read. */
 export function planMark({ name, task, plan, queue, flow, maxAgents, permission, overnight }: Mission): string {
-  const text = JSON.stringify([name, task, plan, queue, flow, maxAgents, permission, overnight]);
+  const text = JSON.stringify([name, task, plan, queue, flow, maxAgents, permission, overnight], inOrder);
   let [a, b] = [5381, 52711];
   for (let i = 0; i < text.length; i++) {
     a = (a * 33) ^ text.charCodeAt(i);
