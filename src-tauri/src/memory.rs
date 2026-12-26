@@ -578,6 +578,8 @@ mod tests {
         std::fs::create_dir_all(&record).unwrap();
         std::fs::create_dir_all(&tree).unwrap();
         std::fs::write(tree.join(".git"), format!("gitdir: {}\n", record.display())).unwrap();
+        let back = tree.join(".git");
+        std::fs::write(record.join("gitdir"), format!("{}\n", back.display())).unwrap();
         save(&tree, "a-fact", AT, "Kept.");
         write_instructions(&tree, "Be brief.", None).unwrap();
         assert!(learned_of(&main).join("a-fact.md").is_file());

@@ -67,20 +67,10 @@ fn real(path: &Path) -> Option<PathBuf> {
 fn verified_checkout(folder: &Path) -> Option<PathBuf> {
     let top = git(folder, &["rev-parse", "--show-toplevel"]).ok()?;
     let top = real(&native(&top))?;
-    let dotgit = top.join(".git");
-    if dotgit.is_dir() {
+    if top.join(".git").is_dir() {
         return Some(top);
     }
-    let pointer = std::fs::read_to_string(&dotgit).ok()?;
-    let admin = real(&top.join(pointer.strip_prefix("gitdir:")?.trim()))?;
-    let worktrees = admin.parent()?;
-    let common = worktrees.parent()?;
-    if worktrees.file_name()? != "worktrees" || common.file_name()? != ".git" {
-        return None;
-    }
-    let back = std::fs::read_to_string(admin.join("gitdir")).ok()?;
-    let named = real(&native(back.trim()))?;
-    (named == real(&dotgit)?).then(|| common.parent().map(Path::to_path_buf))?
+    home::main_named_back(&top)
 }
 
 /// What reading the project of `folder` takes in, each as its real path: its main checkout (`verified_checkout`), first,

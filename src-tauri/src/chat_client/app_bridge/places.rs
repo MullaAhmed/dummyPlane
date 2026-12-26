@@ -54,13 +54,13 @@ impl Known {
         let mut roots = Vec::new();
         for project in db.with(|conn| projects::list(conn))? {
             let root = PathBuf::from(project.path);
-            roots.extend(home::homes(&root));
+            roots.extend(home::homes_named_back(&root));
             roots.push(root);
         }
         Ok(Self(
             roots
                 .iter()
-                .filter_map(|root| dunce::canonicalize(root).ok())
+                .filter_map(|root| real(root))
                 .map(|root| parts(&root))
                 .collect(),
         ))
@@ -204,6 +204,26 @@ mod tests {
 
     fn place(path: impl AsRef<Path>) -> Place {
         Place(path.as_ref().to_string_lossy().into_owned())
+    }
+
+    /// A project's own `.git` file names a repository that has no such worktree: nothing of it is open for that.
+    #[test]
+    fn a_project_that_names_another_repository_opens_none_of_its_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, other) = (dir.path().join("app"), dir.path().join("other"));
+        let theirs = other.join(".dummyplane/worktrees/fix");
+        let record = other.join(".git/worktrees/app");
+        for folder in [&app, &theirs, &record] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        std::fs::write(app.join(".git"), format!("gitdir: {}\n", record.display())).unwrap();
+        let db = Db::open_in_memory().unwrap();
+        db.with(|conn| projects::create(conn, &app.to_string_lossy()))
+            .unwrap();
+        assert!(Known::of(&db).unwrap().open(&place(&theirs)).is_err());
+        let back = app.join(".git");
+        std::fs::write(record.join("gitdir"), format!("{}\n", back.display())).unwrap();
+        assert!(Known::of(&db).unwrap().open(&place(&theirs)).is_ok());
     }
 
     #[test]

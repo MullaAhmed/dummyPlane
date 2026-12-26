@@ -604,7 +604,9 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
                 .await)
         }
         Call::WorktreesFolder { project } => {
-            of(worktrees::worktrees_folder(known()?.open(&project)?).await)
+            // The folder is told by the main checkout the project's `.git` names, which is judged first.
+            let repo = repo_at(known()?, project).await?;
+            of(worktrees::worktrees_folder(repo.dir).await)
         }
         Call::WorktreesSpace { project, fresh } => {
             let repo = repo_at(known()?, project).await?;
