@@ -1,0 +1,650 @@
+//! What a browser may change, a command of the app's to each arm, as `reads` has what it may read. A change is judged like a
+//! read and more strictly: it names a known project and never a folder, a save says which version it was made from (an older
+//! one is refused, and the disk stays as it is), and what sets up the agents or runs by itself is changed at the PC alone.
+//! The window hears of each that was made (`Done`), so that it says who changed what, with what its Undo needs.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::{AppHandle, Manager};
+
+use super::places::{Known, Place, Word, outside, parts};
+use super::reads::{Answer, off, project_file};
+use super::repos::Repo;
+use super::{App, Asked, CallError, Named, Running, Told};
+use crate::agents::full_auto as auto;
+use crate::commands::full_auto::full_auto_turn_off;
+use crate::commands::studio::project_root;
+use crate::db::Db;
+use crate::git::judged;
+use crate::memory::{self, Fact};
+use crate::notes::{self, RemoveOutcome};
+use crate::repo;
+use crate::review::ChangedFile;
+use crate::skills::{self, CopyOutcome, DeleteOutcome, RestoreOutcome, Source};
+use crate::studio::{self, WriteOutcome};
+
+/// A change as a browser asks it.
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "command",
+    content = "args",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Change {
+    /// `branch` and `stamps`, by path: what the person saw. An agent may have written since.
+    RepoCommit {
+        project_id: String,
+        files: Vec<ChangedFile>,
+        message: String,
+        branch: Word,
+        stamps: BTreeMap<String, String>,
+    },
+    RepoPush {
+        project_id: String,
+        branch: Word,
+        target: Word,
+        head: Word,
+    },
+    RepoSwitch {
+        project_id: String,
+        branch: Word,
+    },
+    RepoDiscard {
+        project_id: String,
+        file: ChangedFile,
+        stamp: String,
+    },
+
+    /// Of a file that is there: a browser makes none.
+    StudioWrite {
+        project_id: String,
+        path: String,
+        content: String,
+        expected: String,
+    },
+    NotesWrite {
+        project_id: String,
+        name: String,
+        text: String,
+        /// None: a new note.
+        expected: Option<String>,
+    },
+    NotesRemove {
+        project_id: String,
+        name: String,
+        expected: String,
+    },
+    /// Corrects a fact. Who learned it, and when, stays as the disk has it.
+    MemoryWriteFact {
+        project_id: String,
+        name: String,
+        about: String,
+        text: String,
+        expected: String,
+    },
+    MemoryRemoveFact {
+        project_id: String,
+        name: String,
+        expected: String,
+    },
+    MemoryWriteInstructions {
+        project_id: String,
+        text: String,
+        /// None: there are none yet.
+        expected: Option<String>,
+    },
+    SkillsWrite {
+        project_id: String,
+        name: String,
+        description: String,
+        body: String,
+        /// None: a new skill.
+        expected: Option<String>,
+    },
+    SkillsDelete {
+        project_id: String,
+        name: String,
+        expected: String,
+    },
+    SkillsRestore {
+        project_id: String,
+        name: String,
+        kept: String,
+    },
+    SkillsCopy {
+        project_id: String,
+        name: String,
+        from: Source,
+        to: Source,
+    },
+
+    /// Never on: that takes the person at the PC.
+    FullAutoTurnOff {},
+}
+
+/// The changes that wait for a later stage: boards kept with GitHub, and the Library.
+pub const LATER: [&str; 7] = [
+    "github_create_issue",
+    "github_set_issue_state",
+    "github_move_project_item",
+    "library_share",
+    "library_share_preview",
+    "library_unshare",
+    "library_copy",
+];
+
+/// A change that was made, as the window hears it: what it was, and what was there before.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "did", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Done {
+    Committed {
+        project_id: String,
+        hash: String,
+    },
+    Pushed {
+        project_id: String,
+        target: String,
+    },
+    Switched {
+        project_id: String,
+        branch: String,
+    },
+    Discarded {
+        project_id: String,
+        path: String,
+    },
+    FileSaved {
+        project_id: String,
+        path: String,
+        before: String,
+        version: String,
+    },
+    NoteSaved {
+        project_id: String,
+        name: String,
+        before: Option<String>,
+        version: String,
+    },
+    NoteRemoved {
+        project_id: String,
+        name: String,
+        text: String,
+    },
+    FactSaved {
+        project_id: String,
+        before: Fact,
+        version: String,
+    },
+    FactRemoved {
+        project_id: String,
+        fact: Fact,
+    },
+    InstructionsSaved {
+        project_id: String,
+        before: Option<String>,
+        version: String,
+    },
+    SkillSaved {
+        project_id: String,
+        name: String,
+        /// Its description and its text.
+        before: Option<(String, String)>,
+        version: String,
+    },
+    SkillDeleted {
+        project_id: String,
+        name: String,
+        kept: String,
+    },
+    SkillRestored {
+        project_id: String,
+        name: String,
+    },
+    SkillCopied {
+        project_id: String,
+        name: String,
+        to: Source,
+    },
+    FullAutoOff {},
+}
+
+type Made = Result<(Value, Option<Done>), CallError>;
+
+fn made(answer: impl Serialize, done: Option<Done>) -> Made {
+    let answer = serde_json::to_value(answer).map_err(|err| CallError::text(err.to_string()))?;
+    Ok((answer, done))
+}
+
+/// Makes `change` for `browser`, tells the window, then answers. One whose page has left is not made.
+pub async fn answer(app: &AppHandle, change: Change, browser: Named, asked: Asked) {
+    if asked.gone() {
+        return;
+    }
+    // Git runs for a repository that was judged alone (`Repo::run`).
+    let work = judged::judged(std::sync::Arc::new(judged::Nowhere), run(app, change));
+    let answer = work.await.map(|(answer, done)| {
+        if let Some(change) = done {
+            Running(app.clone()).told(Told::Changed { browser, change });
+        }
+        Answer::Value(answer)
+    });
+    asked.answer(answer);
+}
+
+async fn run(app: &AppHandle, change: Change) -> Made {
+    if matches!(change, Change::FullAutoTurnOff {}) {
+        let was = auto::is_on();
+        let now = full_auto_turn_off(app.clone());
+        return made(now, was.then_some(Done::FullAutoOff {}));
+    }
+    let db = app.state::<Db>();
+    make(Known::of(&db)?, &db, change).await
+}
+
+/// The project's folder, when it is one of this PC's.
+fn root_of(known: &Known, db: &Db, project: &str) -> Result<PathBuf, CallError> {
+    known
+        .open_path(&project_root(db, project)?)
+        .map(PathBuf::from)
+}
+
+/// The project's own repository, looked at off the async runtime. One that reaches above the project is another's too: a
+/// commit, a push or a switch there is done at the PC.
+async fn repo_of(known: Known, root: &Path) -> Result<Repo, CallError> {
+    let place = Place::from(root);
+    let repo = off(move || Repo::of(known, &place)).await??;
+    if repo.reaches_above() {
+        return Err(CallError::door(
+            "outside",
+            "The repository is larger than this project: do this on the PC.",
+        ));
+    }
+    Ok(repo)
+}
+
+/// Off the async runtime; its errors are readable text.
+async fn disk<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, CallError> {
+    off(work).await?.map_err(CallError::text)
+}
+
+/// Folders and files that set up the agents, or run by themselves: a browser reads them, and changes none.
+const SETUP_FOLDERS: [&str; 13] = [
+    ".agents",
+    ".aider",
+    ".claude",
+    ".codex",
+    ".cursor",
+    ".dummyplane",
+    ".gemini",
+    ".githooks",
+    ".grok",
+    ".husky",
+    ".opencode",
+    ".qwen",
+    ".vscode",
+];
+const SETUP_FILES: [&str; 11] = [
+    ".aider.conf.yml",
+    ".gitconfig",
+    ".mcp.json",
+    ".pre-commit-config.yaml",
+    ".lefthook.yml",
+    ".lefthook.yaml",
+    "lefthook.yml",
+    "lefthook.yaml",
+    "lefthook.toml",
+    "opencode.json",
+    "opencode.jsonc",
+];
+
+/// Whether what is at `names` in a project is its setup. In any folder: a program may be started in each.
+fn is_setup(names: &[String]) -> bool {
+    let names: Vec<String> = names.iter().map(|name| name.to_lowercase()).collect();
+    names
+        .iter()
+        .any(|name| SETUP_FOLDERS.contains(&name.as_str()))
+        || names
+            .last()
+            .is_some_and(|name| SETUP_FILES.contains(&name.as_str()))
+}
+
+fn only_at_the_pc() -> CallError {
+    CallError::door(
+        "outside",
+        "This file sets up agents or runs by itself: change it on the PC.",
+    )
+}
+
+/// Saves a file as it was judged: where it really is, neither shut, nor setup, nor among the repository's hooks.
+async fn save_file(
+    known: Known,
+    db: &Db,
+    project_id: String,
+    path: String,
+    content: String,
+    expected: String,
+) -> Made {
+    let root = root_of(&known, db, &project_id)?;
+    let gone = || made(WriteOutcome::Conflict { disk: None }, None);
+    let Some(file) = project_file(&known, db, &project_id, &path)? else {
+        return gone();
+    };
+    let (at, top) = (parts(&file), parts(&root));
+    let inside = at.strip_prefix(top.as_slice()).ok_or_else(outside)?;
+    if is_setup(inside) {
+        return Err(only_at_the_pc());
+    }
+    let repo = {
+        let place = Place::from(root.as_path());
+        off(move || Repo::of(known, &place)).await??
+    };
+    let folder = root.clone();
+    let hooks = repo.run(off(move || repo::hooks(&folder))).await?;
+    if hooks.is_some_and(|hooks| at.starts_with(&parts(&hooks))) {
+        return Err(only_at_the_pc());
+    }
+    let named = path.clone();
+    let (outcome, before) = disk(move || {
+        let before = studio::read(&root, &named)?;
+        let outcome = studio::write(&root, &named, &content, Some(&expected))?;
+        Ok((outcome, before.text))
+    })
+    .await?;
+    let done = saved(&outcome).map(|version| Done::FileSaved {
+        project_id,
+        path,
+        before,
+        version,
+    });
+    made(outcome, done)
+}
+
+/// The version a save made; none when it was refused.
+fn saved(outcome: &WriteOutcome) -> Option<String> {
+    match outcome {
+        WriteOutcome::Saved { version } => Some(version.clone()),
+        WriteOutcome::Conflict { .. } => None,
+    }
+}
+
+fn fact_named(root: &Path, name: &str) -> Result<Option<Fact>, String> {
+    let all = memory::learned(root)?.facts;
+    Ok(all.into_iter().find(|fact| fact.name == name))
+}
+
+/// Everything but Full auto, which is the app's own.
+async fn make(known: Known, db: &Db, change: Change) -> Made {
+    let root = |project: &str| root_of(&known, db, project);
+    match change {
+        Change::RepoCommit {
+            project_id,
+            files,
+            message,
+            branch,
+            stamps,
+        } => {
+            let repo = repo_of(known.clone(), &root(&project_id)?).await?;
+            for file in &files {
+                repo.change(file)?;
+            }
+            let now = repo
+                .run(crate::commands::repo::repo_state(repo.dir.clone()))
+                .await?;
+            let as_seen = |file: &ChangedFile| {
+                now.files.contains(file)
+                    && now.stamps.get(&file.path).is_some()
+                    && now.stamps.get(&file.path) == stamps.get(&file.path)
+            };
+            if now.branch != String::from(branch) || !files.iter().all(as_seen) {
+                return Err(CallError::text(
+                    "The branch or a file changed since you looked: nothing was committed. Look again, then commit."
+                        .into(),
+                ));
+            }
+            let commit = crate::commands::repo::repo_commit(repo.dir.clone(), files, message);
+            let hash = repo.run(commit).await?;
+            made(
+                &hash,
+                Some(Done::Committed {
+                    project_id,
+                    hash: hash.clone(),
+                }),
+            )
+        }
+        Change::RepoPush {
+            project_id,
+            branch,
+            target,
+            head,
+        } => {
+            let repo = repo_of(known.clone(), &root(&project_id)?).await?;
+            let target = String::from(target);
+            let push = crate::commands::repo::repo_push(
+                repo.dir.clone(),
+                branch.into(),
+                target.clone(),
+                head.into(),
+            );
+            repo.run(push).await?;
+            made((), Some(Done::Pushed { project_id, target }))
+        }
+        Change::RepoSwitch { project_id, branch } => {
+            let repo = repo_of(known.clone(), &root(&project_id)?).await?;
+            let branch = String::from(branch);
+            let switch = crate::commands::repo::repo_switch(repo.dir.clone(), branch.clone());
+            repo.run(switch).await?;
+            made((), Some(Done::Switched { project_id, branch }))
+        }
+        Change::RepoDiscard {
+            project_id,
+            file,
+            stamp,
+        } => {
+            let repo = repo_of(known.clone(), &root(&project_id)?).await?;
+            repo.change(&file)?;
+            let path = file.path.clone();
+            let discard = crate::commands::repo::repo_discard(repo.dir.clone(), file, stamp);
+            repo.run(discard).await?;
+            made((), Some(Done::Discarded { project_id, path }))
+        }
+
+        Change::StudioWrite {
+            project_id,
+            path,
+            content,
+            expected,
+        } => save_file(known.clone(), db, project_id, path, content, expected).await,
+        Change::NotesWrite {
+            project_id,
+            name,
+            text,
+            expected,
+        } => {
+            let (root, note) = (root(&project_id)?, name.clone());
+            let (outcome, before) = disk(move || {
+                let before = match &expected {
+                    Some(_) => notes::version(&root, &note)?
+                        .map(|_| notes::read(&root, &note))
+                        .transpose()?,
+                    None => None,
+                };
+                let outcome = notes::write(&root, &note, &text, expected.as_deref())?;
+                Ok((outcome, before.map(|opened| opened.text)))
+            })
+            .await?;
+            let done = saved(&outcome).map(|version| Done::NoteSaved {
+                project_id,
+                name,
+                before,
+                version,
+            });
+            made(outcome, done)
+        }
+        Change::NotesRemove {
+            project_id,
+            name,
+            expected,
+        } => {
+            let (root, note) = (root(&project_id)?, name.clone());
+            let outcome = disk(move || notes::remove(&root, &note, Some(&expected))).await?;
+            let done = match &outcome {
+                RemoveOutcome::Removed { text } => Some(Done::NoteRemoved {
+                    project_id,
+                    name,
+                    text: text.clone(),
+                }),
+                RemoveOutcome::Conflict { .. } => None,
+            };
+            made(outcome, done)
+        }
+        Change::MemoryWriteFact {
+            project_id,
+            name,
+            about,
+            text,
+            expected,
+        } => {
+            let root = root(&project_id)?;
+            let (outcome, before) = disk(move || {
+                let Some(fact) = fact_named(&root, &name)? else {
+                    return Ok((WriteOutcome::Conflict { disk: None }, None));
+                };
+                let (by, at) = (&fact.by, &fact.at);
+                let outcome =
+                    memory::write_fact(&root, &name, by, at, &about, &text, Some(&expected))?;
+                Ok((outcome, Some(fact)))
+            })
+            .await?;
+            let done = saved(&outcome)
+                .zip(before)
+                .map(|(version, before)| Done::FactSaved {
+                    project_id,
+                    before,
+                    version,
+                });
+            made(outcome, done)
+        }
+        Change::MemoryRemoveFact {
+            project_id,
+            name,
+            expected,
+        } => {
+            let root = root(&project_id)?;
+            let (outcome, fact) = disk(move || {
+                let fact = fact_named(&root, &name)?;
+                Ok((memory::remove_fact(&root, &name, Some(&expected))?, fact))
+            })
+            .await?;
+            let done = match (&outcome, fact) {
+                (RemoveOutcome::Removed { .. }, Some(fact)) => {
+                    Some(Done::FactRemoved { project_id, fact })
+                }
+                _ => None,
+            };
+            made(outcome, done)
+        }
+        Change::MemoryWriteInstructions {
+            project_id,
+            text,
+            expected,
+        } => {
+            let root = root(&project_id)?;
+            let (outcome, before) = disk(move || {
+                let before = memory::instructions(&root)?;
+                let outcome = memory::write_instructions(&root, &text, expected.as_deref())?;
+                Ok((outcome, before.map(|opened| opened.text)))
+            })
+            .await?;
+            let done = saved(&outcome).map(|version| Done::InstructionsSaved {
+                project_id,
+                before,
+                version,
+            });
+            made(outcome, done)
+        }
+
+        // Written plainly, never as the person's own approval: a skill that changed waits for them at the PC.
+        Change::SkillsWrite {
+            project_id,
+            name,
+            description,
+            body,
+            expected,
+        } => {
+            let (root, skill) = (root(&project_id)?, name.clone());
+            let (outcome, before) = disk(move || {
+                let before = match &expected {
+                    Some(_) => Some(skills::read(&root, Source::Dummyplane, &skill)?),
+                    None => None,
+                };
+                let outcome =
+                    skills::write(&root, &skill, &description, &body, expected.as_deref())?;
+                Ok((outcome, before.map(|one| (one.skill.description, one.body))))
+            })
+            .await?;
+            let done = saved(&outcome).map(|version| Done::SkillSaved {
+                project_id,
+                name,
+                before,
+                version,
+            });
+            made(outcome, done)
+        }
+        Change::SkillsDelete {
+            project_id,
+            name,
+            expected,
+        } => {
+            let (root, skill) = (root(&project_id)?, name.clone());
+            let outcome = disk(move || skills::delete(&root, &skill, &expected)).await?;
+            let done = match &outcome {
+                DeleteOutcome::Deleted { kept } => Some(Done::SkillDeleted {
+                    project_id,
+                    name,
+                    kept: kept.clone(),
+                }),
+                DeleteOutcome::Conflict { .. } => None,
+            };
+            made(outcome, done)
+        }
+        Change::SkillsRestore {
+            project_id,
+            name,
+            kept,
+        } => {
+            let (root, skill) = (root(&project_id)?, name.clone());
+            let outcome = disk(move || skills::restore(&root, &skill, &kept)).await?;
+            let done = (outcome == RestoreOutcome::Restored)
+                .then_some(Done::SkillRestored { project_id, name });
+            made(outcome, done)
+        }
+        Change::SkillsCopy {
+            project_id,
+            name,
+            from,
+            to,
+        } => {
+            let (root, skill) = (root(&project_id)?, name.clone());
+            let outcome = disk(move || skills::copy(&root, &skill, from, to)).await?;
+            let done = matches!(outcome, CopyOutcome::Copied { .. }).then_some(Done::SkillCopied {
+                project_id,
+                name,
+                to,
+            });
+            made(outcome, done)
+        }
+
+        Change::FullAutoTurnOff {} => unreachable!("the app turns it off (`run`)"),
+    }
+}
+
+#[cfg(test)]
+#[path = "changes_tests.rs"]
+mod tests;

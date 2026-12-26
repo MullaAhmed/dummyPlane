@@ -98,6 +98,11 @@ impl Repo {
         judged(self.bench.clone(), work).await
     }
 
+    /// Whether it holds more than the known projects' own.
+    pub fn reaches_above(&self) -> bool {
+        self.own.is_some()
+    }
+
     /// Whether a browser hears of `path`, a file by its path from the root.
     fn keeps(&self, path: &str) -> bool {
         let names = names(path);
@@ -373,13 +378,13 @@ fn config_at(file: &Path, deep: usize) -> Result<Vec<super::config_text::Entry>,
 mod judged_tests;
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::process::Command;
 
     use super::*;
     use crate::db::{Db, projects};
 
-    pub(super) fn sh(dir: &Path, args: &[&str]) {
+    pub fn sh(dir: &Path, args: &[&str]) {
         let done = Command::new("git").arg("-C").arg(dir).args(args).output();
         let done = done.unwrap();
         assert!(
@@ -389,12 +394,12 @@ mod tests {
         );
     }
 
-    pub(super) fn put(file: &Path, text: &str) {
+    pub fn put(file: &Path, text: &str) {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, text).unwrap();
     }
 
-    pub(super) fn repository(at: &Path) {
+    pub fn repository(at: &Path) {
         put(&at.join("a.txt"), "one\n");
         sh(at, &["init", "-q", "-b", "main"]);
         for (key, value) in [
@@ -409,19 +414,19 @@ mod tests {
         sh(at, &["commit", "-q", "-m", "first"]);
     }
 
-    pub(super) fn known(project: &Path) -> Known {
+    pub fn known(project: &Path) -> Known {
         let db = Db::open_in_memory().unwrap();
         db.with(|conn| projects::create(conn, &project.to_string_lossy()))
             .unwrap();
         Known::of(&db).unwrap()
     }
 
-    pub(super) fn at(known: &Known, folder: &Path) -> Result<Repo, String> {
+    pub fn at(known: &Known, folder: &Path) -> Result<Repo, String> {
         let place = serde_json::from_value(serde_json::json!(folder.to_string_lossy())).unwrap();
         Repo::of(known.clone(), &place).map_err(|err| err.kind.to_string())
     }
 
-    pub(super) fn change(path: &str, status: &str) -> ChangedFile {
+    pub fn change(path: &str, status: &str) -> ChangedFile {
         ChangedFile {
             path: path.into(),
             old_path: None,

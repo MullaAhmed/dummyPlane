@@ -459,6 +459,13 @@ pub fn discard(dir: &Path, file: &ChangedFile, confirmed: &str) -> Result<(), St
     }
 }
 
+/// The folder the hooks of the buttons above come from, whichever config names it; none outside a repository.
+pub fn hooks(dir: &Path) -> Option<std::path::PathBuf> {
+    let root = review::root(dir).ok()?;
+    let named = run_clicked(&root, &["rev-parse", "--git-path", "hooks"]).ok()?;
+    crate::local_path::real(&root.join(named.trim()))
+}
+
 const SEPARATOR: char = '\u{1f}';
 
 /// `%D` under `--decorate=full`: `HEAD -> refs/heads/main, tag: refs/tags/v1, refs/remotes/origin/main`.

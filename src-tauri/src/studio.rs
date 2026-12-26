@@ -8,7 +8,9 @@ use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hasher};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
+use crate::sync::lock;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -157,6 +159,13 @@ pub(crate) fn resolve(root: &Path, file: &str) -> Result<PathBuf, String> {
         return Err(refused(file));
     }
     Ok(real)
+}
+
+/// Held from the look at the disk to the write: of two who save at once, the window and a browser, the second finds what
+/// the first wrote.
+pub(crate) fn writing() -> MutexGuard<'static, ()> {
+    static WRITING: Mutex<()> = Mutex::new(());
+    lock(&WRITING)
 }
 
 fn version_of(bytes: &[u8]) -> String {
@@ -384,6 +393,7 @@ pub fn write(
         return Err(binary(file));
     }
     let path = resolve(root, file)?;
+    let _writing = writing();
     let disk = disk_version(&path, file)?;
     if disk.as_deref() != expected {
         return Ok(WriteOutcome::Conflict { disk });

@@ -81,6 +81,56 @@ pub enum Reply {
     Many(Vec<String>),
 }
 
+/// The settings a browser may set: how things look and what tells the person something. Whatever widens what an agent or a
+/// browser may do is not among them, nor what names a program, an account or a folder: a new key is refused until it is
+/// named here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Key {
+    #[serde(rename = "ui.theme")]
+    Theme,
+    #[serde(rename = "ui.copyOnSelect")]
+    CopyOnSelect,
+    #[serde(rename = "canvas.autoArrange")]
+    AutoArrange,
+    #[serde(rename = "canvas.arrangeLayout")]
+    ArrangeLayout,
+    #[serde(rename = "notifications.native")]
+    Native,
+    #[serde(rename = "notifications.follow")]
+    Follow,
+    #[serde(rename = "notifications.finish")]
+    Finish,
+    #[serde(rename = "notifications.cornerWidget")]
+    CornerWidget,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Choice {
+    On(bool),
+    Named(String),
+}
+
+impl Key {
+    /// Whether `choice` is one of its own.
+    fn takes(self, choice: &Choice) -> bool {
+        let names: &[&str] = match self {
+            Key::Theme => &["calm", "expressive"],
+            Key::ArrangeLayout => &[
+                "grid",
+                "row",
+                "column",
+                "columns-2",
+                "columns-3",
+                "columns-4",
+                "tree",
+            ],
+            _ => return matches!(choice, Choice::On(_)),
+        };
+        matches!(choice, Choice::Named(name) if names.contains(&name.as_str()))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "act",
@@ -146,6 +196,12 @@ pub enum Act {
         at: u64,
         yes: bool,
     },
+    Setting {
+        key: Key,
+        value: Choice,
+        /// What the person saw it at: someone may have set it since.
+        was: Choice,
+    },
 }
 
 /// The act `act` with `args`, when it is one and this browser may.
@@ -163,6 +219,9 @@ pub fn judge(act: &str, args: Value, may: &dyn Fn(Right) -> bool) -> Result<Act,
             "arguments",
             "Too many acts are asked about.",
         )),
+        Act::Setting { key, value, was } if !key.takes(value) || !key.takes(was) => Err(
+            CallError::door("arguments", "This setting has no such value."),
+        ),
         _ => Ok(read),
     }
 }
@@ -203,6 +262,14 @@ mod tests {
             (
                 "land",
                 json!({ "nodeId": "n", "at": 1_766_700_000_000_u64, "yes": true }),
+            ),
+            (
+                "setting",
+                json!({ "key": "ui.theme", "value": "calm", "was": "expressive" }),
+            ),
+            (
+                "setting",
+                json!({ "key": "notifications.finish", "value": false, "was": true }),
             ),
         ]
     }
@@ -268,6 +335,33 @@ mod tests {
         for more in ["mode", "permission", "command", "cwd", "fullAuto"] {
             let args = json!({ "canvasId": "c", "agent": "claude", more: "auto" });
             assert_eq!(ask("launch", args), "arguments", "{more}");
+        }
+        // A setting by the short list, to a value of its own.
+        for key in [
+            "agents.codexGuard",
+            "agents.subagentTerminals",
+            "agents.maxSpawned",
+            "agents.modelRouter",
+            "agent.default",
+            "webAccess.on",
+            "updates.auto",
+            "memory.instructions",
+            "worktrees.cleanup",
+            "agentPresets.p1",
+            "ui.Theme",
+        ] {
+            let args = json!({ "key": key, "value": true, "was": false });
+            assert_eq!(ask("setting", args), "arguments", "{key}");
+        }
+        for (key, value) in [
+            ("ui.theme", json!("glass")),
+            ("ui.theme", json!(true)),
+            ("canvas.autoArrange", json!("true")),
+            ("canvas.arrangeLayout", json!("columns-9")),
+            ("notifications.native", json!(null)),
+        ] {
+            let args = json!({ "key": key, "value": value, "was": value });
+            assert_eq!(ask("setting", args), "arguments", "{key} {value}");
         }
         assert_eq!(ask("became", json!({ "ids": ["../x"] })), "arguments");
         assert_eq!(ask("became", json!({ "ids": vec![ID; 101] })), "arguments");
