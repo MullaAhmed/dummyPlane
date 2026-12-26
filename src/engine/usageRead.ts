@@ -34,7 +34,8 @@ export async function answerUsageRead(answer: UsageRead, connection: Promise<Eng
   localStorage.setItem(KEY, answer);
   const engine = await connection;
   const { providerInstances } = await engine.call<{ providerInstances?: Record<string, Instance> }>("server.getSettings", {});
-  for (const [instanceId, instance] of Object.entries(providerInstances ?? {})) {
+  // The engine's own Claude is asked for too, listed or not: left out, the page would ask again.
+  for (const [instanceId, instance] of Object.entries({ claudeAgent: { driver: "claudeAgent" }, ...providerInstances } as Record<string, Instance>)) {
     if (instance.driver !== "claudeAgent" || instance.usageAccess === answer) continue;
     await engine.call("server.updateSettings", { patch: {}, providerInstanceMutation: { operation: "upsert", instanceId, instance: { ...instance, usageAccess: answer } } });
   }

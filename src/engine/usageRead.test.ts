@@ -10,10 +10,10 @@ const INSTANCES = {
   codex: { driver: "codex", enabled: false },
 };
 
-const engine = () => {
+const engine = (providerInstances: object = INSTANCES) => {
   const calls: unknown[] = [];
   const call = (tag: string, payload: unknown) => {
-    if (tag === "server.getSettings") return Promise.resolve({ providerInstances: INSTANCES });
+    if (tag === "server.getSettings") return Promise.resolve({ providerInstances });
     calls.push(payload);
     return Promise.resolve({});
   };
@@ -38,6 +38,12 @@ it("writes the answer on each Claude that has another, and keeps the rest of its
   ]);
   expect(usageAccess()).toEqual({ usageAccess: "allowed" });
   expect(localStorage.getItem("dp.usageRead")).toBe("allowed");
+});
+
+it("answers for the engine's own Claude when no setup lists it", async () => {
+  const { calls, connection } = engine({ codex: INSTANCES.codex });
+  await answerUsageRead("allowed", connection);
+  expect(calls).toEqual([{ patch: {}, providerInstanceMutation: { operation: "upsert", instanceId: "claudeAgent", instance: { driver: "claudeAgent", usageAccess: "allowed" } } }]);
 });
 
 it("takes it back the same way", async () => {
