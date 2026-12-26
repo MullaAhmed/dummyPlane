@@ -163,7 +163,10 @@ const outputs = outputsOf({
           }),
       ),
     );
-    return import(/* @vite-ignore */ __DP_OUTPUTS__.script);
+    const drawer = await import(/* @vite-ignore */ __DP_OUTPUTS__.script);
+    // The kit too: an output is drawn at once, never as an empty block first.
+    await drawer.ready;
+    return drawer;
   },
 });
 
