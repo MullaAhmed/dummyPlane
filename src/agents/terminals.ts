@@ -335,10 +335,11 @@ export function removeNode(nodeId: string) {
 /**
  * "Close" of the header: a running agent asks for confirmation first, as does one being started again (its old process gone, its
  * new one on its way), and one whose sub-agents (spawn_agent) are still on the canvas: they may close with it. A finished
- * install closes without a question (`closingNeedsAsk`).
+ * install closes without a question (`closingNeedsAsk`). `remove`: how one that needs no question goes, off screen
+ * (`./closeAnywhere.ts`).
  */
-export function requestClose(nodeId: string) {
+export function requestClose(nodeId: string, remove: () => void = () => removeNode(nodeId)) {
   const closing = withSpawnedChildren({ agents: [nodeId], remove: [nodeId] });
   if (closingNeedsAsk(nodeId) || closing.children) uiStore.getState().setClosing(closing);
-  else removeNode(nodeId);
+  else remove();
 }

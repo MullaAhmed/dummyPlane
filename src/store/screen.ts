@@ -16,6 +16,9 @@ export function screenTab(): Workspace | undefined {
   return workspaces.find((w) => w.id === activeId);
 }
 
+/** The tabs of the project in the window. */
+export const screenWorkspaces = (): readonly Workspace[] => workspacesStore.getState().workspaces;
+
 /** The canvas in front; null under a code, notes, settings or output's tab. */
 export function screenCanvasId(): string | null {
   const tab = screenTab();

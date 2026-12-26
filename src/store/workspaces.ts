@@ -42,6 +42,8 @@ const activeKey = (projectId: string) => `ui.activeWorkspaceId.${projectId}`;
 export interface HeldProject {
   workspaces: readonly Workspace[];
   closed: readonly ClosedCanvas[];
+  /** The canvas last on screen in it. */
+  lastCanvasId: string | null;
 }
 
 export interface WorkspacesState {
@@ -84,7 +86,8 @@ export interface WorkspacesState {
   close: (id: string) => Promise<boolean>;
   /**
    * Opens a closed canvas again and selects it, at `at` among the tabs (an Undo's), else last. Its name gets a " (2)" when
-   * an open tab took it meanwhile. Null when it is no closed canvas of the project.
+   * an open tab took it meanwhile. One of a project not on screen opens there, last, and nothing on screen changes. Null
+   * when it is no closed canvas of a project read this run.
    */
   reopen: (id: string, at?: number) => Promise<Workspace | null>;
   /** Deletes a closed canvas for good. */
@@ -274,6 +277,22 @@ export function createWorkspacesStore() {
       return single.id;
     };
 
+    /** `reopen`, for a closed canvas of project `projectId`, held. */
+    const reopenHeld = async (projectId: string, id: string): Promise<Workspace | null> => {
+      const back = withKind(await reopenWorkspace(id));
+      const project = get().held[projectId];
+      // Opened meanwhile: its own reading of the database has the canvas.
+      if (!project) return back;
+      const name = freeName(back.name, project.workspaces);
+      if (name !== back.name) await renameWorkspace(id, name);
+      const workspace = { ...back, name };
+      set((s) => {
+        const now = s.held[projectId];
+        return now ? { held: { ...s.held, [projectId]: { ...now, workspaces: [...now.workspaces.filter((w) => w.id !== id), workspace], closed: now.closed.filter((c) => c.id !== id) } } } : {};
+      });
+      return workspace;
+    };
+
     return {
       projectId: null,
       workspaces: [],
@@ -288,7 +307,7 @@ export function createWorkspacesStore() {
         // The project left stays readable, without its outputs' tabs, which are the session's: its agents go on running.
         const held =
           left.projectId && left.projectId !== projectId && left.status === "ready"
-            ? { ...left.held, [left.projectId]: { workspaces: left.workspaces.filter((w) => !isOutput(w)), closed: left.closed } }
+            ? { ...left.held, [left.projectId]: { workspaces: left.workspaces.filter((w) => !isOutput(w)), closed: left.closed, lastCanvasId: left.lastCanvasId } }
             : left.held;
         set({ held, projectId, workspaces: [], activeId: null, closed: [], lastCanvasId: null, status: "loading", error: undefined });
         try {
@@ -316,11 +335,11 @@ export function createWorkspacesStore() {
         const under = holding.get(projectId);
         if (under) return under;
         const reading = (async () => {
-          const [listed, order, closed] = await Promise.all([listWorkspaces(projectId), readOrder(projectId), readClosed(projectId)]);
+          const [listed, order, chosen, closed] = await Promise.all([listWorkspaces(projectId), readOrder(projectId), getSetting<string>(activeKey(projectId)), readClosed(projectId)]);
           // Shown meanwhile: the list on screen is the one that is kept up.
           const now = get();
           if (now.held[projectId] || (now.projectId === projectId && now.status === "ready")) return;
-          set({ held: { ...now.held, [projectId]: { workspaces: inSavedOrder(listed.map(withKind), order), closed } } });
+          set({ held: { ...now.held, [projectId]: { workspaces: inSavedOrder(listed.map(withKind), order), closed, lastCanvasId: chosen } } });
         })().finally(() => holding.delete(projectId));
         holding.set(projectId, reading);
         return reading;
@@ -397,7 +416,9 @@ export function createWorkspacesStore() {
       },
 
       reopen: async (id, at) => {
-        const { projectId, closed } = get();
+        const { projectId, closed, held } = get();
+        const elsewhere = Object.keys(held).find((other) => held[other].closed.some((c) => c.id === id));
+        if (elsewhere) return reopenHeld(elsewhere, id);
         if (!projectId || !closed.some((c) => c.id === id)) return null;
         let workspace = withKind(await reopenWorkspace(id));
         if (get().projectId !== projectId) return null;

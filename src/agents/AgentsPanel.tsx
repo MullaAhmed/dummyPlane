@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
 import { DOT_OF_TONE, StatusDot } from "@/nodes/terminal/StatusDot";
 import { STATUS_TEXT } from "@/nodes/terminal/StatusPill";
+import { HeaderButton } from "@/nodes/terminal/TerminalHeader";
+import { toastError } from "@/lib/errorToast";
 import { goToPlane } from "@/notifications/go";
 import { Hint, IconButton } from "@/shell/buttons";
 import { GreyedHint } from "@/shell/GreyedHint";
@@ -35,7 +37,9 @@ import { AgentMenu } from "./AgentMenu";
 import { CloseFinishedButton } from "./CloseFinishedButton";
 import { AgentRow, useRowPill } from "./AgentRow";
 import { setAgentsFilter, setAgentsPanel, takeAgentsKeyboard, setAgentsView, useAgentsPanel, type AgentsPanelView } from "./agentsPanelState";
-import { canPause, canResume, pauseAll, pausedStore, resumeAll, workspaceTerminalIds } from "./broadcast";
+import { canPause, canResume, pauseAgents, pauseAll, pausedStore, resumeAgent, resumeAll, workspaceTerminalIds } from "./broadcast";
+import { knownNode } from "./canvasAgents";
+import { reachAgentOn, requestCloseOn } from "./closeAnywhere";
 import { AGENTS, INDIGO } from "./catalog";
 import { PANEL_FILTERS, type PanelFilter } from "./agentsView";
 import { GroupMenu } from "./GroupMenu";
@@ -553,7 +557,7 @@ function ProjectsList({ elsewhere, filter, query, folded }: { elsewhere: Elsewhe
               {open && (
                 <div className={LEVEL}>
                   {project.rows.map((row) => (
-                    <ElsewhereRow key={row.id} row={row} projectId={project.id} />
+                    <ElsewhereRow key={row.id} row={row} projectId={project.id} acts />
                   ))}
                 </div>
               )}
@@ -585,15 +589,17 @@ function FleetRow({ id, name }: { id: string; name: string }) {
 
 /**
  * An agent of another canvas: its dot, its name and mark, then its state's word. A click goes there, by the waiting
- * chip's way (`goToPlane`).
+ * chip's way (`goToPlane`). `acts`, another project's: Pause, Resume and Close too, in the word's place on hover as in
+ * the rows of the canvas on screen, done without going there.
  */
-function ElsewhereRow({ row, projectId }: { row: SessionRow; projectId: string | null }) {
+function ElsewhereRow({ row, projectId, acts = false }: { row: SessionRow; projectId: string | null; acts?: boolean }) {
   const t = useMessages(agentsMessages).panel;
   const pill = useRowPill(row.id);
   const meta = AGENTS[row.agent];
   const go = () => void goToPlane({ projectId, workspaceId: row.workspaceId, nodeId: row.id }, row.name).catch((error: unknown) => console.warn("agent not reached", error));
   return (
     <>
+    <div className={cn("relative", acts && "group")}>
     <Hint label={t.goTo(row.name, row.workspaceName)}>
       <Button
         type="button"
@@ -605,12 +611,49 @@ function ElsewhereRow({ row, projectId }: { row: SessionRow; projectId: string |
         {pill && <StatusDot state={DOT_OF_TONE[pill.tone]} label={pill.label} />}
         <span className="min-w-0 truncate text-dp-text">{row.name}</span>
         {row.fleet ? <Network aria-hidden className="size-3.5 shrink-0 text-dp-text-2" /> : <meta.Icon aria-hidden className="size-3.5 shrink-0" />}
-        <span className={cn(STATUS_TEXT, "ml-auto")}>{pill?.label}</span>
+        <span className={cn(STATUS_TEXT, "ml-auto", acts && "group-hover:opacity-0 group-focus-within:opacity-0")}>{pill?.label}</span>
       </Button>
     </Hint>
+    {acts && <ElsewhereActs id={row.id} workspaceId={row.workspaceId} name={row.name} />}
+    </div>
     {/* Its card is on a canvas not on screen: the row goes to the agent that runs it. */}
     <Subagents rows={row.subagents} onOpen={go} />
     </>
+  );
+}
+
+/** What can be done to an agent of another project from its row, over its end: its canvas is read first, and never shown. */
+function ElsewhereActs({ id, workspaceId, name }: { id: string; workspaceId: string; name: string }) {
+  const t = useMessages(agentsMessages).agentRow;
+  const failed = useMessages(agentsMessages).elsewhereActFailed;
+  const payload = useNodes((s) => terminalOf(s.nodes[id])) ?? terminalOf(knownNode(id));
+  const status = useTerminalStatus(id);
+  const activity = useActivity(id);
+  const paused = useStore(pausedStore, (s) => s.pausedAt[id] !== undefined);
+  const facts = payload && { paused, agent: payload.agent, running: status.state === "running", activity: activity?.activity, chat: payload.engine !== undefined };
+  const act = (run: () => unknown) => () =>
+    void reachAgentOn(workspaceId, id)
+      .then((there) => there && run())
+      .catch((error: unknown) => toastError(failed(name), { error }));
+  return (
+    <span
+      data-row-actions
+      className="pointer-events-none absolute inset-y-0 right-1 flex items-center gap-0.5 opacity-0 transition-[opacity] duration-(--dp-dur-fast) ease-(--dp-ease-out) group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-focus-within:transition-none"
+    >
+      {facts && canPause(facts) && (
+        <HeaderButton label={t.pause(name)} onClick={act(() => pauseAgents([id], "person"))}>
+          <Pause />
+        </HeaderButton>
+      )}
+      {facts && canResume(facts) && (
+        <HeaderButton label={t.resume(name)} onClick={act(() => resumeAgent(id))}>
+          <Play />
+        </HeaderButton>
+      )}
+      <HeaderButton label={t.close(name)} onClick={() => void requestCloseOn(workspaceId, id).catch((error: unknown) => toastError(failed(name), { error }))}>
+        <X />
+      </HeaderButton>
+    </span>
   );
 }
 

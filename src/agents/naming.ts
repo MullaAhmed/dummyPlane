@@ -1,12 +1,14 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
+import { framesOf } from "@/canvas/framesOf";
 import { framesFromScene, groupInfoOf, groupPantheons } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { cachedElements } from "@/canvas/sceneCache";
 import { nodesStore } from "@/store/nodes";
-import { workspaceOf, workspacesBeside } from "@/store/places";
-import { isOnScreen } from "@/store/screen";
+import { projectIdOf, workspaceOf, workspacesBeside } from "@/store/places";
+import { isOnScreen, screenProjectId } from "@/store/screen";
 import { workspacesStore } from "@/store/workspaces";
+import { knownNodes } from "./canvasAgents";
 import { nextName, nextPantheon, pantheonById, pantheonOfNames } from "./names";
 
 /**
@@ -26,16 +28,15 @@ export function namesInWorkspace(workspaceId: string): string[] {
     if (api && isOnScreen(id)) continue;
     for (const element of cachedElements(id) ?? []) if (element.isDeleted) closed.add(element.id);
   }
-  return Object.entries(nodesStore.getState().nodes).flatMap(([id, node]) => {
+  // Of a project not on screen, the canvases not read yet have agents too: their rows name them.
+  const nodes = projectIdOf(workspaceId) === screenProjectId() ? nodesStore.getState().nodes : knownNodes();
+  return Object.entries(nodes).flatMap(([id, node]) => {
     if (!inProject.has(node.workspaceId)) return [];
     if (node.kind === "terminal") return node.payload.name && !closed.has(id) ? [node.payload.name] : [];
     const mission = node.kind === "fleet" ? node.payload.mission : undefined;
     return mission && (mission.state === "lancement" || mission.state === "en_cours") ? mission.members.map((m) => m.name) : [];
   });
 }
-
-/** The groups of canvas `workspaceId`, on screen or stored. */
-const framesOf = (workspaceId: string) => (isOnScreen(workspaceId) ? canvasStore.getState().frames : framesFromScene(cachedElements(workspaceId) ?? []));
 
 /** The pantheon of the agents outside groups; it avoids those of the canvas's groups. */
 function outsidePantheon(workspaceId: string): Promise<string> {

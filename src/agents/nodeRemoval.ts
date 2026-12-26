@@ -95,7 +95,8 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
   if (!leaving) return null;
   const { gone, wires, out } = leaving;
 
-  allowRemoval(gone);
+  // The canvas on screen spends the pass as they leave; off screen it would wait, and let one go unasked later.
+  if (scene.shown) allowRemoval(gone);
   if (scene.shown) for (const id of gone) if (["note", "kanban"].includes(nodesStore.getState().nodes[id]?.kind ?? "")) quietlyRemoved.add(id);
   scene.write(elements.map((e) => (out.has(e.id) ? withDeleted(e, true) : e)));
   for (const id of gone) nodesStore.getState().close(id);

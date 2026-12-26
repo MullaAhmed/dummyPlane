@@ -59,6 +59,12 @@ export function projectOfClosed(workspaceId: string): string | null {
   return Object.entries(held).find(([, project]) => project.closed.some((canvas) => canvas.id === workspaceId))?.[0] ?? null;
 }
 
+/** The canvas last on screen in project `projectId`, when one was. */
+export function lastCanvasOf(projectId: string | null): string | null {
+  const { projectId: shown, lastCanvasId, held } = workspacesStore.getState();
+  return projectId === null ? null : shown === projectId ? lastCanvasId : (held[projectId]?.lastCanvasId ?? null);
+}
+
 /** Reads the canvases of project `projectId`, closed ones too, without showing it. */
 export const holdProject = (projectId: string): Promise<void> => workspacesStore.getState().hold(projectId);
 

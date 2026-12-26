@@ -6,7 +6,7 @@
  */
 import { projectsStore } from "@/store/projects";
 import { nodesStore, sessionOf } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
+import { everyWorkspace } from "@/store/places";
 import { ownFolder } from "@/store/workspaceFolder";
 
 /** A path to compare: one kind of slash, no trailing one, no `\\?\`, a Windows drive's case undone. */
@@ -18,14 +18,14 @@ export function folderKey(path: string): string {
 /** Every folder of dummyPlane's own. */
 export function knownFolders(): string[] {
   const projects = projectsStore.getState().projects.map((project) => project.path);
-  const workspaces = workspacesStore.getState().workspaces.map((workspace) => ownFolder(workspace));
+  const workspaces = everyWorkspace().map((workspace) => ownFolder(workspace));
   const { nodes, isClosed } = nodesStore.getState();
   const chats = Object.entries(nodes).flatMap(([id, record]) => (isClosed(id) ? [] : [sessionOf(record)?.cwd]));
   return [...projects, ...workspaces, ...chats].flatMap((folder) => (folder ? [folderKey(folder)] : [])).filter((folder) => folder.length > 3);
 }
 
 /** A path with a part that steps out or stands for nothing (`..`, `.`, an empty one): it is never compared (N1). */
-const stepsOut = (key: string) => key.replace(/^\/\//, "").replace(/^\//, "").split("/").some((part) => part === "" || part === "." || part === "..");
+export const stepsOut = (key: string) => key.replace(/^\/\//, "").replace(/^\//, "").split("/").some((part) => part === "" || part === "." || part === "..");
 
 /** `path` is one of those folders, or inside one. */
 export function isKnownFolder(path: string, folders: readonly string[] = knownFolders()): boolean {

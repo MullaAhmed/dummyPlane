@@ -14,7 +14,8 @@ import { Label } from "@/components/ui/label";
 import { messages, useMessages } from "@/i18n";
 import { agentStateOf, isAgentNode } from "@/agents/agentState";
 import { agentsMessages } from "@/agents/messages";
-import { removeNodes as removeUndoably } from "@/agents/nodeRemoval";
+import { takeOff } from "@/agents/closeAnywhere";
+import { sceneAccess } from "@/agents/sceneAccess";
 import { removeNodes } from "@/agents/terminals";
 import { releaseToCanvas } from "@/canvas/canvasFocus";
 import { useActivity } from "@/store/agentActivity";
@@ -25,11 +26,15 @@ import { useExitSnapshot } from "@/lib/useExitSnapshot";
 import { QuietButton } from "./buttons";
 import { shellMessages } from "./messages";
 
-/** Takes them off in one step, with the Undo "Close N finished" offers: it brings them back, stopped. */
+/**
+ * Takes them off their own canvas in one step, on screen or not (an agent of another project, closed from the Agents
+ * panel), with the Undo "Close N finished" offers: it brings them back, stopped.
+ */
 function closeWithUndo(leaving: readonly string[], agents: readonly string[]) {
   const workspaceId = nodesStore.getState().nodes[agents[0]]?.workspaceId;
-  const removal = workspaceId ? removeUndoably(workspaceId, leaving) : null;
-  if (!removal) return removeNodes(leaving, []);
+  const removal = workspaceId ? takeOff(workspaceId, leaving) : null;
+  // Off screen, nothing is left to take off: the canvas on screen is another's.
+  if (!removal) return workspaceId && sceneAccess(workspaceId)?.shown === false ? undefined : removeNodes(leaving, []);
   const t = messages(agentsMessages).panel;
   toast.success(t.finishedClosed(agents.length), { action: { label: t.undoClose, onClick: () => void removal.restore() } });
 }

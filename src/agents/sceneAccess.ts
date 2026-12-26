@@ -3,7 +3,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { keptActive } from "@/canvas/keptActive";
 import { cachedElements, editStoredScene } from "@/canvas/sceneCache";
-import { workspacesStore } from "@/store/workspaces";
+import { isOnScreen } from "@/store/screen";
 
 /** A workspace's scene, on screen or stored: a mission must not depend on which. */
 export interface SceneAccess {
@@ -15,12 +15,12 @@ export interface SceneAccess {
 }
 
 /** The canvas of `workspaceId` while it is the one on screen: asked each time, so that an access kept (an Undo's) holds no canvas that left. */
-const apiOf = (workspaceId: string) => (workspaceId === workspacesStore.getState().activeId ? canvasStore.getState().api : null);
+const apiOf = (workspaceId: string) => (isOnScreen(workspaceId) ? canvasStore.getState().api : null);
 
 /** Null when the workspace's scene was never read. */
 export function sceneAccess(workspaceId: string): SceneAccess | null {
   const { api } = canvasStore.getState();
-  if (api && workspaceId === workspacesStore.getState().activeId) {
+  if (api && isOnScreen(workspaceId)) {
     return {
       shown: true,
       elements: () => apiOf(workspaceId)?.getSceneElementsIncludingDeleted() ?? cachedElements(workspaceId) ?? [],
