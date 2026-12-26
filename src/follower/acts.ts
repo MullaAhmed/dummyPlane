@@ -18,6 +18,8 @@ export interface Act {
 
 export const actsStore = createStore<{ acts: readonly Act[] }>()(() => ({ acts: [] }));
 
+type Done = Extract<ActState, { state: "done" }>;
+
 const isOver = ({ now }: Act) => now.state !== "sent" && now.state !== "away" && settled(now);
 
 /** What is said of an act that was not done; null while it goes on, or once it is done. */
@@ -27,7 +29,7 @@ export function notDone({ now }: Act): string | null {
 }
 
 export function createActor(link: Pick<Link, "act" | "onDoc" | "onArrival" | "onRefusal" | "onCut">) {
-  const ends = new Map<string, (done: boolean) => void>();
+  const ends = new Map<string, (end: Done | null) => void>();
   /** The run of the window each was sent to; null when none had been heard from. */
   const runs = new Map<string, string | null>();
   let run: string | null = null;
@@ -36,14 +38,14 @@ export function createActor(link: Pick<Link, "act" | "onDoc" | "onArrival" | "on
     actsStore.setState(({ acts }) => ({ acts: acts.map((one) => (one.id === id ? { ...one, now } : one)) }));
     if (now.state !== "done" && now.state !== "refused" && now.state !== "lost") return;
     runs.delete(id);
-    ends.get(id)?.(now.state === "done");
+    ends.get(id)?.(now.state === "done" ? now : null);
     ends.delete(id);
   };
   const waiting = () => actsStore.getState().acts.filter((one) => !isOver(one));
 
   return {
-    /** Asks for an act. True once it is done; false when it was not, its why then in the store. */
-    do<Name extends ActName>(act: Name, args: ActArgs[Name]): Promise<boolean> {
+    /** Asks for an act. Answers once it is done; null when it was not, its why then in the store. */
+    do<Name extends ActName>(act: Name, args: ActArgs[Name]): Promise<Done | null> {
       const id = crypto.randomUUID();
       const nodeId = "nodeId" in args ? args.nodeId : null;
       // A new act on a node takes the place of what was said of the last ones there.
@@ -55,7 +57,7 @@ export function createActor(link: Pick<Link, "act" | "onDoc" | "onArrival" | "on
       });
     },
     /** Lets go of what was said of node `nodeId`'s last act. */
-    forget: (nodeId: string) => actsStore.setState(({ acts }) => ({ acts: acts.filter((one) => one.nodeId !== nodeId || !isOver(one)) })),
+    forget: (nodeId: string | null) => actsStore.setState(({ acts }) => ({ acts: acts.filter((one) => one.nodeId !== nodeId || !isOver(one)) })),
     start() {
       const off = [
         link.onDoc((body) => {
@@ -80,7 +82,7 @@ export function createActor(link: Pick<Link, "act" | "onDoc" | "onArrival" | "on
       ];
       return () => {
         for (const end of off) end();
-        for (const end of ends.values()) end(false);
+        for (const end of ends.values()) end(null);
         ends.clear();
         actsStore.setState({ acts: [] });
       };
@@ -93,8 +95,10 @@ let mine: Actor | null = null;
 /** The page's own, given by its start (`./boot`). */
 export const actWith = (actor: Actor | null) => void (mine = actor);
 /** Asks the PC for an act; false when it was not done. */
-export const act = <Name extends ActName>(name: Name, args: ActArgs[Name]): Promise<boolean> => mine?.do(name, args) ?? Promise.resolve(false);
-export const forgetActOn = (nodeId: string) => mine?.forget(nodeId);
+export const act = <Name extends ActName>(name: Name, args: ActArgs[Name]): Promise<boolean> => (mine?.do(name, args) ?? Promise.resolve(null)).then((end) => end !== null);
+/** Asks for an agent on a canvas; its node, or null when it was not started. */
+export const launch = (args: ActArgs["launch"]): Promise<string | null> => (mine?.do("launch", args) ?? Promise.resolve(null)).then((end) => end?.made ?? null);
+export const forgetActOn = (nodeId: string | null) => mine?.forget(nodeId);
 
-/** The last act on node `nodeId`, for its card. */
-export const useActOn = (nodeId: string): Act | undefined => useStore(actsStore, ({ acts }) => acts.findLast((one) => one.nodeId === nodeId));
+/** The last act on node `nodeId`, for its card; null, the last that was on none: a launch. */
+export const useActOn = (nodeId: string | null): Act | undefined => useStore(actsStore, ({ acts }) => acts.findLast((one) => one.nodeId === nodeId));

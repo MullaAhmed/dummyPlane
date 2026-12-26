@@ -1,4 +1,5 @@
 import { close, restart } from "./life";
+import { launch } from "./launch";
 import { actMessages } from "./messages";
 import { Refused, type Run } from "./run";
 import { approve, message, reply } from "./talk";
@@ -23,6 +24,8 @@ export const runAct: Run = (asked, asking) => {
       return restart(asked.args, asking);
     case "close":
       return close(asked.args, asking);
+    case "launch":
+      return launch(asked.args, asking);
     default:
       return Promise.reject(new Refused(actMessages.failed));
   }

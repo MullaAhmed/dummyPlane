@@ -1,6 +1,6 @@
 import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
-import { canvasStore } from "@/canvas/canvasStore";
 import { accountsKnown, asLaunchedChat, launchAccount, launchesChat } from "@/engine/launchChat";
+import { framesOf } from "@/canvas/framesOf";
 import { groupAt } from "@/canvas/groups";
 import type { AgentId, OllamaLaunch, ShellKind } from "@/ipc/pty";
 import { newTerminalPayload } from "@/nodes/terminal/launch";
@@ -11,7 +11,7 @@ import { noteLaunched } from "./defaultAgent";
 import { watchFirstQuestion } from "./firstQuestion";
 import { setManager } from "./manager";
 import { nameForNewAgent } from "./naming";
-import { IN_VIEW } from "./arrivals";
+import { IN_VIEW, type Arrival } from "./arrivals";
 import { personMayStart } from "./personStart";
 import { addTerminal, placeTerminal, type Point } from "./terminals";
 
@@ -50,8 +50,22 @@ export function defaultLaunchOptions(workspaceId?: string | null): LaunchOptions
  */
 export async function launchAgent(agent: AgentId, options: LaunchOptions, center: Point, presetId?: string): Promise<string | null> {
   const workspaceId = screenTabId();
-  if (!workspaceId || !(await personMayStart(workspaceId, [agent], options.cwd))) return null;
-  const group = groupAt(canvasStore.getState().frames, center);
+  return workspaceId ? launchAgentOn(workspaceId, agent, options, center, { presetId }) : null;
+}
+
+/**
+ * The same on canvas `workspaceId`, on screen or not, once it was read. `alone`: in no group, whatever stands at
+ * `center`; `arrival`: how it comes there, when the person who starts it is not the one who looks at that screen.
+ */
+export async function launchAgentOn(
+  workspaceId: string,
+  agent: AgentId,
+  options: LaunchOptions,
+  center: Point,
+  { presetId, alone = false, arrival = IN_VIEW }: { presetId?: string; alone?: boolean; arrival?: Arrival } = {},
+): Promise<string | null> {
+  if (!(await personMayStart(workspaceId, [agent], options.cwd))) return null;
+  const group = alone ? null : groupAt(framesOf(workspaceId), center);
   // An install (a one-shot command) is a task, not an agent: it is named for what it does and takes no pantheon name,
   // which the next agent keeps.
   const name = options.oneShot && options.title.trim() ? options.title.trim() : await nameForNewAgent(workspaceId, group?.group.pantheon);
@@ -66,7 +80,7 @@ export async function launchAgent(agent: AgentId, options: LaunchOptions, center
   const payload = chat ? await asLaunchedChat(account ? { ...terminal, accountId: account } : terminal) : terminal;
   // In a group, the free cell nearest `center`: where the user right-clicked or placed it, else the middle of the view.
   const groupId = group?.id ?? null;
-  const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) => placeTerminal(elements, element, groupId, [], center));
+  const nodeId = await addTerminal(workspaceId, payload, center, groupId, arrival, (elements, element) => placeTerminal(elements, element, groupId, [], center));
   // A launch of the person's: it becomes the Default agent while no CLI is fixed (an install's one-shot terminal is Custom).
   if (nodeId && !options.oneShot) noteLaunched(agent);
   if (nodeId && options.manager) setManager(nodeId, true);

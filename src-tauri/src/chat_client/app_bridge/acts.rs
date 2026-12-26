@@ -49,6 +49,20 @@ impl<'de> Deserialize<'de> for ActId {
     }
 }
 
+/// The CLIs a browser may start: agents, never a shell nor a command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Cli {
+    Claude,
+    Codex,
+    Gemini,
+    Qwen,
+    Cursor,
+    Grok,
+    Opencode,
+    Aider,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Decision {
@@ -114,6 +128,11 @@ pub enum Act {
         /// The person was told that one of them works.
         working: bool,
     },
+    /// Says where and which, never how: a mode, a folder or a flag is one field too many.
+    Launch {
+        canvas_id: Name,
+        agent: Cli,
+    },
 }
 
 /// The act `act` with `args`, when it is one and this browser may.
@@ -166,6 +185,7 @@ mod tests {
                 "close",
                 json!({ "nodeId": "n", "also": ["k"], "working": false }),
             ),
+            ("launch", json!({ "canvasId": "c", "agent": "claude" })),
         ]
     }
 
@@ -222,6 +242,15 @@ mod tests {
             ask("message", json!({ "nodeId": "", "text": "x" })),
             "arguments"
         );
+        // Nothing but an agent, and never in a mode of the browser's.
+        for agent in ["shell", "custom", "ollama", "Claude", "claude --x"] {
+            let args = json!({ "canvasId": "c", "agent": agent });
+            assert_eq!(ask("launch", args), "arguments", "{agent}");
+        }
+        for more in ["mode", "permission", "command", "cwd", "fullAuto"] {
+            let args = json!({ "canvasId": "c", "agent": "claude", more: "auto" });
+            assert_eq!(ask("launch", args), "arguments", "{more}");
+        }
         assert_eq!(ask("became", json!({ "ids": ["../x"] })), "arguments");
         assert_eq!(ask("became", json!({ "ids": vec![ID; 101] })), "arguments");
     }

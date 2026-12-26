@@ -22,6 +22,8 @@ export const actMessages = defineMessages({
   notRestarted: "It could not be started again. Try again.",
   worksNow: "It started to work meanwhile. Look at it, then close it again.",
   canvasGone: "Its canvas is closed",
+  folderGone: "The folder of this project is not found on the PC",
+  notInstalled: (agent: string) => `${agent} is not installed on the PC`,
   /** What was done, after the browser's name. */
   told: {
     message: "wrote to it",
@@ -29,6 +31,7 @@ export const actMessages = defineMessages({
     denied: "denied what it asked",
     answered: "answered it",
     skipped: "let it go on without an answer",
+    started: "started it",
     stopped: "stopped it",
     paused: "paused it",
     resumed: "had it go on",

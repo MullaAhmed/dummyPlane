@@ -25,8 +25,8 @@ export interface Asking {
 /** An act that is not done, with the words the browser shows. */
 export class Refused extends Error {}
 
-/** Does an act; rejects with `Refused` when it is not to be done. */
-export type Run = (asked: Exclude<Asked, { act: "became" }>, asking: Asking) => Promise<void>;
+/** Does an act, and says the node it made, if any; rejects with `Refused` when it is not to be done. */
+export type Run = (asked: Exclude<Asked, { act: "became" }>, asking: Asking) => Promise<string | void>;
 
 /** The acts remembered, so that one sent again is not done again. */
 const KEPT = 500;
@@ -78,9 +78,9 @@ export function createActs({ say, run, epoch }: ActsDeps) {
       look();
     };
     try {
-      await run(asked, { browser, id, about });
+      const made = await run(asked, { browser, id, about });
       unhear();
-      turn({ state: "done" });
+      turn({ state: "done", ...(made ? { made } : {}) });
     } catch (error) {
       unhear();
       if (!(error instanceof Refused)) console.warn(`${asked.act}, asked from ${browser.name}, failed`, error);

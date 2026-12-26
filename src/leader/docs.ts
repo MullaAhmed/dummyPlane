@@ -6,8 +6,10 @@
  * A document is kept only while a page looks at it, and the changes that led to it for a while after each: a page back
  * from a cut gets what it missed. Its canvases may be of any project (`@/store/places`), shown in the window or not.
  */
+import { agentsStore, loadedAgents } from "@/agents/agentsStore";
 import { pausedStore } from "@/agents/broadcast";
 import { knownNodes, canvasAgentsStore } from "@/agents/canvasAgents";
+import { takesDefault } from "@/agents/defaultAgent";
 import { cachedElements, cachedPictures, loadScene, onScenesChanged } from "@/canvas/sceneCache";
 import { readEveryProject } from "@/engine/cardsAnywhere";
 import { shownApproval } from "@/chat/useChatShown";
@@ -16,6 +18,7 @@ import { chatAsks, childStore } from "@/engine/together/asks";
 import type { ChatMessage, ChatState } from "@/engine/reducer";
 import { whoSent } from "@/engine/together/sender";
 import { agentsChange, canvasChange, inPieces, liveOf, nodesChange, readTopic, type AgentNow, type Ask, type ChatEnd, type Change, type Place, type Said, type Told, type Topic, type Whole } from "@/follower/doc";
+import type { Cli } from "@/follower/actWire";
 import type { StoredFile } from "@/ipc/db";
 import { cutWhole } from "@/lib/cut";
 import { subagentNodesStore } from "@/nodes/subagent/store";
@@ -65,11 +68,14 @@ export function readAsk(body: unknown): Ask | null {
 }
 
 function placesNow(): Place[] {
+  const { agents } = agentsStore.getState();
+  const clis = agents.flatMap(({ id, available }) => (available && takesDefault(id) ? [id as Cli] : []));
   return projectsStore.getState().projects.map(({ id, name, path, missing }) => ({
     id,
     name,
     path,
     missing,
+    ...(clis.length > 0 ? { clis } : {}),
     tabs: workspacesOfProject(id)
       .filter((w) => !isOutput(w))
       .map((w) => ({ id: w.id, projectId: w.projectId, name: w.name, kind: w.kind, folder: w.folder })),
@@ -179,6 +185,8 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
   async function prepare(topic: Topic): Promise<void> {
     const of = readTopic(topic);
     if (!of) return;
+    // Which agents can be started is said once they were looked for.
+    if (of.kind === "places") void loadedAgents();
     if (of.kind !== "canvas") return readEveryProject();
     await readEveryProject();
     // An id of no tab of any project: nothing is read for it.
@@ -309,6 +317,7 @@ export function createLeader({ say, epoch = crypto.randomUUID() }: LeaderDeps) {
       const off = [
         nodesStore.subscribe(changed),
         canvasAgentsStore.subscribe(changed),
+        agentsStore.subscribe(changed),
         ...[chatStore, childStore, pausedStore, terminalStatusStore, agentActivityStore, subagentsStore, subagentNodesStore, fleetDecisionsStore, deciderWaitsStore, textQuestionsStore].map((store) => (store.subscribe as (heard: () => void) => () => void)(changed)),
         projectsStore.subscribe((state, before) => state.projects !== before.projects && changed()),
         workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && changed()),

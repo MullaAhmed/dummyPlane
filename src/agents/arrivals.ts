@@ -14,8 +14,9 @@ export type ArrivalSource = "mission" | "spawn" | "decider";
  * nobody asked for (a mission's agent, a sub-agent) neither moves the view nor
  * takes the keyboard: it starts where it is, and a notice says so. `alongside` (a mission's Manager, with its board):
  * nodes that came with the terminal and stand beside it: the view shows them together, so none runs under an occupied lane.
+ * With no `source`, whoever placed it tells of it.
  */
-export type Arrival = { reveal: true; alongside?: readonly string[] } | { reveal: false; source: ArrivalSource };
+export type Arrival = { reveal: true; alongside?: readonly string[] } | { reveal: false; source: ArrivalSource | null };
 
 /** The default: the terminal comes into view. */
 export const IN_VIEW: Arrival = { reveal: true };
@@ -69,8 +70,8 @@ function flush(key: string) {
 }
 
 /** Tells, without taking the focus, that terminals arrived on their own; several at once are one notice. */
-export function announceArrival(workspaceId: string, source: ArrivalSource, agents: readonly { nodeId: string; name: string }[]) {
-  if (agents.length === 0) return;
+export function announceArrival(workspaceId: string, source: ArrivalSource | null, agents: readonly { nodeId: string; name: string }[]) {
+  if (agents.length === 0 || !source) return;
   const key = `${workspaceId}:${source}`;
   const pending = batches.get(key);
   if (pending) {

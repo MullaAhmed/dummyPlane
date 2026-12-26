@@ -151,7 +151,7 @@ describe("a page whose connection is cut under an act", () => {
     under[0].done();
     await settle();
     page.back();
-    await expect(done).resolves.toBe(true);
+    await expect(done).resolves.toEqual({ state: "done" });
     expect(under).toHaveLength(1);
   });
 
@@ -162,7 +162,7 @@ describe("a page whose connection is cut under an act", () => {
     page.back();
     expect(page.now()).toEqual(["running"]);
     under[0].done();
-    await expect(done).resolves.toBe(true);
+    await expect(done).resolves.toEqual({ state: "done" });
   });
 
   it("is told that nothing was done of one that did not arrive", async () => {
@@ -171,7 +171,7 @@ describe("a page whose connection is cut under an act", () => {
     const done = page.actor.do("message", MESSAGE.args);
     page.cut();
     page.back();
-    await expect(done).resolves.toBe(false);
+    await expect(done).resolves.toBeNull();
     expect(page.why()).toContain("nothing was done");
   });
 
@@ -180,14 +180,14 @@ describe("a page whose connection is cut under an act", () => {
     const done = page.actor.do("message", MESSAGE.args);
     page.cut();
     page.back(windowOf("run-2"));
-    await expect(done).resolves.toBe(false);
+    await expect(done).resolves.toBeNull();
     expect(page.why()).toContain("Look whether it was done");
   });
 
   it("asks for nothing while the PC is away", async () => {
     const page = pageTo(windowOf());
     page.cut();
-    await expect(page.actor.do("message", MESSAGE.args)).resolves.toBe(false);
+    await expect(page.actor.do("message", MESSAGE.args)).resolves.toBeNull();
     page.back();
     expect(under).toHaveLength(0);
   });

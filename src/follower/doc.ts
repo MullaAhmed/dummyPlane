@@ -2,6 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ShownApproval } from "@/chat/shown";
 import type { Question } from "@/engine/requests";
 import type { StoredFile } from "@/ipc/db";
+import type { Cli } from "./actWire";
 import type { SubagentEntry } from "@/nodes/subagent/store";
 import type { AgentActivity } from "@/store/agentActivity";
 import type { NodeRecord } from "@/store/nodes";
@@ -39,6 +40,8 @@ export interface Place {
   path: string;
   missing: boolean;
   tabs: Tab[];
+  /** The agents installed on the PC, which can be started here (`./actWire`). */
+  clis?: Cli[];
 }
 
 /** Where a node stands: an agent's process and what it does, or the sub-agent of a session that a node shows. */

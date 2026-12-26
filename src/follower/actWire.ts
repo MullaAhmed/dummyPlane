@@ -7,6 +7,10 @@
  * Each has an id of the page's making, and the window runs an id once: a page whose connection was cut asks what became
  * of it (`became`) and is told, or told that it will never run.
  */
+import type { AgentId } from "@/ipc/pty";
+
+/** The CLIs a browser may start: agents alone, never a shell or a command. */
+export type Cli = Exclude<AgentId, "ollama" | "shell" | "custom">;
 
 export interface ActArgs {
   /** A message of the person's to an agent that is a chat. */
@@ -23,6 +27,11 @@ export interface ActArgs {
   restart: { nodeId: string };
   /** `also`: those of its sub-agents that close with it. `working`: the person was told that it, or one of them, works. */
   close: { nodeId: string; also: string[]; working: boolean };
+  /**
+   * A new agent of the person's on a canvas. Nothing here says how it runs, as nothing may: its folder, preset, account,
+   * model and mode are the ones the window gives an agent started there.
+   */
+  launch: { canvasId: string; agent: Cli };
 }
 export type ActName = keyof ActArgs;
 
@@ -34,7 +43,8 @@ export type ActState =
   | { state: "running" }
   /** A question about it is open on the PC, which only someone there may answer. */
   | { state: "waiting" }
-  | { state: "done" }
+  /** `made`: the node it made. */
+  | { state: "done"; made?: string }
   /** It was not done, and why, in words to show. */
   | { state: "refused"; why: string }
   /** The window never had it, and will not run it any more. */

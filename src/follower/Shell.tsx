@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { BrainCircuit, Check, ChevronDown, Code, Eye, FileDiff, MessageSquare, Shapes, Users, type LucideIcon } from "lucide-react";
+import { BrainCircuit, Check, ChevronDown, Code, FileDiff, MessageSquare, Shapes, Users, type LucideIcon } from "lucide-react";
 import { useStore } from "zustand";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { Crash } from "./Crash";
 import { canvasTopic, type Place } from "./doc";
 import { followerMessages } from "./messages";
 import { mirrorStore } from "./mirror";
+import { LaunchLine, StartAgent } from "./StartAgent";
 import { canvasesIn, go, heldTo, PAGES, useRoute, type PageName } from "./route";
 import { useFits } from "./size";
 import { AwayBand, useStateScreen } from "./states";
@@ -121,12 +122,7 @@ function Bar({ places, place }: { places: readonly Place[]; place: Place }) {
         <span aria-hidden className="h-4.5 w-px shrink-0 bg-dp-line" />
         <Tabs place={place} agents={agents} />
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <Hint label={t.readOnlyWhy} side="bottom">
-            <span tabIndex={0} className="mr-1 hidden shrink-0 items-center gap-1.5 rounded-full px-2 text-xs text-dp-text-2 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 min-[1200px]:flex">
-              <Eye aria-hidden className="size-3.5" />
-              {t.readOnly}
-            </span>
-          </Hint>
+          <StartAgent place={place} />
           <nav aria-label={t.views} className="flex items-center gap-0.5">
             {PAGES.map((name) => {
               const Icon = ICONS[name];
@@ -144,6 +140,7 @@ function Bar({ places, place }: { places: readonly Place[]; place: Place }) {
           <AgentsButton place={place} agents={agents} />
         </div>
       </div>
+      <LaunchLine />
     </header>
   );
 }
