@@ -1,4 +1,5 @@
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type CSSProperties } from "react";
+import { DOCK_TOP } from "./layout";
 import { BookOpen, Code2, Library, Settings, Users } from "lucide-react";
 import { PresetsButton } from "@/agentPresets/PresetsPanel";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -50,7 +51,7 @@ export function ActivityRail() {
   const libraryOnScreen = useLibraryTabOnScreen();
   const settingsOnScreen = useSettingsTabOnScreen();
   return (
-    <nav className="dp-glass absolute right-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full p-1">
+    <nav data-activity-rail="" style={{ "--dp-dock-top": `${DOCK_TOP}px` } as CSSProperties} className="dp-glass absolute z-30 flex -translate-y-1/2 flex-col items-center justify-center gap-0.5 p-1">
       <CollaborateButton />
       {/* The repo's agent presets: a pop-up beside its button, like the notifications' (agentPresets/PresetsPanel.tsx). */}
       <PresetsButton />

@@ -234,6 +234,16 @@ describe("Git window", () => {
     gitWindowStore.setState({ repo: null, path: null });
   });
 
+  it("brings up the Code page's own changes there, where no canvas is on screen", async () => {
+    const inPage = vi.fn();
+    gitWindowStore.setState({ repo: null, path: null, inPage });
+    expect(git().available(home)).toBe(true);
+    await git().run(home);
+    expect(inPage).toHaveBeenCalledOnce();
+    expect(gitWindowStore.getState().path).toBeNull();
+    gitWindowStore.setState({ inPage: null });
+  });
+
   it("gives an open window the keyboard again, on its first changed file, rather than opening it twice", async () => {
     document.body.innerHTML = '<aside data-git-window><div role="tab" data-state="active" tabindex="0">Changes</div><button data-git-row tabindex="0">a.ts</button></aside><textarea></textarea>';
     document.querySelector("textarea")!.focus();

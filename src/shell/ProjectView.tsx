@@ -1,4 +1,4 @@
-import { Suspense, useEffect, type RefCallback } from "react";
+import { Suspense, useEffect, type CSSProperties, type ReactNode, type RefCallback } from "react";
 import { Presence } from "radix-ui/internal";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
 import { AgentsPanel } from "@/agents/AgentsPanel";
@@ -28,7 +28,7 @@ import { CanvasLayer } from "./CanvasLayer";
 import { CommandBar } from "./CommandBar";
 import { CrashNotice } from "./CrashNotice";
 import { GitChip } from "./GitChip";
-import { BOTTOM_GUTTER, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_TOP, TOP_ROW_HEIGHT } from "./layout";
+import { BOTTOM_GUTTER, DOCK_RIGHT, DOCK_TOP, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_TOP, TOP_ROW_HEIGHT } from "./layout";
 import { ModeExit } from "./ModeExit";
 import { ProjectDialogs } from "./ProjectDialogs";
 import { ProjectPicker } from "./ProjectPicker";
@@ -93,6 +93,21 @@ function panelCrash(error: Error, retry: () => void) {
 }
 
 /**
+ * What fills the docked frame, between the bar and the rail (`./layout.ts`, Docked): the Chat view, the Code page. One pane,
+ * edge to edge, its columns parted by hairlines. `name` is its attribute, which index.css places it by. Closed, it stays
+ * drawn while it leaves (index.css, dp-dock-out), as the bars float again.
+ */
+function DockFrame({ name, open, children }: { name: "data-chat-frame" | "data-code-frame"; open: boolean; children: ReactNode }) {
+  return (
+    <Presence.Root present={open}>
+      <div {...{ [name]: "" }} data-state={open ? "open" : "closed"} inert={!open} style={{ "--dp-dock-top": `${DOCK_TOP}px`, "--dp-dock-right": `${DOCK_RIGHT}px` } as CSSProperties} className="dp-glass-strong dp-page">
+        {children}
+      </div>
+    </Presence.Root>
+  );
+}
+
+/**
  * The open project: the canvas fills the window, under the
  * glass bar; everything else floats on it.
  */
@@ -105,6 +120,7 @@ export function ProjectView() {
   const outputId = useWorkspaces((s) => s.workspaces.find((w) => w.id === s.activeId)?.output?.nodeId);
   const projectId = useProjects((s) => s.activeId);
   const canvas = kind === "canvas";
+  const code = kind === "code";
   // The floating Settings page takes the whole work area, as the Notes page does, the canvas's floating bars' places
   // too: they hide while it is open, kept mounted (the command bar keeps a draft being written). The Settings tab is a
   // workspace of its own, without them.
@@ -119,16 +135,14 @@ export function ProjectView() {
   }, []);
 
   return (
-    <div className="dp-ambient relative h-screen w-screen overflow-hidden">
+    // Docked over the Chat view and the Code page: the bar and the rail stand as an app's frame, the page fills the rest (`./layout.ts`).
+    // An attribute, never a variable: one here would style the whole canvas anew (rootVariables.test.ts).
+    <div data-docked={chat.open || code ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">
       {status === "ready" && activeId ? (
         <>
           <CanvasLayer chatOpen={chat.open} fallback={workspaceCrash} />
           <ErrorBoundary key={activeId} scope={SCOPES[kind]} fallback={workspaceCrash}>
-            {kind === "code" ? (
-              <Suspense fallback={<PanelSkeleton label={t.loading} />}>
-                <CodeWorkspace />
-              </Suspense>
-            ) : kind === "notes" ? (
+            {kind === "notes" ? (
               projectId && (
                 <Suspense fallback={<PanelSkeleton label={t.loading} />}>
                   <MemoryWorkspace projectId={projectId} />
@@ -143,11 +157,18 @@ export function ProjectView() {
             )}
           </ErrorBoundary>
           {canvas && !covered && <ToolRail />}
-          {chat.open && (
+          <DockFrame name="data-code-frame" open={code}>
+            <ErrorBoundary scope={SCOPES.code} fallback={workspaceCrash}>
+              <Suspense fallback={<PanelSkeleton docked label={t.loading} />}>
+                <CodeWorkspace />
+              </Suspense>
+            </ErrorBoundary>
+          </DockFrame>
+          <DockFrame name="data-chat-frame" open={chat.open}>
             <ErrorBoundary scope="chat view" fallback={panelCrash}>
               {CHAT_VIEW === "client" ? <ChatClientWorkspace nodeId={chat.nodeId} /> : <ChatWorkspace nodeId={chat.nodeId} />}
             </ErrorBoundary>
-          )}
+          </DockFrame>
           <ActivityRail />
           {/* Closed, it stays drawn while its exit runs (lib/panelMotion.ts); asked for again, a failed one tries again. */}
           <ErrorBoundary scope="agents panel" resetKey={panelOpen} fallback={(error, retry) => panelOpen && panelCrash(error, retry)}>

@@ -18,6 +18,9 @@ export const gitMessages = defineMessages(
       includeAll: "Include all",
       include: (path: string) => `Include ${path}`,
       discard: (path: string) => `Discard ${path}`,
+      // Over the diff on the Code page.
+      openFile: "Open file",
+      discardOne: "Discard",
       clean: "Nothing to commit: the folder matches the last commit",
       messageLabel: "Commit message",
       messagePlaceholder: "Describe what this commit changes",

@@ -887,9 +887,159 @@
    ground covers the whole pane, so its blur shows nowhere, yet it was drawn again on every frame the page moved and
    doubled the long frames of a scroll. Kept while the page loads and while the terminals' dock, which stands on the
    pane, is open. */
-:root[data-palette] [data-chat-client][data-page-shown]:has(> [data-client-frame]):not(:has(> [data-chat-dock])) {
+:root[data-palette] [data-chat-frame]:has([data-chat-client][data-page-shown] > [data-client-frame]):not(:has([data-chat-dock])) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+/*
+ * Docked (src/shell/layout.ts). On the canvas the title bar and the activity rail float; over the Chat view and the Code page
+ * the same two stand as an app's frame: the bar flush with the window's top and sides, the rail flush with its right edge from the bar
+ * down, the view edge to edge in what they leave. One motion both ways (320 ms), on these two elements and the view
+ * alone. Their measures are theirs (`--dp-bar-h`, `--dp-dock-top`, `--dp-dock-right`, set where they are drawn): none
+ * on the project's view, where a variable would style the whole canvas anew.
+ */
+[data-title-strip] {
+  height: var(--dp-strip-h);
+  padding: var(--dp-strip-top) var(--dp-strip-inset) 0;
+  transition:
+    height 320ms var(--dp-ease-out),
+    padding 320ms var(--dp-ease-out);
+}
+
+[data-title-bar] {
+  height: var(--dp-bar-h);
+  /* Half its height, not a pill's 9999px: a radius that can be walked down to none. */
+  border-radius: calc(var(--dp-bar-h) / 2);
+  transition:
+    border-radius 320ms var(--dp-ease-out),
+    border-color 320ms var(--dp-ease-out),
+    box-shadow 320ms var(--dp-ease-out);
+}
+
+[data-activity-rail] {
+  top: 50%;
+  right: 12px;
+  height: auto;
+  border-radius: 23px;
+  /* Its height goes from its buttons' to the window's: walked where the browser can (Chromium), at once elsewhere. */
+  interpolate-size: allow-keywords;
+  transition:
+    top 320ms var(--dp-ease-out),
+    right 320ms var(--dp-ease-out),
+    height 320ms var(--dp-ease-out),
+    padding 320ms var(--dp-ease-out),
+    border-radius 320ms var(--dp-ease-out),
+    border-color 320ms var(--dp-ease-out),
+    box-shadow 320ms var(--dp-ease-out);
+}
+
+[data-docked] [data-title-strip] {
+  height: var(--dp-bar-h);
+  padding: 0;
+}
+
+/* The frame's own ground: the page pane's, as the view between them. */
+[data-docked] :is([data-title-bar], [data-activity-rail]) {
+  --dp-surface: var(--dp-page-pane);
+}
+
+:root [data-docked] [data-title-bar] {
+  border-radius: 0;
+  border-color: transparent transparent var(--dp-line) transparent;
+  box-shadow: none;
+}
+
+:root [data-docked] [data-title-bar] [data-title-columns] {
+  border-radius: 0;
+}
+
+:root [data-docked] [data-activity-rail] {
+  /* As tall as what the bar leaves. */
+  top: calc(50% + var(--dp-dock-top) / 2);
+  right: 0;
+  height: calc(100% - var(--dp-dock-top));
+  border-radius: 0;
+  border-color: transparent transparent transparent var(--dp-line);
+  box-shadow: none;
+  /* Its buttons stay where they were in the capsule, on the window's middle: the morph moves none of them. */
+  padding-bottom: calc(var(--dp-dock-top) + 4px);
+}
+
+/* The view in the frame: one pane, edge to edge, its columns parted by hairlines. It comes as the bars dock, from the
+   place a floating pane had, and leaves the same way (Presence keeps it for its exit). */
+:is([data-chat-frame], [data-code-frame]) {
+  position: absolute;
+  inset: var(--dp-dock-top) var(--dp-dock-right) 0 0;
+  z-index: 20;
+  display: flex;
+  overflow: hidden;
+  border-radius: 0;
+  border-width: 0;
+  box-shadow: none;
+  animation: dp-dock-in 320ms var(--dp-ease-out) both;
+}
+
+:is([data-chat-frame], [data-code-frame])[data-state="closed"] {
+  pointer-events: none;
+  animation: dp-dock-out 320ms var(--dp-ease-out) both;
+}
+
+@keyframes dp-dock-in {
+  from {
+    clip-path: inset(16px 24px 12px 12px round 12px);
+    opacity: 0;
+  }
+  to {
+    clip-path: inset(0 round 0);
+    opacity: 1;
+  }
+}
+
+@keyframes dp-dock-out {
+  from {
+    clip-path: inset(0 round 0);
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(16px 24px 12px 12px round 12px);
+    opacity: 0;
+  }
+}
+
+/* The frame's columns: the list at its left, what stands around the agent at its right, each behind a hairline. */
+[data-chat-frame] [data-chat-list] {
+  border-right: 1px solid var(--dp-line);
+}
+
+[data-chat-frame] [data-chat-side] {
+  border-left: 1px solid var(--dp-line);
+}
+
+/* One header row across the frame: the list's and the panel's heads end on the same hairline. */
+[data-chat-frame] :is([data-chat-list] > header, [data-chat-side] header) {
+  height: 2.75rem;
+}
+
+/* The canvas under the view goes and comes with it, and is not drawn at all once gone (CanvasLayer). */
+[data-canvas-under] {
+  transition:
+    opacity 320ms var(--dp-ease-out),
+    content-visibility 320ms allow-discrete;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-title-strip],
+  [data-title-bar],
+  [data-activity-rail],
+  [data-canvas-under] {
+    transition: none;
+  }
+
+  :is([data-chat-frame], [data-code-frame]),
+  :is([data-chat-frame], [data-code-frame])[data-state="closed"] {
+    animation: none;
+  }
 }
 
 /* A colour to pick stands off its ring by a gap, drawn in the pane's opaque reading: in the pane's own veil the ring would

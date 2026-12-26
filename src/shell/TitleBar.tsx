@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { FLOAT_INSET, TITLE_BAR_BOTTOM, TITLE_BAR_HEIGHT, TITLE_BAR_TOP } from "./layout";
 import { Logo } from "./Logo";
 import { FullAutoMark } from "./FullAutoMark";
@@ -30,13 +30,13 @@ export function TitleBar({ leading, tabs, center, trailing }: { leading: ReactNo
       data-tauri-drag-region=""
       data-title-strip
       className="pointer-events-auto w-full shrink-0"
-      style={{ height: TITLE_BAR_BOTTOM, paddingTop: TITLE_BAR_TOP, paddingInline: FLOAT_INSET }}
+      // The places are index.css's ([data-title-strip]), from these: docked, it moves them (`./layout.ts`, Docked).
+      style={{ "--dp-strip-h": `${TITLE_BAR_BOTTOM}px`, "--dp-strip-top": `${TITLE_BAR_TOP}px`, "--dp-strip-inset": `${FLOAT_INSET}px`, "--dp-bar-h": `${TITLE_BAR_HEIGHT}px` } as CSSProperties}
     >
       <div
         data-tauri-drag-region=""
         data-title-bar
-        className="dp-glass-strong flex w-full items-stretch rounded-full"
-        style={{ height: TITLE_BAR_HEIGHT }}
+        className="dp-glass-strong flex w-full items-stretch"
       >
         {tabs ? (
           <div data-tauri-drag-region="" data-title-columns className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-l-full pr-2 pl-3.5">

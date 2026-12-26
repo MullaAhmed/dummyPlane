@@ -57,6 +57,7 @@ function sameRow(a: RowProps, b: RowProps): boolean {
     was.status === is.status &&
     was.unread === is.unread &&
     was.card?.name === is.card?.name &&
+    was.card?.doing === is.card?.doing &&
     was.card?.column === is.card?.column &&
     a.open === b.open &&
     a.picking === b.picking &&
@@ -152,6 +153,11 @@ export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, 
           <span className={cn("truncate text-(length:--text-ui) leading-5", Rest ? "text-dp-text-2" : "text-dp-text", unread && "font-semibold text-dp-text")}>
             <Marked text={title} ranges={ranges} />
           </span>
+          {Rest && card?.doing && (
+            <span data-chat-doing="" title={card.doing} className="min-w-0 shrink-[2] truncate text-xs text-dp-text-2">
+              {card.doing}
+            </span>
+          )}
           {Rest && pull && <PullMark pull={pull} />}
           <span className={cn("ml-auto shrink-0 text-xs text-dp-text-2", aside)}>
             <Figures text={rowTime(row, now)} />
@@ -162,9 +168,15 @@ export const ChatListRow = memo(function ChatListRow({ row, now, open, picking, 
           <span className="sr-only">{word}</span>
         ) : (
           <span className="flex w-full min-w-0 items-center gap-2 text-xs leading-4 text-dp-text-2">
-            <span data-chat-state="" className={cn("truncate", status === "approval" || status === "question" ? "text-dp-wait" : status === "failed" && "text-dp-danger")}>
+            <span data-chat-state="" className={cn("shrink-0 truncate", status === "approval" || status === "question" ? "text-dp-wait" : status === "failed" && "text-dp-danger")}>
               {word}
             </span>
+            {/* What it is on, in its card's words: a name and a dot alone say nothing of the work. */}
+            {card?.doing && (
+              <span data-chat-doing="" title={card.doing} className="min-w-0 truncate">
+                · {card.doing}
+              </span>
+            )}
             {(pull || card?.column || (namesGroup && chat.group)) && (
               <span className={cn("ml-auto flex shrink-0 items-center gap-2", aside)}>
                 {pull && <PullMark pull={pull} word />}

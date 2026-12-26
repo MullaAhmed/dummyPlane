@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { FLOAT_INSET, TITLE_BAR_BOTTOM, TITLE_BAR_HEIGHT, TITLE_BAR_TOP } from "./layout";
+import { readSource } from "@/theme/cssBlocks";
 import { TitleBar } from "./TitleBar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,10 +23,16 @@ it("floats as a rounded bar inside a strip that moves the window: the margins ab
   const strip = host.firstElementChild as HTMLElement;
   const bar = strip.firstElementChild as HTMLElement;
   // The strip keeps the bar off the window's top and sides; the bar is a pill (a radius of half its height).
-  expect(strip.style.height).toBe(`${TITLE_BAR_BOTTOM}px`);
-  expect(strip.style.paddingTop).toBe(`${TITLE_BAR_TOP}px`);
-  expect(strip.style.paddingInline).toBe(`${FLOAT_INSET}px`);
-  expect(bar.className).toContain("rounded-full");
+  // Their places are index.css's, from the strip's own measures: docked over the Chat view, it moves them (layout.ts).
+  expect(strip.style.getPropertyValue("--dp-strip-h")).toBe(`${TITLE_BAR_BOTTOM}px`);
+  expect(strip.style.getPropertyValue("--dp-strip-top")).toBe(`${TITLE_BAR_TOP}px`);
+  expect(strip.style.getPropertyValue("--dp-strip-inset")).toBe(`${FLOAT_INSET}px`);
+  const css = readSource("index.css");
+  expect(css).toMatch(/\[data-title-strip\] \{\s*height: var\(--dp-strip-h\);\s*padding: var\(--dp-strip-top\) var\(--dp-strip-inset\) 0;/);
+  expect(css).toMatch(/\[data-title-bar\] \{\s*height: var\(--dp-bar-h\);[^}]*border-radius: calc\(var\(--dp-bar-h\) \/ 2\);/);
+  // Docked, the same bar is flush with the window: no inset, no radius.
+  expect(css).toMatch(/\[data-docked\] \[data-title-strip\] \{\s*height: var\(--dp-bar-h\);\s*padding: 0;/);
+  expect(css).toMatch(/\[data-docked\] \[data-title-bar\] \{\s*border-radius: 0;/);
   expect(bar.className).toContain("dp-glass-strong");
   // The strip is no surface: the canvas shows through it.
   expect(strip.className).not.toContain("dp-glass");
@@ -41,7 +48,7 @@ it("moves the window from its empty space only, with the logo, its content and t
   await act(async () => root.render(<TitleBar leading={<button type="button">mk-webapp</button>} trailing={<span>3</span>} />));
   const strip = host.firstElementChild as HTMLElement;
   const bar = strip.firstElementChild as HTMLElement;
-  expect(bar.style.height).toBe(`${TITLE_BAR_HEIGHT}px`);
+  expect(strip.style.getPropertyValue("--dp-bar-h")).toBe(`${TITLE_BAR_HEIGHT}px`);
   // Bare attributes: Tauri drags only on clicks aimed at the strip, the bar, its columns or their spacers.
   const regions = [...host.querySelectorAll("[data-tauri-drag-region]")];
   expect(regions.map((r) => r.getAttribute("data-tauri-drag-region"))).toEqual(["", "", "", "", "", ""]);

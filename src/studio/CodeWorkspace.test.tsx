@@ -9,9 +9,12 @@ import { EditorView } from "@codemirror/view";
 import { insertFileNode } from "./insert";
 import { projectsStore, type Project } from "@/store/projects";
 import { CodeWorkspace } from "./CodeWorkspace";
-import { editFile, studioStore } from "./studioStore";
+import { editFile, showStudioView, studioStore } from "./studioStore";
 import { tabTo } from "@/components/ui/tabTo";
+import { canOpenGitWindow, gitWindowStore, openGitWindow } from "@/git/gitWindowStore";
+import { splitStore } from "@/lib/split";
 
+vi.mock("@/commands/registry", () => ({ commandContext: () => ({}) }));
 vi.mock("./insert", () => ({ insertFileNode: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
 
@@ -26,6 +29,8 @@ let treeIsCut: boolean;
 let fileText: string;
 /** What the disk answers to a comparison. */
 let disk: string | null;
+/** The project's repository, whose root is the folder above the project; null outside one. */
+let repo: { branch: string; upstream: string | null; ahead: number; behind: number; pushTo: string | null; head: string; noPush: string | null; files: object[]; stamps: object; truncated: boolean } | null;
 let host: HTMLDivElement;
 let root: Root;
 
@@ -33,6 +38,9 @@ beforeEach(async () => {
   calls = [];
   disk = "v1";
   treeIsCut = false;
+  localStorage.clear();
+  splitStore.setState({ sizes: {} });
+  repo = null;
   entries = [
     { path: "docs", kind: "dir" },
     { path: "docs/guide.md", kind: "file" },
@@ -41,9 +49,15 @@ beforeEach(async () => {
   fileText = "# Guide\n<script>alert(1)</script>\n";
   mockIPC((cmd, args) => {
     calls.push({ cmd, args: args as Record<string, unknown> });
+    if (cmd === "studio_tree" && !entries) throw new Error("os error 5");
     if (cmd === "studio_tree") return { entries, truncated: treeIsCut };
     if (cmd === "studio_read") return { text: fileText, version: "v1" };
     if (cmd === "studio_version") return disk;
+    if (cmd === "git_status") return repo && { branch: repo.branch, changed: repo.files.length };
+    if (cmd === "git_worktree") return repo && { root: "C:/code", branch: repo.branch, linked: false };
+    if (cmd === "repo_state") return repo;
+    if (cmd === "repo_history") return [];
+    if (cmd === "review_file_diff") return "";
     if (cmd === "studio_write" || cmd === "library_save_file") return { status: "saved", version: "v2" };
     return undefined;
   });
@@ -74,7 +88,9 @@ const modal = () => document.querySelector<HTMLElement>("[data-code-workspace]")
 const click = (el: Element | null) => act(async () => (el as HTMLElement).click());
 
 it("says that nothing is picked as a page with nothing on it does, not as one small line", () => {
-  expect(modal().querySelector("[data-empty-pane]")?.textContent).toBe("Pick a file in the tree");
+  expect(modal().querySelector("[data-empty-pane] p")?.textContent).toBe("No file open");
+  // A way on besides the tree.
+  expect(modal().querySelector("[data-empty-pane] button")?.textContent).toBe("Find a file");
 });
 
 it("says when the project has more files than the tree lists, so that a file past the cut is not taken for a missing one", async () => {
@@ -129,12 +145,17 @@ it("shows the project's files in a panel the bar folds, and closes the studio wh
   expect(studioStore.getState().project).toBe("p1");
   await vi.waitFor(() => expect(modal().querySelector("[data-files]")).not.toBeNull());
   // One name, its state pressed or not (P2-15).
-  const toggle = () => modal().querySelector('nav [aria-label="Files"]')!;
+  const toggle = () => modal().querySelector('[data-code-head] [aria-label="File tree"]')!;
   expect(toggle().getAttribute("aria-pressed")).toBe("true");
   await click(toggle());
   expect(modal().querySelector("[data-files]")).toBeNull();
   expect(toggle().getAttribute("aria-pressed")).toBe("false");
-  await click(toggle());
+  // Kept for the next time.
+  await act(async () => root.render(<></>));
+  await act(async () => root.render(<CodeWorkspace />));
+  expect(modal().querySelector("[data-files]")).toBeNull();
+  // Ctrl+B is the same toggle.
+  await act(async () => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, cancelable: true })));
   expect(modal().querySelector("[data-files]")).not.toBeNull();
   await act(async () => root.render(<></>));
   expect(studioStore.getState().project).toBeNull();
@@ -159,7 +180,7 @@ it("names its controls, its documents and its rows in the shared hint, never a n
   expect(modal().querySelector("[data-dirty]")!.getAttribute("aria-hidden")).toBe("true");
   // A pencil, not a dot: the round dot is an agent's mark.
   expect(modal().querySelector("[data-dirty]")!.tagName.toLowerCase()).toBe("svg");
-  expect(modal().querySelector('[role="tab"], [role="tablist"]')).toBeNull();
+  expect(modal().querySelector('[data-doc-strip] [role="tab"], [data-doc-strip] [role="tablist"]')).toBeNull();
 });
 
 it("answers a tab's discard bar like the window's dialog, in its words: Cancel, destructive, then the primary action", async () => {
@@ -334,7 +355,8 @@ it("keeps the editor and its undo history through a look at the preview (P2-49)"
   // Hidden under the preview, not destroyed.
   expect(modal().querySelector('[data-editor="docs/guide.md"]')).toBe(editor);
   expect(editor!.parentElement!.className.split(/\s+/)).toContain("hidden");
-  await click([...modal().querySelectorAll("button")].find((b) => b.textContent === "Code")!);
+  // One button, pressed or not.
+  await click([...modal().querySelectorAll("button")].find((b) => b.textContent === "Preview")!);
   expect(modal().querySelector('[data-editor="docs/guide.md"]')).toBe(editor);
   expect(EditorView.findFromDOM(modal().querySelector<HTMLElement>(".cm-editor")!)).toBe(view);
   expect(undoDepth(view.state)).toBe(1);
@@ -380,4 +402,81 @@ it("shows a row's path in the app's hint when its long name is cut, and spares a
   Object.defineProperty(name, "clientWidth", { configurable: true, value: 180 });
   await act(async () => tabTo(long));
   expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain("a-very-long-file-name-that-the-panel-cannot-hold.ts");
+});
+
+const button = (label: string) => [...modal().querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!;
+const again = async () => {
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(<CodeWorkspace />));
+};
+const changedFiles = (...paths: string[]) => ({
+  branch: "main",
+  upstream: "origin/main",
+  ahead: 1,
+  behind: 0,
+  pushTo: "origin/main",
+  head: "abc",
+  noPush: null,
+  files: paths.map((path) => ({ path, oldPath: null, status: "modified", added: 1, removed: 0 })),
+  stamps: {},
+  truncated: false,
+});
+
+it("shows the changes and the history as its own tabs, read when they show, the editor kept under them", async () => {
+  repo = changedFiles("proj/main.ts", "other/readme.md");
+  await again();
+  await opened();
+  await vi.waitFor(() => expect(modal().querySelector("[data-code-branch]")?.textContent).toBe("main"));
+  const tabs = () => [...modal().querySelectorAll<HTMLElement>('[data-code-head] [role="tab"]')];
+  expect(tabs().map((x) => x.textContent)).toEqual(["Files", "Changes (2)", "History"]);
+  expect(calls.some((c) => c.cmd === "repo_state")).toBe(false);
+  const editor = modal().querySelector("[data-editor]");
+  await click(tabs()[1]);
+  await vi.waitFor(() => expect(modal().querySelectorAll("[data-git-file]")).toHaveLength(2));
+  expect(modal().querySelector("[data-editor]")).toBe(editor);
+  expect(modal().querySelector("[data-git-push]")).not.toBeNull();
+  await click(tabs()[2]);
+  await vi.waitFor(() => expect(modal().textContent).toContain("No commit yet"));
+});
+
+it("opens a changed file of the project in the editor, never one outside it", async () => {
+  repo = changedFiles("proj/main.ts", "other/readme.md");
+  await again();
+  await vi.waitFor(() => expect(canOpenGitWindow(false)).toBe(true));
+  // Ctrl+Shift+B: the changes come up here, not in a window over the page, and take the keyboard.
+  await act(async () => openGitWindow());
+  expect(gitWindowStore.getState().path).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement?.closest("[data-git-file]")?.getAttribute("data-git-file")).toBe("proj/main.ts"));
+  await vi.waitFor(() => expect(button("Open file").disabled).toBe(false));
+  await click(modal().querySelectorAll("[data-git-row]")[1]);
+  expect(button("Open file").disabled).toBe(true);
+  await click(modal().querySelectorAll("[data-git-row]")[0]);
+  await click(button("Open file"));
+  await vi.waitFor(() => expect(studioStore.getState()).toMatchObject({ view: "files", active: "main.ts" }));
+});
+
+it("has nothing for Ctrl+Shift+B outside a repository", () => {
+  expect(canOpenGitWindow(false)).toBe(false);
+});
+
+it("keeps the column's width under one name, for the tree and the changed files", async () => {
+  repo = changedFiles("proj/main.ts");
+  await again();
+  const edge = () => modal().querySelector<HTMLElement>('[data-split="code-side"]')!;
+  expect(edge().parentElement!.style.width).toBe("256px");
+  await act(async () => splitStore.setState({ sizes: { "code-side": 320 } }));
+  expect(edge().parentElement!.style.width).toBe("320px");
+  await act(async () => showStudioView("changes"));
+  await vi.waitFor(() => expect(modal().querySelectorAll('[data-split="code-side"]')).toHaveLength(2));
+  for (const one of modal().querySelectorAll<HTMLElement>('[data-split="code-side"]')) expect(one.parentElement!.style.width).toBe("320px");
+});
+
+it("says once that the files could not be read, with a way to try again", async () => {
+  entries = undefined as never;
+  await again();
+  await vi.waitFor(() => expect(modal().querySelectorAll("[data-problem]")).toHaveLength(1));
+  entries = [{ path: "main.ts", kind: "file" }];
+  await click(button("Try again"));
+  await vi.waitFor(() => expect(items()).toHaveLength(1));
 });

@@ -991,19 +991,13 @@ describe("the glass chrome's panes read over any background, in each palette (to
     expect(index.indexOf(rule![0])).toBeGreaterThan(index.indexOf("--dp-surface: var(--dp-glass-pane);"));
     const wearers = Object.entries(sourceFiles()).filter(([, text]) => /dp-glass-strong dp-page\b/.test(text)).map(([file]) => file).sort();
     expect(wearers).toEqual([
-      "chat/ChatView.tsx",
-      "chat/ChatWorkspace.tsx",
-      "chat/InTerminalView.tsx",
-      "chat/TerminalAgentView.tsx",
-      "chat/client/ChatClientWorkspace.tsx",
-      "chat/list/ChatList.tsx",
-      "chat/side/ChatSide.tsx",
       "libraryPage/LibraryPage.tsx",
       "memory/MemoryWorkspace.tsx",
       "nodes/output/OutputWorkspace.tsx",
       "settings/SettingsPage.tsx",
       "shell/PanelSkeleton.tsx",
-      "studio/CodeWorkspace.tsx",
+      // The docked frame, the Chat view's and the Code page's: its columns are parts of this one pane.
+      "shell/ProjectView.tsx",
     ]);
   });
 

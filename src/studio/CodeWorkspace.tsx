@@ -1,18 +1,27 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type SetStateAction } from "react";
-import { ChevronDown, ChevronRight, Code2, Eye, File, Folder, FolderTree, PanelTopOpen, PencilLine, RotateCw, Save, X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type SetStateAction } from "react";
+import { ChevronDown, ChevronRight, Code2, Eye, File, Folder, PanelLeft, PanelTopOpen, PencilLine, RotateCw, Save, Search, X } from "lucide-react";
 import { useStore } from "zustand";
+import { openPalette } from "@/commands/paletteState";
+import { commandContext } from "@/commands/registry";
+import { BranchMenu, ChangesTab, Distance, Problem, PushButton, useRepository } from "@/git/GitWindow";
+import { enterGitWindow, gitWindowStore } from "@/git/gitWindowStore";
+import { HistoryTab } from "@/git/HistoryTab";
+import { gitMessages } from "@/git/messages";
 import { useMessages } from "@/i18n";
 import { studioTree, type TreeEntry } from "@/ipc/studio";
 import { logError } from "@/lib/errorToast";
+import { useSplitSize } from "@/lib/split";
 import { saveFileAsUser } from "@/library/mine";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
+import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
+import { SIDE_WIDTH, SideColumn } from "@/components/SideColumn";
 import { EmptyPane } from "@/settings/parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AccentButton, Hint, HintedButton, IconButton, QuietButton, ToolButton } from "@/shell/buttons";
-import { LANE_TOP } from "@/shell/layout";
+import { AccentButton, Hint, HintedButton, IconButton, QuietButton } from "@/shell/buttons";
+import { laneInDock } from "@/shell/layout";
 import { useWorkWindowPlace } from "@/shell/lane";
 import { CutHint } from "@/review/PathTail";
 import { useProjects } from "@/store/projects";
@@ -22,17 +31,43 @@ import { isDirty as sessionIsDirty } from "./fileSession";
 import { isMarkdown, renderMarkdown } from "./markdown";
 import { studioMessages } from "./messages";
 import { BAR_FIELD, DecisionBar, DiskBanner, errorText, OVER_THE_FILE } from "./parts";
+import { inProject, useBranch } from "./repository";
 import { useDiskWatch, useSaveKey } from "./sessionEffects";
-import { closeStudio, closeTab, editFile, isDirty, openFile, openStudio, saveFile, useStudio, type StudioTab } from "./studioStore";
+import { closeStudio, closeTab, editFile, isDirty, openFile, openStudio, saveFile, showStudioView, useStudio, type StudioTab, type StudioView } from "./studioStore";
 import { ancestors, baseName, buildTree, toggle, visibleRows, type TreeNode, type TreeRow } from "./tree";
 
 /** The tree shows this many lines at most, and says so; the filter finds the others. */
 const MAX_ROWS = 2000;
 
+/** A tab of the page's head: its underline on the head's own hairline, its focus ring round the word, not the row. */
+const HEAD_TAB = "h-7.75 group-data-horizontal/tabs:after:bottom-[-11px]";
+
+/** The page's left column, the tree's and the changed files': one width, the person's to set, kept under this name. */
+const CODE_SPLIT = "code-side";
+
+/** Whether the tree shows, kept for the next time: only "no" is written. */
+const TREE_KEY = "dp.code.tree";
+const treeWasOpen = () => {
+  try {
+    return localStorage.getItem(TREE_KEY) !== "closed";
+  } catch {
+    return true;
+  }
+};
+const keepTree = (open: boolean) => {
+  try {
+    if (open) localStorage.removeItem(TREE_KEY);
+    else localStorage.setItem(TREE_KEY, "closed");
+  } catch {
+    // No storage: it holds for this session.
+  }
+};
+
 /**
  * The code workspace (issue #49): a workspace tab whose page is an IDE instead
- * of a canvas. The files of the active project, browsed and edited; its open
- * files stay when another tab is shown.
+ * of a canvas. The files of the active project, browsed and edited, its changes and its history; its open
+ * files stay when another tab is shown. It fills the docked frame (shell/ProjectView.tsx): one head row, level with the
+ * Chat view's, then a column at the left and the page beside it, parted by hairlines.
  */
 export function CodeWorkspace() {
   const project = useProjects((s) => s.projects.find((p) => p.id === s.activeId)?.id ?? null);
@@ -47,13 +82,19 @@ export function CodeWorkspace() {
 
 function StudioContent({ project }: { project: string }) {
   const t = useMessages(studioMessages);
-  const place = useWorkWindowPlace();
+  const git = useMessages(gitMessages);
+  const lane = laneInDock(useWorkWindowPlace());
   const name = useProjects((s) => s.projects.find((p) => p.id === project)?.name) ?? "";
+  const folder = useProjects((s) => s.projects.find((p) => p.id === project)?.path) ?? "";
   const tabs = useStudio((s) => s.tabs);
   const active = useStudio((s) => s.active);
+  const view = useStudio((s) => s.view);
   const tab = tabs.find((x) => x.path === active) ?? null;
+  const tree = useTree(project);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [treeOpen, setTreeOpen] = useState(true);
+  const [treeOpen, setTreeOpen] = useState(treeWasOpen);
+  // The Markdown files read, not edited.
+  const [read, setRead] = useState<ReadonlySet<string>>(new Set());
   // The tab whose close asks about its unsaved changes, in the decision bar; the file's own question waits meanwhile.
   const [confirming, setConfirming] = useState<string | null>(null);
 
@@ -69,48 +110,171 @@ function StudioContent({ project }: { project: string }) {
   });
   useDiskWatch(tab?.session ?? null);
 
-  // The rail on the right (activities) keeps its column; the page ends where the git and review windows do.
+  const toggleTree = () => {
+    setTreeOpen(!treeOpen);
+    keepTree(!treeOpen);
+  };
+  const files = view === "files";
+  useTreeKey(() => files && toggleTree());
+
+  // The branch and the count are the light read, kept fresh; the changes themselves are read when their view shows.
+  const root = useRef<HTMLDivElement>(null);
+  const branch = useBranch(folder);
+  const repo = useRepository(folder, root, !files);
+  const again = async () => void (await Promise.all([repo.again(), branch.look()]));
+  const state = files ? null : repo.repo;
+  const branchName = state?.branch ?? branch.status?.branch;
+  const changed = view === "changes" && repo.repo ? repo.repo.files.length : (branch.status?.changed ?? 0);
+
+  // Ctrl+Shift+B and the palette's Git window bring up the changes here, and give them the keyboard once read.
+  const entering = useRef(false);
+  const inRepository = branch.status !== null;
+  useEffect(() => {
+    if (!inRepository) return;
+    gitWindowStore.setState({
+      inPage: () => {
+        if (view === "changes") return void enterGitWindow(root.current);
+        entering.current = true;
+        showStudioView("changes");
+      },
+    });
+    return () => gitWindowStore.setState({ inPage: null });
+  }, [inRepository, view]);
+  useEffect(() => {
+    if (!entering.current || view !== "changes" || !repo.repo) return;
+    entering.current = false;
+    enterGitWindow(root.current);
+  }, [view, repo.repo]);
+
   return (
     <div
+      ref={root}
       data-code-workspace
       role="region"
       aria-label={t.title(name)}
-      // Under the bars, left of the activity rail, or of an occupied lane where it fits (shell/layout.ts).
-      className="absolute inset-0 flex gap-3 pb-3 pl-3 text-dp-text"
-      style={{ paddingTop: LANE_TOP, paddingRight: place.right }}
+      // The whole frame, less an occupied lane where it fits (shell/layout.ts): the Agents panel floats over a page.
+      className="flex min-w-0 flex-1 text-dp-text"
+      style={{ paddingRight: lane }}
     >
-      <nav className="dp-glass z-30 flex shrink-0 flex-col items-center gap-0.5 self-center rounded-lg p-1">
-        {/* One name, its state in aria-pressed: "Files, pressed", not "Hide the files, pressed". */}
-        <ToolButton toggle label={t.files} active={treeOpen} onClick={() => setTreeOpen(!treeOpen)}>
-          <FolderTree />
-        </ToolButton>
-      </nav>
-      {treeOpen && <FileTree project={project} active={active} expanded={expanded} setExpanded={setExpanded} onOpen={open} />}
-      <section className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
-        <Tabs tabs={tabs} active={active} confirming={confirming} setConfirming={setConfirming} />
-        {tab ? <FilePane key={tab.path} tab={tab} onOpen={open} asking={tabs.some((x) => x.path === confirming)} /> : <EmptyPane icon={Code2} title={t.pickFile} />}
-      </section>
+      <PanelTabs value={view} onValueChange={(next) => showStudioView(next as StudioView)} className={cn("min-h-0 min-w-0 flex-1", lane > 0 && "border-r border-dp-line")}>
+        <header data-code-head className="@container/head flex h-13 shrink-0 items-center gap-3 border-b border-dp-line pr-3 pl-2">
+          <div className="flex shrink-0 items-center gap-1">
+            {/* One name, its state in aria-pressed. The changes keep their list: it holds the commit. */}
+            <IconButton data-tree-toggle label={t.tree} hint={`${t.tree} · Ctrl+B`} aria-pressed={files && treeOpen} disabled={!files} onClick={toggleTree}>
+              <PanelLeft />
+            </IconButton>
+            <h2 className="px-1 text-(length:--text-ui) font-medium @max-3xl/head:sr-only">{t.page}</h2>
+          </div>
+          <span aria-hidden className="-ml-1 h-4.5 w-px shrink-0 bg-dp-line @max-3xl/head:hidden" />
+          <PanelTabsList look="line" className="shrink-0 border-b-0">
+            <PanelTabsTrigger value="files" className={HEAD_TAB}>
+              {t.files}
+            </PanelTabsTrigger>
+            <PanelTabsTrigger value="changes" className={HEAD_TAB}>
+              {git.tabChanges(changed)}
+            </PanelTabsTrigger>
+            <PanelTabsTrigger value="history" className={HEAD_TAB}>
+              {git.tabHistory}
+            </PanelTabsTrigger>
+          </PanelTabsList>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
+            {files && tab && <FilePath tab={tab} />}
+            {branchName !== undefined && (
+              <span data-code-branch className="flex max-w-40 min-w-0 shrink-0">
+                <BranchMenu path={folder} branch={branchName} onSwitched={again} onFailure={repo.setFailure} />
+              </span>
+            )}
+            {state && <Distance repo={state} />}
+          </div>
+          {files
+            ? tab && <FileActions tab={tab} read={read} setRead={setRead} />
+            : (
+                <span className="flex shrink-0 items-center gap-1">
+                  <IconButton label={git.refresh} onClick={() => void again()}>
+                    <RotateCw />
+                  </IconButton>
+                  {state && <PushButton repo={state} pushing={repo.pushing} quiet={repo.failure?.pullFirst === true} onPush={() => void repo.push().then(branch.look)} />}
+                </span>
+              )}
+        </header>
+        {repo.shown && <Problem problem={repo.shown} place="band" path={folder} />}
+        {/* Hidden, not unmounted, under the changes: the editor keeps its undo history and the tree its place. */}
+        <PanelTabsContent value="files" forceMount className="min-h-0 flex-1 flex-row data-[state=inactive]:hidden">
+          {treeOpen && <FileTree tree={tree} quiet={tab === null} active={active} expanded={expanded} setExpanded={setExpanded} onOpen={open} />}
+          <section className="flex min-w-0 flex-1 flex-col">
+            {tabs.length > 0 && <Tabs tabs={tabs} active={active} confirming={confirming} setConfirming={setConfirming} />}
+            {tab ? <FilePane key={tab.path} tab={tab} onOpen={open} previewing={isMarkdown(tab.path) && read.has(tab.path)} asking={tabs.some((x) => x.path === confirming)} /> : <NoFile tree={tree} treeOpen={treeOpen} showTree={toggleTree} />}
+          </section>
+        </PanelTabsContent>
+        {repo.repo && (
+          // Hidden, not unmounted: a look at the files or the history keeps the message being written and the choices.
+          <PanelTabsContent value="changes" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
+            <ChangesTab
+              path={folder}
+              files={repo.repo.files}
+              stamps={repo.repo.stamps}
+              cut={repo.repo.truncated}
+              refresh={repo.refresh}
+              onChanged={() => void again()}
+              onCommitted={() => {
+                repo.committed();
+                void branch.look();
+              }}
+              onFailure={repo.setFailure}
+              page={{
+                split: CODE_SPLIT,
+                splitLabel: t.resize,
+                open: (file) => {
+                  const path = file.status === "deleted" ? null : inProject(branch.root, folder, file.path);
+                  return path === null ? undefined : () => open(path);
+                },
+              }}
+            />
+          </PanelTabsContent>
+        )}
+        {!files && !repo.repo && (repo.error ? <Problem problem={repo.error} place="pane" path={folder} /> : <EmptyState grace>{git.reading}</EmptyState>)}
+        {repo.repo && (
+          <PanelTabsContent value="history" className="min-h-0 flex-1">
+            <HistoryTab path={folder} refresh={repo.refresh} />
+          </PanelTabsContent>
+        )}
+      </PanelTabs>
     </div>
   );
 }
 
-interface FileTreeProps {
-  project: string;
-  active: string | null;
-  expanded: Set<string>;
-  setExpanded: Dispatch<SetStateAction<Set<string>>>;
-  onOpen: (path: string) => void;
+/** Ctrl+B puts the tree away and back, as it does the Chat view's list; a dialog over the page keeps its keys. */
+function useTreeKey(toggle: () => void) {
+  const now = useRef(toggle);
+  now.current = toggle;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key?.toLowerCase() !== "b" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.defaultPrevented || event.repeat) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      now.current();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, []);
 }
 
-function FileTree({ project, active, expanded, setExpanded, onOpen }: FileTreeProps) {
+/** The project's files as last read. */
+interface Tree {
+  /** Null while they are read. */
+  entries: TreeEntry[] | null;
+  /** The project has more entries than the list holds: said under the tree. */
+  cut: boolean;
+  error: string | null;
+  refresh: () => void;
+}
+
+function useTree(project: string): Tree {
   const t = useMessages(studioMessages);
   const [entries, setEntries] = useState<TreeEntry[] | null>(null);
-  // The project has more entries than the list holds: said under the tree.
-  const [listCut, setListCut] = useState(false);
+  const [cut, setCut] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [refresh, setRefresh] = useState(0);
-
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     let alive = true;
     setEntries(null);
@@ -118,7 +282,7 @@ function FileTree({ project, active, expanded, setExpanded, onOpen }: FileTreePr
     studioTree(project).then(
       (found) => {
         if (!alive) return;
-        setListCut(found.truncated);
+        setCut(found.truncated);
         setEntries(found.entries);
       },
       (failure: unknown) => {
@@ -130,7 +294,52 @@ function FileTree({ project, active, expanded, setExpanded, onOpen }: FileTreePr
     return () => {
       alive = false;
     };
-  }, [project, refresh]);
+  }, [project, turn]);
+  return { entries, cut, error, refresh: () => setTurn((n) => n + 1) };
+}
+
+/** The page with no file open: a way on, or why there is none. It speaks for the tree, which then says nothing itself. */
+function NoFile({ tree, treeOpen, showTree }: { tree: Tree; treeOpen: boolean; showTree: () => void }) {
+  const t = useMessages(studioMessages);
+  if (tree.error !== null) return <InlineProblem title={t.treeFailed} error={tree.error} action={{ label: t.tryAgain, onClick: tree.refresh }} />;
+  if (tree.entries === null) return <EmptyState grace>{t.readingTree}</EmptyState>;
+  if (tree.entries.length === 0) return <EmptyPane icon={Folder} title={t.empty} />;
+  return (
+    <EmptyPane
+      icon={Code2}
+      title={t.pickFile}
+      actions={
+        <>
+          {!treeOpen && (
+            <Button size="sm" variant="ghost" className="text-dp-text-2" onClick={showTree}>
+              <PanelLeft />
+              {t.showTree}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" onMouseDown={(e) => e.preventDefault()} onClick={() => openPalette("goTo", commandContext())}>
+            <Search />
+            {t.findFile}
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
+interface FileTreeProps {
+  tree: Tree;
+  /** The page beside it says that it is read, empty or failed (`NoFile`): once is enough. */
+  quiet: boolean;
+  active: string | null;
+  expanded: Set<string>;
+  setExpanded: Dispatch<SetStateAction<Set<string>>>;
+  onOpen: (path: string) => void;
+}
+
+function FileTree({ tree: { entries, cut: listCut, error, refresh }, quiet, active, expanded, setExpanded, onOpen }: FileTreeProps) {
+  const t = useMessages(studioMessages);
+  const width = useSplitSize(CODE_SPLIT) ?? SIDE_WIDTH;
+  const [query, setQuery] = useState("");
 
   const tree = useMemo(() => buildTree(entries ?? []), [entries]);
   const rows = useMemo(() => visibleRows(tree, expanded, query), [tree, expanded, query]);
@@ -178,21 +387,24 @@ function FileTree({ project, active, expanded, setExpanded, onOpen }: FileTreePr
   };
 
   return (
-    <aside data-files className="dp-glass-strong dp-page flex w-70 shrink-0 flex-col overflow-hidden rounded-xl">
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
-        <Input
-          aria-label={t.filterLabel}
-          placeholder={t.filterPlaceholder}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className={cn(BAR_FIELD, "flex-1")}
-        />
-        <IconButton label={t.refresh} onClick={() => setRefresh((n) => n + 1)}>
+    <SideColumn splitKey={CODE_SPLIT} label={t.resize} data-files>
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-dp-line pr-1.5 pl-2">
+        <span className="relative min-w-0 flex-1">
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-dp-text-3" />
+          <Input
+            aria-label={t.filterLabel}
+            placeholder={t.filterPlaceholder}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className={cn(BAR_FIELD, "pl-7")}
+          />
+        </span>
+        <IconButton label={t.refresh} onClick={refresh}>
           <RotateCw />
         </IconButton>
       </div>
       <div className="min-h-0 flex-1 overflow-auto py-1">
-        {error !== null ? (
+        {quiet && (error !== null || entries === null || entries.length === 0) ? null : error !== null ? (
           <InlineProblem place="list" title={t.treeFailed} next={t.treeNext} error={error} />
         ) : entries === null ? (
           <EmptyState place="list" grace>{t.readingTree}</EmptyState>
@@ -208,7 +420,7 @@ function FileTree({ project, active, expanded, setExpanded, onOpen }: FileTreePr
               onFocus={(e) => e.target.dataset.path !== undefined && setFocusPath(e.target.dataset.path)}
             >
               {shown.map((row) => (
-                <TreeItem key={row.node.path} row={row} active={active} tabbable={row.node.path === stopPath} onActivate={activate} />
+                <TreeItem key={row.node.path} row={row} active={active} tabbable={row.node.path === stopPath} cut={mayBeCut(row.node.name, row.depth, width)} onActivate={activate} />
               ))}
             </div>
             {/* The cut is said: a file past it is not missing, the filter finds it (P2-52). */}
@@ -218,20 +430,20 @@ function FileTree({ project, active, expanded, setExpanded, onOpen }: FileTreePr
           </>
         )}
       </div>
-    </aside>
+    </SideColumn>
   );
 }
 
 /**
- * Whether a row's name may not fit the panel (w-70, 280 px): its indent, chevron and icon, then a
+ * Whether a row's name may not fit the tree, `room` wide: its indent, chevron and icon, then a
  * width over what a 14 px name takes, 9 px a Latin character and 15 px any other (a CJK glyph is
  * a full em), scrollbar aside. A row that surely fits needs no hint: up to 2000 rows would each
  * carry a tooltip's machinery for nothing (P2-59).
  */
-const mayBeCut = (name: string, depth: number) => {
+const mayBeCut = (name: string, depth: number, room: number) => {
   let width = 0;
   for (const char of name) width += char.charCodeAt(0) < 0x80 ? 9 : 15;
-  return 8 + depth * 12 + 44 + 8 + width > 280 - 16;
+  return 8 + depth * 12 + 44 + 8 + width > room - 16;
 };
 
 /**
@@ -240,7 +452,7 @@ const mayBeCut = (name: string, depth: number) => {
  * (`active` is the open file's path, which changes only when another file opens).
  * The path shows in the app's hint when the name is cut, never in a native title (P2-20).
  */
-const TreeItem = memo(function TreeItem({ row, active, tabbable, onActivate }: { row: TreeRow; active: string | null; tabbable: boolean; onActivate: (node: TreeNode) => void }) {
+const TreeItem = memo(function TreeItem({ row, active, tabbable, cut, onActivate }: { row: TreeRow; active: string | null; tabbable: boolean; cut: boolean; onActivate: (node: TreeNode) => void }) {
   const { node, depth, expanded: isOpen, size, position } = row;
   const item = (
     <button
@@ -274,7 +486,7 @@ const TreeItem = memo(function TreeItem({ row, active, tabbable, onActivate }: {
       <span className="ml-1 truncate">{node.name}</span>
     </button>
   );
-  return mayBeCut(node.name, depth) ? <CutHint label={node.path}>{item}</CutHint> : item;
+  return cut ? <CutHint label={node.path}>{item}</CutHint> : item;
 });
 
 interface TabsProps {
@@ -299,7 +511,7 @@ function Tabs({ tabs, active, confirming, setConfirming }: TabsProps) {
     // own question, in the same bar at the same place (`FilePane`): one question at a time.
     <div className="relative shrink-0">
       {/* Documents that open and close, not a view switcher: buttons, the one shown aria-current (P2-15). */}
-      <div data-doc-strip className="flex h-10 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-dp-line px-2">
+      <div data-doc-strip className="flex h-10 shrink-0 items-stretch overflow-x-auto border-b border-dp-line">
         {tabs.map((tab) => (
           <TabItem key={tab.path} tab={tab} active={tab.path === active} onClose={() => close(tab)} />
         ))}
@@ -346,13 +558,20 @@ function TabItem({ tab, active, onClose }: { tab: StudioTab; active: boolean; on
   const t = useMessages(studioMessages);
   const name = baseName(tab.path);
   const dirty = useStore(tab.session, sessionIsDirty);
+  // Opened from the tree or the search, its tab may be past the strip's edge.
+  const item = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (active) item.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active]);
   return (
     <div
+      ref={item}
       data-tab={tab.path}
       onAuxClick={(e) => e.button === 1 && onClose()}
       className={cn(
-        "flex h-8 shrink-0 items-center rounded-t-md text-dp-text-2 transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover hover:text-dp-text",
-        active && "bg-dp-tab-on text-dp-text hover:bg-dp-tab-on",
+        "relative flex shrink-0 items-center text-dp-text-2 transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover hover:text-dp-text",
+        // The line of the page's own tabs, right above.
+        active && "text-dp-text after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-dp-accent",
       )}
     >
       {/* The path is in the document's own hint, as the close button's is in its: one kind of tooltip, on focus too. */}
@@ -361,7 +580,7 @@ function TabItem({ tab, active, onClose }: { tab: StudioTab; active: boolean; on
         variant="ghost"
         aria-current={active ? "page" : undefined}
         onClick={() => void openFile(tab.path)}
-        className="h-full gap-2 rounded-none rounded-tl-md bg-transparent pr-1 pl-3 text-sm font-normal text-current hover:bg-transparent hover:text-current focus-visible:ring-inset active:scale-100"
+        className="h-full gap-2 rounded-none bg-transparent pr-1 pl-3 text-(length:--text-ui) font-normal text-current hover:bg-transparent hover:text-current focus-visible:ring-inset active:scale-100"
       >
         <span className="max-w-48 truncate">{name}</span>
         {/* The pencil is for the eye (no dot: the round dot is an agent's mark, and the words would not fit a tab);
@@ -369,7 +588,7 @@ function TabItem({ tab, active, onClose }: { tab: StudioTab; active: boolean; on
         {dirty && <PencilLine data-dirty aria-hidden className="size-3 shrink-0 text-dp-text-2" />}
         {dirty && <span className="sr-only">{t.modified}</span>}
       </HintedButton>
-      {/* IconButton is 28 px: a tab is 32, so this one is the kit's `icon-xs` made from the same HintedButton. */}
+      {/* IconButton is 28 px, too large beside a tab's name: this one is the kit's `icon-xs` made from the same HintedButton. */}
       <HintedButton hint={t.closeTab(name)} variant="ghost" size="icon-xs" aria-label={t.closeTab(name)} onClick={onClose} className="mr-1 text-dp-text-3 hover:text-dp-text">
         <X />
       </HintedButton>
@@ -377,13 +596,46 @@ function TabItem({ tab, active, onClose }: { tab: StudioTab; active: boolean; on
   );
 }
 
-function FilePane({ tab, onOpen, asking }: { tab: StudioTab; onOpen: (path: string) => void; asking: boolean }) {
+/** The open file's path and whether it waits to be saved, in the page's head; short of room the path gives way. */
+function FilePath({ tab }: { tab: StudioTab }) {
   const t = useMessages(studioMessages);
-  const { draft, disk, error, failedTo, file, loading, refused, revision, saving } = useStore(tab.session);
-  const markdown = isMarkdown(tab.path);
-  const [preview, setPreview] = useState(false);
   const dirty = useStore(tab.session, sessionIsDirty);
-  const previewing = markdown && preview;
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-xs">
+      <span data-file-path className="min-w-0 truncate font-mono text-dp-text-3">
+        {tab.path}
+      </span>
+      {/* Its pencil stays on the tab. */}
+      {dirty && <span className="shrink-0 text-dp-text-2 @max-3xl/head:sr-only">{t.modified}</span>}
+    </span>
+  );
+}
+
+/** What is done with the open file, at the head's right end: nothing until it is read. */
+function FileActions({ tab, read, setRead }: { tab: StudioTab; read: ReadonlySet<string>; setRead: Dispatch<SetStateAction<ReadonlySet<string>>> }) {
+  const t = useMessages(studioMessages);
+  const { disk, file, loading, refused, saving } = useStore(tab.session);
+  const dirty = useStore(tab.session, sessionIsDirty);
+  if (loading || !file || refused) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      {isMarkdown(tab.path) && <ToolbarButton icon={<Eye />} label={t.preview} hint={t.previewTitle} active={read.has(tab.path)} onClick={() => setRead((current) => toggle(current as Set<string>, tab.path))} />}
+      {/* Where it goes is not in the word: the hint says it. */}
+      <ToolbarButton icon={<PanelTopOpen />} label={t.insert} hint={t.insertTitle} onClick={() => void insertFileNode(tab.path)} />
+      <Hint label={t.save} side="bottom">
+        {/* While the disk's question stands, Compare is the one primary: Save, which that question is about, takes the outline (audit 3 F-67). */}
+        <AccentButton size="sm" variant={disk ? "outline" : undefined} disabled={!dirty || saving} onClick={() => void saveFile(tab.path, saveFileAsUser)}>
+          <Save />
+          {saving ? t.saving : t.saveLabel}
+        </AccentButton>
+      </Hint>
+    </span>
+  );
+}
+
+function FilePane({ tab, onOpen, previewing, asking }: { tab: StudioTab; onOpen: (path: string) => void; previewing: boolean; asking: boolean }) {
+  const t = useMessages(studioMessages);
+  const { draft, disk, error, failedTo, file, loading, refused, revision, reload } = useStore(tab.session);
 
   if (loading || !file) return <EmptyState grace>{t.readingFile}</EmptyState>;
   if (refused) return <InlineProblem title={t.readFailed(tab.path)} next={t.readNext} error={refused} />;
@@ -399,36 +651,14 @@ function FilePane({ tab, onOpen, asking }: { tab: StudioTab; onOpen: (path: stri
           title={failedTo === "reload" ? t.reloadFailed(tab.path) : t.saveFailed(tab.path)}
           next={failedTo === "reload" ? t.reloadNext : t.saveNext}
           error={error}
+          action={{ label: t.tryAgain, onClick: () => void (failedTo === "reload" ? reload() : saveFile(tab.path, saveFileAsUser)) }}
         />
       )}
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
-        <span className="min-w-0 truncate font-mono text-xs text-dp-text-3">{tab.path}</span>
-        {dirty && <span className="shrink-0 text-xs text-dp-text-2">{t.modified}</span>}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
-          {markdown && (
-            <ToolbarButton label={previewing ? t.edit : t.preview} active={previewing} onClick={() => setPreview(!preview)}>
-              {previewing ? <Code2 /> : <Eye />}
-            </ToolbarButton>
-          )}
-          {/* Where it goes is not in the word: the hint says it. */}
-          <Hint label={t.insertTitle} side="bottom">
-            <ToolbarButton label={t.insert} onClick={() => void insertFileNode(tab.path)}>
-              <PanelTopOpen />
-            </ToolbarButton>
-          </Hint>
-          <Hint label={t.save} side="bottom">
-            {/* While the disk's question stands, Compare is the one primary: Save, which that question is about, takes the outline (audit 3 F-67). */}
-            <AccentButton size="sm" variant={disk ? "outline" : undefined} disabled={!dirty || saving} onClick={() => void saveFile(tab.path, saveFileAsUser)}>
-              <Save />
-              {saving ? t.saving : t.saveLabel}
-            </AccentButton>
-          </Hint>
-        </span>
-      </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         {previewing && (
-          <div data-preview className="h-full overflow-auto px-6 py-4 text-sm leading-relaxed">
-            {renderMarkdown(draft, { from: tab.path, openFile: onOpen })}
+          <div data-preview className="h-full overflow-auto text-sm leading-relaxed">
+            {/* A column to read, not the window's width. */}
+            <div className="mx-auto max-w-3xl px-6 py-6">{renderMarkdown(draft, { from: tab.path, openFile: onOpen })}</div>
           </div>
         )}
         {/* Hidden, not unmounted, under the preview: the editor keeps its undo history, its cursor and its scroll (P2-49). */}
@@ -446,19 +676,14 @@ function FilePane({ tab, onOpen, asking }: { tab: StudioTab; onOpen: (path: stri
   );
 }
 
-/** A tool of the file's bar: a quiet Button, the one turned on in the accent's tint. */
-function ToolbarButton({ label, active, className, children, ...props }: ComponentProps<typeof Button> & { label: string; active?: boolean }) {
+/** A tool of the page's head: a quiet Button, the one turned on in the accent's tint; its icon alone when the head is short of room. */
+function ToolbarButton({ icon, label, hint, active, ...props }: ComponentProps<typeof Button> & { icon: ReactNode; label: string; hint: string; active?: boolean }) {
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      aria-pressed={active}
-      className={cn("text-dp-text-2", active && "bg-dp-accent-soft text-dp-text hover:bg-dp-accent-soft", className)}
-      {...props}
-    >
-      {children}
-      {label}
-    </Button>
+    <Hint label={hint} side="bottom">
+      <Button variant="ghost" size="sm" aria-pressed={active} className={cn("text-dp-text-2", active && "bg-dp-accent-soft text-dp-text hover:bg-dp-accent-soft")} {...props}>
+        {icon}
+        <span className="@max-3xl/head:sr-only">{label}</span>
+      </Button>
+    </Hint>
   );
 }
-
