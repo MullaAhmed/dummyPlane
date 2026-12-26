@@ -321,6 +321,24 @@ fn remove_leaves_what_another_device_is_being_sent_on_the_same_connection() {
 }
 
 #[test]
+fn a_refusal_arrives_whatever_the_client_still_sends() {
+    let rig = rig();
+    let long = "x".repeat(1024 * 1024);
+    for _ in 0..10 {
+        let answer = rig.ask("POST", "/api/projects", "", &long);
+        assert!(answer.starts_with("HTTP/1.1 401"), "{answer:?}");
+        assert!(answer.ends_with("}"), "{answer:?}");
+    }
+    // One that goes on for ever is let go all the same.
+    let mut conn = rig.open("POST", "/api/projects", "", "");
+    let start = Instant::now();
+    while conn.write_all(&[b'x'; 1024]).is_ok() {
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(start.elapsed() < Duration::from_secs(8));
+    }
+}
+
+#[test]
 fn a_door_that_closes_ends_every_connection() {
     for way in [Way::Pc, Way::Wifi, Way::Tailscale] {
         let rig = rig_of(way);

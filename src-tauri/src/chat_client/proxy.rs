@@ -38,6 +38,9 @@ const HEAD_LIMIT: usize = 64 * 1024;
 pub(super) const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a connection waits for its next request. A page asks for its files at once, then for little.
 const KEEP_IDLE: Duration = Duration::from_secs(15);
+/// What is still read of a client that was refused, so that it gets the refusal (`let_go`).
+const LET_GO_WITHIN: Duration = Duration::from_secs(2);
+const LET_GO_MOST: usize = 4 * 1024 * 1024;
 /// A client that takes nothing for so long is gone.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 /// An answer is written in pieces of this size, each within `WRITE_TIMEOUT`.
@@ -302,6 +305,8 @@ pub struct Conn {
     stream: TcpStream,
     /// Whether it waits for another request after this answer.
     keep: bool,
+    /// Whether it was refused, with what it sent perhaps not all read.
+    refused: bool,
     /// Its place among its address's connections that are nobody's, kept or not, until a paired browser is behind it.
     waiting: Option<Waiting>,
 }
@@ -333,6 +338,23 @@ impl Conn {
             }
         }
         Ok(())
+    }
+}
+
+/// Ends a connection after a refusal. Closed with something of the client's unread, Windows resets it, and the refusal
+/// may be lost on its way: it is told that no more comes, and what it still sends is read and thrown away for a moment.
+fn let_go(stream: &mut TcpStream) {
+    let until = Instant::now() + LET_GO_WITHIN;
+    let mut chunk = [0u8; 16 * 1024];
+    let mut left = LET_GO_MOST;
+    if stream.shutdown(Shutdown::Write).is_err() {
+        return;
+    }
+    while left > 0 {
+        match read_by(stream, &mut chunk, until) {
+            Ok(n) if n > 0 => left = left.saturating_sub(n),
+            _ => return,
+        }
     }
 }
 
@@ -638,6 +660,7 @@ pub(super) fn respond(
 /// A refusal ends the connection.
 pub(super) fn refuse(to: &mut Conn, status: &str, words: &str) -> io::Result<()> {
     to.keep = false;
+    to.refused = true;
     let body = serde_json::json!({ "error": words }).to_string();
     respond(
         to,
@@ -662,8 +685,18 @@ fn serve(
     let mut conn = Conn {
         stream,
         keep: false,
+        refused: false,
         waiting,
     };
+    let served = requests(shared, &mut conn);
+    if conn.refused {
+        let_go(&mut conn.stream);
+    }
+    served
+}
+
+/// Serves the requests of one connection, one after another.
+fn requests(shared: &Shared, conn: &mut Conn) -> io::Result<()> {
     let mut early = Vec::new();
     let mut wait = HEAD_TIMEOUT;
     // The device the last request was of, so that Remove cuts the connection while it waits too: until the next one.
@@ -680,10 +713,10 @@ fn serve(
         _last = None;
         conn.stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
         let Some((head, keeps)) = parse_request(&text) else {
-            return refuse(&mut conn, "400 Bad Request", "bad request");
+            return refuse(conn, "400 Bad Request", "bad request");
         };
         conn.keep = keeps && shared.open.count.load(Ordering::SeqCst) < KEEP_UNDER;
-        _last = one(shared, &mut conn, &head, &rest)?;
+        _last = one(shared, conn, &head, &rest)?;
         if !conn.keep {
             return Ok(());
         }
