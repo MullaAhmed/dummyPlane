@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 // Loaded once with the file, not in a test: the libraries it brings (radix-ui's whole barrel, by the button, takes
@@ -32,10 +33,43 @@ async function show() {
   return host;
 }
 
-it("shows the raw text while OpenUI loads: never a blank", async () => {
+it("shows an empty block while OpenUI loads, never the program", async () => {
   vi.doMock("./kit/KitOutputView", () => new Promise(() => undefined));
   const host = await show();
-  expect(host.querySelector("pre")?.textContent).toBe(TEXT);
+  expect(host.querySelector("[data-output-loading]")?.getAttribute("aria-busy")).toBe("true");
+  expect(host.textContent).toBe("");
+});
+
+it("draws at once, with nothing in between, when the page loaded OpenUI before", async () => {
+  vi.doMock("./kit/KitOutputView", () => ({ default: ({ text }: { text: string }) => <p>{text.length}</p> }));
+  const { GeneratedText, loadKit } = await import("./GeneratedText");
+  await loadKit();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  unmount = () => act(() => root.unmount());
+  // Read in the same turn: a lazy part would still show its fallback here.
+  act(() => {
+    flushSync(() => root.render(<GeneratedText text={TEXT} />));
+    expect(host.innerHTML).toBe(`<p>${TEXT.length}</p>`);
+  });
+});
+
+it("draws a later text at once, OpenUI being here since the first", async () => {
+  vi.doMock("./kit/KitOutputView", () => ({ default: ({ text }: { text: string }) => <p>{text}</p> }));
+  const first = await show();
+  await vi.waitFor(async () => {
+    await act(async () => undefined);
+    expect(first.querySelector("p")?.textContent).toBe(TEXT);
+  });
+  unmount?.();
+  const { GeneratedText } = await import("./GeneratedText");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  unmount = () => act(() => root.unmount());
+  act(() => {
+    flushSync(() => root.render(<GeneratedText text={TEXT} />));
+    expect(host.querySelector("p")?.textContent).toBe(TEXT);
+  });
 });
 
 it("shows the raw text when OpenUI cannot load", async () => {

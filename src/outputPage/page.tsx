@@ -10,11 +10,18 @@ import { flushSync } from "react-dom";
 import { readThemeChoice, themeStore } from "@/app/theme";
 import { HINT_DELAY_MS, TooltipProvider } from "@/components/ui/tooltip";
 import { setPortalHost } from "@/components/ui/portalHost";
+import { loadKit } from "@/openui/GeneratedText";
 import { markSent } from "@/openui/sent";
 import { dropDoors, setDoors } from "./doors";
 import { OutputBlock } from "./OutputBlock";
 import type { OutputDoors, OutputLook, OutputView } from "./shown";
 import "./page.css";
+
+// This script is loaded for an output, so the kit comes with it: the first is drawn at once, with no wait inside its block. Not a
+// static import: the bundle would then run the kit before `./jitless`, and zod would try the eval the page's policy refuses.
+// The page waits for this before it draws (t3/bridge.ts); not awaited here, or the build makes a file of each of the kit's 1,600 icons.
+// If it fails, an output asks again, and shows its text.
+export const ready: Promise<unknown> = loadKit().catch((error: unknown) => console.warn("the kit was not loaded", error));
 
 /** Hints and an image shown large open here, at the end of the page, over the page's. */
 const over = document.createElement("div");

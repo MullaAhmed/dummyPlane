@@ -84,7 +84,10 @@ export function useFitHeight(nodeId: string, content: RefObject<HTMLElement | nu
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new ResizeObserver(() => {
       clearTimeout(timer);
-      timer = setTimeout(() => fitNode(nodeId, element.offsetHeight), SETTLE_MS);
+      timer = setTimeout(() => {
+        // Nothing drawn yet (its kit still loads) or not on screen: the node keeps its height, or it would shrink, then grow back.
+        if (element.offsetHeight > 0) fitNode(nodeId, element.offsetHeight);
+      }, SETTLE_MS);
     });
     observer.observe(element);
     return () => {
