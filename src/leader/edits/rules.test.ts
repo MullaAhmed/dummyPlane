@@ -5,6 +5,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { canvasStore } from "@/canvas/canvasStore";
+import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { forgetReadProjects } from "@/engine/cardsAnywhere";
@@ -371,4 +372,12 @@ describe("what a browser writes over is said at the PC, with an Undo", () => {
     await world.make("cardGone", { nodeId: ids.board, cardId: "k1", was: { title: "Else", notes: "" } });
     expect(said()).toEqual([`One: browser 1 · ${t.told.cardText}`, `Else: browser 1 · ${t.told.card}`]);
   });
+});
+
+it("a group is named on one line, over a name that was not", async () => {
+  const frame = { ...createGroupFrame({ x: 0, y: 8000, width: 500, height: 500 }, "Old\nname", { role: "general", pantheon: "dc" }), id: "g" } as unknown as ExcalidrawElement;
+  sceneAccess("w")!.write([...elements(), frame], { undoable: false });
+  await vi.advanceTimersByTimeAsync(EVERY_MS * 2);
+  expect(await world.make("nameGroup", { ...at(), groupId: "g", name: "New\nname", was: "Old name" })).toEqual(done);
+  expect(element("g")).toMatchObject({ name: "New name" });
 });

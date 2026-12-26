@@ -2,6 +2,7 @@ import type { ExcalidrawElement, ExcalidrawFrameElement } from "@excalidraw/exca
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "@/agents/arrangeLayout";
 import { isRoleId, type RoleId } from "@/agents/roles";
 import { cutWhole } from "@/lib/cut";
+import { oneLine } from "@/lib/oneLine";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { nodeKindOf } from "./nodeElement";
 import { stripsByFrame, type Strip } from "./strips";
@@ -183,7 +184,7 @@ export function framesFromScene(elements: readonly ExcalidrawElement[], isDecide
     const { id, x, y, width, height } = element;
     const holds = (element.customData?.dummyplane as Record<string, unknown> | undefined)?.holds;
     const nest = Array.isArray(holds) && holds.length > 0;
-    frames.set(id, { id, name: element.name ?? "", x, y, width, height, group: groupInfoOf(element), memberIds: [], ...(nest ? { nest: true as const } : {}) });
+    frames.set(id, { id, name: oneLine(element.name ?? ""), x, y, width, height, group: groupInfoOf(element), memberIds: [], ...(nest ? { nest: true as const } : {}) });
   }
   for (const element of elements) {
     if (element.isDeleted || !element.frameId || nodeKindOf(element) !== "terminal") continue;

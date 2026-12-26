@@ -363,7 +363,7 @@ function memberForUser(element: ExcalidrawElement): string {
 /** The name a group goes by in a text: its own, else its id. */
 const groupTitle = (elements: readonly ExcalidrawElement[], groupId: string) => {
   const frame = elements.find((e) => e.id === groupId);
-  return (frame?.type === "frame" ? frame.name : null) || groupId;
+  return (frame?.type === "frame" ? oneLine(frame.name ?? "") : null) || groupId;
 };
 
 /**

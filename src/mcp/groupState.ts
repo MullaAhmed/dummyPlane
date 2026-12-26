@@ -1,4 +1,5 @@
 import { sceneAccess } from "@/agents/sceneAccess";
+import { oneLine } from "@/lib/oneLine";
 import { boardLinksOf } from "@/agents/wires";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
@@ -45,7 +46,7 @@ export function groupStateOf(nodeId: string): string | null {
   const drawings = inFrame.filter((e) => nodeKindOf(e) === null && e.type !== "frame").length;
   const info = groupInfoOf(frame);
   const group = (shown: number) => ({
-    name: (frame.type === "frame" && frame.name) || frame.id,
+    name: (frame.type === "frame" && oneLine(frame.name ?? "")) || frame.id,
     id: frame.id,
     ...(info?.speciality ? { speciality: info.speciality } : {}),
     ...(info?.folded ? { folded: true } : {}),

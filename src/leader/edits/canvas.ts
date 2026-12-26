@@ -14,6 +14,7 @@ import { isWire } from "@/agents/wires";
 import { groupInfoOf } from "@/canvas/groups";
 import { canvasTopic } from "@/follower/doc";
 import type { Drawing, EditArgs, Hold, Spot } from "@/follower/editWire";
+import { oneLine } from "@/lib/oneLine";
 import { projectIdOf, workspaceOf } from "@/store/places";
 import { Refused, type Browser } from "../acts/run";
 import { editMessages as t } from "./messages";
@@ -277,8 +278,10 @@ export function nameGroup(args: EditArgs["nameGroup"], editing: Editing): Done {
   const scene = sceneOf(args, editing);
   const elements = scene.elements();
   const frame = groupOf(elements, args.groupId);
-  const name = args.name.trim();
-  if (!name || (frame.name !== args.was && frame.name !== name)) throw new Refused(t.differs);
+  // It is typed to agents, in a line of the app's. The page has the name as one line too (`framesFromScene`).
+  const name = oneLine(args.name);
+  const now = oneLine(frame.name ?? "");
+  if (!name || (now !== oneLine(args.was) && now !== name)) throw new Refused(t.differs);
   write(scene, elements.map((e) => (e.id === args.groupId ? changed(e, { name }) : e)));
   return { topic: canvasTopic(args.canvasId), named: [args.groupId] };
 }

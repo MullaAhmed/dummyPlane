@@ -1,4 +1,5 @@
 import { accountsKnown, asLaunchedChat, launchesChat } from "@/engine/launchChat";
+import { oneLine } from "@/lib/oneLine";
 import { asMissionChat, chatModel, missionMode, opensChat } from "@/mission/chats";
 import { can } from "@/agents/capabilities";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
@@ -406,7 +407,7 @@ export function leaveGroup(nodeId: string) {
  * live group frame has that id, or the name is blank or the one it has already: nothing to write.
  */
 export function renamedGroup(elements: readonly ExcalidrawElement[], groupId: string, name: string): ExcalidrawElement[] | null {
-  const trimmed = name.trim();
+  const trimmed = oneLine(name);
   const frame = elements.find((e) => e.id === groupId && !e.isDeleted && groupInfoOf(e) !== null);
   if (!frame || frame.type !== "frame" || !trimmed || frame.name === trimmed) return null;
   return elements.map((e) => (e === frame ? newElementWith(frame, { name: trimmed }) : e));

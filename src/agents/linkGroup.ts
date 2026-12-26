@@ -1,4 +1,5 @@
 import { newElementWith } from "@excalidraw/excalidraw";
+import { oneLine } from "@/lib/oneLine";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { boxOfElements } from "@/canvas/drawings";
@@ -82,7 +83,7 @@ export function withLinkGroup(elements: readonly ExcalidrawElement[], fromId: st
   const fromGroup = groupOf(from);
   const toGroup = groupOf(to);
   if (fromGroup && toGroup) {
-    const nameOf = (frame: ExcalidrawElement) => (frame.type === "frame" ? (frame.name ?? "") : "");
+    const nameOf = (frame: ExcalidrawElement) => (frame.type === "frame" ? oneLine(frame.name ?? "") : "");
     return fromGroup.id === toGroup.id ? { elements, outcome: { kind: "linked" } } : kept({ reason: "otherGroups", groups: [nameOf(fromGroup), nameOf(toGroup)] });
   }
   for (const agent of [from, to]) if (agent.frameId && !groupOf(agent)) return kept({ reason: "frame", agent: agent.id });
@@ -201,7 +202,7 @@ export function withAgentAndItem(
     const frame = e.frameId ? byId.get(e.frameId) : undefined;
     return frame && groupInfoOf(frame) ? frame : undefined;
   };
-  const nameOf = (frame: ExcalidrawElement) => (frame.type === "frame" ? (frame.name ?? "") : "");
+  const nameOf = (frame: ExcalidrawElement) => (frame.type === "frame" ? oneLine(frame.name ?? "") : "");
   const agentGroup = groupOf(agent);
   const itemGroup = groupOf(item);
   if (agentGroup && itemGroup) {

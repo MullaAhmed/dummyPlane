@@ -2,6 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
+import { oneLine } from "@/lib/oneLine";
 import { agentMessages } from "@/mcp/messages";
 import { notify } from "@/mission/events";
 import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
@@ -62,7 +63,7 @@ export function linkedName(nodeId: string): string {
 function groupMade(outcome: LinkOutcome | null, elements: readonly ExcalidrawElement[]): string | null {
   if (outcome?.kind !== "grouped") return null;
   const frame = elements.find((e) => e.id === outcome.groupId && !e.isDeleted);
-  return frame && frame.type === "frame" ? frame.name || t().unnamedGroup : null;
+  return frame && frame.type === "frame" ? oneLine(frame.name ?? "") || t().unnamedGroup : null;
 }
 
 /** The user linked agents `fromId` and `toId` ("+ Link", `linkAgents`): each is told, and of the group it made. */
@@ -111,7 +112,7 @@ export function tellFleetLinked(fleetId: string, targetId: string, elements: rea
     return;
   }
   if (!groupInfoOf(target) || target.type !== "frame") return;
-  const name = target.name || t().unnamedGroup;
+  const name = oneLine(target.name ?? "") || t().unnamedGroup;
   const members = elements.filter((e) => !e.isDeleted && e.frameId === targetId && nodeKindOf(e) === "terminal").map((e) => e.id);
   for (const id of members) tell(id, toAgent(id, name));
   tell(fleetId, t().fleetGotGroup(name, targetId, members.length));

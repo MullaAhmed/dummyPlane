@@ -2,6 +2,7 @@ import { messages } from "@/i18n";
 import type { AgentBranch } from "@/ipc/mission";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { cutWhole, HALF_CHARACTER } from "@/lib/cut";
+import { oneLine } from "@/lib/oneLine";
 import { agentMessages } from "@/mcp/messages";
 import { readEngineChat, storedSessionId, type ChatMode, type EngineChat } from "@/nodes/types";
 import { budgetTargets, readFlow, type MissionFlow } from "./flow";
@@ -500,8 +501,7 @@ const fold = (name: string) => name.normalize("NFD").replace(/\p{Diacritic}/gu, 
 /** The fleet names agents as it reads them: case and accents aside. */
 export const sameName = (a: string, b: string) => fold(a) === fold(b);
 
-/** Text typed in a terminal ends at its first line break: briefs and messages go on one line. */
-export const oneLine = (value: string) => value.replace(/\s*[\r\n]+\s*/g, " ").trim();
+export { oneLine };
 
 function readTicketSource(raw: unknown): TicketSource | undefined {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -613,7 +613,7 @@ function readQueued(task: QueuedTask): QueuedTask {
     brief,
     budgetMin,
     ...(level ? { level } : {}),
-    ...(typeof group?.id === "string" && typeof group.name === "string" ? { group: { id: group.id, name: group.name } } : {}),
+    ...(typeof group?.id === "string" && typeof group.name === "string" ? { group: { id: group.id, name: oneLine(group.name) } } : {}),
     ...(typeof task.card === "string" && task.card ? { card: task.card, ...(task.cardMade === true ? { cardMade: true } : {}) } : {}),
     ...(typeof task.handedBy === "string" && task.handedBy ? { handedBy: task.handedBy } : {}),
     ...(waitsFor.length > 0 ? { waitsFor } : {}),
