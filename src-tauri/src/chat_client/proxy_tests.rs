@@ -777,3 +777,84 @@ fn a_client_that_sends_a_byte_at_a_time_is_let_go() {
         assert!(failed && from.elapsed() < Duration::from_secs(5));
     }
 }
+
+/// A stand-in engine that says `answer` to each head, and all that reached it on each connection.
+fn listening(answer: &'static str) -> (u16, Receiver<String>) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        for mut conn in listener.incoming().flatten() {
+            let (head, mut rest) = read_head(&mut conn).unwrap();
+            // What the proxy would have sent on before this answer.
+            conn.set_read_timeout(Some(Duration::from_millis(300)))
+                .unwrap();
+            let mut early = Vec::new();
+            let _ = conn.read_to_end(&mut early);
+            rest.extend(early);
+            let _ = tx.send(head + &String::from_utf8_lossy(&rest));
+            let _ = conn.write_all(answer.as_bytes());
+            let mut later = Vec::new();
+            let _ = conn.read_to_end(&mut later);
+            let _ = tx.send(String::from_utf8_lossy(&later).into_owned());
+        }
+    });
+    (port, rx)
+}
+
+#[test]
+fn nothing_after_a_request_reaches_the_engine_unread() {
+    const NEXT: &str = "POST /oauth/token HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n";
+    let socket = "Connection: Upgrade\r\nUpgrade: websocket\r\n";
+    let ask = |engine_port: u16, method: &str, path: &str, extra: &str, after: &str| {
+        let (proxy, _, bundle) = serve_proxy(engine_port, Verdict::Pass);
+        let port = proxy.port;
+        let mut conn = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        let head = request(port, path, &(cookie(port) + extra)).replacen("GET", method, 1);
+        conn.write_all((head + after).as_bytes()).unwrap();
+        (conn, proxy, bundle)
+    };
+    // A plain route is no socket: the engine hears nothing.
+    let (engine_port, heard) = listening("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    let (mut conn, ..) = ask(engine_port, "GET", "/api/auth/session", socket, NEXT);
+    let mut said = [0u8; 12];
+    conn.read_exact(&mut said).unwrap();
+    assert_eq!(&said, b"HTTP/1.1 400");
+    assert!(heard.recv_timeout(Duration::from_millis(500)).is_err());
+    // A tunnel the engine does not open gets its head alone.
+    let open = ask(engine_port, "GET", "/api/preview/tunnel/1", socket, NEXT);
+    let first = heard.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(first.starts_with("GET /api/preview/tunnel/1 "), "{first}");
+    assert!(!first.contains("/oauth/token"), "{first}");
+    drop(open);
+    assert_eq!(heard.recv_timeout(Duration::from_secs(5)).unwrap(), "");
+    // A body ends where it said it would.
+    let open = ask(
+        engine_port,
+        "POST",
+        "/api/pull-requests/diff",
+        "Content-Length: 4\r\n",
+        &format!("{{\"\"}}{NEXT}"),
+    );
+    let first = heard.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(first.ends_with("\r\n\r\n{\"\"}"), "{first}");
+    drop(open);
+    assert_eq!(heard.recv_timeout(Duration::from_secs(5)).unwrap(), "");
+    // One it opens gets the socket's bytes, after its word.
+    let (engine_port, heard) =
+        listening("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n");
+    let open = ask(
+        engine_port,
+        "GET",
+        "/api/preview-stream/1",
+        socket,
+        "frames",
+    );
+    let first = heard.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(!first.contains("frames"), "{first}");
+    drop(open);
+    assert_eq!(
+        heard.recv_timeout(Duration::from_secs(5)).unwrap(),
+        "frames"
+    );
+}
