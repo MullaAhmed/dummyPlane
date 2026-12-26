@@ -1,7 +1,7 @@
 /**
  * What a page of the whole app in a browser and dummyPlane say to each other, over one WebSocket at `/dp/app`
  * (docs/design/web-access.md, "The app's socket"; src-tauri/src/chat_client/app_bridge). JSON in text frames, told apart by
- * `t`. Binary frames are kept for terminals: until then one closes the socket.
+ * `t`. Terminals' bytes travel in binary frames ("Terminals", below).
  */
 
 /** Raised when a message changes in a way an older page would read wrongly: a page of another one reloads itself. */
@@ -28,7 +28,21 @@ export interface DocToApp {
   body: unknown;
 }
 
-export type PageFrame = CallFrame | DocToApp;
+/**
+ * Shows a terminal from here on, under a number the page chooses (0 to 2^32 - 1); one in use is taken over. Answered by
+ * binary frames: how it may be typed into, then its whole screen, or that it does not run. 24 at once for each page.
+ */
+export interface WatchFrame {
+  t: "watch";
+  stream: number;
+  nodeId: string;
+}
+export interface UnwatchFrame {
+  t: "unwatch";
+  stream: number;
+}
+
+export type PageFrame = CallFrame | DocToApp | WatchFrame | UnwatchFrame;
 
 // ---- PC to page ----
 
@@ -102,6 +116,55 @@ export interface DocToPage {
 }
 
 export type AppFrame = HelloFrame | AnswerFrame | EventFrame | DocToPage;
+
+// ---- Terminals, in binary frames ----
+
+/*
+ * Every number is little endian. A frame to the page: a kind (1 byte), the stream (u32), then what `TO_PAGE` says; one from
+ * it: a kind, the stream, the turn (u32) it was typed in, then what `FROM_PAGE` says, 64 KB in all at most.
+ *
+ * - `replay` is the whole screen: reset the terminal, set its size, write the bytes. It comes first, and again whenever
+ *   the page fell too far behind. The size is the PC's: never set one, and fit the letters to it instead.
+ * - What xterm answers to a program's queries (its `onData` while it writes) is not to be sent: the PC answers them. Those
+ *   that come are dropped.
+ * - `standing` says whether this browser may type now, and the turn. Send the turn last heard with each key: what was typed
+ *   under another one is dropped, so that a key on its way never answers a question that came meanwhile. It is told again
+ *   whenever it changes, and when something was not typed. Do not keep keys to send them later.
+ */
+export const TO_PAGE = {
+  /** columns u16, rows u16, the bytes */
+  replay: 1,
+  /** the bytes */
+  output: 2,
+  /** columns u16, rows u16 */
+  size: 3,
+  /** why (`ENDED`) u8: nothing more comes under this number */
+  ended: 4,
+  /** the turn u32, why not (`HELD`) u8 */
+  standing: 5,
+} as const;
+export const ENDED = { notRunning: 0, tooMany: 1 } as const;
+export const HELD = {
+  no: 0,
+  /** Never in this kind of terminal: an agent dummyPlane cannot tell enough of. */
+  viewOnly: 1,
+  /** Its session is not known to be open: it starts, it has left, or its Claude Code is too old to say. */
+  starting: 2,
+  /** A question that only the person at the PC answers waits there, or what they allowed still runs. */
+  question: 3,
+  /** This browser has no right to type. */
+  noRight: 4,
+  /** A dialog of the agent's own is open, and dummyPlane does not know what it asks: it is closed at the PC. */
+  dialog: 5,
+} as const;
+export const FROM_PAGE = {
+  /** the bytes xterm gives */
+  keys: 1,
+  /** a text in UTF-8: pasted, then Enter */
+  message: 2,
+  /** nothing: the agent's own key to stop its turn */
+  interrupt: 3,
+} as const;
 
 // ---- the window's side ----
 

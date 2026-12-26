@@ -11,6 +11,7 @@ pub mod check;
 pub mod files;
 pub mod groups;
 pub mod places;
+pub mod pty;
 pub mod reads;
 mod repos;
 
@@ -32,6 +33,7 @@ use super::ws;
 use crate::error::AppError;
 use crate::sync::lock;
 use groups::{Group, group_of, right_for};
+use pty::{TYPED_MOST, Terminal, Watched};
 pub use reads::{Answer, Call};
 
 /// As `WIRE_VERSION` of `src/host/wire.ts`.
@@ -132,6 +134,8 @@ pub trait App: Send + Sync {
     /// Runs `call` and answers it by `asked`, whatever the time it takes; the caller does not wait.
     fn run(&self, call: Call, asked: Asked);
     fn told(&self, told: Told);
+    /// The terminal `node`, whether it runs or not.
+    fn terminal(&self, node: &str) -> Arc<dyn Terminal>;
 }
 
 /// The browsers' pages of the whole app.
@@ -180,7 +184,8 @@ impl Allowance {
 /// What a page is sent, in the order it is said.
 #[derive(Default)]
 struct Outbox {
-    frames: VecDeque<Vec<u8>>,
+    /// Each with its opcode.
+    frames: VecDeque<(u8, Vec<u8>)>,
     size: usize,
     /// Nothing more goes in; the code it ends with, once what is before has gone. None when it is gone already.
     ended: Option<Option<u16>>,
@@ -189,22 +194,44 @@ struct Outbox {
 struct Page {
     out: Mutex<Outbox>,
     more: Condvar,
+    /// Something of it was taken: a terminal that waits to say more looks again.
+    room: Condvar,
     browser: Arc<Browser>,
 }
 
 impl Page {
     fn send(&self, text: String) {
+        self.push(ws::TEXT, text.into_bytes());
+    }
+
+    /// A terminal's frame (`pty`).
+    fn bytes(&self, frame: Vec<u8>) {
+        self.push(ws::BINARY, frame);
+    }
+
+    /// Waits up to `wait` until less than `most` waits for the page. False when more does, or it ended.
+    fn has_room(&self, most: usize, wait: Duration) -> bool {
+        let (out, _) = self
+            .room
+            .wait_timeout_while(lock(&self.out), wait, |out| {
+                out.ended.is_none() && out.size >= most
+            })
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        out.ended.is_none() && out.size < most
+    }
+
+    fn push(&self, opcode: u8, frame: Vec<u8>) {
         let mut out = lock(&self.out);
         if out.ended.is_some() {
             return;
         }
-        if out.size + text.len() > WAITING_MOST {
+        if out.size + frame.len() > WAITING_MOST {
             // It could never catch up: it starts again from a snapshot.
             out.frames.clear();
             out.ended = Some(Some(TOO_SLOW));
         } else {
-            out.size += text.len();
-            out.frames.push_back(text.into_bytes());
+            out.size += frame.len();
+            out.frames.push_back((opcode, frame));
         }
         self.more.notify_all();
     }
@@ -228,6 +255,7 @@ impl Page {
     fn end(&self, code: Option<u16>) {
         lock(&self.out).ended.get_or_insert(code);
         self.more.notify_all();
+        self.room.notify_all();
     }
 
     /// Writes what is said to the page until it ends.
@@ -237,9 +265,10 @@ impl Page {
             let next = {
                 let mut out = lock(&self.out);
                 loop {
-                    if let Some(frame) = out.frames.pop_front() {
+                    if let Some((opcode, frame)) = out.frames.pop_front() {
                         out.size -= frame.len();
-                        break Some(frame);
+                        self.room.notify_all();
+                        break Some((opcode, frame));
                     }
                     if let Some(code) = out.ended {
                         drop(out);
@@ -259,8 +288,8 @@ impl Page {
                         .0;
                 }
             };
-            if let Some(text) = next {
-                frame(to, ws::TEXT, &text)?;
+            if let Some((opcode, said)) = next {
+                frame(to, opcode, &said)?;
             }
             if Instant::now() >= ping {
                 frame(to, ws::PING, b"")?;
@@ -387,6 +416,15 @@ enum FromPage {
     Doc {
         body: Value,
     },
+    /// Shows the terminal `node_id` under the number `stream` from here on (`pty`).
+    #[serde(rename_all = "camelCase")]
+    Watch {
+        stream: u32,
+        node_id: String,
+    },
+    Unwatch {
+        stream: u32,
+    },
 }
 
 /// Whether `command` may be called by a browser with these rights, and what it is then.
@@ -462,6 +500,7 @@ impl Pages {
         let page = Arc::new(Page {
             out: Mutex::default(),
             more: Condvar::new(),
+            room: Condvar::new(),
             browser: self.browser(browser),
         });
         page.send(
@@ -507,6 +546,8 @@ impl Pages {
         mut from: Incoming,
         may: &dyn Fn(Right) -> bool,
     ) -> Option<u16> {
+        // Dropped with the page: each terminal it watched is let go of.
+        let mut watched = Watched::default();
         loop {
             if !from.wait().unwrap_or(false) {
                 return None;
@@ -522,6 +563,13 @@ impl Pages {
                 ws::PING | ws::PONG if may(Right::App) => continue,
                 ws::PING | ws::PONG => return None,
                 ws::CLOSE => return Some(1000),
+                ws::BINARY if message.payload.len() > TYPED_MOST => return Some(TOO_LONG),
+                ws::BINARY => {
+                    if !watched.typed(page, &message.payload, &|| may(Right::Terminals)) {
+                        return Some(NOT_A_FRAME);
+                    }
+                    continue;
+                }
                 _ => return Some(NOT_TEXT),
             }
             match serde_json::from_slice(&message.payload) {
@@ -543,6 +591,13 @@ impl Pages {
                         Err(error) => asked.answer(Err(error)),
                     }
                 }
+                Ok(FromPage::Watch { stream, node_id }) => {
+                    if !may(Right::App) {
+                        return None;
+                    }
+                    watched.watch(page, stream, self.app.terminal(&node_id));
+                }
+                Ok(FromPage::Unwatch { stream }) => watched.unwatch(stream),
                 Ok(FromPage::Doc { .. }) if message.payload.len() > DOC_FROM_PAGE => {
                     return Some(TOO_LONG);
                 }
@@ -602,6 +657,13 @@ impl App for Running {
 
     fn told(&self, told: Told) {
         let _ = self.0.emit_to("main", "app-bridge-told", told);
+    }
+
+    fn terminal(&self, node: &str) -> Arc<dyn Terminal> {
+        Arc::new(pty::OfApp {
+            app: self.0.clone(),
+            node: node.to_string(),
+        })
     }
 }
 

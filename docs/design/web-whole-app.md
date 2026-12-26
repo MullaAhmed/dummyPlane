@@ -185,9 +185,9 @@ questions are answered from any browser, as in T3 Code: the first answer counts,
   window answers, for terminals it does not show too; followers drop theirs, which `isTerminalReport`
   (`src/nodes/terminal/boot.ts`) tells from keys. T3 also lets one viewer answer, and passes that on when it leaves.
 - **The delete guard's question is on this screen too.** For an agent in a terminal the guard asks through Claude's own
-  dialog (`src-tauri/src/agents/delete_guard.rs:562`), so a browser that may type could press Yes. Rust must refuse a
-  browser's keys and text to a terminal from the moment the guard asks there until it is answered, and the page says the
-  question waits at the PC. Nothing does this yet: 4b does not ship without it.
+  dialog, so a browser that may type could press Yes. Rust refuses a browser's keys, text and interrupts from before the
+  question shows until it is known to be answered (built: `src-tauri/src/pty/browsers.rs`; docs/design/web-access.md,
+  "Terminals"), and the page says the question waits at the PC.
 - Only terminals on screen and near enough to read are attached. A replay is up to 512 KB each.
 
 ## Small screens
@@ -273,8 +273,9 @@ Production builds, measured:
 6. **Drift**: a new command would silently be missing in the browser. A test fails when a registered command has no group.
 7. **Code that still asks what is on the PC's screen** after stage 3c would act in the wrong project. Held by one way to
    ask it, a test that lists who may, and tests that run each act on a project the PC does not show.
-8. **A browser answers the delete guard by typing** in an agent's terminal. Held in Rust (see Terminals), tested by a
-   question that waits while keys, text and a paste sent before it arrive.
+8. **A browser answers the delete guard by typing** in an agent's terminal. Held in Rust (see Terminals), tested against the
+   real Claude with a browser that presses the key that says Yes without a pause (`agents/browsers_live.rs`). What the
+   window types for a browser (an act of stage 6 on an agent in a terminal) must pass the same gate.
 
 ## Stages
 
@@ -288,7 +289,7 @@ Small, medium and large compare the stages with each other. Each ends with somet
 | 3c | Several projects in the window | On the PC too: act on an agent of another project without going there. The chat page lists and starts chats in every project | `src/store/{workspaces,projects,workspaceProjects}.ts`, `src/agents/`, `src/nodes/terminal/`, `src/engine/clientGate.ts`, `src/chat/client/bridge.ts`, the 64 files | Large | 2 |
 | 3b | Look at everything | Any project, each browser its own: canvas, boards, fleets, outputs, memory, code and changes, live and read only; chats work; the small-screen rule | new `src/follower/`, `src/app/boot.ts`, `src/canvas/Canvas.tsx`, `sceneCache.ts`, `src/store/nodes.ts`, `vite.config.ts`, `src/app/assetPath.ts`, `t3/remote.ts` | Large | 2, 3a, 3c |
 | 4a | Several viewers (**built**) | Rust only: a queue for each viewer, tested with a stalled reader; how 4b uses it is at the top of `output.rs` | `src-tauri/src/pty/{output,session,mod}.rs` | Medium | – |
-| 4b | Terminals in the browser | Watch them and type in them, but never answer the delete guard | `app_bridge/pty.rs`, `src/nodes/terminal/{registry,session}.ts`, `src/ipc/pty.ts` | Medium | 3b, 4a |
+| 4b | Terminals in the browser (**Rust built**, its screens not) | Watch them and type in them, but never answer the delete guard | `pty/browsers.rs`, `app_bridge/pty.rs`, `src/nodes/terminal/{registry,session}.ts`, `src/ipc/pty.ts` | Medium | 3b, 4a |
 | 5 | Edit canvas and boards | Move, draw, write notes, move cards | `src/follower/`, new `src/leader/docs.ts`, `src/canvas/`, `src/store/nodes.ts`, `src/kanban/` | Large | 3b |
 | 6 | Acts | Launch, stop, restart, close, message; go ahead and land for fleets | new `src/leader/acts/`, `app_bridge/acts.rs`, the buttons that call them | Large | 3b |
 | 7 | Settings, memory, files | Change ordinary settings; edit memory, notes and code | `src/settings/`, `src/memory/`, `src/studio/`, `app_bridge/` | Medium | 3b |

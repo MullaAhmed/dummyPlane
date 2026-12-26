@@ -455,7 +455,7 @@ fn is_keystroke(data: &[u8]) -> bool {
 /// (`ESC [ 0 n`), the cursor position (`ESC [ row ; col R`) and the strings
 /// of OSC (`ESC ]`) and DCS (`ESC P`) replies. A cursor position that looks
 /// like a modified F3 (`ESC [ 1 ; 2 R`) is read as the reply.
-fn is_terminal_reply(data: &[u8]) -> bool {
+pub(crate) fn is_terminal_reply(data: &[u8]) -> bool {
     let Some(rest) = data.strip_prefix(b"\x1b") else {
         return false;
     };

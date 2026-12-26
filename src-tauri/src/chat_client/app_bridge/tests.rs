@@ -1,6 +1,8 @@
 //! The bridge over real sockets, with a stand-in for the app; and every command of the app, with each right.
 
 use super::*;
+use crate::pty::browsers::{Gate, Standing};
+use crate::pty::{PtyManager, Typed};
 use groups::GROUPS;
 use std::collections::HashSet;
 use std::io::Read;
@@ -13,6 +15,34 @@ pub struct Stub {
     pub ran: Sender<String>,
     pub told: Sender<Told>,
     held: Mutex<Vec<Asked>>,
+    pub pty: Arc<PtyManager>,
+}
+
+/// A real terminal of the tests' own.
+struct InTest {
+    pty: Arc<PtyManager>,
+    node: String,
+}
+
+impl Terminal for InTest {
+    fn view(&self) -> Option<crate::pty::output::Viewer> {
+        self.pty.view(&self.node)
+    }
+    fn gate(&self) -> Option<Arc<Gate>> {
+        self.pty.gate(&self.node)
+    }
+    fn typed(
+        &self,
+        turn: u32,
+        may: &dyn Fn() -> bool,
+        typed: Typed,
+    ) -> Result<(), Option<Standing>> {
+        match self.pty.type_from_browser(&self.node, turn, may, typed) {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(standing)) => Err(Some(standing)),
+            Err(_) => Err(None),
+        }
+    }
 }
 
 impl App for Stub {
@@ -34,15 +64,27 @@ impl App for Stub {
     fn told(&self, told: Told) {
         let _ = self.told.send(told);
     }
+    fn terminal(&self, node: &str) -> Arc<dyn Terminal> {
+        Arc::new(InTest {
+            pty: self.pty.clone(),
+            node: node.into(),
+        })
+    }
 }
 
 pub fn stub() -> (Arc<Pages>, Receiver<String>, Receiver<Told>) {
+    stub_with(Arc::default())
+}
+
+/// The stand-in, with terminals of its own.
+pub fn stub_with(pty: Arc<PtyManager>) -> (Arc<Pages>, Receiver<String>, Receiver<Told>) {
     let (ran, heard_ran) = channel();
     let (told, heard) = channel();
     let app = Stub {
         ran,
         told,
         held: Mutex::default(),
+        pty,
     };
     (Arc::new(Pages::new(Box::new(app))), heard_ran, heard)
 }
@@ -71,7 +113,7 @@ impl Client {
         serde_json::from_slice(&message.payload).unwrap()
     }
     /// The code it is closed with.
-    fn closed(&mut self) -> u16 {
+    pub fn closed(&mut self) -> u16 {
         loop {
             let message = self.message();
             if message.opcode == ws::CLOSE {
@@ -86,7 +128,7 @@ impl Client {
 }
 
 /// A page let in with `rights`.
-fn page(pages: &Arc<Pages>, rights: &'static [Right]) -> Client {
+pub fn page(pages: &Arc<Pages>, rights: &'static [Right]) -> Client {
     page_of(pages, "phone", rights)
 }
 
@@ -119,7 +161,7 @@ fn page_of(pages: &Arc<Pages>, browser: &'static str, rights: &'static [Right]) 
     client
 }
 
-const ALL: &[Right] = &[Right::Chats, Right::App, Right::Terminals];
+pub const ALL: &[Right] = &[Right::Chats, Right::App, Right::Terminals];
 
 /// The commands `lib.rs` registers.
 fn registered() -> Vec<String> {
@@ -456,7 +498,9 @@ fn what_the_window_hears_is_as_its_page_reads_it() {
 fn what_is_no_frame_of_these_ends_the_socket() {
     let doc = |size: usize| json!({ "t": "doc", "body": "x".repeat(size) }).to_string();
     for (opcode, payload, code) in [
-        (0x2, b"{}".to_vec(), NOT_TEXT),
+        (0x3, b"{}".to_vec(), NOT_TEXT),
+        (ws::BINARY, b"{}".to_vec(), NOT_A_FRAME),
+        (ws::BINARY, vec![1; TYPED_MOST + 1], TOO_LONG),
         (ws::TEXT, b"{".to_vec(), NOT_A_FRAME),
         (ws::TEXT, br#"{"t":"act"}"#.to_vec(), NOT_A_FRAME),
         (

@@ -9,7 +9,8 @@ pub enum Group {
     Read,
     /// Changes what the window does not hold in memory: a later stage's, over the socket too.
     Change,
-    /// A terminal's, or the chat page's: a later stage's, in a form of its own.
+    /// A terminal's, or the chat page's, in a form of its own: a terminal is watched and typed into by the frames of `pty`,
+    /// never by these commands.
     Adapt,
     /// The window's own work: what a person may want of it goes to the window as an act, never as this command.
     Window,
