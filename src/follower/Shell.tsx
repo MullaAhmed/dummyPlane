@@ -92,7 +92,7 @@ export function Shell() {
         </div>
       )}
       {/* Over the bar the canvas is edited with; it speaks of a board and a note too. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-16 z-40 flex justify-center">
+      <div className="pointer-events-none absolute inset-x-0 bottom-16 z-40 flex justify-center max-[1180px]:bottom-26">
         <EditNotice />
       </div>
       <AwayBand />

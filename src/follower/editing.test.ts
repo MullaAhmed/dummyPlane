@@ -103,6 +103,14 @@ it("with the eraser, only drawings can be erased", () => {
   expect(make).toHaveBeenCalledWith("erase", expect.objectContaining({ ids: ["d"] }));
 });
 
+it("a shape just drawn is read before its tool is put down", () => {
+  editing.touch();
+  scene = [...scene, drawn("new", { x: 7 })];
+  editing.changed();
+  editing.guard();
+  expect(make).toHaveBeenCalledWith("draw", expect.objectContaining({ drawings: [expect.objectContaining({ id: "new", x: 7 })] }), expect.anything());
+});
+
 it("a font that comes, and changes a text by itself, is no edit", () => {
   (scene[2] as Mutable).width = 99;
   editing.changed();

@@ -120,8 +120,9 @@ export function createCanvasEditing(canvasId: string, api: Api, make: typeof mak
   return {
     /** What the window has, with this browser's changes over it. */
     show(copy: Canvas) {
+      // What a hand just let go of is read first: shown over, it would be lost.
+      end();
       shown = copy;
-      if (due !== undefined) end();
       give();
     },
     turn(next: boolean) {
@@ -148,8 +149,11 @@ export function createCanvasEditing(canvasId: string, api: Api, make: typeof mak
     changed() {
       if (on && touched && !giving && !busy()) later();
     },
-    /** The eraser was taken or put down. */
-    guard: give,
+    /** The tool is another: a shape just drawn puts its own down, and the eraser guards the nodes. */
+    guard() {
+      end();
+      give();
+    },
     dispose: () => clearTimeout(due),
   };
 }

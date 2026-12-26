@@ -331,6 +331,8 @@ pub struct CardText {
     rename_all_fields = "camelCase",
     deny_unknown_fields
 )]
+// Each is named as on the wire.
+#[allow(clippy::enum_variant_names)]
 pub enum Edit {
     Place {
         canvas_id: Name,

@@ -11,6 +11,7 @@ import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { bootFollower } from "./boot";
 import type { Told } from "./doc";
+import { makeEdit } from "./edits";
 import { followerHost } from "./host";
 import { READS, SETTING_KEYS } from "./reads";
 import { routeStore } from "./route";
@@ -119,6 +120,13 @@ describe("a page that looks", () => {
     await Promise.all(tries);
     expect(socket.sent.length).toBeGreaterThan(0);
     expect(acting()).toEqual([]);
+  });
+
+  it("changes a card by one edit that names it, and by nothing else that leaves the page", async () => {
+    socket.sent = [];
+    void makeEdit("cardMove", { nodeId: "b", cardId: "k", columnId: "done", before: null });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(acting()).toEqual([{ t: "edit", id: expect.any(String) as string, edit: "cardMove", args: { nodeId: "b", cardId: "k", columnId: "done", before: null } }]);
   });
 
   it("goes to another canvas by itself: it asks for that one, and tells the window nothing", async () => {

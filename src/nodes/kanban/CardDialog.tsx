@@ -49,6 +49,7 @@ export function CardDialog({
   onSave,
   onDelete,
   onCreateIssue,
+  problem,
 }: {
   t: Messages;
   open: boolean;
@@ -59,6 +60,8 @@ export function CardDialog({
   onClose: () => void;
   onSave: (draft: CardDraft) => void;
   onDelete?: () => void;
+  /** Why what was written is not saved yet: a browser's, whose save the window may refuse. */
+  problem?: string | null;
 }) {
   const [name, setName] = useState(initial?.title ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
@@ -232,6 +235,11 @@ export function CardDialog({
                 {creating ? t.github.creatingIssue : t.github.createIssue}
               </Button>
             </div>
+          )}
+          {problem && (
+            <p role="alert" className="text-(length:--text-ui) leading-5 text-dp-danger">
+              {problem}
+            </p>
           )}
           <DialogFooter>
             {onDelete && (

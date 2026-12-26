@@ -41,7 +41,7 @@ const press = (key: "z" | "y") => document.querySelector<HTMLElement>(".excalidr
 export function EditSwitch() {
   const on = useEditing();
   return (
-    <Button size="sm" variant="ghost" aria-pressed={on} onClick={() => setEditing(!on)} title={on ? t.off : t.on} className={cn("dp-glass-strong h-8 gap-1.5 rounded-lg px-2.5 text-(length:--text-ui) font-normal text-dp-text-2 hover:text-dp-text", on && "text-dp-text")}>
+    <Button size="sm" variant="ghost" aria-pressed={on} onClick={() => setEditing(!on)} aria-label={on ? t.off : t.on} className={cn("dp-glass-strong h-8 gap-1.5 rounded-lg px-2.5 text-(length:--text-ui) font-normal text-dp-text-2 hover:text-dp-text", on && "text-dp-text")}>
       {on ? <X aria-hidden /> : <Pencil aria-hidden />}
       {on ? t.off : t.bar}
     </Button>

@@ -16,7 +16,7 @@ import type { KanbanCard, KanbanColumn, KanbanPayload } from "@/nodes/types";
 import { IconButton } from "@/shell/buttons";
 import { nodeNameOf, nodesStore, useNodes } from "@/store/nodes";
 import type { CardWords } from "../editWire";
-import { makeEdit, noticeEdit } from "../edits";
+import { editNoticeStore, makeEdit, noticeEdit } from "../edits";
 import { followerMessages } from "../messages";
 import { Card, Missing } from "./NodeCard";
 import { Scroller } from "./Scroller";
@@ -25,7 +25,7 @@ const CHIP = "inline-flex h-5 max-w-full items-center gap-1 rounded-sm bg-dp-sur
 const words = followerMessages.edits;
 
 /** The card being written: `from` is as it was when it was opened, which a save replaces; `draft`, words that were not taken. */
-type Editing = { columnId: string; draft?: CardDraft; tries: number } | { from: KanbanCard; draft?: CardDraft; tries: number };
+type Editing = { columnId: string; draft?: CardDraft; why?: string | null; tries: number } | { from: KanbanCard; draft?: CardDraft; why?: string | null; tries: number };
 type Step = "left" | "right" | "up" | "down";
 const STEPS: Record<string, Step> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
 
@@ -88,10 +88,15 @@ export function BoardCard({ nodeId }: { nodeId: string }) {
       done = await makeEdit("cardEdit", { nodeId, cardId: one.from.id, set: pick(now), was: pick(was) });
     }
     if (done) return;
-    // Not taken: the words stay, over the card as it is by now.
+    // Not taken: the words stay, over the card as it is by now, and the why stands with them.
     const now = "from" in one ? boardNow(nodeId)?.cards[one.from.id] : undefined;
-    if ("columnId" in one) setEditing({ ...one, draft, tries: one.tries + 1 });
-    else if (now) setEditing({ from: now, draft, tries: one.tries + 1 });
+    const [before, after] = ["from" in one && wordsOf(one.from), now && wordsOf(now)];
+    const changed = before && after && (Object.keys(after) as (keyof CardWords)[]).some((field) => after[field] !== before[field]);
+    const why = changed ? words.cardChanged : editNoticeStore.getState().text;
+    if ("columnId" in one) setEditing({ ...one, draft, why, tries: one.tries + 1 });
+    else if (now) setEditing({ from: now, draft, why, tries: one.tries + 1 });
+    else return;
+    noticeEdit(null);
   };
   const written = editing && "from" in editing ? editing.from : undefined;
   const issue = async (cardId: string) => {
@@ -143,6 +148,7 @@ export function BoardCard({ nodeId }: { nodeId: string }) {
           open
           title={written ? t.editCard : t.addCardTo(board.columns.find((one) => "columnId" in editing && one.id === editing.columnId)?.title ?? "")}
           initial={written || editing.draft ? ({ id: "", ...written, ...editing.draft } as KanbanCard) : undefined}
+          problem={editing.why}
           onClose={() => setEditing(null)}
           onSave={(draft) => void save(editing, draft)}
           onDelete={
@@ -317,7 +323,7 @@ const BoardItem = memo(
         }}
         onClick={() => onOpen(card)}
         className={cn(
-          "group/card relative shrink-0 cursor-grab rounded-md border border-dp-line bg-dp-card px-3 py-2 hover:border-dp-line-strong active:cursor-grabbing has-[[data-card-open]:focus-visible]:ring-2 has-[[data-card-open]:focus-visible]:ring-dp-accent/70",
+          "group/card relative shrink-0 cursor-grab rounded-md border border-dp-line bg-dp-card px-3 py-2 hover:border-dp-text-3 active:cursor-grabbing has-[[data-card-open]:focus-visible]:ring-2 has-[[data-card-open]:focus-visible]:ring-dp-accent/70",
           dragging && "opacity-40",
         )}
       >

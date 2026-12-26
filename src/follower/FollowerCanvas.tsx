@@ -23,7 +23,7 @@ import type { StoredFile } from "@/ipc/db";
 import { nodesStore } from "@/store/nodes";
 import { NodeCard } from "./cards/NodeCard";
 import { CloseAgent } from "./cards/CloseAgent";
-import { createCanvasEditing, useEditing, type CanvasEditing } from "./editing";
+import { createCanvasEditing, editingStore, useEditing, type CanvasEditing } from "./editing";
 import { EditBar } from "./EditBar";
 import { makeEdit, noticeEdit } from "./edits";
 import { followerMessages } from "./messages";
@@ -212,6 +212,8 @@ export function FollowerCanvas({ canvasId, copy }: { canvasId: string; copy: Can
       canvasStore.getState().setView(viewFrom(appState));
       const active = appState.activeEmbeddable;
       canvasStore.getState().setActiveNode(active?.state === "active" ? active.element.id : null);
+      // While the canvas is edited a press on a card selects it, and never puts the person inside: the next drag moves it.
+      if (active?.state === "active" && editingStore.getState().on) queueMicrotask(() => canvasStore.getState().api?.updateScene({ appState: { activeEmbeddable: null } }));
       derive(elements, getSceneVersion(elements), appState.selectedElementIds);
       editing.current?.changed();
       clearTimeout(keep.current);
@@ -255,7 +257,7 @@ export function FollowerCanvas({ canvasId, copy }: { canvasId: string; copy: Can
         />
       </div>
       <WireActivity />
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center max-[1180px]:bottom-13">
         <EditBar
           canvasId={canvasId}
           onDelete={() => {
