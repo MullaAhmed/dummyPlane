@@ -14,6 +14,7 @@ use std::sync::{LazyLock, RwLock};
 use serde::{Deserialize, Serialize};
 
 use super::safe::{is_real_dir, native, same_folder};
+use crate::local_path::{is_network, real};
 
 /// Where they are by default, inside the project.
 const INSIDE: [&str; 2] = [".dummyplane", "worktrees"];
@@ -75,6 +76,27 @@ pub fn main_of(root: &Path) -> PathBuf {
             .then(|| git.parent().map(Path::to_path_buf))?
     };
     named().unwrap_or_else(|| root.to_path_buf())
+}
+
+/// The main checkout whose linked worktree is at `root`, as a real place: only one on this PC that names the worktree in
+/// turn, in its record of it. Anybody may write a `.git` file that names a repository; only git writes the record there. For
+/// what is read, or shown to a browser; `main_of`, which takes the file's word, is for what is to be left alone.
+pub fn main_named_back(root: &Path) -> Option<PathBuf> {
+    let dot = real(&root.join(".git"))?;
+    let named = |file: &Path, from: &Path, prefix: &str| {
+        let said = std::fs::read_to_string(file).ok()?;
+        let place = said.lines().next()?.strip_prefix(prefix)?.trim();
+        (!is_network(place)).then(|| real(&from.join(native(place))))?
+    };
+    // A folder does not read as a file: a main checkout has none.
+    let record = named(&dot, root, "gitdir:")?;
+    let worktrees = record.parent()?;
+    let git = worktrees.parent()?;
+    if worktrees.file_name()? != "worktrees" || git.file_name()? != ".git" {
+        return None;
+    }
+    let back = named(&real(&record.join("gitdir"))?, &record, "")?;
+    (back == dot).then(|| git.parent().map(Path::to_path_buf))?
 }
 
 /// The project `folder` is in: the main checkout of the nearest repository around it, else the folder itself.
@@ -194,7 +216,16 @@ pub fn home(root: &Path) -> PathBuf {
 
 /// Every folder that may hold worktrees of the repository whose checkout is at `root`, the one of the new ones first.
 pub fn homes(root: &Path) -> Vec<PathBuf> {
-    let main = main_of(root);
+    homes_from(root, main_of(root))
+}
+
+/// `homes`, those of another checkout only when it names this one back.
+pub fn homes_named_back(root: &Path) -> Vec<PathBuf> {
+    let main = main_named_back(root).unwrap_or_else(|| root.to_path_buf());
+    homes_from(root, main)
+}
+
+fn homes_from(root: &Path, main: PathBuf) -> Vec<PathBuf> {
     let mut homes = chosen().homes(&main);
     // A project opened in a linked worktree had its own beside it.
     if !same_folder(&main.to_string_lossy(), root) {
@@ -359,6 +390,39 @@ mod tests {
         // A submodule is a project of its own.
         std::fs::write(tree.join(".git"), "gitdir: ../../../.git/modules/x\n").unwrap();
         assert_eq!(main_of(&tree), tree);
+    }
+
+    #[test]
+    fn a_checkout_that_does_not_name_the_worktree_back_is_not_its_own() {
+        let at = folder();
+        let (main, tree) = (at.path().join("app"), at.path().join("tree"));
+        let record = main.join(".git/worktrees/tree");
+        std::fs::create_dir_all(&record).unwrap();
+        std::fs::create_dir_all(tree.join("src")).unwrap();
+        let point =
+            |to: &str| std::fs::write(tree.join(".git"), format!("gitdir: {to}\n")).unwrap();
+        let back = |to: &str| std::fs::write(record.join("gitdir"), format!("{to}\n")).unwrap();
+        let named = || main_named_back(&tree).map(|main| key(&main));
+        let slashed = |path: &Path| text(path).replace('\\', "/");
+        point(&slashed(&record));
+        assert_eq!(named(), None, "no record of it");
+        back(&slashed(&at.path().join("other/.git")));
+        assert_eq!(named(), None, "another's record");
+        assert!(!homes_named_back(&tree).contains(&default_of(&main)));
+        back(&slashed(&tree.join(".git")));
+        assert_eq!(named(), Some(key(&main)));
+        assert!(
+            homes_named_back(&tree)
+                .iter()
+                .any(|home| key(home) == key(&default_of(&main)))
+        );
+        // As git writes them where paths are kept relative.
+        point("../app/.git/worktrees/tree");
+        back("../../../../tree/.git");
+        assert_eq!(named(), Some(key(&main)));
+        point("//dp-none.invalid/app/.git/worktrees/tree");
+        assert_eq!(named(), None);
+        assert_eq!(main_named_back(&main), None);
     }
 
     #[test]

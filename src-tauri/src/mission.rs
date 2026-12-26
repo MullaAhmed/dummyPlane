@@ -204,7 +204,7 @@ fn squash_git(dir: &Path, args: &[&str], input: Option<&str>) -> Result<String, 
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        Err(crate::git::said(&output.stderr))
     }
 }
 
@@ -219,6 +219,28 @@ enum On<'a> {
 fn branch_exists(root: &Path, branch: &str) -> bool {
     let name = format!("refs/heads/{branch}");
     git(root, &["rev-parse", "--verify", "--quiet", &name]).is_ok()
+}
+
+/// A worktree at `path` on the new branch `branch`, made from `from`. The branch comes first and on its own: git refuses
+/// that where one is there already, so it is known to be this call's, to take back when the worktree could not be made. Left
+/// there, it would refuse the next try.
+fn add_on_new_branch(root: &Path, branch: &str, from: &str, path: &str) -> Result<(), String> {
+    git(root, &["branch", branch, from])?;
+    let Err(why) = git(root, &["worktree", "add", path, branch]) else {
+        return Ok(());
+    };
+    // Not one that moved since, and `-D` refuses one a worktree is on.
+    let at = |name: &str| {
+        git(
+            root,
+            &["rev-parse", "--verify", &format!("{name}^{{commit}}")],
+        )
+    };
+    let made = at(&format!("refs/heads/{branch}"));
+    if made.is_ok() && made == at(from) {
+        let _ = git(root, &["branch", "-D", branch]);
+    }
+    Err(why)
 }
 
 /// The worktree `slug` in `dir` (`worktrees::home`): a mission's, an agent's of it, or one an agent asked for (`make`).
@@ -252,7 +274,7 @@ fn add_worktree(
     };
     let branch = match on {
         On::New { branch, from } => {
-            git(root, &["worktree", "add", "-b", branch, &shown, from])?;
+            add_on_new_branch(root, branch, from, &shown)?;
             branch
         }
         On::Existing(branch) => {
@@ -1980,6 +2002,27 @@ mod tests {
         }
         commit(&proj, "a.txt", "a\n", "init");
         Some((parent, proj))
+    }
+
+    #[test]
+    fn a_worktree_that_fails_takes_back_its_own_branch_and_no_other() {
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        let there = |branch: &str| run(&proj, &["branch", "--list", branch]);
+        let free = parent.path().join("free").to_string_lossy().into_owned();
+        // Somebody else's, at the same commit: made after it was looked for, or missed by that look.
+        run(&proj, &["branch", "theirs", "main"]);
+        assert!(add_on_new_branch(&proj, "theirs", "main", &free).is_err());
+        assert!(there("theirs").contains("theirs"));
+        // Its own, when the folder is taken.
+        let taken = parent.path().join("taken");
+        std::fs::create_dir_all(taken.join("x")).unwrap();
+        let taken = taken.to_string_lossy().into_owned();
+        assert!(add_on_new_branch(&proj, "ours", "main", &taken).is_err());
+        assert_eq!(there("ours"), "");
+        add_on_new_branch(&proj, "ours", "main", &free).unwrap();
+        assert!(there("ours").contains("ours"));
     }
 
     /// `project()` before its first commit.

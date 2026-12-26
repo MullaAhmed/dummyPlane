@@ -2,7 +2,7 @@
 //! its name. The arguments are typed here, not passed on: a place comes out by `Known::open` alone, and one the app's own
 //! window gives that a browser may not (another Claude account's folder) is refused.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -21,6 +21,7 @@ use crate::commands::{
 };
 use crate::db::Db;
 use crate::error::AppError;
+use crate::git::judged;
 use crate::pty::shell::Agent;
 use crate::review::ChangedFile;
 use crate::worktrees::commands as worktrees;
@@ -300,9 +301,14 @@ fn without_commands(mut rows: Vec<crate::db::nodes::AgentNode>) -> Result<Answer
 
 /// The repository around a browser's folder, looked at off the async runtime.
 async fn repo_at(known: Known, place: Place) -> Result<Repo, CallError> {
-    tauri::async_runtime::spawn_blocking(move || Repo::of(known, &place))
+    off(move || Repo::of(known, &place)).await?
+}
+
+/// Off the async runtime: it reads the disk.
+async fn off<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, CallError> {
+    judged::blocking(work)
         .await
-        .map_err(|err| CallError::text(err.to_string()))?
+        .map_err(|err| CallError::text(err.to_string()))
 }
 
 /// A file of a project's by its path from the project's folder: none when it is not there. Its folder is judged first.
@@ -352,7 +358,8 @@ pub async fn answer(app: &AppHandle, call: Call, asked: Asked) {
         None => None,
     };
     if !asked.gone() {
-        asked.answer(run(app, call).await);
+        // Git runs for a repository that was judged alone (`Repo::run`), and for no other call.
+        asked.answer(judged::judged(Arc::new(judged::Nowhere), run(app, call)).await);
     }
 }
 
@@ -475,8 +482,8 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
             let known = known()?;
             let root = studio::project_root(&db(), &project_id)?;
             let place = Place::from(root.as_path());
-            repo_at(known, place).await?;
-            let mut tree = studio::studio_tree(db(), project_id).await?;
+            let repo = repo_at(known, place).await?;
+            let mut tree = repo.run(studio::studio_tree(db(), project_id)).await?;
             tree.entries.retain(|entry| !is_shut(&names(&entry.path)));
             plain(tree)
         }
@@ -492,43 +499,59 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
             }
             of(studio::studio_version(db(), project_id, path).await)
         }
-        Call::GitStatus { path } => of(git::git_status(repo_at(known()?, path).await?.dir).await),
+        Call::GitStatus { path } => {
+            let repo = repo_at(known()?, path).await?;
+            of(repo.run(git::git_status(repo.dir.clone())).await)
+        }
         Call::GitWorktree { path } => {
-            of(git::git_worktree(repo_at(known()?, path).await?.dir).await)
+            let repo = repo_at(known()?, path).await?;
+            of(repo.run(git::git_worktree(repo.dir.clone())).await)
         }
         Call::RepoState { path } => {
             let repo = repo_at(known()?, path).await?;
-            plain(repo.state(repo::repo_state(repo.dir.clone()).await?))
+            plain(repo.state(repo.run(repo::repo_state(repo.dir.clone())).await?))
         }
         Call::RepoHistory { path } => {
-            of(repo::repo_history(repo_at(known()?, path).await?.dir).await)
+            let repo = repo_at(known()?, path).await?;
+            of(repo.run(repo::repo_history(repo.dir.clone())).await)
         }
         Call::RepoBranches { path } => {
-            of(repo::repo_branches(repo_at(known()?, path).await?.dir).await)
+            let repo = repo_at(known()?, path).await?;
+            of(repo.run(repo::repo_branches(repo.dir.clone())).await)
         }
         Call::ReviewChanges { path, base } => {
             let repo = repo_at(known()?, path).await?;
-            plain(repo.changes(review::review_changes(repo.dir.clone(), word(base)).await?))
+            plain(
+                repo.changes(
+                    repo.run(review::review_changes(repo.dir.clone(), word(base)))
+                        .await?,
+                ),
+            )
         }
         Call::ReviewFileDiff { path, file, base } => {
             let repo = repo_at(known()?, path).await?;
             repo.change(&file)?;
-            of(review::review_file_diff(repo.dir, file, word(base)).await)
+            of(repo
+                .run(review::review_file_diff(repo.dir.clone(), file, word(base)))
+                .await)
         }
         Call::ReviewFiles { path } => {
             let repo = repo_at(known()?, path).await?;
-            plain(repo.list(review::review_files(repo.dir.clone()).await?))
+            plain(repo.list(repo.run(review::review_files(repo.dir.clone())).await?))
         }
         Call::ReviewReadFile { path, file } => {
             let repo = repo_at(known()?, path).await?;
-            repo.file(&file)?;
-            of(review::review_read_file(repo.dir, file).await)
+            plain(off(move || repo.read(&file)).await??)
         }
         Call::ReviewDefaultBase { path } => {
-            of(review::review_default_base(repo_at(known()?, path).await?.dir).await)
+            let repo = repo_at(known()?, path).await?;
+            of(repo
+                .run(review::review_default_base(repo.dir.clone()))
+                .await)
         }
         Call::GithubDetectRepo { path } => {
-            of(github::github_detect_repo(repo_at(known()?, path).await?.dir).await)
+            let repo = repo_at(known()?, path).await?;
+            of(repo.run(github::github_detect_repo(repo.dir.clone())).await)
         }
 
         Call::MemoryInstructions { project_id } => {
@@ -551,10 +574,12 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
         } => of(skills::skills_read(db(), project_id, source, name).await),
 
         Call::MissionBacklog { project } => {
-            of(mission::mission_backlog(repo_at(known()?, project).await?.dir).await)
+            let repo = repo_at(known()?, project).await?;
+            of(repo.run(mission::mission_backlog(repo.dir.clone())).await)
         }
         Call::MissionChecks { project } => {
-            of(mission::mission_checks(repo_at(known()?, project).await?.dir).await)
+            let repo = repo_at(known()?, project).await?;
+            of(repo.run(mission::mission_checks(repo.dir.clone())).await)
         }
         Call::MissionLanding {
             project,
@@ -562,33 +587,50 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
             base,
         } => {
             let known = known()?;
-            let project = repo_at(known.clone(), project).await?.dir;
-            let worktree = repo_at(known, worktree).await?.dir;
-            of(mission::mission_landing(project, worktree, word(base)).await)
+            let repo = repo_at(known.clone(), project).await?;
+            let worktree = known.open(&worktree)?;
+            let landing = mission::mission_landing(repo.dir.clone(), worktree, word(base));
+            of(repo.run(landing).await)
         }
         Call::WorktreeHasRust { folder } => {
             plain(mission::worktree_has_rust(known()?.open(&folder)?))
         }
         Call::WorktreeWarmStates { project, worktrees } => {
             let known = known()?;
-            let (project, trees) = (known.open(&project)?, known.open_all(&worktrees)?);
-            of(mission::worktree_warm_states(project, trees).await)
+            let trees = known.open_all(&worktrees)?;
+            let repo = repo_at(known, project).await?;
+            of(repo
+                .run(mission::worktree_warm_states(repo.dir.clone(), trees))
+                .await)
         }
         Call::WorktreesFolder { project } => {
-            of(worktrees::worktrees_folder(known()?.open(&project)?).await)
+            // The folder is told by the main checkout the project's `.git` names, which is judged first.
+            let repo = repo_at(known()?, project).await?;
+            of(worktrees::worktrees_folder(repo.dir).await)
         }
         Call::WorktreesSpace { project, fresh } => {
-            let project = repo_at(known()?, project).await?.dir;
-            of(worktrees::worktrees_space(app.clone(), project, fresh).await)
+            let repo = repo_at(known()?, project).await?;
+            of(repo
+                .run(worktrees::worktrees_space(
+                    app.clone(),
+                    repo.dir.clone(),
+                    fresh,
+                ))
+                .await)
         }
         Call::WorktreesBranches { project } => {
-            of(worktrees::worktrees_branches(repo_at(known()?, project).await?.dir).await)
+            let repo = repo_at(known()?, project).await?;
+            of(repo
+                .run(worktrees::worktrees_branches(repo.dir.clone()))
+                .await)
         }
         Call::WorktreesRebuildable { project, worktree } => {
             let known = known()?;
-            let project = repo_at(known.clone(), project).await?.dir;
-            let worktree = repo_at(known, worktree).await?.dir;
-            of(worktrees::worktrees_rebuildable(project, worktree).await)
+            let worktree = known.open(&worktree)?;
+            let repo = repo_at(known, project).await?;
+            of(repo
+                .run(worktrees::worktrees_rebuildable(repo.dir.clone(), worktree))
+                .await)
         }
         Call::WorktreesProjectFile { project } => {
             of(worktrees::worktrees_project_file(known()?.open(&project)?).await)

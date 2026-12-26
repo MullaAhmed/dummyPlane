@@ -56,7 +56,7 @@ fn git_input(dir: &Path, args: &[&str], input: String) -> Result<String, String>
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        Err(crate::git::said(&output.stderr))
     }
 }
 

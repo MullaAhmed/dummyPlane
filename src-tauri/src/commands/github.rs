@@ -3,13 +3,14 @@
 use std::path::PathBuf;
 
 use crate::error::{AppError, AppResult};
+use crate::git::judged;
 use crate::github::{self, CreatedIssue, IssueList, ProjectItemList};
 
 /// `gh` waits on the network: off the async runtime's threads.
 async fn blocking<T: Send + 'static>(
     job: impl FnOnce() -> AppResult<T> + Send + 'static,
 ) -> AppResult<T> {
-    tauri::async_runtime::spawn_blocking(job)
+    judged::blocking(job)
         .await
         .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
 }
