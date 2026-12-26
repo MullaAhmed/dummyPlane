@@ -72,6 +72,17 @@ export function isFleetClosed(fleetId: string): boolean {
 }
 
 /**
+ * Takes `permission`, a mission's, back from terminal `id`. One held to its opener's limit (`holdUnderChat`) asks from then
+ * on: with none said it would run as its CLI's own settings say, full access perhaps. A chat in its terminal view is no
+ * such helper: it runs in its chat's mode. Any other has none, as before the mission.
+ */
+function takeBack(id: string, permission: NonNullable<Mission["permission"]>) {
+  const payload = terminalOf(nodesStore.getState().nodes[id]);
+  if (payload?.permission !== permission) return;
+  nodesStore.getState().update(id, { permission: payload.underChat && !payload.chatAside ? "ask" : undefined });
+}
+
+/**
  * Its fleet closed mid-mission: its agents go on as they run, but none starts
  * again with what the mission let it do unasked (backlog: a permission kept
  * after a fleet's closing). A later restart asks as usual. Nor do the
@@ -80,19 +91,14 @@ export function isFleetClosed(fleetId: string): boolean {
 export function releaseTeamPermission(fleetId: string) {
   const mission = missionOf(nodesStore.getState().nodes[fleetId]);
   if (!mission?.permission || mission.state === "terminee") return;
-  for (const member of mission.members) {
-    const payload = terminalOf(nodesStore.getState().nodes[member.nodeId]);
-    if (payload?.permission === mission.permission) nodesStore.getState().update(member.nodeId, { permission: undefined });
-  }
+  for (const member of mission.members) takeBack(member.nodeId, mission.permission);
   releaseSpawnedPermission(fleetId, mission.permission);
 }
 
 /** A Manager's night permission, its team's sub-agents' too (`spawnedUnder` it): they go with the night. */
 function releaseManagerPermission(managerId: string | undefined, permission: Mission["permission"]) {
   if (!managerId || !permission) return;
-  for (const id of [managerId, ...spawnedUnder(managerId)]) {
-    if (terminalOf(nodesStore.getState().nodes[id])?.permission === permission) nodesStore.getState().update(id, { permission: undefined });
-  }
+  for (const id of [managerId, ...spawnedUnder(managerId)]) takeBack(id, permission);
 }
 
 /** The terminals whose spawn_agent chain leads up to `fleetId`: its sub-agents and theirs, closed ones included. */
@@ -115,9 +121,7 @@ export function spawnedUnder(fleetId: string): string[] {
  */
 export function releaseSpawnedPermission(fleetId: string, permission: Mission["permission"]) {
   if (!permission) return;
-  for (const id of spawnedUnder(fleetId)) {
-    if (terminalOf(nodesStore.getState().nodes[id])?.permission === permission) nodesStore.getState().update(id, { permission: undefined });
-  }
+  for (const id of spawnedUnder(fleetId)) takeBack(id, permission);
   // The Manager it made, and the sub-agents of its team, got the same night.
   releaseManagerPermission(missionOf(nodesStore.getState().nodes[fleetId])?.manager, permission);
 }

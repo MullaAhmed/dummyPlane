@@ -4647,11 +4647,39 @@
     },
     "apps/web/src/components/settings/KeybindingsSettings.tsx": {
       "upstreamBlob": "d8cfe321d7e483037ad1f7ae60f92bf73aa7ef8f",
-      "why": "the shortcuts' file is not opened from the page",
+      "why": "the shortcuts' file is not opened from the page; in a browser the shortcuts are read, and changed on the PC",
       "edits": [
         [
           "          <SharedTooltipTrigger\n            render={\n              <Button\n                type=\"button\"\n                variant=\"outline\"\n                size=\"icon\"\n                disabled={!keybindingsConfigPath || !canOpenKeybindingsFile}\n                onClick={openKeybindingsFile}\n                aria-label={gt`Open keybindings.json`}\n              >\n                <FileJsonIcon aria-hidden className=\"size-4\" />\n              </Button>\n            }\n            label={\n              <>\n                <T>Open keybindings.json</T>\n              </>\n            }\n          />\n",
           ""
+        ],
+        [
+          "function KeybindingRowMenu({",
+          "/** dummyPlane: a paired browser reads the shortcuts, and the PC changes them (t3/gate.json, pairedRefuse). */\nconst changedHere = () => (globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow !== false;\n\nfunction KeybindingRowMenu({"
+        ],
+        [
+          "  return (\n    <Popover onOpenChange={handleOpenChange}>\n      <PopoverTrigger\n        render={\n          <Button\n            variant={expression ? \"ghost\" : \"ghost-muted\"}\n",
+          "  if (!changedHere()) return <span className=\"truncate font-mono text-xs\">{expression || gt`Always`}</span>;\n\n  return (\n    <Popover onOpenChange={handleOpenChange}>\n      <PopoverTrigger\n        render={\n          <Button\n            variant={expression ? \"ghost\" : \"ghost-muted\"}\n"
+        ],
+        [
+          "  return (\n    <span className=\"flex items-center opacity-0 transition-opacity",
+          "  if (!changedHere()) return null;\n  return (\n    <span className=\"flex items-center opacity-0 transition-opacity"
+        ],
+        [
+          "          <T>No keyboard shortcut assigned. Click Unassigned to set one.</T>\n",
+          "          changedHere() ? <T>No keyboard shortcut assigned. Click Unassigned to set one.</T> : null\n"
+        ],
+        [
+          "  const canWriteSettings =\n    connectedEnvironments.length > 0 &&\n",
+          "  const canWriteSettings =\n    changedHere() &&\n    connectedEnvironments.length > 0 &&\n"
+        ],
+        [
+          "          <Button\n            type=\"button\"\n            variant=\"outline\"\n            disabled={isAddingBinding || !canWriteSettings}\n            onClick={() => setIsAddingBinding(true)}\n          >\n            <PlusIcon aria-hidden className=\"size-4\" />\n            <T>Add keybinding</T>\n          </Button>\n",
+          "          {changedHere() ? (\n          <Button\n            type=\"button\"\n            variant=\"outline\"\n            disabled={isAddingBinding || !canWriteSettings}\n            onClick={() => setIsAddingBinding(true)}\n          >\n            <PlusIcon aria-hidden className=\"size-4\" />\n            <T>Add keybinding</T>\n          </Button>\n          ) : null}\n"
+        ],
+        [
+          "            : gt`This connection can view keybindings but cannot change them.`}\n",
+          "            : changedHere()\n              ? gt`This connection can view keybindings but cannot change them.`\n              : \"Shortcuts are changed on the PC, in dummyPlane.\"}\n"
         ]
       ]
     },
@@ -4705,11 +4733,25 @@
     },
     "apps/web/src/components/usage/UsagePage.tsx": {
       "upstreamBlob": "385f24a2067f686746e10b7ebff2b7f984f8f9df",
-      "why": "one question for all of dummyPlane's Claudes, not one for each",
+      "why": "one question for all of dummyPlane's Claudes, not one for each; a model's price is set on the PC, so a browser has no entry for it",
       "edits": [
         [
           "  const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>\n    environment.accessRequests.map((request) => ({\n",
           "  const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>\n    // dummyPlane: its chats each have their own instance of one Claude.\n    environment.accessRequests.filter((request, index, all) => all.findIndex((one) => one.driver === request.driver) === index).map((request) => ({\n"
+        ],
+        [
+          "        <MenuSeparator />\n        <MenuItem onClick={onOpenModelPrices}>\n          <SlidersHorizontalIcon aria-hidden />\n          <T>Model prices</T>\n        </MenuItem>\n",
+          "        {(globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow !== false ? (\n          <>\n            <MenuSeparator />\n            <MenuItem onClick={onOpenModelPrices}>\n              <SlidersHorizontalIcon aria-hidden />\n              <T>Model prices</T>\n            </MenuItem>\n          </>\n        ) : null}\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/usage/UsageModelDialog.tsx": {
+      "upstreamBlob": "8ddd238b71a3a30e63fe72500871953ff10f70d6",
+      "why": "a model's price is set on the PC: a browser says that one is missing, with no button",
+      "edits": [
+        [
+          "            <Button onClick={onSetPrice}>\n              <T>Set price</T>\n            </Button>\n",
+          "            {(globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow !== false ? (\n              <Button onClick={onSetPrice}>\n                <T>Set price</T>\n              </Button>\n            ) : (\n              <span className=\"text-xs text-muted-foreground\">Set on the PC, in dummyPlane.</span>\n            )}\n"
         ]
       ]
     },

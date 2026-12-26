@@ -26,6 +26,8 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { subagentSettingsStore } from "@/app/subagentSettings";
+import { planMark } from "@/follower/actWire";
+import { goAhead } from "@/leader/acts/fleets";
 import { asMissionChat, missionMode } from "./chats";
 import { notify } from "./events";
 import { assign, closeTerminals, endMission, launchMission, reassignTask, restartIn, takeUp, wakeFor } from "./launch";
@@ -78,6 +80,8 @@ vi.mock("@/engine/launchChat", async (importOriginal) => ({
   accountsKnown: vi.fn(() => Promise.resolve()),
   launchModel: vi.fn(() => Promise.resolve("claude-sonnet-5-6")),
 }));
+// A browser's go-ahead finds the Fleet by its node: every project is read for it in the app.
+vi.mock("@/leader/acts/agent", () => ({ agentAt: (id: string) => Promise.resolve({ name: "Chef", record: nodesStore.getState().nodes[id] }) }));
 vi.mock("@/agents/groups", () => ({ launchGroup: vi.fn(), closeGroup: vi.fn(), closeStoredGroup: vi.fn(), showGroups: vi.fn() }));
 vi.mock("@/fleet/fleets", () => ({ linkFleet: vi.fn() }));
 vi.mock("@/agents/terminals", () => ({ addTerminal: vi.fn(), removeNodes: vi.fn(), removeFromStoredScene: vi.fn() }));
@@ -177,6 +181,26 @@ describe("a mission's new Claude agent", () => {
     expect(ptySendText).not.toHaveBeenCalled();
     expect(whenReady).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(missionNow().members[0].sentAt).toBeDefined());
+  });
+
+  it.each([
+    ["claude", "edits"],
+    ["claude", undefined],
+    ["codex", "edits"],
+    ["codex", undefined],
+  ] as const)("has the same rights when the go-ahead comes from a browser: %s, the mission's permission %s", async (agent, permission) => {
+    const rightsAfter = async (go: () => Promise<void>) => {
+      nodesStore.setState({ nodes: {} });
+      await fleet({ state: "plan", plan, ...(permission ? { permission } : {}) }, { agent });
+      vi.mocked(addTerminal).mockClear();
+      await go();
+      return vi.mocked(addTerminal).mock.calls.map(([, p]) => ({ agent: p.agent, permission: p.permission, underChat: p.underChat, mode: p.engine?.mode, cwd: p.cwd }));
+    };
+    const onPc = await rightsAfter(() => launchMission("chef"));
+    const asking = { browser: { id: "d1", name: "Chrome" }, id: "a", about: () => undefined, from: { name: "Chrome", stays: () => Promise.resolve(true) } };
+    const fromBrowser = await rightsAfter(() => goAhead({ nodeId: "chef", plan: planMark(missionNow()) }, asking));
+    expect(onPc).toHaveLength(1);
+    expect(fromBrowser).toEqual(onPc);
   });
 
   it("stays a terminal on another CLI", async () => {

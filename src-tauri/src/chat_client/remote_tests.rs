@@ -1251,3 +1251,60 @@ fn an_edit_that_waits_goes_with_the_browser_that_is_taken_off() {
         "its socket still stands"
     );
 }
+
+#[test]
+fn a_paired_page_is_told_that_the_pc_changes_the_shortcuts_and_the_prices() {
+    let engine = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let rig = rig_with(
+        Way::Pc,
+        tempfile::tempdir().unwrap(),
+        engine.local_addr().unwrap().port(),
+    );
+    let head = format!("{}{}{SOCKET}", rig.pair(), rig.origin());
+    let mut page = io::BufReader::new(rig.open("GET", "/ws", &head, ""));
+    let (mut engine, _) = engine.accept().unwrap();
+    let _ = engine.read(&mut [0u8; 4096]).unwrap();
+    engine
+        .write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n")
+        .unwrap();
+    let mut line = String::new();
+    while line != "\r\n" {
+        line.clear();
+        assert!(io::BufRead::read_line(&mut page, &mut line).unwrap() > 0);
+    }
+    let mut ask = |tag: &str, payload: Value| {
+        let frame =
+            json!({ "_tag": "Request", "id": "1", "tag": tag, "payload": payload, "headers": [] });
+        super::super::ws::write_frame(
+            page.get_mut(),
+            super::super::ws::TEXT,
+            frame.to_string().as_bytes(),
+            true,
+        )
+        .unwrap();
+    };
+    ask(
+        "server.upsertKeybinding",
+        json!({ "key": "mod+k", "command": "chat.new" }),
+    );
+    ask(
+        "server.updateSettings",
+        json!({ "patch": { "usagePriceOverrides": {} } }),
+    );
+    // What stays its own goes on to the engine, the first it hears of this page.
+    ask(
+        "server.updateSettings",
+        json!({ "patch": { "snoozeLimitedThreads": true } }),
+    );
+    for _ in 0..2 {
+        let said = super::super::ws::read_message(&mut page).unwrap().payload;
+        let said = String::from_utf8(said).unwrap();
+        assert!(said.contains("changed on the PC"), "{said}");
+    }
+    engine
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let heard = super::super::ws::read_message(&mut engine).unwrap().payload;
+    let heard = String::from_utf8(heard).unwrap();
+    assert!(heard.contains("snoozeLimitedThreads"), "{heard}");
+}

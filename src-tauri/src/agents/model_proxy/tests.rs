@@ -422,6 +422,59 @@ fn connections_that_say_nothing_keep_no_agent_out_and_are_closed() {
     }
 }
 
+/// What came back on `conn` until the forwarder said that no more comes.
+fn told(conn: &mut TcpStream) -> String {
+    conn.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    let mut back = String::new();
+    conn.read_to_string(&mut back).unwrap();
+    back
+}
+
+#[test]
+fn refused_connections_that_never_close_keep_no_agent_out() {
+    let (url, _heard) = stand_in(|_| answer("200 OK", "", "{\"ok\":1}"));
+    let trial = trial(&url, Speaks::Both, true);
+    let grant = claude(&trial);
+    let address = grant.base.strip_prefix("http://").unwrap();
+    let ask = format!("POST /v1/messages HTTP/1.1\r\nHost: {address}\r\n\r\n");
+    let mut kept: Vec<TcpStream> = (0..300).map(|_| stays(&grant, &ask)).collect();
+    let began = std::time::Instant::now();
+    let back = call(&grant, "POST", "/v1/messages", &bearer(&grant), "{}");
+    assert!(back.starts_with("HTTP/1.1 200"), "{back}");
+    eprintln!("an agent beside 300 refused ones: {:?}", began.elapsed());
+    let back = told(kept.last_mut().unwrap());
+    assert!(back.contains("does not know this agent"), "{back}");
+}
+
+#[test]
+fn agents_answered_that_never_close_give_their_places_back() {
+    let (url, _heard) = stand_in(|_| answer("200 OK", "", "{\"ok\":1}"));
+    let trial = trial(&url, Speaks::Both, true);
+    let grant = claude(&trial);
+    let address = grant.base.strip_prefix("http://").unwrap();
+    let ask = format!(
+        "GET /none HTTP/1.1\r\nHost: {address}\r\n{}\r\n",
+        bearer(&grant)
+    );
+    let mut kept: Vec<TcpStream> = (0..300).map(|_| stays(&grant, &ask)).collect();
+    for conn in &mut kept {
+        let back = told(conn);
+        assert!(back.contains("404") || back.contains("503"), "{back}");
+    }
+    let began = std::time::Instant::now();
+    let mut refused = 0;
+    while !call(&grant, "POST", "/v1/messages", &bearer(&grant), "{}").starts_with("HTTP/1.1 200") {
+        refused += 1;
+        assert!(began.elapsed().as_secs() < 5, "still full");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    eprintln!(
+        "an agent after 300 that stay: {refused} refusals, {:?}",
+        began.elapsed()
+    );
+}
+
 #[test]
 fn an_agent_that_leaves_ends_its_call_at_the_proxy() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
