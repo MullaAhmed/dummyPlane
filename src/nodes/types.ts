@@ -123,6 +123,8 @@ export interface TerminalPayload {
   expandedHeight?: number;
   /** Its width before it was minimized, given back when it expands. */
   expandedWidth?: number;
+  /** Its chat card is grown for a question that waits: what it goes back to (`./terminal/askRoom.ts`). */
+  askRoom?: AskRoom;
   /** What its agent last said with `report`, shown on its card. */
   lastReport?: TerminalReport;
   /**
@@ -325,6 +327,37 @@ const readCarriedCard = (raw: unknown): CarriedCard[] => {
   if (typeof r?.board !== "string" || !r.board || typeof r.card !== "string" || !r.card) return [];
   return [{ board: r.board, card: r.card, ...(r.settled === true ? { settled: true } : {}) }];
 };
+
+interface SceneBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A chat card grown for a question (`./terminal/askRoom.ts`): its own box, the one it was given, and what that moved. */
+export interface AskRoom {
+  from: SceneBox;
+  to: SceneBox;
+  moved: { id: string; from: SceneBox; to: SceneBox }[];
+}
+
+function readSceneBox(raw: unknown): SceneBox | undefined {
+  const { x, y, width, height } = (raw ?? {}) as Record<string, unknown>;
+  const box = { x, y, width, height };
+  return Object.values(box).every((side) => typeof side === "number" && Number.isFinite(side)) ? (box as SceneBox) : undefined;
+}
+
+function readAskRoom(raw: unknown): AskRoom | undefined {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const [from, to] = [readSceneBox(r.from), readSceneBox(r.to)];
+  if (!from || !to) return undefined;
+  const moved = (Array.isArray(r.moved) ? r.moved : []).flatMap((one: Record<string, unknown> | null) => {
+    const [was, now] = [readSceneBox(one?.from), readSceneBox(one?.to)];
+    return typeof one?.id === "string" && was && now ? [{ id: one.id, from: was, to: now }] : [];
+  });
+  return { from, to, moved };
+}
 
 export interface TerminalReport {
   status: TerminalReportStatus;
@@ -639,6 +672,8 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (r.inputOpen === true) payload.inputOpen = true;
   if (typeof r.expandedHeight === "number" && Number.isFinite(r.expandedHeight) && r.expandedHeight > 0) payload.expandedHeight = r.expandedHeight;
   if (typeof r.expandedWidth === "number" && Number.isFinite(r.expandedWidth) && r.expandedWidth > 0) payload.expandedWidth = r.expandedWidth;
+  const askRoom = readAskRoom(r.askRoom);
+  if (askRoom) payload.askRoom = askRoom;
   if (lastReport) payload.lastReport = lastReport;
   if (r.stoppedFinished === true) payload.stoppedFinished = true;
   if (r.stoppedIdle === true) payload.stoppedIdle = true;

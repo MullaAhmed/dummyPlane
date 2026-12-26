@@ -14,6 +14,8 @@ interface Props extends Omit<ChatBodyProps, "roomy"> {
   enterDelay?: number | null;
   /** Its conversation is drawn anew each time this changes (`./redraw.ts`): header, foot and the card itself stay. */
   drawKey?: number;
+  /** Grown for a question: it lies over what it covers (theme/excalidraw.css). */
+  grown?: boolean;
   children?: ReactNode;
 }
 
@@ -46,7 +48,7 @@ function holdSize(card: HTMLElement): () => void {
  * header and the foot as much as a bar. Not on a terminal's ground, which is dark in every palette: a chat's words are the interface's, and Calm's dark
  * green ones would be lost on it.
  */
-export function ChatCard({ nodeId, header, foot, selected = false, rootRef, enterDelay = null, drawKey = 0, children, ...body }: Props) {
+export function ChatCard({ nodeId, header, foot, selected = false, rootRef, enterDelay = null, drawKey = 0, grown = false, children, ...body }: Props) {
   const { approvals, questions, secrets, blocked, asks } = body.shown;
   const own = useRef<HTMLDivElement>(null);
   const root = rootRef ?? own;
@@ -57,6 +59,7 @@ export function ChatCard({ nodeId, header, foot, selected = false, rootRef, ente
       ref={root}
       data-terminal={nodeId}
       data-chat=""
+      data-ask-grown={grown ? "" : undefined}
       className={cn(NODE_FRAME, enterDelay !== null && "dp-enter")}
       style={enterDelay === null ? frame : { ...frame, animationDelay: `${enterDelay}ms` }}
     >
