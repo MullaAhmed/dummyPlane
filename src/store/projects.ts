@@ -50,6 +50,8 @@ export interface ProjectsDeps {
    */
   loadPresets?: (projectId: string) => Promise<unknown>;
   forgetWorkspaces: (workspaceIds: string[]) => void;
+  /** Drops what is held of a deleted project. */
+  letGo?: (projectId: string) => void;
   /** Moves the folder of the terminals in memory, as Rust did for the saved ones. */
   rebaseTerminals: (from: string, to: string) => void;
   /** Moves the own folder of the project's workspaces in memory that lay inside the old folder. */
@@ -157,6 +159,7 @@ export function createProjectsStore(deps: ProjectsDeps) {
       await flushAll();
       const workspaceIds = await deleteProject(id);
       deps.forgetWorkspaces(workspaceIds);
+      deps.letGo?.(id);
       const wasActive = get().activeId === id;
       set((s) => ({
         projects: s.projects.filter((p) => p.id !== id),
@@ -185,6 +188,7 @@ export const projectsStore = createProjectsStore({
   loadWorkspaces: (projectId) => workspacesStore.getState().load(projectId),
   loadPresets: (projectId) => agentPresetsStore.getState().load(projectId),
   forgetWorkspaces: (workspaceIds) => forgetHook(workspaceIds),
+  letGo: (projectId) => workspacesStore.getState().letGo(projectId),
   rebaseTerminals: rebaseTerminalFolders,
   rebaseWorkspaces: rebaseWorkspaceFolders,
 });

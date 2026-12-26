@@ -11,7 +11,7 @@ import { agentMessages } from "@/mcp/messages";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { endAgents, isChat } from "./chats";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { keptLines, reasonsOf, removedCounts } from "./cleanedCounts";
 import { CLEANUP_WAIT_MS } from "./cleanup";
 import { notify } from "./events";
@@ -147,7 +147,7 @@ async function closeFinished(listed: readonly Closing[]): Promise<Set<string>> {
     const workspaceId = nodesStore.getState().nodes[id]?.workspaceId;
     if (workspaceId) leaving.set(workspaceId, [...(leaving.get(workspaceId) ?? []), id]);
   }
-  const shown = canvasStore.getState().api !== null ? workspacesStore.getState().activeId : undefined;
+  const shown = canvasStore.getState().api !== null ? screenTabId() : undefined;
   for (const [workspaceId, ids] of leaving) {
     if (workspaceId === shown) removeNodes(ids);
     else removeFromStoredScene(workspaceId, new Set(ids));

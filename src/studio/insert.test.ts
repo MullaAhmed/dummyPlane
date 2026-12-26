@@ -16,6 +16,8 @@ vi.mock("@/store/workspaces", () => ({
   workspacesStore: { getState: () => ({ activeId: "w1", workspaces: [{ id: "w1", kind: "canvas" }] }) },
 }));
 
+vi.mock("@/store/screen", () => ({ screenTab: () => ({ id: "w1", kind: "canvas" }), screenTabId: () => "w1", screenLastCanvasId: () => "w1", screenWorkspaces: () => [{ id: "w1", kind: "canvas" }] }));
+
 import { insertFileNode } from "./insert";
 
 describe("insertFileNode", () => {

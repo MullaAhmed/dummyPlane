@@ -38,18 +38,36 @@ const LEGACY_ACTIVE_KEY = "ui.activeWorkspaceId";
 const orderKey = (projectId: string) => `ui.workspaceOrder.${projectId}`;
 const activeKey = (projectId: string) => `ui.activeWorkspaceId.${projectId}`;
 
+/** A project the window does not show, as it was last read: its tabs and its closed canvases. */
+export interface HeldProject {
+  workspaces: readonly Workspace[];
+  closed: readonly ClosedCanvas[];
+  /** The canvas last on screen in it. */
+  lastCanvasId: string | null;
+}
+
 export interface WorkspacesState {
+  /** The project on screen: `workspaces`, `activeId`, `closed` and `lastCanvasId` are its own. */
   projectId: string | null;
   workspaces: Workspace[];
   activeId: string | null;
   /** The project's closed canvases, the last closed first: whole in the database, and in no other list or figure. */
   closed: ClosedCanvas[];
+  /**
+   * The other projects read this run, by id: one left for another, or read without being shown (`hold`). Their agents go on
+   * running, and what acts on one reads its canvas here (`./places`), never the project on screen. The one on screen is never here once it is ready.
+   */
+  held: Readonly<Record<string, HeldProject>>;
   /** The last canvas workspace on screen: where the code workspace inserts its files. */
   lastCanvasId: string | null;
   status: "loading" | "ready" | "error";
   error?: string;
   /** Loads the workspaces of a project, creating one if it has none. */
   load: (projectId: string) => Promise<void>;
+  /** Reads a project without showing it, once; the one on screen is there already. Throws when it could not be read. */
+  hold: (projectId: string) => Promise<void>;
+  /** Forgets a deleted project's canvases. */
+  letGo: (projectId: string) => void;
   create: () => Promise<void>;
   /** Selects the project's code workspace, creating it the first time; resolves with its id. */
   openCode: () => Promise<string | null>;
@@ -68,7 +86,8 @@ export interface WorkspacesState {
   close: (id: string) => Promise<boolean>;
   /**
    * Opens a closed canvas again and selects it, at `at` among the tabs (an Undo's), else last. Its name gets a " (2)" when
-   * an open tab took it meanwhile. Null when it is no closed canvas of the project.
+   * an open tab took it meanwhile. One of a project not on screen opens there, last, and nothing on screen changes. Null
+   * when it is no closed canvas of a project read this run.
    */
   reopen: (id: string, at?: number) => Promise<Workspace | null>;
   /** Deletes a closed canvas for good. */
@@ -84,7 +103,8 @@ export interface WorkspacesState {
   setFolder: (id: string, folder: string | null) => Promise<void>;
   /**
    * The pantheon of the agents outside any group, chosen and saved on first
-   * use; it avoids `taken`, the pantheons of the workspace's groups.
+   * use; it avoids `taken`, the pantheons of the workspace's groups. One of a workspace not read this run is not saved:
+   * it may have its own already.
    */
   ensurePantheon: (id: string, taken?: readonly string[]) => Promise<string>;
 }
@@ -185,8 +205,33 @@ function freeName(name: string, workspaces: readonly Workspace[]): string {
   return free;
 }
 
+/** Workspace `id` among those of the project on screen and of every project held. */
+export function findWorkspace(state: Pick<WorkspacesState, "workspaces" | "held">, id: string | null | undefined): Workspace | undefined {
+  if (!id) return undefined;
+  const shown = state.workspaces.find((w) => w.id === id);
+  if (shown) return shown;
+  for (const project of Object.values(state.held)) {
+    const found = project.workspaces.find((w) => w.id === id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** `state`'s lists with workspace `id` changed by `change`, whichever project it is of. */
+function withChanged(state: WorkspacesState, id: string, change: (workspace: Workspace) => Workspace): Partial<WorkspacesState> {
+  const put = (list: readonly Workspace[]) => list.map((w) => (w.id === id ? change(w) : w));
+  if (state.workspaces.some((w) => w.id === id)) return { workspaces: put(state.workspaces) };
+  const of = Object.entries(state.held).find(([, project]) => project.workspaces.some((w) => w.id === id));
+  return of ? { held: { ...state.held, [of[0]]: { ...of[1], workspaces: put(of[1].workspaces) } } } : {};
+}
+
+const without = <T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+
 export function createWorkspacesStore() {
   const store = createStore<WorkspacesState>()((set, get) => {
+    /** The projects being read by `hold`, so that two askers read one once. */
+    const holding = new Map<string, Promise<void>>();
+
     const rememberActive = (id: string) => {
       const { projectId, workspaces } = get();
       if (!projectId) return;
@@ -232,16 +277,39 @@ export function createWorkspacesStore() {
       return single.id;
     };
 
+    /** `reopen`, for a closed canvas of project `projectId`, held. */
+    const reopenHeld = async (projectId: string, id: string): Promise<Workspace | null> => {
+      const back = withKind(await reopenWorkspace(id));
+      const project = get().held[projectId];
+      // Opened meanwhile: its own reading of the database has the canvas.
+      if (!project) return back;
+      const name = freeName(back.name, project.workspaces);
+      if (name !== back.name) await renameWorkspace(id, name);
+      const workspace = { ...back, name };
+      set((s) => {
+        const now = s.held[projectId];
+        return now ? { held: { ...s.held, [projectId]: { ...now, workspaces: [...now.workspaces.filter((w) => w.id !== id), workspace], closed: now.closed.filter((c) => c.id !== id) } } } : {};
+      });
+      return workspace;
+    };
+
     return {
       projectId: null,
       workspaces: [],
       activeId: null,
       closed: [],
+      held: {},
       lastCanvasId: null,
       status: "loading",
 
       load: async (projectId) => {
-        set({ projectId, workspaces: [], activeId: null, closed: [], lastCanvasId: null, status: "loading", error: undefined });
+        const left = get();
+        // The project left stays readable, without its outputs' tabs, which are the session's: its agents go on running.
+        const held =
+          left.projectId && left.projectId !== projectId && left.status === "ready"
+            ? { ...left.held, [left.projectId]: { workspaces: left.workspaces.filter((w) => !isOutput(w)), closed: left.closed, lastCanvasId: left.lastCanvasId } }
+            : left.held;
+        set({ held, projectId, workspaces: [], activeId: null, closed: [], lastCanvasId: null, status: "loading", error: undefined });
         try {
           const [listed, order, chosen, shut] = await Promise.all([listWorkspaces(projectId), readOrder(projectId), getSetting<string>(activeKey(projectId)), readClosed(projectId)]);
           let closed = shut;
@@ -255,10 +323,30 @@ export function createWorkspacesStore() {
           workspaces = inSavedOrder(workspaces, order);
           const saved = chosen ?? (await getSetting<string>(LEGACY_ACTIVE_KEY));
           const activeId = workspaces.some((w) => w.id === saved) ? saved! : workspaces[0].id;
-          if (get().projectId === projectId) set({ workspaces, activeId, closed, status: "ready" });
+          if (get().projectId === projectId) set({ workspaces, activeId, closed, status: "ready", held: without(get().held, projectId) });
         } catch (error) {
-          set({ status: "error", error: String(error) });
+          if (get().projectId === projectId) set({ status: "error", error: String(error) });
         }
+      },
+
+      hold: (projectId) => {
+        const { held, projectId: shown, status } = get();
+        if (held[projectId] || (shown === projectId && status === "ready")) return Promise.resolve();
+        const under = holding.get(projectId);
+        if (under) return under;
+        const reading = (async () => {
+          const [listed, order, chosen, closed] = await Promise.all([listWorkspaces(projectId), readOrder(projectId), getSetting<string>(activeKey(projectId)), readClosed(projectId)]);
+          // Shown meanwhile: the list on screen is the one that is kept up.
+          const now = get();
+          if (now.held[projectId] || (now.projectId === projectId && now.status === "ready")) return;
+          set({ held: { ...now.held, [projectId]: { workspaces: inSavedOrder(listed.map(withKind), order), closed, lastCanvasId: chosen } } });
+        })().finally(() => holding.delete(projectId));
+        holding.set(projectId, reading);
+        return reading;
+      },
+
+      letGo: (projectId) => {
+        if (get().held[projectId]) set({ held: without(get().held, projectId) });
       },
 
       create: async () => {
@@ -295,12 +383,14 @@ export function createWorkspacesStore() {
       rename: async (id, name) => {
         const trimmed = name.trim();
         // An output's tab reads its title, which is its agent's to change.
-        if (!trimmed || isOutput(get().workspaces.find((w) => w.id === id))) return;
+        const renamed = findWorkspace(get(), id);
+        if (!trimmed || isOutput(renamed)) return;
         // Two tabs of one project with the same name cannot be told apart. An output's is no name the project keeps.
-        const clash = get().workspaces.some((w) => w.id !== id && !isOutput(w) && w.name.toLowerCase() === trimmed.toLowerCase());
+        const beside = (renamed && get().held[renamed.projectId]?.workspaces) ?? get().workspaces;
+        const clash = beside.some((w) => w.id !== id && !isOutput(w) && w.name.toLowerCase() === trimmed.toLowerCase());
         if (clash) throw new Error(messages(storeMessages).duplicateName(trimmed));
         await renameWorkspace(id, trimmed);
-        set((s) => ({ workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, name: trimmed } : w)) }));
+        set((s) => withChanged(s, id, (w) => ({ ...w, name: trimmed })));
       },
 
       remove: async (id) => {
@@ -326,7 +416,9 @@ export function createWorkspacesStore() {
       },
 
       reopen: async (id, at) => {
-        const { projectId, closed } = get();
+        const { projectId, closed, held } = get();
+        const elsewhere = Object.keys(held).find((other) => held[other].closed.some((c) => c.id === id));
+        if (elsewhere) return reopenHeld(elsewhere, id);
         if (!projectId || !closed.some((c) => c.id === id)) return null;
         let workspace = withKind(await reopenWorkspace(id));
         if (get().projectId !== projectId) return null;
@@ -367,13 +459,13 @@ export function createWorkspacesStore() {
 
       setPantheon: async (id, pantheon) => {
         await setWorkspacePantheon(id, pantheon);
-        set((s) => ({ workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, pantheon } : w)) }));
+        set((s) => withChanged(s, id, (w) => ({ ...w, pantheon })));
       },
 
       setFolder: async (id, folder) => {
         const next = folder?.trim() || null;
-        const before = get().workspaces.find((w) => w.id === id)?.folder ?? null;
-        const put = (value: string | null) => set((s) => ({ workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, folder: value } : w)) }));
+        const before = findWorkspace(get(), id)?.folder ?? null;
+        const put = (value: string | null) => set((s) => withChanged(s, id, (w) => ({ ...w, folder: value })));
         put(next);
         try {
           await setWorkspaceFolder(id, next);
@@ -384,9 +476,10 @@ export function createWorkspacesStore() {
       },
 
       ensurePantheon: async (id, taken = []) => {
-        const workspace = get().workspaces.find((w) => w.id === id);
+        const workspace = findWorkspace(get(), id);
         if (workspace?.pantheon) return workspace.pantheon;
         const pantheon = nextPantheon(taken);
+        if (!workspace) return pantheon;
         await get().setPantheon(id, pantheon);
         return pantheon;
       },
@@ -401,15 +494,23 @@ export function createWorkspacesStore() {
 
 export const workspacesStore = createWorkspacesStore();
 
-/** After "Change folder": a workspace of the open project whose own folder lay inside the old one follows it, as Rust moved the saved ones. */
+/** After "Change folder": a workspace of the project whose own folder lay inside the old one follows it, as Rust moved the saved ones. */
 export function rebaseWorkspaceFolders(projectId: string, from: string, to: string) {
-  const { projectId: open, workspaces } = workspacesStore.getState();
-  if (open !== projectId) return;
-  const moved = workspaces.map((w) => {
-    const folder = w.folder && rebasePath(w.folder, from, to);
-    return folder ? { ...w, folder } : w;
-  });
-  if (moved.some((w, i) => w !== workspaces[i])) workspacesStore.setState({ workspaces: moved });
+  const { projectId: open, workspaces, held } = workspacesStore.getState();
+  const rebased = (list: readonly Workspace[]) =>
+    list.map((w) => {
+      const folder = w.folder && rebasePath(w.folder, from, to);
+      return folder ? { ...w, folder } : w;
+    });
+  const changed = (next: readonly Workspace[], before: readonly Workspace[]) => next.some((w, i) => w !== before[i]);
+  if (open === projectId) {
+    const moved = rebased(workspaces);
+    if (changed(moved, workspaces)) workspacesStore.setState({ workspaces: moved });
+  }
+  const other = held[projectId];
+  if (!other) return;
+  const moved = rebased(other.workspaces);
+  if (changed(moved, other.workspaces)) workspacesStore.setState({ held: { ...held, [projectId]: { ...other, workspaces: moved } } });
 }
 
 export function useWorkspaces<T>(selector: (state: WorkspacesState) => T): T {

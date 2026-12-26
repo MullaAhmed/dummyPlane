@@ -16,6 +16,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore, type Project } from "@/store/projects";
 import { terminalStatusStore, type TerminalStatus } from "@/store/terminalStatus";
+import { uiStore } from "@/store/ui";
 import { rememberWorkspaceProjects, workspaceProjectsStore } from "@/store/workspaceProjects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { agentsPanelStore, setAgentsPanel } from "./agentsPanelState";
@@ -570,6 +571,13 @@ it("lists the other projects with an active agent on its second tab, under the s
   await click(host.querySelector('[data-filter="done"]'));
   expect(sessionRows()).toEqual(["ida"]);
   await click(host.querySelector('[data-filter="all"]'));
+  // Its acts are at the end of its row: they are done from here, the project never opened.
+  const acts = [...host.querySelector('[data-session-row="eve"]')!.parentElement!.querySelectorAll<HTMLElement>("[data-row-actions] button")];
+  expect(acts.map((button) => button.getAttribute("aria-label"))).toContain("Close Eve");
+  await click(acts.at(-1)!);
+  await vi.waitFor(() => expect(uiStore.getState().closing?.agents ?? (nodesStore.getState().isClosed("eve") ? ["eve"] : [])).toEqual(["eve"]));
+  expect(goToPlane).not.toHaveBeenCalled();
+  uiStore.getState().setClosing(null);
   await click(host.querySelector('[data-session-row="eve"]'));
   expect(goToPlane).toHaveBeenCalledWith({ projectId: "p2", workspaceId: "w9", nodeId: "eve" }, "Eve");
   // Folded, and still folded after the other tab and back.

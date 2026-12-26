@@ -3,20 +3,20 @@ import { projectsOfNodes } from "@/ipc/db";
 import { nodesMessages } from "@/nodes/messages";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
+import { projectIdOf } from "@/store/places";
+import { screenProjectId } from "@/store/screen";
 import { hasPresets } from "@/agents/capabilities";
 import { presetApplies } from "./fingerprint";
 import { agentPresetsStore } from "./store";
 import type { AgentPreset } from "./types";
 
 /**
- * The project of a workspace: presets belong to the project (the repo), never to a folder, so that a mission's
- * worktree or a workspace started in another folder sees the same presets. Null for a workspace of no project open.
+ * The project of a workspace, on screen or not: presets belong to the project (the repo), never to a folder, so that a
+ * mission's worktree or a workspace started in another folder sees the same presets. With none named, the project on
+ * screen; null for a workspace nothing has said the project of.
  */
 export function projectOfWorkspace(workspaceId: string | null | undefined): string | null {
-  const { workspaces, projectId } = workspacesStore.getState();
-  if (!workspaceId) return projectId;
-  return workspaces.find((w) => w.id === workspaceId)?.projectId ?? null;
+  return workspaceId ? projectIdOf(workspaceId) : screenProjectId();
 }
 
 /** The project of a terminal: its workspace's, else as the database knows it (a project not on screen). */

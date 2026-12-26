@@ -4,8 +4,7 @@ import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { notesAgentList } from "@/notes/ipc";
 import { nodesStore } from "@/store/nodes";
-import { projectsStore } from "@/store/projects";
-import { workspacesStore } from "@/store/workspaces";
+import { projectIdOf, projectPathOf } from "@/store/places";
 import { missionFolder } from "./folder";
 import { missionOf } from "./store";
 
@@ -94,8 +93,7 @@ export async function newWorktreeLine(fleetId: string, workspaceId: string): Pro
 
 /** For a project with Rust, the one line of `warm_worktree`; "" for the others, or when it cannot be told. */
 async function rustLine(fleetId: string, workspaceId: string): Promise<string> {
-  const projectId = workspacesStore.getState().workspaces.find((w) => w.id === workspaceId)?.projectId;
-  const root = projectsStore.getState().projects.find((p) => p.id === projectId)?.path;
+  const root = projectPathOf(projectIdOf(workspaceId)) || undefined;
   const folder = missionOf(nodesStore.getState().nodes[fleetId])?.project || missionFolder(fleetId) || root;
   if (!folder) return "";
   const rust = await worktreeHasRust(folder).catch(() => false);
@@ -104,10 +102,10 @@ async function rustLine(fleetId: string, workspaceId: string): Promise<string> {
 
 async function dependenciesLine(fleetId: string, workspaceId: string): Promise<string> {
   const line = messages(agentMessages).lines;
-  const projectId = workspacesStore.getState().workspaces.find((w) => w.id === workspaceId)?.projectId;
+  const projectId = projectIdOf(workspaceId);
   if (!projectId) return "";
   // The probes read the project's folder: a mission that works in another one (its workspace's own folder, outside the project) is not described by it.
-  const root = projectsStore.getState().projects.find((p) => p.id === projectId)?.path;
+  const root = projectPathOf(projectId) || undefined;
   const folder = missionOf(nodesStore.getState().nodes[fleetId])?.project || missionFolder(fleetId);
   const from = root && folder ? pathFromRoot(root, folder) : "";
   if (from === undefined) return line.newWorktreeUnknown;

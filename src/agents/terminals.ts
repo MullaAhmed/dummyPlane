@@ -15,7 +15,7 @@ import { notesLeavingWith, remapCopiedNotes, withNotesLeft } from "@/nodes/note/
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
-import { workspacesStore } from "@/store/workspaces";
+import { workspaceOf } from "@/store/places";
 import { announceArrival, IN_VIEW, type Arrival } from "./arrivals";
 import { chatModeOf, nextChatModeOf } from "@/engine/chatMode";
 import { cloneTerminalPayload } from "./clone";
@@ -177,7 +177,7 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
   if (!api) return;
   const refused = new Set<string>();
   // A group copied whole takes a pantheon of its own: its agents are named from it.
-  const workspacePantheon = workspacesStore.getState().workspaces.find((w) => w.id === workspaceId)?.pantheon;
+  const workspacePantheon = workspaceOf(workspaceId)?.pantheon;
   const pantheons = pantheonsForCopiedGroups(api.getSceneElementsIncludingDeleted(), new Set(copies.map((copy) => copy.id)), workspacePantheon);
   for (const { id, sourceId } of copies) {
     const source = nodesStore.getState().nodes[sourceId];
@@ -335,10 +335,11 @@ export function removeNode(nodeId: string) {
 /**
  * "Close" of the header: a running agent asks for confirmation first, as does one being started again (its old process gone, its
  * new one on its way), and one whose sub-agents (spawn_agent) are still on the canvas: they may close with it. A finished
- * install closes without a question (`closingNeedsAsk`).
+ * install closes without a question (`closingNeedsAsk`). `remove`: how one that needs no question goes, off screen
+ * (`./closeAnywhere.ts`).
  */
-export function requestClose(nodeId: string) {
+export function requestClose(nodeId: string, remove: () => void = () => removeNode(nodeId)) {
   const closing = withSpawnedChildren({ agents: [nodeId], remove: [nodeId] });
   if (closingNeedsAsk(nodeId) || closing.children) uiStore.getState().setClosing(closing);
-  else removeNode(nodeId);
+  else remove();
 }

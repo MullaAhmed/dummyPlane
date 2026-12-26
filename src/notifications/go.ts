@@ -3,6 +3,7 @@ import { goToNode, nodeTarget } from "@/commands/goToRun";
 import { cancelArrival, requestArrival } from "@/commands/pendingArrival";
 import { messages } from "@/i18n";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
+import { screenProjectId, screenView, screenWorkspaces } from "@/store/screen";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { notificationsMessages } from "./messages";
@@ -27,8 +28,8 @@ export async function goToPlane(plane: Pick<Plane, "projectId" | "workspaceId" |
   if (!workspaceId) return;
   const t = messages(notificationsMessages);
 
-  const shown = projectsStore.getState().view === "project";
-  const open = workspacesStore.getState().projectId;
+  const shown = screenView() === "project";
+  const open = screenProjectId();
   // The node it is about. Its workspace's scene is read on the first visit, so a node of a tab not opened yet (or
   // after a restart) is not known here: it is reached once its canvas is on screen, quietly if it is closed since.
   const record = nodeId ? nodesStore.getState().nodes[nodeId] : undefined;
@@ -53,7 +54,7 @@ export async function goToPlane(plane: Pick<Plane, "projectId" | "workspaceId" |
     return;
   }
 
-  if (!workspacesStore.getState().workspaces.some((w) => w.id === workspaceId)) {
+  if (!screenWorkspaces().some((w) => w.id === workspaceId)) {
     // Its canvas was closed since: the click opens it again, on the node.
     const { reopenCanvas, reopenFailed } = await import("@/shell/workspaceActions");
     await reopenCanvas(workspaceId, nodeId ? { nodeId } : {}).catch(reopenFailed);

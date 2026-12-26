@@ -5,7 +5,7 @@ import { groupAt } from "@/canvas/groups";
 import type { AgentId, OllamaLaunch, ShellKind } from "@/ipc/pty";
 import { newTerminalPayload } from "@/nodes/terminal/launch";
 import { workspaceFolder } from "@/store/workspaceFolder";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { agentsStore } from "./agentsStore";
 import { noteLaunched } from "./defaultAgent";
 import { watchFirstQuestion } from "./firstQuestion";
@@ -49,7 +49,7 @@ export function defaultLaunchOptions(workspaceId?: string | null): LaunchOptions
  * the person gave it up.
  */
 export async function launchAgent(agent: AgentId, options: LaunchOptions, center: Point, presetId?: string): Promise<string | null> {
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   if (!workspaceId || !(await personMayStart(workspaceId, [agent], options.cwd))) return null;
   const group = groupAt(canvasStore.getState().frames, center);
   // An install (a one-shot command) is a task, not an agent: it is named for what it does and takes no pantheon name,

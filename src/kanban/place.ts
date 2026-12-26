@@ -12,7 +12,7 @@ import type { Point } from "@/agents/terminals";
 import { rerouteWires } from "@/agents/wires";
 import { messages } from "@/i18n";
 import { nodesStore } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { emptyBoard } from "./board";
 import { kanbanMessages } from "./messages";
 
@@ -31,7 +31,7 @@ export async function addKanban(workspaceId: string, center: Point) {
 
 /** "Kanban": at `at`, else at the center of the view. */
 export function placeKanban(at?: Point) {
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   if (!workspaceId) return;
   void addKanban(workspaceId, at ?? viewportCenter(canvasStore.getState().view)).catch((error: unknown) =>
     toastError(messages(kanbanMessages).placeFailed, { error }),

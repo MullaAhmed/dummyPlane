@@ -9,6 +9,8 @@ import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import type { ClosedCanvas } from "@/store/closedCanvases";
 import { notSaved } from "@/store/keepSaving";
+import { everyClosedCanvas, projectOfClosed } from "@/store/places";
+import { screenProjectId } from "@/store/screen";
 import { nodesStore } from "@/store/nodes";
 import { canRemove, isCanvas, workspacesStore, type Workspace } from "@/store/workspaces";
 import { shellMessages } from "./messages";
@@ -101,8 +103,10 @@ export function reopenCanvas(id: string, where: { at?: number; nodeId?: string }
 }
 
 async function reopen(id: string, { at, nodeId }: { at?: number; nodeId?: string }): Promise<boolean> {
-  const canvas = store().closed.find((c) => c.id === id);
+  const canvas = everyClosedCanvas().find((c) => c.id === id);
   if (!canvas) return false;
+  // Of a project not on screen: it opens there, and the view stays where it is.
+  const here = projectOfClosed(id) === screenProjectId();
   const [, { pauseMission }, { forgetEvents }] = await parts();
   // Before its nodes are read: the first sign of life of a Fleet or a Manager would take its mission up again.
   for (const agent of canvas.agents) if (agent.mission) pauseMission(agent.id);
@@ -110,7 +114,7 @@ async function reopen(id: string, { at, nodeId }: { at?: number; nodeId?: string
   // Whatever wrote to it since it closed is older than its rows.
   if (cachedElements(id)) forgetScene(id);
   nodesStore.getState().forgetWorkspace(id);
-  if (nodeId) requestArrival(nodeTarget(id, nodeId, "", true));
+  if (nodeId && here) requestArrival(nodeTarget(id, nodeId, "", true));
   const opened = (await store().reopen(id, at)) !== null;
   if (opened) toast.dismiss(closedToast(id));
   return opened;

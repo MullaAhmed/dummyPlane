@@ -4,7 +4,8 @@ import { personActivities, useActivities } from "@/store/agentActivity";
 import type { FleetDecisionKind } from "@/store/fleetDecisions";
 import { useNodes, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { useWorkspaces, workspacesStore } from "@/store/workspaces";
+import { screenWorkspaces } from "@/store/screen";
+import { useWorkspaces } from "@/store/workspaces";
 import { canvasAgentsStore, knownNode, knownNodes, withUnreadAgents } from "./canvasAgents";
 import { AGENTS } from "./catalog";
 
@@ -70,7 +71,7 @@ export function anyAgent(nodeId: string): OpenAgent | undefined {
 /** The terminal or fleet `nodeId` if it is in the open project, waiting or not. */
 export function openAgent(nodeId: string): OpenAgent | undefined {
   const agent = anyAgent(nodeId);
-  return agent && workspacesStore.getState().workspaces.some((w) => w.id === agent.workspaceId) ? agent : undefined;
+  return agent && screenWorkspaces().some((w) => w.id === agent.workspaceId) ? agent : undefined;
 }
 
 /** The agents waiting in every project, at this moment: what speaks to the person outside the window's own project. */
@@ -87,7 +88,7 @@ export function everyWaitingAgent(): WaitingAgent[] {
 /** The agents waiting in the open project, at this moment, the Fleets that wait on a decision included (`personActivities`). */
 export function currentWaitingAgents(): WaitingAgent[] {
   return waitingAgents(
-    workspacesStore.getState().workspaces.map((w) => w.id),
+    screenWorkspaces().map((w) => w.id),
     knownNodes(),
     terminalStatusStore.getState().statuses,
     personActivities(),

@@ -28,7 +28,7 @@ import { watchLaunched } from "./firstQuestion";
 import { isAlive, statusOf } from "@/store/terminalStatus";
 import { toastError } from "@/lib/errorToast";
 import { uiStore } from "@/store/ui";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { announceArrival, arriveLaunched, IN_VIEW, type Arrival } from "./arrivals";
 import { readableTargets } from "./groupView";
 import { anchorsOf, withKeptOut, withKeptOutMarked, withoutKeptOut } from "./attachments";
@@ -103,7 +103,7 @@ export async function launchGroup(
   arrival: Arrival = IN_VIEW,
 ): Promise<{ frameId: string; nodeIds: string[] } | null> {
   const { api, view } = canvasStore.getState();
-  const workspaceId = staffing?.workspaceId ?? workspacesStore.getState().activeId;
+  const workspaceId = staffing?.workspaceId ?? screenTabId();
   const first = workspaceId ? sceneAccess(workspaceId) : null;
   if (!first || !workspaceId || plan.agents.length === 0) return null;
   // A mission's agents (`staffing`) never stop to ask.
@@ -198,7 +198,7 @@ export async function launchGroup(
  * for it: it takes the keyboard.
  */
 export async function addAgentToGroup(groupId: string, agent: AgentId, at?: Point) {
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   const group = canvasStore.getState().frames.find((f) => f.id === groupId);
   if (!workspaceId || !group || !isGroup(group) || !(await personMayStart(workspaceId, [agent]))) return;
   const name = await nameForNewAgent(workspaceId, group.group.pantheon);

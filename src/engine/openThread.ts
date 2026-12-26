@@ -2,8 +2,11 @@ import { loadScene } from "@/canvas/sceneCache";
 import type { Point } from "@/agents/terminals";
 import { nodesStore } from "@/store/nodes";
 import { closedHolding } from "@/store/closedCanvases";
-import { isCanvas, workspacesStore } from "@/store/workspaces";
+import { everyClosedCanvas } from "@/store/places";
+import { screenWorkspaces } from "@/store/screen";
+import { isCanvas } from "@/store/workspaces";
 import { messages } from "@/i18n";
+import { readCardsOf } from "./cardsAnywhere";
 import { engineMessages } from "./messages";
 import { placeChatOf } from "./placeChat";
 import { heldImport } from "./imports";
@@ -18,12 +21,12 @@ export interface ChatCard {
 }
 
 /**
- * The card of the chat `threadId` on any canvas of the open project, those not opened yet included; none once it was
- * closed. Throws when a canvas cannot be read: a second card must not be placed on a guess.
+ * The card of the chat `threadId` on any canvas of any project, those not opened yet included; none once it was
+ * closed. Throws when a canvas or a project cannot be read: a second card must not be placed on a guess.
  */
 export async function cardOfThread(threadId: string): Promise<ChatCard | null> {
-  const canvases = workspacesStore.getState().workspaces.filter(isCanvas);
-  await Promise.all(canvases.map((workspace) => loadScene(workspace.id)));
+  const canvases = screenWorkspaces().filter(isCanvas);
+  await Promise.all([...canvases.map((workspace) => loadScene(workspace.id)), readCardsOf([threadId])]);
   const { nodes, isClosed } = nodesStore.getState();
   // A chat in terminal view too: its thread is its card's, never a second one's.
   const found = Object.entries(nodes).find(([id, node]) => node.kind === "terminal" && threadOfPayload(node.payload) === threadId && !isClosed(id));
@@ -31,7 +34,7 @@ export async function cardOfThread(threadId: string): Promise<ChatCard | null> {
 }
 
 /** The closed canvas that holds the card of chat `threadId`, and the card: a chat has one card, whether its canvas is open or not. */
-export const closedCardOf = (threadId: string) => closedHolding(workspacesStore.getState().closed, (agent) => agent.threadId === threadId);
+export const closedCardOf = (threadId: string) => closedHolding(everyClosedCanvas(), (agent) => agent.threadId === threadId);
 
 /** The person asked for an agent of a closed canvas: the canvas opens again, on its card. Throws when it does not open: no second card is made instead. */
 export async function reopenOn(workspaceId: string, nodeId: string): Promise<ChatCard> {

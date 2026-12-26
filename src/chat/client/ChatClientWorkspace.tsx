@@ -10,6 +10,7 @@ import { splitStore, useSplitDragging } from "@/lib/split";
 import { useLaneOccupied, useWindowWidth } from "@/shell/lane";
 import { FLOAT_INSET, LANE_TOP, workArea } from "@/shell/layout";
 import { loadScene } from "@/canvas/sceneCache";
+import { readEveryProject } from "@/engine/cardsAnywhere";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
 import { Busy } from "../Busy";
@@ -118,6 +119,8 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const side = useSide(useWindowWidth() - place.right - FLOAT_INSET, PAGE_LEAST);
   useEffect(() => void openChatClient(), []);
   // The client lists the cards of every canvas of the project, as the own list does: those not opened yet are read too.
+  // Of the other projects, their agents' rows alone.
+  useEffect(() => void readEveryProject().catch((error: unknown) => console.warn("a project could not be read", error)), []);
   const workspaces = useWorkspaces((s) => s.workspaces);
   useEffect(() => {
     for (const workspace of workspaces.filter(isCanvas)) loadScene(workspace.id).catch((error: unknown) => console.warn("a canvas could not be read", error));

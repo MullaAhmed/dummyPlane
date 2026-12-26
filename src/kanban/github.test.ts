@@ -4,6 +4,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { KanbanPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
+import { rememberWorkspaceProjects } from "@/store/workspaceProjects";
 import { createIssueForCard, linkBoard, moveCardWithGithub, parseProject, syncBoard } from "./github";
 import { errorToasts } from "@/lib/errorToast.testkit";
 
@@ -62,6 +63,7 @@ beforeEach(async () => {
   toast.error.mockClear();
   toast.warning.mockClear();
   mockGithub({});
+  rememberWorkspaceProjects([["w1", "p"]]);
   projectsStore.setState({ projects: [{ id: "p", name: "r", path: "C:/r", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }], activeId: "p" });
   await nodesStore.getState().create("b", {
     workspaceId: "w1",
@@ -146,8 +148,15 @@ describe("syncBoard", () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
+  it("runs in the folder of the board's own project, while another one is on screen", async () => {
+    projectsStore.setState((s) => ({ projects: [...s.projects, { ...s.projects[0], id: "shown", path: "C:/shown" }], activeId: "shown" }));
+    mockGithub({ github_list_issues: () => [], github_list_project_items: () => [], github_project_statuses: () => [] });
+    expect(await syncBoard("b")).toBe(true);
+    expect(calls.map(([, args]) => (args as { path: string }).path)).toEqual(["C:/r", "C:/r", "C:/r"]);
+  });
+
   it("says it needs an open project, where gh runs, rather than doing nothing", async () => {
-    projectsStore.setState({ activeId: null });
+    projectsStore.setState({ projects: [] });
     expect(await syncBoard("b")).toBe(false);
     expect(calls).toEqual([]);
     expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "No project is open", description: "Open one to use GitHub" }]);
@@ -268,7 +277,7 @@ describe("moveCardWithGithub", () => {
 
   it("follows on GitHub from a mission's folder, the user being on the home screen", async () => {
     mockGithub({ github_list_project_items: () => [], github_project_statuses: () => [] });
-    projectsStore.setState({ activeId: null });
+    projectsStore.setState({ projects: [] });
     await moveCardWithGithub("b", "k1", "done", undefined, "C:/mission");
     expect(calls).toContainEqual(["github_set_issue_state", { path: "C:/mission", repo: "o/r", number: 1, state: "closed" }]);
   });
@@ -334,7 +343,7 @@ describe("moveCardWithGithub", () => {
   });
 
   it("says no project is open when a linked card's issue cannot follow, the card moving all the same", async () => {
-    projectsStore.setState({ activeId: null });
+    projectsStore.setState({ projects: [] });
     await moveCardWithGithub("b", "k1", "done");
     expect(calls).toEqual([]);
     expect(board().columns.find((c) => c.id === "done")!.cardIds).toEqual(["k1"]);
@@ -362,7 +371,7 @@ describe("createIssueForCard", () => {
   });
 
   it("says it needs an open project, where gh runs, rather than doing nothing", async () => {
-    projectsStore.setState({ activeId: null });
+    projectsStore.setState({ projects: [] });
     expect(await createIssueForCard("b", "k2")).toBe(false);
     expect(calls).toEqual([]);
     expect(board().cards.k2.github).toBeUndefined();

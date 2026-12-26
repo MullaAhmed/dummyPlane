@@ -1,6 +1,7 @@
 import { messages } from "@/i18n";
 import type { OutputPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
+import { screenTabId, screenWorkspaces } from "@/store/screen";
 import { workspacesStore } from "@/store/workspaces";
 import { outputMessages } from "./messages";
 
@@ -26,13 +27,14 @@ export function installOutputTabs(): () => void {
   const close = (tabId: string) => void workspacesStore.getState().remove(tabId);
   const stops = [
     nodesStore.subscribe((now, before) => {
-      for (const { output } of workspacesStore.getState().workspaces) {
+      for (const { output } of screenWorkspaces()) {
         const record = output && now.nodes[output.nodeId];
         if (record?.kind === "output" && record !== before.nodes[output!.nodeId]) workspacesStore.getState().titleOutput(output!.nodeId, titleOf(record.payload));
       }
     }),
     nodesStore.getState().onClose((id) => {
-      const { workspaces, activeId } = workspacesStore.getState();
+      const workspaces = screenWorkspaces();
+      const activeId = screenTabId();
       const tab = workspaces.find((w) => w.output?.nodeId === id);
       if (tab && tab.id !== activeId) close(tab.id);
     }),

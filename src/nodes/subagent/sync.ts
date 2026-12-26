@@ -4,7 +4,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { nodesStore } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
+import { everyWorkspace } from "@/store/places";
 import { onSubagent, onSubagentOutput, onSubagentSessionEnded, subagentSnapshot } from "./ipc";
 import { placeSubagent } from "./placement";
 import { laneCovers } from "@/agents/laneCover";
@@ -66,7 +66,7 @@ export function removeSubagentNodes(nodeId: string) {
   const ids = new Set(gone.flatMap((entry) => (entry.elementId ? [entry.elementId] : [])));
   if (ids.size === 0) return;
   const workspaceId = nodesStore.getState().nodes[nodeId]?.workspaceId;
-  const workspaces = workspaceId ? [workspaceId] : workspacesStore.getState().workspaces.map((w) => w.id);
+  const workspaces = workspaceId ? [workspaceId] : everyWorkspace().map((w) => w.id);
   for (const id of workspaces) {
     const elements = sceneAccess(id)?.elements();
     if (!elements?.some((e) => ids.has(e.id) && !e.isDeleted)) continue;

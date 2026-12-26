@@ -12,7 +12,8 @@ import { claudeSessionInfo, claudeSessionLive, claudeSessionsList, type ClaudeSe
 import type { ChatMode } from "@/nodes/types";
 import { closedHolding } from "@/store/closedCanvases";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
+import { everyClosedCanvas } from "@/store/places";
+import { readTerminalOf } from "./cardsAnywhere";
 import { stricter } from "./chatMode";
 import { messageOf, type EngineConnection } from "./connection";
 import { firstShell, sameFolder } from "./engine";
@@ -81,7 +82,7 @@ const terminalOfSession = (sessionId: string) =>
   })?.[0];
 
 /** The agent of a closed canvas whose terminal holds session `sessionId`. */
-const closedTerminalOf = (sessionId: string) => closedHolding(workspacesStore.getState().closed, (agent) => agent.sessionId === sessionId);
+const closedTerminalOf = (sessionId: string) => closedHolding(everyClosedCanvas(), (agent) => agent.sessionId === sessionId);
 type Held = NonNullable<ReturnType<typeof closedCardOf>>;
 const closedCard = ({ canvas, agent }: Held) => ({ nodeId: agent.id, name: agent.name, closed: canvas.name });
 
@@ -250,6 +251,8 @@ async function openSession(sessionId: string, at: OpenAt, home = false): Promise
   if (own) return openChatThread(own, at);
   // Another engine's own (the person's T3 Code's) is carried over only when they asked for that thread's.
   if (session.engine && !home) return { ok: false, why: why.chatsOwn };
+  // A terminal of any project that holds it writes it: never two on one session.
+  await readTerminalOf(sessionId);
   const terminal = terminalOfSession(sessionId);
   if (terminal) return { ok: false, why: why.inTerminal(nameOf(terminal)), card: terminal };
   const shut = closedTerminalOf(sessionId);

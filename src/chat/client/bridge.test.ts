@@ -4,6 +4,8 @@ import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { markHanded, markSentFiles } from "@/engine/together/handed";
 import { agentsMessage, connectClient, handedMessage, nodeOnPage, pageThreadStore, wordsMessage } from "./bridge";
+import { canvasAgentsStore } from "@/agents/canvasAgents";
+import { shownChat } from "../chatViewStore";
 import { keptSidebarHidden } from "./layout";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
@@ -54,6 +56,24 @@ describe("what the client lists", () => {
     expect(agentsMessage().listed.sort()).toEqual(["boss", "quill"]);
     nodesStore.getState().close("b");
     expect(agentsMessage().listed).toEqual(["boss"]);
+  });
+
+  it("is every project's: one left, and one of whose canvases only the agents' rows were read", () => {
+    const chat = (threadId: string, workspaceId: string) => ({ workspaceId, kind: "terminal", payload: { title: "", name: threadId, agent: "claude", cwd: "C:/web", shell: "default", command: "", engine: { threadId, model: "m", launched: true } } }) as NodeRecord;
+    const canvas = (id: string, projectId: string) => ({ id, projectId, kind: "canvas", name: id }) as unknown as Workspace;
+    workspacesStore.setState({ projectId: "p", activeId: "w", workspaces: [canvas("w", "p")], held: { q: { workspaces: [canvas("left", "q"), canvas("unread", "q")], closed: [], lastCanvasId: null } } });
+    nodesStore.setState({ nodes: { a: chat("boss", "w"), other: chat("quill", "left") } });
+    canvasAgentsStore.setState({ byProject: { q: { c: chat("raven", "unread") } } });
+    expect(agentsMessage().listed.sort()).toEqual(["boss", "quill", "raven"]);
+    canvasAgentsStore.setState({ byProject: {} });
+    workspacesStore.setState({ held: {} });
+  });
+
+  it("follows the page to a chat of another project, until the window shows another one", () => {
+    const record = { workspaceId: "left", kind: "terminal", payload: { engine: { threadId: "quill", model: "m" } } } as unknown as NodeRecord;
+    const known = { nodes: { b: record }, isClosed: () => false, workspaces: [{ id: "w" }], activeId: "w" };
+    expect(shownChat("b", { ...known, askedHere: true })).toBe("b");
+    expect(shownChat("b", { ...known, askedHere: false })).toBeNull();
   });
 });
 

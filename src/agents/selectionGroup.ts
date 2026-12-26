@@ -8,7 +8,7 @@ import { NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
 import { cameraMotion, type CameraInput } from "@/canvas/viewActions";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { boxOf, containerOf } from "./arrangeDrawings";
 import { anchorsOf, isGroupItem, strandedItems, withoutKeptOut } from "./attachments";
 import { boundsOf, frameAround, overlap } from "./groupLayout";
@@ -407,7 +407,7 @@ function freeGroupName(live: readonly ExcalidrawElement[], label: string): strin
  */
 export function groupSelection(ids: readonly string[], input: CameraInput): string | null {
   const { api } = canvasStore.getState();
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   if (!api || !workspaceId) return null;
   const elements = api.getSceneElementsIncludingDeleted();
   const grouping = groupingOf(elements, ids);

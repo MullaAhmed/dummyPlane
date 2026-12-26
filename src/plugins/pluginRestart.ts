@@ -6,7 +6,7 @@ import { mayRestart } from "@/nodes/terminal/restartByHand";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { isRestarting, isRunning, terminalStatusStore } from "@/store/terminalStatus";
-import { workspacesStore } from "@/store/workspaces";
+import { screenWorkspaces } from "@/store/screen";
 import type { PluginCli, Where } from "./ipc";
 
 /*
@@ -35,7 +35,7 @@ function forgetStopped() {
  */
 export function notePluginChange({ cli, configDir }: Where, here: boolean) {
   const { activities } = agentActivityStore.getState();
-  const open = new Set(workspacesStore.getState().workspaces.map((workspace) => workspace.id));
+  const open = new Set(screenWorkspaces().map((workspace) => workspace.id));
   const running = Object.entries(nodesStore.getState().nodes).filter(([id, node]) => {
     const session = sessionOf(node);
     if (session?.agent !== cli || !isRunning(id) || activities[id]?.left) return false;

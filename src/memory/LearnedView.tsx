@@ -439,8 +439,8 @@ export function LearnedView({ projectId }: { projectId: string }) {
   }, [projectId]);
 
   const changed = useCallback(() => {
-    memoryChanged();
-  }, []);
+    memoryChanged(projectId);
+  }, [projectId]);
 
   const facts = useMemo(() => list?.facts ?? [], [list]);
   // From the list as the backend sorts it, never from what the search or the order show.

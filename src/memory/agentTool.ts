@@ -138,10 +138,10 @@ const actorOf = (callerId: string) => nodeNameOf(nodesStore.getState().nodes[cal
 const fieldsOf = (fact: Fact): FactFields => ({ by: fact.by, at: fact.at, about: fact.about, text: fact.text });
 
 /** An Undo never throws: what the disk refused is why it did not happen. */
-async function undone(work: () => Promise<UndoOutcome>): Promise<UndoOutcome> {
+async function undone(projectId: string, work: () => Promise<UndoOutcome>): Promise<UndoOutcome> {
   try {
     const outcome = await work();
-    if (outcome.done) memoryChanged();
+    if (outcome.done) memoryChanged(projectId);
     return outcome;
   } catch (error) {
     return { done: false, why: errorText(error) };
@@ -151,7 +151,7 @@ async function undone(work: () => Promise<UndoOutcome>): Promise<UndoOutcome> {
 /** The Undo of a save: a new fact is deleted, a replaced one gets its old text back, while the disk still holds what the agent wrote. */
 function undoSaved(projectId: string, name: string, written: string, before: Fact | undefined): Promise<UndoOutcome> {
   const u = w().undo;
-  return undone(async () => {
+  return undone(projectId, async () => {
     if (!before) {
       const removed = await memoryRemoveFact(projectId, name, written);
       if (removed.status === "removed") return { done: true };
@@ -165,7 +165,7 @@ function undoSaved(projectId: string, name: string, written: string, before: Fac
 
 /** The Undo of a delete: the fact is written back as it was, if no fact of that name exists since. */
 function undoForgotten(projectId: string, fact: Fact): Promise<UndoOutcome> {
-  return undone(async () => {
+  return undone(projectId, async () => {
     const saved = await memoryWriteFact(projectId, fact.name, fieldsOf(fact), null);
     return saved.status === "saved" ? { done: true } : { done: false, why: w().undo.backSince };
   });
@@ -208,7 +208,7 @@ async function remember(callerId: string, args: Record<string, unknown>): Promis
       }
       const { projectId } = memory;
       const { version } = written;
-      memoryChanged();
+      memoryChanged(projectId);
       agentChanged({
         agentId: callerId,
         workspaceId: reach.workspaceId,
@@ -237,7 +237,7 @@ async function forget(callerId: string, args: Record<string, unknown>): Promise<
     const removed = await memoryRemoveFact(memory.projectId, fact.name, fact.version);
     if (removed.status === "conflict") return refused(removed.disk === null ? m.notFound(fact.name) : m.changedMeanwhile(fact.name, "deleted"));
     const { projectId } = memory;
-    memoryChanged();
+    memoryChanged(projectId);
     agentChanged({
       agentId: callerId,
       workspaceId: reach.workspaceId,

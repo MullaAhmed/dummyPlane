@@ -8,7 +8,7 @@ import { agentStateIn, type AgentState as PillState } from "@/agents/agentState"
 import { agentActivityStore } from "@/store/agentActivity";
 import { isManagerNode, nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import { isRunning, terminalStatusStore } from "@/store/terminalStatus";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { budgetOf, budgetShownAsTarget, NEW_MISSION, spentMin, type Member, type Mission, type ReportStatus } from "./mission";
 
 /** A fleet's mission — a fresh one until it has its own; undefined for any other node. */
@@ -156,12 +156,12 @@ export function unsentMemberOf(nodeId: string): { fleetId: string; member: Membe
 /** Whether the fleet's workspace is on screen. The home screen leaves it active, with no canvas mounted. */
 export function fleetShown(fleetId: string): boolean {
   const record = nodesStore.getState().nodes[fleetId];
-  return record !== undefined && record.workspaceId === workspacesStore.getState().activeId && canvasStore.getState().api !== null;
+  return record !== undefined && record.workspaceId === screenTabId() && canvasStore.getState().api !== null;
 }
 
 /** A workspace's wires and groups: live on screen, from its stored scene otherwise. */
 export function workspaceCanvas(workspaceId: string | undefined): Pick<ReturnType<typeof canvasStore.getState>, "frames" | "links"> {
-  const shown = workspaceId === workspacesStore.getState().activeId && canvasStore.getState().api !== null;
+  const shown = workspaceId === screenTabId() && canvasStore.getState().api !== null;
   if (workspaceId === undefined || shown) return canvasStore.getState();
   const elements = cachedElements(workspaceId) ?? [];
   return { frames: framesFromScene(elements), links: fleetLinks(elements) };

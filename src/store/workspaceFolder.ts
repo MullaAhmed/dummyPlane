@@ -1,8 +1,6 @@
 import { projectsStore, useProjects } from "./projects";
-import { isCanvas, useWorkspaces, workspacesStore, type Workspace } from "./workspaces";
-
-/** The path of a project; empty when it is unknown. */
-const projectPath = (projectId: string | null | undefined) => projectsStore.getState().projects.find((p) => p.id === projectId)?.path ?? "";
+import { projectIdOf, projectPathOf, workspaceOf } from "./places";
+import { findWorkspace, isCanvas, useWorkspaces, workspacesStore, type Workspace } from "./workspaces";
 
 /** The folder a workspace picked for itself; null for the project's own. The code workspace stays on the project. */
 export const ownFolder = (workspace: Workspace | undefined): string | null => (isCanvas(workspace) ? workspace.folder || null : null);
@@ -10,22 +8,24 @@ export const ownFolder = (workspace: Workspace | undefined): string | null => (i
 /**
  * The folder everything started in a workspace uses: terminals, Fleet sessions, installs, sign-in,
  * the git chip and the missions' repository. The active workspace, unless one is named; the active
- * project's folder while there is none. A null folder follows a moved project.
+ * project's folder while there is none. A null folder follows a moved project. One named may be of any project: it is
+ * never answered with the folder of the project on screen, and is empty when nothing says its project.
  */
 export function workspaceFolder(workspaceId?: string | null): string {
+  if (workspaceId) return ownFolder(workspaceOf(workspaceId)) ?? projectPathOf(projectIdOf(workspaceId));
   const { workspaces, activeId } = workspacesStore.getState();
-  const workspace = workspaces.find((w) => w.id === (workspaceId ?? activeId));
-  return ownFolder(workspace) ?? projectPath(workspace?.projectId ?? projectsStore.getState().activeId);
+  const active = workspaces.find((w) => w.id === activeId);
+  return ownFolder(active) ?? projectPathOf(active?.projectId ?? projectsStore.getState().activeId);
 }
 
-/** Like `workspaceFolder`, but null for a workspace that is not among the open project's. */
+/** Like `workspaceFolder`, but null for a workspace of a project not read this run. */
 export function knownWorkspaceFolder(workspaceId: string): string | null {
-  return workspacesStore.getState().workspaces.some((w) => w.id === workspaceId) ? workspaceFolder(workspaceId) : null;
+  return workspaceOf(workspaceId) ? workspaceFolder(workspaceId) : null;
 }
 
 /** `knownWorkspaceFolder`, kept up to date. */
 export function useKnownWorkspaceFolder(workspaceId: string | undefined): string | null {
-  const workspace = useWorkspaces((s) => s.workspaces.find((w) => w.id === workspaceId));
+  const workspace = useWorkspaces((s) => findWorkspace(s, workspaceId));
   const projectFolder = useProjects((s) => s.projects.find((p) => p.id === workspace?.projectId)?.path ?? "");
   return workspace ? (ownFolder(workspace) ?? projectFolder) : null;
 }

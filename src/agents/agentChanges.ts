@@ -7,8 +7,7 @@ import { TOAST_MS } from "@/components/ui/sonner";
 import { openNotifications } from "@/notifications/panelStore";
 import { MAX_CHANGES, planeOf } from "@/notifications/store";
 import { mostlyOutOfSight, panToNode } from "@/canvas/arrive";
-import { projectsStore } from "@/store/projects";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId, screenView } from "@/store/screen";
 import { changeDid, type ChangeLine } from "./changeLine";
 import { crowdMark, toastNews } from "./newsToast";
 
@@ -127,7 +126,7 @@ export async function undoChanges(keys: readonly string[]): Promise<void> {
 
 /** The name of the workspace a change is in when it is not the one on screen, else null (a toast there needs no place). */
 function offScreenWorkspace(workspaceId: string): string | null {
-  const onScreen = projectsStore.getState().view === "project" && workspacesStore.getState().activeId === workspaceId;
+  const onScreen = screenView() === "project" && screenTabId() === workspaceId;
   return onScreen ? null : planeOf({ workspaceId }).workspaceName;
 }
 
@@ -221,7 +220,7 @@ function tellMany({ id, told }: Telling) {
     description: distinct(newest.map(({ change }) => (agents.length === 1 ? change.text.what : change.text.who))).join(", "),
     // The panel stands in the project view's rail: on the home screen there is none to open.
     ...buttons(
-      projectsStore.getState().view === "project" ? { label: t.seeAll, onClick: () => (left(id), openNotifications("changes")) } : undefined,
+      screenView() === "project" ? { label: t.seeAll, onClick: () => (left(id), openNotifications("changes")) } : undefined,
       undoable ? { label: t.undoAll, onClick: () => (left(id), void undoChanges(told.map(({ key }) => key))) } : undefined,
     ),
     onAutoClose: () => left(id),

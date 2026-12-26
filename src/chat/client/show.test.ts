@@ -4,7 +4,7 @@ const openConversation = vi.fn();
 const chatOfThread = vi.fn();
 vi.mock("@/engine/conversations", () => ({ openConversation: (...args: unknown[]) => openConversation(...args) }));
 vi.mock("@/engine/continueAsChat", () => ({ chatOfThread: (id: string) => chatOfThread(id) }));
-vi.mock("@/store/workspaces", () => ({ workspacesStore: { getState: () => ({ activeId: "w1" }) } }));
+vi.mock("@/store/screen", () => ({ screenTabId: () => "w1" }));
 vi.mock("@/canvas/canvasStore", () => ({ canvasStore: { getState: () => ({ view: {} }) } }));
 vi.mock("@/agents/placement", () => ({ viewportCenter: () => ({ x: 0, y: 0 }) }));
 vi.mock("@/shell/lane", () => ({ currentWorkArea: () => ({}) }));

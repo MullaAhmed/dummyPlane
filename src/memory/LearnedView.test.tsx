@@ -430,7 +430,7 @@ describe("what agents learned", () => {
   it("shows a fact an agent just saved: the list reads again when the memory changes", async () => {
     await mount();
     disk["new-one"] = { by: "Thor", at: ago(0), about: "tests", text: "Saved while the tab was open." };
-    await act(async () => memoryChanged());
+    await act(async () => memoryChanged("p1"));
     await settle();
     expect(row("new-one").textContent).toContain("Saved while the tab was open.");
   });

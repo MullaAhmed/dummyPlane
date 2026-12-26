@@ -2,7 +2,7 @@ import { toastError } from "@/lib/errorToast";
 import { canvasStore } from "@/canvas/canvasStore";
 import { messages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
-import { workspacesStore } from "@/store/workspaces";
+import { screenTabId } from "@/store/screen";
 import { loadedAgents } from "./agentsStore";
 import { arriveLaunched } from "./arrivals";
 import { defaultAgent } from "./catalog";
@@ -51,7 +51,7 @@ export async function newTerminalInFolder(at?: Point) {
 
 /** "Fleet": at `at`, else at the center of the view, like a launch. `fleetTypeId`: the fleet type picked, none for Generic. */
 export function placeFleet(at?: Point, fleetTypeId?: string) {
-  const workspaceId = workspacesStore.getState().activeId;
+  const workspaceId = screenTabId();
   if (!workspaceId) return;
   void addFleet(workspaceId, at ?? viewportCenter(canvasStore.getState().view, currentWorkArea()), fleetTypeId).catch(reportLaunchError);
 }
@@ -61,7 +61,7 @@ export function placeFleet(at?: Point, fleetTypeId?: string) {
  * profile, where the user logs in. False when there is no canvas to place it on: no project, or the code workspace.
  */
 export async function launchLogin(accountId: string): Promise<boolean> {
-  if (!workspacesStore.getState().activeId) return false;
+  if (!screenTabId()) return false;
   const center = viewportCenter(canvasStore.getState().view, currentWorkArea());
   // A sign-in is typed into Claude's own screen: a terminal, never a chat.
   return (await launchAgent("claude", { ...defaultLaunchOptions(), accountId, asTerminal: true }, center)) !== null;

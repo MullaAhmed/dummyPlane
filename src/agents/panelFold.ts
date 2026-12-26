@@ -3,6 +3,7 @@ import { chatViewStore } from "@/chat/chatViewStore";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { reviewStore } from "@/review/reviewStore";
 import { settingsOpen, settingsPageStore } from "@/settings/settingsStore";
+import { screenTabId, screenWorkspaces } from "@/store/screen";
 import { isCanvas, isCode, isNotes, isOutput, workspacesStore } from "@/store/workspaces";
 import { holdAgentsPanel, releaseAgentsPanel } from "./agentsPanelState";
 
@@ -10,7 +11,8 @@ const WINDOWS = ["review", "git", "code", "notes", "settings", "output", "chat"]
 
 /** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, Settings (its tab or its floating page), an output shown large in its tab, and the chat view (its list stands at its left: the panel can be opened again beside it). */
 export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
-  const { workspaces, activeId } = workspacesStore.getState();
+  const workspaces = screenWorkspaces();
+  const activeId = screenTabId();
   const active = workspaces.find((w) => w.id === activeId);
   return {
     review: reviewStore.getState().nodeId !== null,

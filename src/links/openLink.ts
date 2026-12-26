@@ -18,7 +18,8 @@ import { connected } from "@/engine/sessions";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { currentWorkArea } from "@/shell/lane";
-import { isCanvas, workspacesStore } from "@/store/workspaces";
+import { screenTabId, screenWorkspaces } from "@/store/screen";
+import { isCanvas } from "@/store/workspaces";
 import { showHomeThread } from "./homeThread";
 import { linkMessages } from "./messages";
 import { ownerOf } from "./resolve";
@@ -35,7 +36,8 @@ const t = () => messages(linkMessages);
 
 /** The canvas a link opens on: the one on screen, else the project's first. */
 function canvasNow(): string | null {
-  const { activeId, workspaces } = workspacesStore.getState();
+  const activeId = screenTabId();
+  const workspaces = screenWorkspaces();
   const active = workspaces.find((workspace) => workspace.id === activeId);
   if (active && isCanvas(active)) return active.id;
   return workspaces.find(isCanvas)?.id ?? null;

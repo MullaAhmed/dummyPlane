@@ -217,7 +217,7 @@ export async function applyMemoryItem(projectId: string, item: MemoryItem, by: s
     return async () => {
       const back = await memoryWriteInstructions(projectId, before, saved.version);
       if (back.status !== "saved") throw new Error(t().accept.undoChangedSince);
-      memoryChanged();
+      memoryChanged(projectId);
     };
   }
   const { facts } = await memoryLearned(projectId);
@@ -242,7 +242,7 @@ export async function applyMemoryItem(projectId: string, item: MemoryItem, by: s
       const made = await writeNew(item.text, item.about);
       return async () => {
         await removeNew(made);
-        memoryChanged();
+        memoryChanged(projectId);
       };
     }
     case "forget": {
@@ -251,7 +251,7 @@ export async function applyMemoryItem(projectId: string, item: MemoryItem, by: s
       if (removed.status !== "removed") throw new Error(t().accept.memoryChanged(fact.name));
       return async () => {
         await putBack([fact]);
-        memoryChanged();
+        memoryChanged(projectId);
       };
     }
     case "merge": {
@@ -267,7 +267,7 @@ export async function applyMemoryItem(projectId: string, item: MemoryItem, by: s
       return async () => {
         await putBack(gone);
         await removeNew(made);
-        memoryChanged();
+        memoryChanged(projectId);
       };
     }
   }
@@ -285,7 +285,7 @@ export async function acceptMemoryItem(projectId: string, id: string, itemFinger
     toastError(t().accept.memoryFailed, { error });
     return false;
   }
-  memoryChanged();
+  memoryChanged(projectId);
   await decideMemoryItem(projectId, id, itemFingerprint, "accepted");
   withUndo(t().accept.memoryApplied(1), undo);
   return true;
@@ -310,7 +310,7 @@ export async function acceptAllMemory(projectId: string, id: string): Promise<vo
     }
   }
   if (undos.length) {
-    memoryChanged();
+    memoryChanged(projectId);
     tellAgent(suggestion, messages(suggestMessages).told.accepted(suggestion.title));
     withUndo(t().accept.memoryApplied(undos.length), async () => {
       for (const undo of [...undos].reverse()) await undo();
@@ -336,9 +336,9 @@ export async function answerFollowUp(projectId: string, id: string, forget: bool
     const removed = await memoryRemoveFact(projectId, fact.name, fact.version);
     if (removed.status === "removed") gone.push(fact);
   }
-  memoryChanged();
+  memoryChanged(projectId);
   withUndo(t().followUp.forgotten(gone.length), async () => {
     for (const fact of gone) await memoryWriteFact(projectId, fact.name, fieldsOf(fact), null);
-    memoryChanged();
+    memoryChanged(projectId);
   });
 }

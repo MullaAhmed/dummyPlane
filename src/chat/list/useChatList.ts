@@ -20,10 +20,11 @@ import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { currentWorkArea } from "@/shell/lane";
 import { nodesStore, useNodes } from "@/store/nodes";
+import { screenTabId } from "@/store/screen";
 import { useProjects } from "@/store/projects";
 import { ownFolder } from "@/store/workspaceFolder";
 import { askFresh } from "@/worktrees/fresh/freshStore";
-import { isCanvas, useWorkspaces, workspacesStore } from "@/store/workspaces";
+import { isCanvas, useWorkspaces } from "@/store/workspaces";
 import { openChatView } from "../chatViewStore";
 import { closeCards, closeCardsOf } from "../closeCards";
 import { freshChat, namedChat, withFresh } from "./freshChats";
@@ -196,7 +197,7 @@ const center = () => viewportCenter(canvasStore.getState().view, currentWorkArea
 /** The chat in the chat view: on the card it has, else on a new one for it (`openThread`, which never makes a second). */
 async function open(id: string, cards: Readonly<Record<string, ChatCardFacts>>) {
   if (cards[id]) return openChatView(cards[id].nodeId);
-  const { activeId } = workspacesStore.getState();
+  const activeId = screenTabId();
   if (activeId === null) return;
   const t = messages(chatListMessages);
   try {
@@ -209,7 +210,7 @@ async function open(id: string, cards: Readonly<Record<string, ChatCardFacts>>) 
 }
 
 export async function startChat(): Promise<string | null> {
-  const { activeId } = workspacesStore.getState();
+  const activeId = screenTabId();
   if (activeId === null) return null;
   try {
     const nodeId = await addChat(activeId, center());

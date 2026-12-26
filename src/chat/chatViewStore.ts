@@ -6,7 +6,9 @@ import { isEnginePayload } from "@/engine/nodes";
 import { goToAgent } from "@/commands/goToRun";
 import { goToPlane } from "@/notifications/go";
 import { nodeNameOf, nodesStore, terminalOf, useNodes, type NodeRecord } from "@/store/nodes";
-import { useWorkspaces, workspacesStore } from "@/store/workspaces";
+import { projectIdOf } from "@/store/places";
+import { screenProjectId } from "@/store/screen";
+import { useWorkspaces } from "@/store/workspaces";
 import { listedTerminal } from "./list/terminalRows";
 
 /**
@@ -18,6 +20,8 @@ interface ChatViewState {
   open: boolean;
   /** The chat shown last, by its node id: the view opens on it again. */
   nodeId: string | null;
+  /** The project on screen when that chat was asked for: one of another project is shown only while it stays. */
+  askedIn: string | null;
   /** Counts the times a chat was asked for: its field takes the keyboard each time, the chat shown already included. */
   asked: number;
   /** Whether the list stands at the left of the chat. The Agents panel keeps the right lane: both can be open. */
@@ -27,7 +31,7 @@ interface ChatViewState {
 /** Narrower than this (CSS px) the list would leave the chat too little: the view starts without it. */
 const ROOM_FOR_LIST = 1100;
 
-export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, asked: 0, list: typeof window === "undefined" || window.innerWidth >= ROOM_FOR_LIST }));
+export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, askedIn: null, asked: 0, list: typeof window === "undefined" || window.innerWidth >= ROOM_FOR_LIST }));
 
 export const useChatView = <T,>(selector: (state: ChatViewState) => T): T => useStore(chatViewStore, selector);
 
@@ -41,18 +45,20 @@ interface Known {
   /** The open project's workspaces, and the one on screen. */
   workspaces: readonly { id: string }[];
   activeId: string | null;
+  /** The chat was asked for while the project on screen was: it may be of any project. */
+  askedHere?: boolean;
 }
 
 /**
- * The chat the view shows: the one asked for while it has a card, on whatever canvas of the project; else the first of
- * the canvas on screen. Null for none: the view then shows its list alone.
+ * The chat the view shows: the one asked for while it has a card, on whatever canvas of the project, or of another one
+ * when it was asked for from here; else the first of the canvas on screen. Null for none: the view then shows its list alone.
  */
-export function shownChat(nodeId: string | null, { nodes, isClosed, workspaces, activeId }: Known): string | null {
+export function shownChat(nodeId: string | null, { nodes, isClosed, workspaces, activeId, askedHere }: Known): string | null {
   const record = nodeId === null ? undefined : nodes[nodeId];
   // A chat in terminal view, asked for (its list row): shown with its banner, never picked by itself.
   // So is an agent that runs in a terminal, from its list row (`./list/terminalRows.ts`).
   const chat = isEnginePayload(terminalOf(record)) || terminalOf(record)?.chatAside !== undefined || listedTerminal(terminalOf(record));
-  if (nodeId !== null && record && chat && !isClosed(nodeId) && workspaces.some(({ id }) => id === record.workspaceId)) return nodeId;
+  if (nodeId !== null && record && chat && !isClosed(nodeId) && (askedHere || workspaces.some(({ id }) => id === record.workspaceId))) return nodeId;
   return chatsOf(nodes, activeId).find((id) => !isClosed(id)) ?? null;
 }
 
@@ -60,8 +66,12 @@ export function shownChat(nodeId: string | null, { nodes, isClosed, workspaces, 
 export function openChatView(nodeId?: string) {
   const { nodes } = nodesStore.getState();
   const selected = canvasStore.getState().view.selectedIds.find((id) => isEnginePayload(terminalOf(nodes[id])));
-  chatViewStore.setState((s) => ({ open: true, nodeId: nodeId ?? selected ?? s.nodeId, asked: s.asked + 1 }));
+  const asked = nodeId ?? selected;
+  chatViewStore.setState((s) => ({ open: true, ...(asked ? { nodeId: asked, askedIn: screenProjectId() } : {}), asked: s.asked + 1 }));
 }
+
+/** The view follows to chat `nodeId`, of any project, without being opened or asked for (T3's client went there). */
+export const followChat = (nodeId: string) => chatViewStore.setState({ nodeId, askedIn: screenProjectId() });
 
 export const closeChatView = () => chatViewStore.setState({ open: false });
 
@@ -76,11 +86,13 @@ export function answerAgent(agent: OpenAgent) {
 export function useChatOnScreen(): { open: boolean; nodeId: string | null } {
   const open = useChatView((s) => s.open);
   const asked = useChatView((s) => s.nodeId);
+  const askedIn = useChatView((s) => s.askedIn);
+  const projectId = useWorkspaces((s) => s.projectId);
   const workspaces = useWorkspaces((s) => s.workspaces);
   const activeId = useWorkspaces((s) => s.activeId);
   const canvas = (workspaces.find((w) => w.id === activeId)?.kind ?? "canvas") === "canvas";
   // The chat alone, never the nodes: the whole project's view reads this, and was drawn again at each change of any node.
-  const nodeId = useNodes(({ nodes, isClosed }) => shownChat(asked, { nodes, isClosed, workspaces, activeId }));
+  const nodeId = useNodes(({ nodes, isClosed }) => shownChat(asked, { nodes, isClosed, workspaces, activeId, askedHere: askedIn !== null && askedIn === projectId }));
   return { open: open && canvas, nodeId };
 }
 
@@ -89,5 +101,5 @@ export function showOnCanvas(nodeId: string) {
   const record = nodesStore.getState().nodes[nodeId];
   if (!record) return;
   closeChatView();
-  void goToPlane({ projectId: workspacesStore.getState().projectId, workspaceId: record.workspaceId, nodeId }, nodeNameOf(record));
+  void goToPlane({ projectId: projectIdOf(record.workspaceId) ?? screenProjectId(), workspaceId: record.workspaceId, nodeId }, nodeNameOf(record));
 }

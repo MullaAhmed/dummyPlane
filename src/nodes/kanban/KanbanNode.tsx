@@ -609,6 +609,7 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
       />
       {linking && (
         <LinkDialog
+          nodeId={nodeId}
           t={t}
           initial={board.github}
           onClose={() => setLinking(false)}
@@ -627,11 +628,13 @@ const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 /** "Link to GitHub": the repository, detected from the project's origin, and optionally a Project (v2). */
 function LinkDialog({
+  nodeId,
   t,
   initial,
   onClose,
   onLink,
 }: {
+  nodeId: string;
   t: Messages;
   initial?: KanbanBoardLink;
   onClose: () => void;
@@ -649,7 +652,7 @@ function LinkDialog({
   useEffect(() => {
     if (initial) return;
     let live = true;
-    void detectRepo()
+    void detectRepo(nodeId)
       .catch(() => null)
       .then((found) => {
         if (!live) return;
@@ -660,7 +663,7 @@ function LinkDialog({
     return () => {
       live = false;
     };
-  }, [initial]);
+  }, [initial, nodeId]);
 
   const repoValid = REPO.test(repo.trim());
   const parsedProject = project.trim() ? parseProject(project) : undefined;

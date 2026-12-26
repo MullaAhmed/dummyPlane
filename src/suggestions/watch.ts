@@ -1,7 +1,6 @@
 import { agentPresetsStore } from "@/agentPresets/store";
 import { memoryLearned } from "@/memory/ipc";
 import { memoryStore } from "@/memory/memoryStore";
-import { workspacesStore } from "@/store/workspaces";
 import { fleetSuggestion, joinBatch, memorySkillSuggestions, presetSuggestion, teamOf, withSpawnedKit, withTeam, type Batch, type SpawnNote } from "./detector";
 import { presetFingerprint } from "./fingerprint";
 import { fileSuggestion, mutate, refreshWaiting, type SuggestionInput } from "./store";
@@ -59,10 +58,10 @@ export async function scanMemory(projectId: string | null): Promise<void> {
   }
 }
 
-/** From boot: each change of the memory's files through dummyPlane (an agent's remember, the tab) is looked at, in the project on screen. */
+/** From boot: each change of the memory's files through dummyPlane (an agent's remember, the tab) is looked at, in its own project. */
 export function installSuggestionWatch(): () => void {
   return memoryStore.subscribe((state, previous) => {
-    if (state.revision !== previous.revision) void scanMemory(workspacesStore.getState().projectId);
+    if (state.revision !== previous.revision) void scanMemory(state.changedIn);
   });
 }
 

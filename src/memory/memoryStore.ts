@@ -16,10 +16,12 @@ interface MemoryUi {
   view: MemoryView | null;
   /** Goes up each time the memory's files change through dummyPlane (an agent's tool, the tab itself): what is on screen reads them again. */
   revision: number;
+  /** The project whose memory changed last. */
+  changedIn: string | null;
 }
 
 /** Light on purpose: the rail, the palette and the agent tools import it, the tab's editors stay out of the first load. */
-export const memoryStore = createStore<MemoryUi>()(() => ({ view: null, revision: 0 }));
+export const memoryStore = createStore<MemoryUi>()(() => ({ view: null, revision: 0, changedIn: null }));
 
 export const useMemoryUi = <T,>(selector: (state: MemoryUi) => T) => useStore(memoryStore, selector);
 
@@ -39,8 +41,8 @@ export function showMemoryView(view: MemoryView) {
   void setSetting(VIEW_KEY, view).catch((error: unknown) => console.warn("memory view not saved", error));
 }
 
-/** The memory's files changed: the open views read them again. */
-export const memoryChanged = () => memoryStore.setState((s) => ({ revision: s.revision + 1 }));
+/** The files of project `projectId`'s memory changed, on screen or not: the open views read them again. */
+export const memoryChanged = (projectId: string) => memoryStore.setState((s) => ({ revision: s.revision + 1, changedIn: projectId }));
 
 /** The project's memory, in its workspace tab: created the first time, selected after; on `view` when one is asked for. */
 export function openMemory(view?: MemoryView) {

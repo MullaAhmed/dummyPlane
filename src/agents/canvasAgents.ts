@@ -16,7 +16,7 @@ export const canvasAgentsStore = createStore<{ byProject: Readonly<Record<string
 export async function readCanvasAgents(projectId: string): Promise<void> {
   const rows = await agentNodes(projectId);
   const agents = Object.fromEntries(
-    rows.flatMap((row) => {
+    (rows ?? []).flatMap((row) => {
       const record = readStoredNode(row.workspaceId, row);
       return record ? [[row.id, record] as const] : [];
     }),

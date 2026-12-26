@@ -1,7 +1,6 @@
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { isManagerNode, nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
-import { workspacesStore } from "@/store/workspaces";
 import { AGENTS } from "./catalog";
 import { withLinkGroup, type LinkGroupOptions, type LinkOutcome } from "./linkGroup";
 import { tellAgentsLinked } from "./linkNotices";
@@ -60,7 +59,7 @@ export function linkGroupOptions(workspaceId: string): LinkGroupOptions {
 export function linkAgents(fromId: string, toId: string): LinkOutcome | null {
   if (fromId === toId || !linkableAgent(fromId) || !linkableAgent(toId)) return null;
   const nodes = nodesStore.getState().nodes;
-  const workspaceId = nodes[fromId]?.workspaceId ?? workspacesStore.getState().activeId;
+  const workspaceId = nodes[fromId]?.workspaceId;
   const scene = workspaceId ? sceneAccess(workspaceId) : null;
   if (!scene || !workspaceId) return null;
   const before = scene.elements();

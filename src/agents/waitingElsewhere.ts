@@ -3,10 +3,11 @@ import { useStore } from "zustand";
 import { projectsOfNodes, type Project } from "@/ipc/db";
 import { useActivities } from "@/store/agentActivity";
 import { useNodes, type NodeRecord } from "@/store/nodes";
+import { screenProjectId, screenView, screenWorkspaces } from "@/store/screen";
 import { projectsStore, useProjects } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { rememberWorkspaceProjects, workspaceProjectsStore } from "@/store/workspaceProjects";
-import { useWorkspaces, workspacesStore } from "@/store/workspaces";
+import { useWorkspaces } from "@/store/workspaces";
 import { canvasAgentsStore, withUnreadAgents } from "./canvasAgents";
 import { waitingAgents, type WaitingAgent } from "./waitingAgents";
 
@@ -57,8 +58,10 @@ export function waitingElsewhere({ nodes, statuses, activities, openProjectId, o
  * project's, and for one not known. On the home screen every project's is said.
  */
 export function otherProjectName(workspaceId: string): string | null {
-  const { view, projects } = projectsStore.getState();
-  const { projectId: open, workspaces } = workspacesStore.getState();
+  const view = screenView();
+  const projects = projectsStore.getState().projects;
+  const open = screenProjectId();
+  const workspaces = screenWorkspaces();
   if (view === "project" && workspaces.some((w) => w.id === workspaceId)) return null;
   const projectId = workspaceProjectsStore.getState().projectOf[workspaceId];
   if (!projectId || (view === "project" && projectId === open)) return null;

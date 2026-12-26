@@ -10,6 +10,7 @@ import { NewsMark } from "@/notifications/NewsMark";
 import { notificationsStore } from "@/notifications/store";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
+import { screenTabId, screenView } from "@/store/screen";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
@@ -157,7 +158,7 @@ function footInSight(fleetId: string): boolean {
  */
 export function fleetInSight(fleetId: string): boolean {
   const record = nodesStore.getState().nodes[fleetId];
-  if (!record || projectsStore.getState().view !== "project" || record.workspaceId !== workspacesStore.getState().activeId) return false;
+  if (!record || screenView() !== "project" || record.workspaceId !== screenTabId()) return false;
   return footInSight(fleetId);
 }
 

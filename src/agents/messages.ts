@@ -209,6 +209,8 @@ export const agentsMessages = defineMessages({
       resume: (name: string) => `Resume ${name}`,
       close: (name: string) => `Close ${name}`,
     },
+    /** An act on an agent of another project, from its row in the Agents panel, that did not go. */
+    elsewhereActFailed: (name: string) => `${name} was not reached`,
     panel: {
       title: "Agents",
       views: "Show agents of",

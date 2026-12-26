@@ -3,6 +3,7 @@ import { nodeInSight } from "@/canvas/arrive";
 import { terminalWithKeyboard } from "@/canvas/keyboardFocus";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
+import { screenTabId, screenView } from "@/store/screen";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { notificationsStore } from "./store";
@@ -29,18 +30,18 @@ export const CANVAS_SETTLE_MS = 800;
 
 export function installSeenNotifications(): () => void {
   const store = notificationsStore.getState;
-  const inProject = () => projectsStore.getState().view === "project";
+  const inProject = () => screenView() === "project";
 
   /** The user is in it: only an agent of the workspace on screen can be. */
   const entered = (nodeId: string | null) => {
     if (!nodeId || !inProject()) return;
     const workspaceId = nodesStore.getState().nodes[nodeId]?.workspaceId;
-    if (workspaceId !== undefined && workspaceId !== workspacesStore.getState().activeId) return;
+    if (workspaceId !== undefined && workspaceId !== screenTabId()) return;
     store().markFinishesRead(nodeId);
   };
   /** The boards done of the workspace on screen that the canvas shows now. */
   const shown = () => {
-    const workspaceId = workspacesStore.getState().activeId;
+    const workspaceId = screenTabId();
     if (!workspaceId || !inProject()) return;
     for (const entry of store().entries) {
       const { nodeId } = entry.plane;
