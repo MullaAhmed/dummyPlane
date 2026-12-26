@@ -80,10 +80,13 @@ describe("what a chat waits on the person for", () => {
   it("answers a question by its id, or lets it go", async () => {
     await open({ runs: [run(1, "running")] });
     await expect(answerQuestion("n1", "q1", { next: "continue" })).resolves.toBe(true);
-    await expect(dismissQuestion("n1", "q1")).resolves.toBe(true);
+    await expect(dismissQuestion("n1", { requestId: "q1", viaMessage: true })).resolves.toBe(true);
+    // One a live agent waits on: the engine refuses to dismiss it, and takes a cancel with no answers.
+    await expect(dismissQuestion("n1", { requestId: "q2", viaMessage: false })).resolves.toBe(true);
     expect(commands()).toEqual([
       { tag: "orchestration.dispatchCommand", type: "runtime-request.respond", requestId: "q1", answers: { next: "continue" } },
       { tag: "orchestration.dispatchCommand", type: "thread.user-input.dismiss", requestId: "q1" },
+      { tag: "orchestration.dispatchCommand", type: "runtime-request.respond", requestId: "q2", decision: "cancel", answers: {} },
     ]);
   });
 

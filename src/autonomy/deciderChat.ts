@@ -34,10 +34,10 @@ function refuseWaits(nodeId: string) {
     done.add(requestId);
     void answerChat(nodeId, requestId, "decline", REFUSED_FEEDBACK).catch((error: unknown) => console.warn("a request of the Decider not refused", error));
   }
-  for (const { requestId } of questions) {
-    if (done.has(requestId)) continue;
-    done.add(requestId);
-    void dismissQuestion(nodeId, requestId).catch((error: unknown) => console.warn("a question of the Decider not dismissed", error));
+  for (const question of questions) {
+    if (done.has(question.requestId)) continue;
+    done.add(question.requestId);
+    void dismissQuestion(nodeId, question).catch((error: unknown) => console.warn("a question of the Decider not dismissed", error));
   }
 }
 

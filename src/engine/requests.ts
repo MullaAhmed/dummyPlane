@@ -181,6 +181,14 @@ function addThread(found: PendingRequests, { threadId, runtimeRequests, turnItem
   }
 }
 
+/**
+ * The command that lets a question go unanswered. The engine dismisses only one answered by a message; one a live agent
+ * waits on it refuses to ("Answer it or stop the turn"). That one is cancelled with no answers instead: the agent is
+ * told the person did not answer, and goes on.
+ */
+export const skipCommand = ({ requestId, viaMessage }: Pick<Question, "requestId" | "viaMessage">) =>
+  viaMessage ? { type: "thread.user-input.dismiss", requestId } : { type: "runtime-request.respond", requestId, decision: "cancel", answers: {} };
+
 /** A No, in the engine's words: the call does not run. Anything else, an answer with no decision too, is judged as a Yes. */
 export const isNo = (decision: unknown): boolean => decision === "decline" || decision === "cancel";
 

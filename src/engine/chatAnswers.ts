@@ -6,6 +6,7 @@ import { withoutImages } from "./imageRefs";
 import { engineMessages } from "./messages";
 import { activeRun, pendingApprovals, withError, type ChatState, type Raw } from "./reducer";
 import { rewindCommand } from "./rewind";
+import { skipCommand, type Question } from "./requests";
 import type { SecretAnswer } from "./secretRequest";
 
 export { secretsAsked } from "./chatView";
@@ -68,8 +69,8 @@ export async function answerApproval(nodeId: string, requestId: string, decision
 /** Answers a question's card: each of its questions by id. */
 export const answerQuestion = (nodeId: string, requestId: string, answers: Record<string, unknown>) => command(nodeId, { type: "runtime-request.respond", requestId, answers });
 
-/** Lets a question go unanswered: the agent goes on without it. */
-export const dismissQuestion = (nodeId: string, requestId: string) => command(nodeId, { type: "thread.user-input.dismiss", requestId });
+/** Lets a question go unanswered, all it asks at once: the agent goes on without it. */
+export const dismissQuestion = (nodeId: string, { requestId, viaMessage }: Pick<Question, "requestId" | "viaMessage">) => command(nodeId, skipCommand({ requestId, viaMessage }));
 
 /**
  * Gives the engine the answer to a secret's card. Rejects when it did not take it, for `secretFailed` to read: nothing is

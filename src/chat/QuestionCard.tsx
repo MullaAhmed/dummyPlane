@@ -61,7 +61,7 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
           <Button type="submit" size="sm" disabled={sending || !answers}>
             {t.answer}
           </Button>
-          <Button type="button" size="sm" variant="ghost" disabled={sending} onClick={() => send(dismiss(ask.requestId))}>
+          <Button type="button" size="sm" variant="ghost" disabled={sending} onClick={() => send(dismiss(ask))}>
             {t.skip}
           </Button>
           {sending && <Sending />}

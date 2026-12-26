@@ -142,7 +142,7 @@ describe("a question the agent asks", () => {
   it("can be skipped, and opens again when the answer did not reach the engine", async () => {
     const actions = await body({ questions: [question()] }, { dismissQuestion: vi.fn(() => Promise.resolve(false)) });
     await click(button("Skip"));
-    expect(actions.dismissQuestion).toHaveBeenCalledWith("q1");
+    expect(actions.dismissQuestion).toHaveBeenCalledWith(question());
     expect(button("Skip").disabled).toBe(false);
   });
 });

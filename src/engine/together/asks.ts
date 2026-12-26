@@ -12,7 +12,7 @@ import { secretsAsked, waitingOn } from "../chatView";
 import { followStream } from "../follow";
 import { engineLink } from "../link";
 import { applyItem, emptyChat, type ChatState, type Raw } from "../reducer";
-import type { Approval, PendingRequests, Question } from "../requests";
+import { skipCommand, type Approval, type PendingRequests, type Question } from "../requests";
 import { shellStore } from "../roster";
 import type { SecretAnswer, SecretRequest } from "../secretRequest";
 import { threadCommand } from "../threadCommand";
@@ -190,7 +190,7 @@ export const answerApproval = ({ threadId, requestId }: Pick<Approval, "threadId
 export const answerAsked = ({ threadId, requestId }: Pick<Question, "threadId" | "requestId">, answers: Record<string, unknown>) =>
   threadCommand(threadId, { type: "runtime-request.respond", requestId, answers });
 
-export const dismissAsked = ({ threadId, requestId }: Pick<Question, "threadId" | "requestId">) => threadCommand(threadId, { type: "thread.user-input.dismiss", requestId });
+export const dismissAsked = ({ threadId, ...question }: Pick<Question, "threadId" | "requestId" | "viaMessage">) => threadCommand(threadId, skipCommand(question));
 
 export async function answerAskedSecret({ threadId, id }: Pick<AskedSecret, "threadId" | "id">, answer: SecretAnswer): Promise<void> {
   const { connection } = engineLink;

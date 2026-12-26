@@ -158,7 +158,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       },
       answer: (approvalId, decision) => answerApproval(nodeId, approvalId, decision),
       answerQuestion: (requestId, answers) => answerQuestion(nodeId, requestId, answers),
-      dismissQuestion: (requestId) => dismissQuestion(nodeId, requestId),
+      dismissQuestion: (question) => dismissQuestion(nodeId, question),
       sendSecret: (requestId, answer) => sendSecret(nodeId, requestId, answer),
       goBack: async (messageId) => {
         const { done, aside } = await rewindChat(nodeId, messageId);
