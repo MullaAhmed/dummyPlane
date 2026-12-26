@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { useStore } from "zustand";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@/host";
 import { pickFolder } from "@/agents/launchFolder";
 import { InlineProblem } from "@/components/InlineProblem";
 import { errorText } from "@/lib/format";

@@ -1,4 +1,4 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "@/host";
 import type { Point } from "@/agents/terminals";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";

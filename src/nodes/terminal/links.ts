@@ -1,4 +1,4 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import type { ILinkHandler } from "@xterm/xterm";
 import { routeThreadLink } from "@/links/route";
 

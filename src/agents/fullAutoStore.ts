@@ -3,7 +3,7 @@
  * Rust, which asks the person in a native dialog, and shows the answer. Off at every start, as Rust holds it; but until
  * Rust has said so once (`known`), the window knows neither on nor off, and says that: agents may run under it.
  */
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "@/host";
 import { createStore, useStore } from "zustand";
 import { FULL_AUTO_CHANGED, FULL_AUTO_PASSED, fullAutoState, fullAutoTurnOff, fullAutoTurnOn, type FullAutoPassed, type FullAutoState } from "@/ipc/fullAuto";
 import { messages } from "@/i18n";

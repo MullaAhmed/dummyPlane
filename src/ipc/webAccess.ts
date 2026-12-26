@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "@/host";
 import { call } from "./invoke";
 
 /** How a browser reaches this PC: from itself, over the local network, or over the person's tailnet. */

@@ -121,6 +121,26 @@ Pairing knows nothing of what is served. A new surface (docs/design/web-whole-ap
   no pairing unless it is a page: a new API path must be added to one of the two.
 - `Right` holds what a browser may use. A right this version does not know is read as one that gives nothing.
 
+## The app's socket
+`/dp/app`, one WebSocket for each page of the whole app (stage 3a of docs/design/web-whole-app.md). The frames and their
+types are in `src/host/wire.ts`: JSON in text frames, told apart by `t`. Binary frames are kept for terminals.
+
+- **Opened** by a paired browser with the right `app`, from this origin, through the door as any call.
+- **`hello`** is the first frame of each connection: the wire's version, the page's number, dummyPlane's version, the rights.
+- **`call`** names a command and gives its arguments, as the app's own calls do. **`answer`** carries its id and the value,
+  or an error `{kind, message}`: the command's own, or the door's for a call it did not run. In any order, 32 at once.
+- **`event`** passes on one of 15 events, from the hello on. None is kept: after a reconnection the page reads again.
+- **`doc`** carries a word between the page and the window, both ways, unread and unkept by Rust. The window gets a page's by
+  the event `app-bridge-told`, with its `arrived` and `left`, and speaks by the command `app_bridge_say`. What is in it, the
+  snapshots, the sequence numbers and what a page missed are the window's (`src/leader/docs.ts`). Those to one page keep
+  their order.
+- **Sizes**: a page's frame 1 MB, its `doc` 64 KB. To a page, 16 MB a frame, and 32 MB waiting: a page too slow for that is
+  closed, and starts again from a snapshot.
+- **An end says little**, as a browser tells a page nothing of a refused or cut socket (code 1006). The page asks `/dp/me`:
+  401, it was removed, so it goes to pair; 403, it may no longer use the whole app; 204, it tries again; no answer, the PC is
+  gone, and it tries again: after 250 ms, then from 1 s doubling up to 5 minutes, and at once when it is shown again or the
+  network is back. The door's own codes: 1003 a binary frame, 1007 not one of these frames, 1009 too long, 1013 too slow.
+
 ## How T3 Code does it
 Read in its source at v0.1.16 (our engine) and on main of 2026-12-25.
 

@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, Bug, CircleCheck, CircleAlert, Copy, FileText, FolderOpen, RefreshCw } from "lucide-react";
-import { getVersion } from "@tauri-apps/api/app";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { getVersion, openUrl } from "@/host";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { diagnosticText, guideUrl, issueUrl, openDataDir } from "@/app/diagnostics";

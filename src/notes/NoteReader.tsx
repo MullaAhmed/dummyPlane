@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { EmptyState } from "@/components/EmptyState";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useMessages } from "@/i18n";

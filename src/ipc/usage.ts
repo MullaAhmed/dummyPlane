@@ -1,4 +1,4 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@/host";
 
 /** What a Claude session's status line was given, as Claude Code sends it. */
 export interface StatusEvent {

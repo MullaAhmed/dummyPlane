@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { CircleAlert, Ellipsis } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "@/host";
 import { toastError } from "@/lib/errorToast";
 import { confirmAction } from "@/components/confirm";
 import { Figures } from "@/components/Figures";

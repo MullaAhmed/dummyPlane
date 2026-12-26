@@ -1,4 +1,4 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { SectionCard, SectionRows } from "@/components/SectionCard";
 import { Figures } from "@/components/Figures";
 import { ShareBar } from "@/components/ShareBar";

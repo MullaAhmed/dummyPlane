@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@/host";
 
 /** Whether the `dummyplane` extension is in Gemini's extensions folder (read only). */
 export const geminiExtensionLinked = (): Promise<boolean> => invoke("gemini_extension_linked");

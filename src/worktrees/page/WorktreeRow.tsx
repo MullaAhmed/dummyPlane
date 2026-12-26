@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@/host";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { Figures } from "@/components/Figures";

@@ -5,7 +5,7 @@
  *
  * This file is the contract between the Rust side (src-tauri/src/browser/commands.rs) and the UI and agent tools.
  */
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@/host";
 import { call } from "./invoke";
 
 /** A rectangle in device pixels of the main webview (CSS px × devicePixelRatio, rounded: callers snap first). */

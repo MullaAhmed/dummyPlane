@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { TriangleAlert } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { AGENTS } from "@/agents/catalog";
 import { canvasMessages } from "@/canvas/messages";
 import { Button } from "@/components/ui/button";

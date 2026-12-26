@@ -1,4 +1,4 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@/host";
 import { createElement } from "react";
 import { toast } from "sonner";
 import { finishAlertsStore } from "@/app/finishAlertsSetting";

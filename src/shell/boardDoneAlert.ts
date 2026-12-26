@@ -1,4 +1,4 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@/host";
 import { toast } from "sonner";
 import { missionRunsBoard } from "@/agents/boardLinks";
 import { nodeInSight } from "@/canvas/arrive";

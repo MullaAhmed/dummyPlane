@@ -1,4 +1,4 @@
-import { invoke, type InvokeArgs, type InvokeOptions } from "@tauri-apps/api/core";
+import { invoke, type InvokeArgs, type InvokeOptions } from "@/host";
 
 export type AppErrorKind = "invalidInput" | "notFound" | "tooLarge" | "pty" | "io" | "db" | "toolsUnavailable" | "setupWaits" | "github";
 

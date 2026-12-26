@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@/host";
 import type { AgentId } from "@/ipc/pty";
 
 /** A model its CLI offers (`agents::models`): what `-m` takes, how to call it, and the reasoning levels it takes. */

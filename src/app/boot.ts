@@ -2,7 +2,7 @@ import { messages } from "@/i18n";
 import { installWorktreeCleanup } from "@/worktrees/cleanup/runner";
 import { worktreeClearLeftParts } from "@/ipc/worktree";
 import { appMessages } from "./messages";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@/host";
 import { toast } from "sonner";
 import { agentActivitySnapshot, agentUnheardSnapshot, onAgentActivity, onAgentBackground, onAgentUnheard, onAgentWithout, onAgentWorkplace } from "@/ipc/activity";
 import { setUnheard } from "@/store/agentUnheard";

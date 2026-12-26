@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "@/host";
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";

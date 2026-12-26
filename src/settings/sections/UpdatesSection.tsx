@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getVersion } from "@tauri-apps/api/app";
+import { getVersion } from "@/host";
 import { CircleArrowDown } from "lucide-react";
 import { checkForUpdate, setAutoUpdates, useUpdates } from "@/app/updates";
 import { Button } from "@/components/ui/button";

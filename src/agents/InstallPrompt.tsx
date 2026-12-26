@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "@/host";
 import { useMessages } from "@/i18n";
 import { npmAvailable, refreshPath, type AgentId } from "@/ipc/pty";
 import { Button } from "@/components/ui/button";

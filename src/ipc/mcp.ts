@@ -1,4 +1,4 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@/host";
 import { call } from "./invoke";
 
 /** A question of dummyPlane's MCP server, for the interface to answer. */
