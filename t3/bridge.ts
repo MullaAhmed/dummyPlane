@@ -15,7 +15,7 @@
 import { agentMark, whoSent as readWho } from "dp:sender";
 import "./cohesive.css";
 import { appOrigins, parentOriginOf } from "./handshake";
-import { inFamilyOrder } from "./families";
+import { familyUnder, inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
@@ -372,6 +372,13 @@ const bridge = {
   hiddenFrom(delegated: ReadonlySet<string>, _listed?: unknown): ReadonlySet<string> {
     if (hidden?.delegated !== delegated || hidden.listed !== listed) hidden = { delegated, listed, set: offCanvas(delegated, listed) };
     return hidden.set;
+  },
+  /** The sub-agents dummyPlane opened under a thread, as text, so that it only differs when they do (`./families.ts`). */
+  subagentsOf: (threadId: string): string => JSON.stringify(listed ? familyUnder(threadId, listed.parents) : []),
+  /** Whether dummyPlane's own terminals can open under the page: framed by the app, on a chat it writes to here. */
+  terminalHere(threadId: string): boolean {
+    const agent = agents.get(threadId);
+    return parentOrigin !== null && agent !== undefined && agent.readOnly === undefined;
   },
   /** The terminal drawer of a thread opened or closed: dummyPlane's own dock shows under the page. */
   terminal: (threadId: string | null, open: boolean) => tell({ terminal: { threadId, open } }),

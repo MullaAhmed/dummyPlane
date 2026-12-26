@@ -4,6 +4,27 @@
 // was set; this puts each family's members in the order of the family tree, in the places T3 gave them, so the group
 // stays where it is. A group the person arranged by dragging (a member with an order key) keeps their order.
 
+/**
+ * The sub-agents under a thread, the nearest first, each with the thread that spawned it: what T3's Subagents panel lists
+ * beside the engine's own (the patch of `useDescendantSubagentShells`). The engine knows a dummyPlane sub-agent as a chat
+ * like any other; only the app knows who spawned it.
+ */
+export function familyUnder(threadId: string, parents: ReadonlyMap<string, string>): [child: string, parent: string][] {
+  const children = new Map<string, string[]>();
+  for (const [child, parent] of parents) children.set(parent, [...(children.get(parent) ?? []), child]);
+  const found: [string, string][] = [];
+  const seen = new Set([threadId]);
+  const queue = [threadId];
+  for (const parent of queue)
+    for (const child of children.get(parent) ?? []) {
+      if (seen.has(child)) continue;
+      seen.add(child);
+      found.push([child, parent]);
+      queue.push(child);
+    }
+  return found;
+}
+
 interface Row {
   readonly id: string;
   readonly group?: { readonly id: string } | null | undefined;
