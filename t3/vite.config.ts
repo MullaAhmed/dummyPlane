@@ -112,6 +112,8 @@ function bridgePlugin(): Plugin {
       if (source === "dp:answers") return path.join(root, "src", "lib", "answerHold.ts");
       // The dark code colours that read on our grounds.
       if (source === "dp:code") return path.join(root, "t3", "readableCode.ts");
+      // What an error of a chat is, as the canvas card tells it (src/engine/errorKinds.ts).
+      if (source === "dp:errors") return path.join(root, "src", "engine", "errorKinds.ts");
       if (source === "dp:sleep") return path.join(root, "src", "engine", "browser", "sleepRule.ts");
       return null;
     },

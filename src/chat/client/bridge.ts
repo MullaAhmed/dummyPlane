@@ -17,6 +17,7 @@ import { createStore } from "zustand";
 import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
+import { errorWords } from "../plainError";
 import { onFile, takeFile } from "./files";
 import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
 import { keepSetting } from "./pageSettings";
@@ -114,7 +115,10 @@ export function wordsMessage() {
   const files = messages(chatMessages).files;
   const { names, does, later, then, failed, onPc } = messages(chatMessages).mode;
   const modes = { names, does, later, then: then("{now}", "{next}"), failed, onPc };
-  return { dp: "words", modes, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close } as const;
+  const { runStopped, runNext, plainErrors } = messages(chatMessages);
+  const known = errorWords();
+  const errors = { ...known, notSignedIn: { ...known.notSignedIn, next: plainErrors.notSignedInView }, other: { title: runStopped, next: runNext } };
+  return { dp: "words", modes, errors, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */

@@ -15,7 +15,7 @@ import { CopyButton } from "@/openui/CopyButton";
 import { Markdown } from "@/openui/plainParts";
 import { HintedButton } from "@/shell/buttons";
 import type { Block } from "./blocks";
-import { ErrorWords, FailureBox } from "./ErrorWords";
+import { RunFailure } from "./ErrorWords";
 import { NamedFiles, picturesOf, SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
@@ -123,12 +123,7 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
   if (row.entry.type === VISIT_NOTICE) return <VisitRow text={row.entry.text} />;
   // dummyPlane's own line about a step (Full auto let it through): its quiet line, never the agent's words.
   if (row.entry.type === "full-auto") return <NoticeRow text={row.entry.text} />;
-  if (row.entry.type === "error")
-    return (
-      <FailureBox>
-        <ErrorWords error={row.entry.text} />
-      </FailureBox>
-    );
+  if (row.entry.type === "error") return <RunFailure error={row.entry.text} />;
   // A line the engine wrote itself: marked and small, so it is not read as the agent's words.
   return (
     <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text-3">

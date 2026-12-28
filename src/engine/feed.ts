@@ -8,6 +8,7 @@
  * messages in one row, sub-agents and the plan on rows of their own. What `ChatState` does not hold comes beside it,
  * keyed by the id of the entry it belongs to, so that an entry keeps giving the row its place.
  */
+import { sameWords } from "./errorKinds";
 import { activeRun, isSettled, type ChatMessage, type ChatNotice, type ChatRequestLine, type ChatState, type ChatTool } from "./reducer";
 
 export type FeedRow =
@@ -158,6 +159,9 @@ export function feedOf(input: FeedInput, previous: readonly FeedRow[] = []): Fee
         quiet = !reply;
       } else if (entry.kind === "notice") {
         close();
+        // What stopped the agent, which its CLI also wrote as a reply right before: said once, as the error it is.
+        const last = rows.at(-1);
+        if (entry.type === "error" && last?.kind === "message" && last.entry.role === "assistant" && last.entry.run === run && sameWords(last.entry.text, entry.text)) rows.pop();
         push({ kind: "notice", id: entry.id, entry });
       } else if (entry.kind === "request") {
         close();

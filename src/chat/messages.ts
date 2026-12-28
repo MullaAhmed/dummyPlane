@@ -27,6 +27,8 @@ export const chatMessages = defineMessages({
   /** A turn that was cut off: the button beside "Interrupted" or "Stopped", and the message it sends. */
   goOn: { button: "Continue", line: "Continue what you were doing" },
   runFailed: "The agent stopped on an error. Send a message to go on",
+  /** What to do about an error that ended a turn, when the app does not know it. */
+  runNext: "Send a message to try again, or pick another model under the message field first",
   /** Over an error the app knows: what to do is said under it, and may not be a message. */
   runStopped: "The agent stopped on an error",
   /** Under a message of the person's that did not reach the engine. */
@@ -288,7 +290,11 @@ export const chatMessages = defineMessages({
     notFound: (cli: string) => ({ title: `${cli} was not found on this PC`, next: `Install it from the ＋ menu, or add its folder to the PATH, then restart dummyPlane` }),
     notStarted: (cli: string) => ({ title: `${cli} did not start`, next: `Send your message again. If it fails again, open ${cli} in a terminal from the ＋ menu to see what is wrong with it` }),
     notSignedIn: (cli: string) => ({ title: `${cli} is not signed in`, next: "Press Terminal on this card, type /login there, then send your message again" }),
+    model: { title: "This model cannot be used with your account", next: "Pick another model under the message field, then send your message again" },
+    busy: { title: "The model's service does not answer right now", next: "Wait a moment, then send your message again" },
     details: "Details",
+    /** The same in the Chat view, which has no card around it. */
+    notSignedInView: "Press Canvas, then Terminal on its card, type /login there, then send your message again",
   },
   /** A build made without the chat page (scripts/build-test-app.mjs makes it, or t3/build.mjs alone). */
   clientMissing: {

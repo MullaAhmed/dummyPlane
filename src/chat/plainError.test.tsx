@@ -59,6 +59,36 @@ describe("an error of a chat", () => {
     expect(host.querySelector("[data-raw-error]")!.textContent).toBe(said);
   });
 
+  it("that the agent's CLI wrote as a reply too is said once, with what to do next", async () => {
+    const said = (words: string, reply = words) =>
+      [
+        { kind: "event", sequence: 1, event: { type: "run.updated", payload: { id: "r1", ordinal: 1, status: "failed", startedAt: "2026-12-25T10:00:00Z" } } },
+        { kind: "event", sequence: 2, event: { type: "turn-item.updated", payload: { id: "i0", type: "assistant_message", messageId: "m1", runId: "r1", ordinal: 1000002, status: "completed" } } },
+        { kind: "event", sequence: 3, event: { type: "message.updated", payload: { id: "m1", runId: "r1", role: "assistant", text: reply, streaming: false } } },
+        { kind: "event", sequence: 4, event: { type: "turn-item.updated", payload: { id: "i1", type: "error", runId: "r1", ordinal: 1000003, status: "failed", title: "Provider error", failure: { class: "provider_error", message: words, code: null } } } },
+      ].reduce<ChatState>(applyItem, emptyChat);
+    const refused = "API Error: 400 The request was refused: the model is not available to this account.";
+    const chat = said(refused);
+    await draw(<ChatBody shown={shownOf({ phase: chatPhase(chat), rows: feedOf({ state: chat }) })} actions={actionsOf()} />);
+    expect(host.textContent).toContain("This model cannot be used with your account");
+    expect(host.textContent).toContain("Pick another model");
+    expect(host.textContent).not.toContain("API Error");
+    await act(async () => root.unmount());
+    // One the app does not know keeps its own words, once, and says what to do as well.
+    const strange = said("Something nobody met before (code 77)");
+    await draw(<ChatBody shown={shownOf({ phase: chatPhase(strange), rows: feedOf({ state: strange }) })} actions={actionsOf()} />);
+    expect(host.textContent!.split("(code 77)")).toHaveLength(2);
+    expect(host.textContent).toContain("Send a message to try again");
+    // What the agent said besides stays.
+    expect(feedOf({ state: said(refused, "I looked first.") }).map((row) => row.kind)).toEqual(["message", "notice"]);
+  });
+
+  it("tells a model refused and a service that is down from the rest", () => {
+    for (const raw of ["API Error: 404 model claude-x not found", "There's an issue with the selected model (claude-x). It may not exist"]) expect(plainError(raw)?.title).toContain("This model");
+    for (const raw of ["API Error: 529 Overloaded", 'API Error: 500 {"type":"error"}']) expect(plainError(raw)?.title).toContain("service");
+    for (const raw of ["API Error: 400 The prompt is too long", "The data model is not available"]) expect(plainError(raw)).toBeNull();
+  });
+
   it("of an agent that is not signed in names the card's Terminal button", async () => {
     for (const raw of ["Not logged in · Please run /login", "Invalid API key · Please run /login", "OAuth token has expired. Please run /login.", "Claude Code is not logged in"]) expect(plainError(raw)?.title).toBe("Claude is not signed in");
     await draw(<ChatBody shown={shownOf({ errors: ["Not logged in · Please run /login"] })} actions={actionsOf()} />);

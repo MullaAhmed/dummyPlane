@@ -13,7 +13,10 @@
 
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
 import { agentMark, whoSent as readWho } from "dp:sender";
+// @ts-expect-error resolved by t3/vite.config.ts: the app's own reading of a chat's errors (src/engine/errorKinds.ts).
+import { errorKind as readKind, sameWords as readSame } from "dp:errors";
 import "./cohesive.css";
+import { errorsOf, type ErrorWords } from "./errors";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";
 import { familyUnder, inFamilyOrder } from "./families";
@@ -117,7 +120,7 @@ type FromApp =
   | { dp: "around"; around: Around | null }
   | { dp: "dock"; open: boolean }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; closed?: string; close?: string }
+  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; closed?: string; close?: string }
   | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "modeAnswer"; ask: number; why: string | null }
   | { dp: "notSent"; threadId: string; key: string; why: string }
@@ -147,6 +150,8 @@ let closedWord = "Closed";
 let closeWord = "Close";
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
 let modeWords: ModeWords | null = null;
+/** A failed turn said once, in the app's words (`./errors.ts`). */
+const errors = errorsOf(readKind, readSame);
 /** What each thread's picker shows, the same object while the app says the same. */
 const modesKept = new Map<string, { said: string; shown: ModeShown }>();
 /** The answers that did not go, by thread, with why. */
@@ -300,6 +305,7 @@ function take(message: FromApp) {
   if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
   if (message.dp === "maySend") closing.heardMaySend(message);
   if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
+  if (message.dp === "words" && message.errors) errors.words(message.errors);
   if (message.dp === "words" && message.modes) modeWords = message.modes;
   if (message.dp === "modeAnswer") modeAsks.answered(message);
   if (message.dp === "notSent" && typeof message.threadId === "string" && typeof message.why === "string") {
@@ -580,6 +586,9 @@ const bridge = {
     return () => void placedListeners.delete(listener);
   },
   mountOutput: (place: string, title: string, at: HTMLElement) => outputs.mount(place, title, at),
+  errorShown: errors.shown,
+  errorRepeats: errors.repeats,
+  errorInRows: errors.inRows,
   /** Whether what the page said went wrong in a thread is over (`./errorOver.ts`). */
   errorOver,
   /** The app's words for the rows of senders (src/chat/messages.ts `sender`). */

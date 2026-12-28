@@ -4,7 +4,7 @@
 // a chat in terminal view). With neither there is no slot: who the agent is, its state, its work and Show on canvas stand
 // in the app's own bar over the page (src/chat/side/SideBar.tsx).
 // Here too, as they belong to the thread: the card of a question its last reply ends on (`DpAskedCard`, which the
-// ChatComposer.tsx patch places over the field), and the end of the page's error banner once what it said is over (`useErrorOver`).
+// ChatComposer.tsx patch places over the field), the end of the page's error banner once what it said is over (`useErrorOver`), and none for what a row says (`useErrorOnce`).
 // What it shows comes from the app over the bridge (t3/bridge.ts). The slot stays: it stands in the banner lane's own
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
@@ -27,7 +27,7 @@ import { useClosedViewStore } from "~/closedViewStore";
 import { readThreadPreviewState } from "~/previewStateStore";
 import { reopenClosedView } from "~/reopenClosedView";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
-import { useQuietThreadShell } from "~/state/entities";
+import { useQuietThreadShell, useTimelineVisibleTurnItems } from "~/state/entities";
 import { previewEnvironment } from "~/state/preview";
 import { useAtomCommand } from "~/state/use-atom-command";
 
@@ -50,6 +50,7 @@ type Bridge = {
   mountOutput?: (place: string, title: string, at: HTMLElement) => () => void;
   asked?: (threadId: string, version: number) => Asked | null;
   answerAsked?: (threadId: string, key: string, answer: "yes" | "no" | "aside") => void;
+  errorInRows?: (rows: readonly object[], error: string) => boolean;
   errorOver?: (was: Standing, now: Standing) => boolean;
   framed: boolean;
   agent: (threadId: string) => Agent | undefined;
@@ -424,12 +425,23 @@ function SleepingTabs({ threadId }: { threadId: string }) {
   );
 }
 
+/**
+ * The engine's error of a turn is the page's banner only while the conversation does not hold it as a row, which says it
+ * with what to do next (`t3/errors.ts`). A usage limit keeps its banner: it is how a person reaches their plan.
+ */
+function useErrorOnce({ environmentId, threadId, threadError, threadErrorBannerKey, threadErrorClass }: ComponentProps<typeof Upstream>): string | null {
+  const asks = threadError !== null && threadErrorBannerKey !== null && threadErrorClass !== "usage_limit";
+  const rows = useTimelineVisibleTurnItems(asks ? scopeThreadRef(environmentId, threadId) : null);
+  return asks && bridge()?.errorInRows?.(rows, threadError) ? null : threadError;
+}
+
 export function ChatBannerLane(props: ComponentProps<typeof Upstream>) {
   useErrorOver(props);
+  const threadError = useErrorOnce(props);
   return (
     <>
       <div data-dp-lane="" className="chat-banner-lane pointer-events-none absolute top-0 z-30 flex flex-col items-stretch">
-        <Upstream {...props} />
+        <Upstream {...props} threadError={threadError} />
         <AgentSlot threadId={props.threadId} />
       </div>
       <SleepingTabs threadId={props.threadId} />

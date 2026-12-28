@@ -42,6 +42,24 @@ export function FailureBox({ children, className, close }: { children: ReactNode
   );
 }
 
+/** Why a turn ended, where it did, said once: what happened, its own words, and what to do next. */
+export function RunFailure({ error }: { error: string }) {
+  const t = useMessages(chatMessages);
+  return (
+    <FailureBox>
+      {plainError(error) ? (
+        <ErrorWords error={error} />
+      ) : (
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="font-medium text-dp-text">{t.runStopped}</p>
+          <p className="break-words text-dp-text select-text">{error}</p>
+          <p className="text-dp-text-2">{t.runNext}</p>
+        </div>
+      )}
+    </FailureBox>
+  );
+}
+
 /** One error of a chat: in plain words with its own behind them when the app knows it, else its own words as they are. */
 export function ErrorWords({ error }: { error: string }) {
   const plain = plainError(error);
