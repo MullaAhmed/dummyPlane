@@ -4525,11 +4525,15 @@
     },
     "apps/web/src/components/chat/ComposerControlsBar.tsx": {
       "upstreamBlob": "a155da887a84a539f6b941033a884c82ad24a8e7",
-      "why": "the permissions stand in the composer, or in the picker's footer where the composer leaves them out, never in both at once",
+      "why": "the permissions stand in the composer, or in the picker's footer where the composer leaves them out, never in both at once. What an agent may do unasked always stands beside the model, in a new chat too, where the page left it out while it was the default",
       "edits": [
         [
           "        <ComposerPickerFooter\n",
           "        <ComposerPickerFooter\n          showPermissions={!showModeBlock}\n"
+        ],
+        [
+          "matchesDefault: accessMatchesDefault || props.permissionsShownInStrip,",
+          "// dummyPlane: always in sight, the default too.\n    matchesDefault: props.permissionsShownInStrip || (accessMatchesDefault && !(window as { __dpBridge?: unknown }).__dpBridge),"
         ]
       ]
     },
