@@ -65,6 +65,7 @@ import { answerAsk, askOf, onAsks } from "./asks";
 import { modeFor, onModes, pickMode } from "./modes";
 import { blockedFor, hearThread } from "./needs";
 import { outputsFor } from "./outputs";
+import { notePlace } from "./place";
 import { fetchFile } from "@/engine/chatFiles";
 import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
@@ -413,6 +414,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.drawn === true && frame) requestAnimationFrame(() => clientTiedStore.setState({ tied: frame !== null }));
     if (message.browser !== undefined) wishes.take(message.browser);
     if (typeof message.route === "string") {
+      notePlace(message.route);
       onScreen = threadOfPath(message.route, environmentId);
       if (framedBrowserStore.getState().wish?.threadId !== onScreen) framedBrowserStore.setState({ wish: null });
       const nodeId = (() => {

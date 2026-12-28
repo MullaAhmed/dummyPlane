@@ -35,6 +35,7 @@ import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
+import { positionsKept, tabStorage } from "./place";
 import { asker, chatModeNamed, modeShown, type ModeNow, type ModeShown, type ModeWords } from "./mode";
 import { outputsOf, type Row as TurnRow } from "./outputs";
 import type { OutputLook, OutputState } from "../src/outputPage/shown";
@@ -438,7 +439,12 @@ const inWindow = inAppWindow(window);
 /** Close in place of Delete for a chat with a card, and whether a message may go (`./closing.ts`). */
 const closing = closingDoors({ hasCard: (threadId) => bridge.agent(threadId) !== undefined, inWindow, tell, word: () => closeWord });
 
+/** Where the person reads in each chat, for the page that comes after this one (`./place.ts`). */
+const positions = positionsKept(tabStorage(window));
+window.addEventListener("pagehide", positions.flush);
+
 const bridge = {
+  positions,
   ...closing,
   /** What the page's settings show here (`./shown.ts`): its rows and sections, its shortcuts, its pages. */
   settingHidden: (id: string | undefined): boolean => settingHidden(id, inWindow),

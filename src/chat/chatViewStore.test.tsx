@@ -105,3 +105,29 @@ describe("the switch in the title bar", () => {
     expect(chatViewStore.getState().open).toBe(false);
   });
 });
+
+describe("the chat view opened again with nothing asked for", () => {
+  const again = () => {
+    openChatView();
+    return chatViewStore.getState().again;
+  };
+
+  it("goes back to its place, a card still selected from before notwithstanding", async () => {
+    for (const id of ["a", "b"]) await add(id);
+    select("a");
+    openChatView();
+    expect(chatViewStore.getState().again).toBe(false);
+    closeChatView();
+    expect(again()).toBe(true);
+  });
+
+  it("goes to the chat asked for, or selected on the canvas since", async () => {
+    for (const id of ["a", "b"]) await add(id);
+    openChatView("a");
+    expect(chatViewStore.getState().again).toBe(false);
+    closeChatView();
+    select("b");
+    expect(again()).toBe(false);
+    expect(onScreen()).toBe("b");
+  });
+});

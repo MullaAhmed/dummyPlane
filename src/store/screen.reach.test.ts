@@ -41,6 +41,7 @@ const MAY_ASK: Record<string, string> = {
   "canvas/framesOf.ts": "the drawn frames or the stored ones, by the canvas's id",
   "chat/chatViewStore.ts": "a chat of another project is shown while the project it was asked from stays",
   "chat/client/bridge.ts": "a closed chat whose folder no project has any more",
+  "chat/client/place.ts": "the page's place is that of the project the view was left on",
   "chat/client/show.ts": "a link the person opened, with no card yet",
   "chat/closeCards.ts": "the drawn canvas or the stored one, by the card's canvas",
   "chat/list/useChatList.ts": "the open project's own list: a new chat on the canvas in front",

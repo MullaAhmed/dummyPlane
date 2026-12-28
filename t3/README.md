@@ -215,6 +215,11 @@ which is a thread group here: upstream's own group heading folds the family, a f
 waiting. The older settled threads' "N more" counts only those with a card. Search still finds a closed chat, marked
 Closed where upstream names the PC (`CommandPaletteThreadItems.tsx` patch), and opening it brings its card back.
 
+The page is not kept alive under the canvas: it would draw, and hold its memory, for nobody to see. It is loaded anew, and stands
+where it was left: the app opens it on its last address (`src/chat/client/place.ts`), a new chat not sent yet included, unless a chat was asked
+for or selected on the canvas since; its open panel comes from its own storage, and where each chat was read from the tab's
+(`t3/place.ts`, the `timelineScrollAnchoring.ts` patch).
+
 Archiving a chat in the page does what the app's own list does (`src/engine/archivedCards.ts`): the gate lets the command
 through, the app waits until the engine did it, and the chat's card leaves its canvas; Undo and "Take out of the archive"
 bring the same card back, or a new one for a chat archived in an earlier run. An archived chat opens on its own conversation
