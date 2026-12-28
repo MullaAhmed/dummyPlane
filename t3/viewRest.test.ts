@@ -25,9 +25,15 @@ describe("the way to the card", () => {
   });
 });
 
+describe("the details card's grips", () => {
+  it("are one Tab stop", () => {
+    expect(put("chat/ThreadDetailsBlocks.tsx")).toContain("tabIndex={index === 0 ? 0 : -1}");
+  });
+});
+
 describe.skipIf(!existsSync(VENDOR))("those patches", () => {
   it("fit the pinned source", () => {
-    for (const file of ["Sidebar.tsx","NoActiveThreadState.tsx","chat/PanelLayoutControls.tsx"]) {
+    for (const file of ["Sidebar.tsx","NoActiveThreadState.tsx","chat/PanelLayoutControls.tsx","chat/ThreadDetailsBlocks.tsx"]) {
       expect(applyEdits(readFileSync(resolve(VENDOR, COMPONENTS + file), "utf8"), patches[COMPONENTS + file]!.edits).ok, file).toBe(true);
     }
   });

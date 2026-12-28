@@ -20,6 +20,7 @@ import { errorsOf, type ErrorWords } from "./errors";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";
 import { familyUnder, inFamilyOrder } from "./families";
+import { gripKey } from "./grips";
 import { drawAgentRows, rowsFound, type OtherRow, type OtherWords } from "./agentRows";
 import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
@@ -535,6 +536,8 @@ const bridge = {
     listedListeners.add(listener);
     return () => listedListeners.delete(listener);
   },
+  /** Up and Down between the details card's grips (`./grips.ts`). */
+  gripKey,
   listed: () => listed,
   /** The list's place for the agents that are no chat: a ref of the page's, drawn anew as they or the search change. */
   agentRows(at: HTMLElement | null, query: string) {
