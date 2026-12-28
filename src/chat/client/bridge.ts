@@ -45,12 +45,11 @@ import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { chatViewStore, followChat, showOnCanvas } from "../chatViewStore";
 import { canvasAgentsStore, knownNodes } from "@/agents/canvasAgents";
-import { canvasFor, centerOf, readCardsOf } from "@/engine/cardsAnywhere";
-import { shellStore } from "@/engine/roster";
+import { centerOf, readCardsOf } from "@/engine/cardsAnywhere";
 import { everyWorkspace, workspacesBeside } from "@/store/places";
 import { screenTabId } from "@/store/screen";
 import { chatChanges } from "@/engine/manage/live";
-import { openThread } from "@/engine/openThread";
+import { placeCard } from "@/engine/archivedCards";
 import { cardsOfChats } from "../list/canvasChats";
 import { doingOf } from "../list/doing";
 import { chatListMessages } from "../list/messages";
@@ -113,7 +112,7 @@ export function wordsMessage() {
   const files = messages(chatMessages).files;
   const { names, does, later, then, failed, onPc } = messages(chatMessages).mode;
   const modes = { names, does, later, then: then("{now}", "{next}"), failed, onPc };
-  return { dp: "words", modes, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close } as const;
+  return { dp: "words", modes, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, archived: { ...messages(chatMessages).archived } } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
@@ -232,31 +231,19 @@ export async function maySend(said: unknown) {
   return { dp: "maySend", ask, why: answer.kind === "refuse" ? answer.words : null } as const;
 }
 
-/** The folder thread `threadId` works in, as the engine's list says it. */
-function folderOfThread(threadId: string): string | undefined {
-  const { records, archived, projects } = shellStore.getState().shell;
-  const record = records[threadId] ?? archived[threadId];
-  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
-  return text(record?.worktreePath) ?? text(projects[text(record?.projectId) ?? ""]?.workspaceRoot);
-}
-
 /**
  * The card of a chat the canvas closed, placed again when the client opens it (its search still finds it, marked
  * Closed): the canvas and the Chat view show the same agents. It goes on a canvas of
- * its own project, on screen or not; a chat of another project that has its card is only read. Only a chat of the engine's list: never a sub-agent of
+ * its own project, on screen or not; a chat of another project that has its card is only read. An archived one is read as it is: its card comes back once it is taken out (`@/engine/archivedCards`). Only a chat of the engine's list: never a sub-agent of
  * The page's own (seen inside its parent), nor a terminal's imported conversation. `show`: the app's own Chat view goes to it.
  */
 export async function bringBack(threadId: string, show = true) {
   const chat = chatChanges.view()[threadId];
-  if (!chat || chat.inside || threadId.startsWith("import:") || asideNodeOf(threadId)) return;
+  if (!chat || chat.inside || chat.archivedAt || threadId.startsWith("import:") || asideNodeOf(threadId)) return;
   try {
-    const folder = folderOfThread(threadId);
-    const own = folder ? await canvasFor(folder) : null;
     // A folder no project has any more (a worktree removed since): the canvas on screen takes the card, as it always did.
     const here = screenTabId();
-    const at = own ?? (here ? { workspaceId: here, center: centerOf(here) } : null);
-    if (!at) return;
-    const card = await openThread(at.workspaceId, threadId, at.center);
+    const card = await placeCard(threadId, () => (here ? { workspaceId: here, center: centerOf(here) } : null));
     if (card && show) followChat(card.nodeId);
   } catch (error) {
     toastError(messages(chatListMessages).openFailed, { error });

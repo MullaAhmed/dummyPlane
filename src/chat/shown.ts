@@ -67,6 +67,8 @@ export interface ChatShown {
   blocked?: BlockedReport;
   /** Its last reply ends on a question to the person, asked in its text: a message answers it. */
   asks?: AskedInText;
+  /** In the archive: its conversation is read, and nothing is written to it before it is taken out. */
+  archived?: boolean;
   outcomeOf: (requestId: string) => RequestOutcome;
   stepFailed: (stepId: string) => boolean;
   /** The chat can go back to before this message of the person's, now. */
@@ -141,6 +143,8 @@ export interface ChatActions {
   /** Closes what the chat said went wrong. */
   clearErrors?: () => void;
   retry: () => void;
+  /** Takes the chat out of the archive; false when the engine did not, which is said. */
+  unarchive?: () => Promise<boolean>;
   /** Takes the card of a chat that was deleted off its canvas. */
   close: () => void;
   queue: {

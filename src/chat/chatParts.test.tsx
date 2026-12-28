@@ -379,6 +379,22 @@ describe("the message field", () => {
   });
 });
 
+describe("an archived chat", () => {
+  it("shows its conversation, says Archived, and one press takes it out: nothing can be written to it", async () => {
+    const { actions } = await body({ archived: true, approvals: [], queued: [] });
+    expect(find("[data-chat-archived]")!.textContent).toBe("ArchivedTake out of the archive");
+    expect(find("textarea")).toBeNull();
+    expect(chatWord(shownOf({ archived: true }))).toEqual({ label: "Archived", tone: "stopped" });
+    await click(button("Take out of the archive")!);
+    expect(actions.unarchive).toHaveBeenCalledOnce();
+  });
+
+  it("is not said of a chat that was deleted, nor while the engine starts", () => {
+    expect(chatWord(shownOf({ archived: true, link: { state: "gone" } })).label).toBe("Deleted");
+    expect(chatWord(shownOf({ archived: true, link: { state: "connecting" } })).label).not.toBe("Archived");
+  });
+});
+
 describe("the engine on its way", () => {
   it("says a deleted chat is deleted, as nothing that failed, and offers to close its card alone", async () => {
     const gone = { link: { state: "gone" as const } };

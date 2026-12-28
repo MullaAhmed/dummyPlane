@@ -4241,7 +4241,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts)",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts); its search finds archived chats too (lib/archivedThreadsState.ts patch), within the projects it is scoped to",
       "edits": [
         [
           "{ grouped: !!thread.group }",
@@ -4262,6 +4262,14 @@
         [
           "? partition.activeThreads\n",
           "? // dummyPlane: each family of agents in the order of its tree (t3/families.ts).\n          (((window as { __dpBridge?: { familyOrder?: <T>(rows: readonly T[]) => readonly T[] } }).__dpBridge?.familyOrder?.(partition.activeThreads) ?? partition.activeThreads) as typeof partition.activeThreads)\n"
+        ],
+        [
+          "  const searchCandidates = isSearchingThreads\n    ? filterSearchableThreads(searchableThreads)\n",
+          "  // dummyPlane: the archived ones too, marked in their row.\n  const dpArchived = useDpArchivedShells(isSearchingThreads);\n  const searchCandidates = isSearchingThreads\n    ? [\n        ...filterSearchableThreads(searchableThreads),\n        ...dpArchived.filter((thread) => scopedProjectKeys === null || scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),\n      ]\n"
+        ],
+        [
+          "import { threadGroups } from \"@t3tools/client-runtime/state/thread-groups\";\n",
+          "import { threadGroups } from \"@t3tools/client-runtime/state/thread-groups\";\nimport { useDpArchivedShells } from \"../lib/archivedThreadsState\";\n"
         ],
         [
           "unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads)",
@@ -4439,11 +4447,27 @@
     },
     "apps/web/src/components/CommandPaletteThreadItems.tsx": {
       "upstreamBlob": "18835625a3f4e646de05133972b04154d2c778ea",
-      "why": "search names no PC (one PC); in its place, a chat whose card the canvas closed reads 'Closed' (the app's word over the bridge), and opening it brings the card back (src/chat/client/bridge.ts)",
+      "why": "search names no PC (one PC); in its place, a chat whose card the canvas closed reads 'Closed' (the app's word over the bridge), and opening it brings the card back (src/chat/client/bridge.ts); a search finds archived chats too (lib/archivedThreadsState.ts patch), marked Archived",
       "edits": [
         [
           "environmentLabel={",
-          "environmentLabel={\n            // dummyPlane: no PC name; \"Closed\" for a chat whose card was closed (t3/listed.ts).\n            (window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge ?\n            ((window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge?.searchNote?.(thread.id) ?? null) :\n"
+          "environmentLabel={\n            // dummyPlane: an archived chat says so, before anything else.\n            (thread as { dpArchived?: true }).dpArchived ? ((window as { __dpBridge?: { archivedWord?: () => string } }).__dpBridge?.archivedWord?.() ?? \"Archived\") :\n            // dummyPlane: no PC name; \"Closed\" for a chat whose card was closed (t3/listed.ts).\n            (window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge ?\n            ((window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge?.searchNote?.(thread.id) ?? null) :\n"
+        ],
+        [
+          "  const threads = useVisibleThreadShells();\n",
+          "  // dummyPlane: a search finds the archived ones too. Here they stand as not archived, or the items would leave them out.\n  const dpShells = useVisibleThreadShells();\n  const dpArchived = useDpArchivedShells(input.dpSearching);\n  const threads = [...dpShells, ...dpArchived.map((thread) => ({ ...thread, archivedAt: null, dpArchived: true as const }))];\n"
+        ],
+        [
+          "  readonly activeThread: PaletteActiveThread | null;\n  readonly runThread:",
+          "  readonly activeThread: PaletteActiveThread | null;\n  readonly dpSearching: boolean;\n  readonly runThread:"
+        ],
+        [
+          "useThreadActionItems({ activeThread, runThread })",
+          "useThreadActionItems({ activeThread, runThread, dpSearching: threadSearchQuery.trim().length > 0 && !threadSearchQuery.startsWith(\">\") })"
+        ],
+        [
+          "import { useVisibleThreadShells } from \"../state/entities\";\n",
+          "import { useVisibleThreadShells } from \"../state/entities\";\nimport { useDpArchivedShells } from \"../lib/archivedThreadsState\";\n"
         ]
       ]
     },
@@ -4463,11 +4487,15 @@
     },
     "apps/web/src/components/sidebar/SidebarThreadRow.tsx": {
       "upstreamBlob": "7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477",
-      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name",
+      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name; an archived chat the search found says so beside its title",
       "edits": [
         [
           "variant === \"outline\" && (token.id === \"pullRequest\" || token.id === \"agents\");",
           "// dummyPlane: no PC name to end, so they stay on the title's line.\n    false && (token.id === \"pullRequest\" || token.id === \"agents\");"
+        ],
+        [
+          "            <span id={`${props.resultId}-pr`} className=\"contents\">\n",
+          "            {thread.archivedAt !== null ? (\n              <span data-dp-archived-row=\"\" className=\"shrink-0 text-xs text-muted-foreground\">\n                {(window as { __dpBridge?: { archivedWord?: () => string } }).__dpBridge?.archivedWord?.() ?? \"Archived\"}\n              </span>\n            ) : null}\n            <span id={`${props.resultId}-pr`} className=\"contents\">\n"
         ],
         [
           "keepLines: props.layout.keepLines.length > 0 || variant === \"outline\" ? [\"bottom\"] : [],",
@@ -5428,6 +5456,34 @@
         [
           "<span className=\"min-h-8 text-muted-foreground text-xs leading-4\">",
           "<span className=\"min-h-8 text-muted-foreground text-xs leading-4\" style={shown.nowIcon ? { minHeight: \"5rem\" } : undefined}>"
+        ]
+      ]
+    },
+    "apps/web/src/lib/archivedThreadsState.ts": {
+      "upstreamBlob": "1ae36ae3ef3f3cba93270f7607fb1f5e474e549e",
+      "why": "the archived chats the page's searches find: upstream's leave them out, so an archived chat could be found nowhere but in its settings",
+      "edits": [
+        [
+          "import { useAtomValue } from \"@effect/atom-react\";\n",
+          "import { useEffect } from \"react\";\nimport { filterSearchableThreads } from \"@t3tools/client-runtime/state/thread-search\";\nimport { useAtomValue } from \"@effect/atom-react\";\n"
+        ],
+        [
+          "import { orchestrationEnvironment } from \"../state/orchestration\";\n",
+          "import { usePrimaryEnvironmentId } from \"../state/environments\";\nimport { orchestrationEnvironment } from \"../state/orchestration\";\n"
+        ],
+        [
+          "export function useArchivedThreadSnapshots(",
+          "/**\n * dummyPlane: the archived chats, while something is searched; read again at each search's start, as the canvas and other\n * pages archive too. Never an import: those not gated are kept in the archive, and nothing opens them from here.\n */\nexport function useDpArchivedShells(enabled: boolean): ReadonlyArray<EnvironmentThreadShell> {\n  const environmentId = usePrimaryEnvironmentId();\n  const { snapshots } = useArchivedThreadSnapshots(enabled && environmentId ? [environmentId] : []);\n  useEffect(() => {\n    if (enabled && environmentId) refreshArchivedThreadsForEnvironment(environmentId);\n  }, [enabled, environmentId]);\n  return snapshots.flatMap((entry) =>\n    entry.snapshot.threads\n      .filter((thread) => !thread.id.startsWith(\"import:\"))\n      .map((thread) => presentThreadShell(entry.environmentId, thread))\n      // Upstream's rule of what a search shows (no sub-agent's own thread), the archive aside.\n      .filter((thread) => filterSearchableThreads([{ ...thread, archivedAt: null }]).length > 0),\n  );\n}\n\nexport function useArchivedThreadSnapshots("
+        ]
+      ]
+    },
+    "apps/web/src/threadRoutes.ts": {
+      "upstreamBlob": "b2670924e257b862212aa37d9aae62bd62e93f79",
+      "why": "an archived chat opens on its own conversation, marked Archived with the press that takes it out (ChatBannerLane.tsx override): upstream took it for missing and went to an empty new chat, where what was written started another agent",
+      "edits": [
+        [
+          "  return projection.thread.deletedAt !== null || projection.thread.archivedAt !== null\n    ? \"missing\"\n",
+          "  return projection.thread.deletedAt !== null\n    ? \"missing\"\n"
         ]
       ]
     }

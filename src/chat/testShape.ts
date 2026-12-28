@@ -58,4 +58,5 @@ export const actionsOf = () =>
       resume: vi.fn(() => Promise.resolve(true)),
     },
     leave: vi.fn(),
+    unarchive: vi.fn(() => Promise.resolve(true)),
   }) satisfies ChatActions;

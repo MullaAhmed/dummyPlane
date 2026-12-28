@@ -3,6 +3,9 @@ import { Maximize2, Scale } from "lucide-react";
 import { useStore } from "zustand";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { spawnedTask } from "@/agents/taskSummary";
+import { takeOut, useArchivedChat } from "@/chat/archived";
+import { TakeOutButton } from "@/chat/ArchivedBar";
+import { chatMessages } from "@/chat/messages";
 import { memberOf } from "@/mission/store";
 import { isAsleep, type TerminalPayload } from "@/nodes/types";
 import { agentUnheardStore } from "@/store/agentUnheard";
@@ -47,6 +50,9 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
   // What is wrong with its guard takes the line's place, as the card has room for one.
   const why = useStore(agentUnheardStore, (s) => s.nodes[nodeId]);
   const task = useNodes(() => memberOf(nodeId, { evenClosed: true })?.member.task);
+  // Archived out of the app's sight (a paired browser), its card says so: over its last report, which is no longer where it stands.
+  const archived = useArchivedChat(nodeId);
+  const archivedWord = useMessages(chatMessages).archived.word;
   const ref = useRef<HTMLDivElement>(null);
   const meta = AGENTS[payload.agent];
   const report = payload.lastReport;
@@ -88,14 +94,16 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <WithoutMark payload={payload} running={status.state === "running"} />
           {/* Its report while it rests; Working again as soon as it is. */}
-          <StatusPill status={status} activity={activity} indigo={meta.tint === INDIGO} report={report?.status} asleep={isAsleep(payload)} shell={payload.agent === "shell"} />
+          <StatusPill status={status} activity={activity} indigo={meta.tint === INDIGO} report={report?.status} asleep={isAsleep(payload)} shell={payload.agent === "shell"} word={archived ? { label: archivedWord, tone: "stopped" } : undefined} />
           <HeaderButton label={t.expand} onClick={() => expandTerminal(nodeId)}>
             <Maximize2 />
           </HeaderButton>
         </div>
       </div>
       {/* Under the name: the 16px icon and its 8px gap. */}
-      {why ? (
+      {archived ? (
+        <TakeOutButton press={() => takeOut(payload.engine?.threadId ?? "")} className="ml-6 self-start" />
+      ) : why ? (
         <p role="status" data-unheard-card={nodeId} title={all.guard[why].what} className="truncate pl-6 leading-5 text-dp-danger">
           {all.guard[why].title}
         </p>

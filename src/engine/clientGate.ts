@@ -29,6 +29,7 @@ import { backendStore, refreshBackend } from "./browser/backend";
 import { openInNative } from "./browser/nativeRoutes";
 import { canvasFor, readCardsOf, readEveryProject, readTerminalOf } from "./cardsAnywhere";
 import { ceilingOf } from "./chatMode";
+import { followArchive } from "./archivedCards";
 import { capped, modeAsked } from "./clientGateModes";
 
 export { capped, modeAsked };
@@ -232,6 +233,11 @@ async function readCard(ask: GateAsk) {
   if (session) await readTerminalOf(session);
 }
 
+/** The card of a chat the page archives, or takes out, goes and comes back with it, as from the app's own list. */
+function follow({ threadId }: GateAsk, archived: boolean) {
+  if (threadId) followArchive(threadId, archived).catch((error: unknown) => console.warn("an archived chat's card could not follow it", error));
+}
+
 /** What the gate answers `ask`. */
 export async function judge(ask: GateAsk): Promise<GateAnswer> {
   // A project that cannot be read refuses it: whether the chat has a card, and what it may do, is not known then.
@@ -252,7 +258,9 @@ export async function judge(ask: GateAsk): Promise<GateAnswer> {
     case "rename":
       return rename(ask);
     case "unarchive":
-      return isImported(ask.threadId ?? "") ? imported(ask) : pass;
+      if (isImported(ask.threadId ?? "")) return imported(ask);
+      follow(ask, false);
+      return pass;
     case "open-import":
       return imported(ask);
     // A chat's thread is closed from its card; another the person deletes.
@@ -263,6 +271,7 @@ export async function judge(ask: GateAsk): Promise<GateAnswer> {
     // The guard's question is answered in dummyPlane's own window alone (N6).
     case "aside":
       if (ask.command === "runtime-request.respond") return respond(ask);
+      if (ask.command === "thread.archive") follow(ask, true);
       return "interactionMode" in ask.payload ? plan(ask) : pass;
     // A held import is read only once it has a card.
     case "imported":

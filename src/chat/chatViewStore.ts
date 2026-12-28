@@ -20,6 +20,8 @@ interface ChatViewState {
   open: boolean;
   /** The chat shown last, by its node id: the view opens on it again. */
   nodeId: string | null;
+  /** A chat with no card, asked for by its thread (an archived one, `./client/show.ts`): the page shows it in the place of `nodeId`. */
+  thread: string | null;
   /** The project on screen when that chat was asked for: one of another project is shown only while it stays. */
   askedIn: string | null;
   /** Counts the times a chat was asked for: its field takes the keyboard each time, the chat shown already included. */
@@ -31,7 +33,7 @@ interface ChatViewState {
 /** Narrower than this (CSS px) the list would leave the chat too little: the view starts without it. */
 const ROOM_FOR_LIST = 1100;
 
-export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, askedIn: null, asked: 0, list: typeof window === "undefined" || window.innerWidth >= ROOM_FOR_LIST }));
+export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, thread: null, askedIn: null, asked: 0, list: typeof window === "undefined" || window.innerWidth >= ROOM_FOR_LIST }));
 
 export const useChatView = <T,>(selector: (state: ChatViewState) => T): T => useStore(chatViewStore, selector);
 
@@ -67,11 +69,14 @@ export function openChatView(nodeId?: string) {
   const { nodes } = nodesStore.getState();
   const selected = canvasStore.getState().view.selectedIds.find((id) => isEnginePayload(terminalOf(nodes[id])));
   const asked = nodeId ?? selected;
-  chatViewStore.setState((s) => ({ open: true, ...(asked ? { nodeId: asked, askedIn: screenProjectId() } : {}), asked: s.asked + 1 }));
+  chatViewStore.setState((s) => ({ open: true, thread: null, ...(asked ? { nodeId: asked, askedIn: screenProjectId() } : {}), asked: s.asked + 1 }));
 }
 
+/** Opens the chat view on a chat with no card, which it gets none for: only the page shows one. */
+export const openThreadView = (threadId: string) => chatViewStore.setState((s) => ({ open: true, thread: threadId, asked: s.asked + 1 }));
+
 /** The view follows to chat `nodeId`, of any project, without being opened or asked for (the chat page went there). */
-export const followChat = (nodeId: string) => chatViewStore.setState({ nodeId, askedIn: screenProjectId() });
+export const followChat = (nodeId: string) => chatViewStore.setState({ nodeId, thread: null, askedIn: screenProjectId() });
 
 export const closeChatView = () => chatViewStore.setState({ open: false });
 

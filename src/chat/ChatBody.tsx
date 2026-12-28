@@ -6,6 +6,7 @@ import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
 import { WithoutLine } from "@/nodes/without/WithoutLine";
 import { ApprovalCard } from "./ApprovalCard";
+import { ArchivedBar } from "./ArchivedBar";
 import { AskedInTextCard } from "./AskedInTextCard";
 import { BlockedCard } from "./BlockedCard";
 import { useBlocks, useUndrawn } from "./blocks";
@@ -63,6 +64,8 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   });
   const up = talks(shown.link);
   const starting = starts(shown.link);
+  // Its conversation stays; what asks, what waits and the field give way to the one press that takes it out.
+  const archived = up && shown.archived === true;
   const pane = <ChatLinkPane link={shown.link} retry={actions.retry} close={actions.close} />;
   // `data-node-chrome` below: on a canvas card that is not the active one, those controls still take the first press,
   // as its header's do (canvas/liveControls.ts). The conversation stays the canvas's.
@@ -108,41 +111,44 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
               {/* What cannot reach the engine gives way too, and scrolls: it never lies over what asks. */}
               {!up && said && <div className="min-h-0 overflow-y-auto">{pane}</div>}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
-              <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} asks={shown.asks} write={write} actions={actions} />
-              <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
+              {archived && <ArchivedBar press={() => actions.unarchive?.()} />}
+              {!archived && <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} asks={shown.asks} write={write} actions={actions} />}
+              {!archived && <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />}
             </div>
-            <div data-node-chrome="" className={cn(COLUMN, "shrink-0 [@container(max-height:5rem)]:hidden")}>
-              <Composer
-                name={shown.name}
-                phase={shown.phase}
-                draft={shown.draft}
-                files={shown.files}
-                model={shown.model}
-                effort={shown.effort}
-                mode={shown.mode}
-                nextMode={shown.nextMode}
-                threadMode={shown.threadMode}
-                setDraft={actions.setDraft}
-                send={actions.send}
-                attach={actions.attach}
-                pasted={actions.pasted}
-                commands={actions.commands}
-                retryFile={actions.retryFile}
-                removeFile={actions.removeFile}
-                stop={actions.stop}
-                setModel={actions.setModel}
-                setEffort={actions.setEffort}
-                setMode={actions.setMode}
-                leave={actions.leave}
-                modeInFoot={modeInFoot}
-                folded={folded}
-                denies={shown.approvals.length > 0}
-                online={shown.link.state === "ready"}
-                starting={starting}
-                stopped={!up && !starting}
-                fieldRef={fieldRef}
-              />
-            </div>
+            {!archived && (
+              <div data-node-chrome="" className={cn(COLUMN, "shrink-0 [@container(max-height:5rem)]:hidden")}>
+                <Composer
+                  name={shown.name}
+                  phase={shown.phase}
+                  draft={shown.draft}
+                  files={shown.files}
+                  model={shown.model}
+                  effort={shown.effort}
+                  mode={shown.mode}
+                  nextMode={shown.nextMode}
+                  threadMode={shown.threadMode}
+                  setDraft={actions.setDraft}
+                  send={actions.send}
+                  attach={actions.attach}
+                  pasted={actions.pasted}
+                  commands={actions.commands}
+                  retryFile={actions.retryFile}
+                  removeFile={actions.removeFile}
+                  stop={actions.stop}
+                  setModel={actions.setModel}
+                  setEffort={actions.setEffort}
+                  setMode={actions.setMode}
+                  leave={actions.leave}
+                  modeInFoot={modeInFoot}
+                  folded={folded}
+                  denies={shown.approvals.length > 0}
+                  online={shown.link.state === "ready"}
+                  starting={starting}
+                  stopped={!up && !starting}
+                  fieldRef={fieldRef}
+                />
+              </div>
+            )}
           </div>
         </>
       ) : (

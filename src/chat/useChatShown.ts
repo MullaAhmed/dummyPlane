@@ -26,6 +26,7 @@ import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { withoutOf } from "@/nodes/without/WithoutLine";
 import { putQuestionAside } from "@/store/textQuestions";
 import { useAskedInText } from "./askedInText";
+import { isArchivedChat, takeOut } from "./archived";
 import { useBlockedReport } from "./blocked";
 import { openBeside } from "./beside/besideStore";
 import { closeCards } from "./closeCards";
@@ -116,7 +117,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   }, [chat, threadId, writes]);
   const blocked = useBlockedReport(payload, facts.phase);
   const asks = useAskedInText(nodeId, facts.phase);
-  return { name, link, more: chat.more === true, blocked, asks, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
+  return { name, link, archived: isArchivedChat(chat), more: chat.more === true, blocked, asks, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
 }
 
 /** When the first of the turns here began: what a long chat not read whole starts with. */
@@ -173,6 +174,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       openStep: (stepId) => showStep(nodeId, stepId),
       openTurn: (turn) => openBeside(nodeId, "changes", turn),
       retry: () => retryChat(nodeId, payload),
+      unarchive: () => takeOut(payload.engine?.threadId ?? ""),
       close: () => closeCards([nodeId]),
       queue: {
         edit: (runId, text, files) => editQueued(nodeId, runId, text, files),

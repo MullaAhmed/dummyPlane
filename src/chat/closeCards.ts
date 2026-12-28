@@ -3,12 +3,12 @@ import { requestCloseOn, takeOff } from "@/agents/closeAnywhere";
 import { withSpawnedChildren } from "@/agents/spawnFamily";
 import { removeFromStoredScene, removeNodes } from "@/agents/terminals";
 import { loadScene } from "@/canvas/sceneCache";
+import { standingCards } from "@/engine/archivedCards";
 import { readCardsOf, readTerminalOf } from "@/engine/cardsAnywhere";
 import { nodeOfThread } from "@/engine/nodes";
 import { sessionOfImport, terminalOfImport } from "@/engine/terminalImports";
-import { nodesStore, terminalOf } from "@/store/nodes";
-import { isOnScreen, screenWorkspaces } from "@/store/screen";
-import { isCanvas } from "@/store/workspaces";
+import { nodesStore } from "@/store/nodes";
+import { isOnScreen } from "@/store/screen";
 import { uiStore } from "@/store/ui";
 
 /** Takes these chats' cards off their canvases, the one on screen or not, with their notes and their hold on the engine. */
@@ -26,12 +26,7 @@ export function closeCards(nodeIds: readonly string[]) {
  * yet included. A canvas that cannot be read keeps its card, which then says itself that its chat is gone.
  */
 export async function closeCardsOf(threadIds: readonly string[]) {
-  const canvases = screenWorkspaces().filter(isCanvas);
-  await readCardsOf(threadIds).catch((error: unknown) => console.warn("a project could not be read: its chats' cards stay", error));
-  await Promise.all(canvases.map(({ id }) => loadScene(id).catch((error: unknown) => console.warn("a canvas could not be read: its chats' cards stay", error))));
-  const { nodes, isClosed } = nodesStore.getState();
-  const here = Object.entries(nodes).filter(([id, node]) => !isClosed(id) && threadIds.includes(terminalOf(node)?.engine?.threadId ?? ""));
-  closeCards(here.map(([id]) => id));
+  closeCards((await standingCards(threadIds)).map(({ nodeId }) => nodeId));
 }
 
 /**

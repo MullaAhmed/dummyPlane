@@ -45,6 +45,7 @@ const MAY_ASK: Record<string, string> = {
   "chat/closeCards.ts": "the drawn canvas or the stored one, by the card's canvas",
   "chat/list/useChatList.ts": "the open project's own list: a new chat on the canvas in front",
   "chat/terminal/AddToChatMenu.tsx": "the chats of the canvas in front",
+  "engine/archivedCards.ts": "reads the open project's canvases whole, and the others' by their rows",
   "engine/cardsAnywhere.ts": "a new card goes on the canvas in front when it is of the chat's own project",
   "engine/openProject.ts": "the project on screen is in the Chat view's list before its first chat",
   "engine/openThread.ts": "reads the open project's canvases whole, and the others' by their rows",

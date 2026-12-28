@@ -5,11 +5,15 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
+import { chatStore } from "@/engine/chatStore";
+import { emptyChat } from "@/engine/reducer";
 import { cardLine, MinimizedCard } from "./MinimizedCard";
 import { expandTerminal, settleMinimizedSize } from "./minimize";
 import { TerminalNode } from "./TerminalNode";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
+const takeOut = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock("@/engine/archivedCards", () => ({ takeOutOfArchive: takeOut }));
 vi.mock("./useTerminalHost", () => ({ useTerminalHost: () => undefined }));
 vi.mock("./registry", () => ({ relaunchTerminal: vi.fn(), stopTerminal: vi.fn(), layoutTerminal: vi.fn(), xtermOf: vi.fn() }));
 vi.mock("./minimize", () => ({ expandTerminal: vi.fn(() => true), minimizeTerminal: vi.fn(() => true), settleMinimizedSize: vi.fn() }));
@@ -156,4 +160,17 @@ it("replaces the header by the card, its xterm kept mounted underneath, hidden",
   expect(view.host.querySelector("button[aria-label='More actions']")).not.toBeNull();
   await view.unmount();
   clearMocks();
+});
+
+it("says a chat that was archived is, over its last report, and takes it out with one press", async () => {
+  const chat = { ...batman, engine: { threadId: "t-1", model: "m" }, minimized: true, lastReport: { status: "done" as const, summary: "All done" } };
+  chatStore.setState({ chats: { robin: { ...emptyChat, records: { ...emptyChat.records, thread: { id: "t-1", archivedAt: "2026-12-28T10:00:00.000Z" } } } } });
+  const view = await render(<MinimizedCard nodeId="robin" payload={chat} status={{ state: "running" }} />);
+  expect(view.host.textContent).toContain("Archived");
+  expect(view.host.textContent).not.toContain("Done");
+  const press = [...view.host.querySelectorAll("button")].find((button) => button.textContent === "Take out of the archive")!;
+  await act(async () => press.click());
+  expect(takeOut).toHaveBeenCalledExactlyOnceWith("t-1");
+  await view.unmount();
+  chatStore.setState({ chats: {} });
 });
