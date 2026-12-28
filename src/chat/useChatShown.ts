@@ -182,8 +182,8 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       answerQuestion: (requestId, answers) => answerQuestion(nodeId, requestId, answers),
       dismissQuestion: (question) => dismissQuestion(nodeId, question),
       sendSecret: (requestId, answer) => sendSecret(nodeId, requestId, answer),
-      goBack: async (messageId) => {
-        const { done, aside } = await rewindChat(nodeId, messageId);
+      goBack: async (messageId, shown) => {
+        const { done, aside } = await rewindChat(nodeId, messageId, { shown });
         // Something was written meanwhile: the message's words go after it, never lost.
         if (aside) chatStore.getState().setDraft(nodeId, `${chatStore.getState().drafts[nodeId] ?? ""}\n\n${aside}`);
         return done;

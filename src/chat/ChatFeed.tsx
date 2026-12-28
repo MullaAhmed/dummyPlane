@@ -241,7 +241,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
         </HintedButton>
         {mine}
       </div>
-      {asking && <GoBack close={() => setAsking(false)} go={() => goBack(row.entry.id)} />}
+      {asking && <GoBack close={() => setAsking(false)} go={() => goBack(row.entry.id, text)} />}
     </div>
   );
 }

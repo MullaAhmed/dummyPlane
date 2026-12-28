@@ -137,8 +137,8 @@ export interface ChatActions {
   goAhead?: (mode: ChatMode) => Promise<boolean>;
   /** Rejects when the engine did not take it. */
   sendSecret: (requestId: string, answer: SecretAnswer) => Promise<void>;
-  /** Takes the chat back to before a message, whose words return to the field. The files stay as they are. */
-  goBack: (messageId: string) => Promise<boolean>;
+  /** Takes the chat back to before a message of the person's, whose `words`, as they are shown, return to the field. The files stay as they are. */
+  goBack: (messageId: string, words: string) => Promise<boolean>;
   openStep: (stepId: string) => Promise<StepDetail | null>;
   /** Opens a file of its folder that its words name, beside the conversation: `path` from that folder. */
   openFile?: (path: string, line?: number) => void;

@@ -10,7 +10,6 @@ import { rewindable, waitingOn } from "./chatView";
 import { EngineCallError } from "./connection";
 import { engineMessages } from "./messages";
 import { pendingApprovals } from "./reducer";
-import { markHanded } from "./together/handed";
 import { FakeConnection } from "./ported/fakeConnection";
 import { superviseEngine, type EngineSupervisor } from "./supervisor";
 
@@ -224,17 +223,13 @@ describe("going back to a message", () => {
     expect(chatStore.getState().drafts.n1).toBe("half a thought");
   });
 
-  it.each([
-    ["a notice of dummyPlane's", { text: "[dummyPlane] Wanda is waiting for the user (Has a question).", creationSource: "mcp" }, undefined],
-    ["the person's message after a turn dummyPlane stopped", { text: "[dummyPlane] Your last turn was stopped by dummyPlane, not by the user.\n\nGo on", creationSource: "web" }, "Go on"],
-  ])("gives the field back the person's words alone: %s", async (_what, theirs, words) => {
-    if (theirs.creationSource === "web") markHanded(theirs.text, "note");
-    await open({ ...twoTurns, messages: twoTurns.messages.map((one) => (one.id === "m-2" ? { ...one, ...theirs } : one)) });
-    const going = rewindChat("n1", "m-2");
+  it("gives the field the words the chat showed, when it says them", async () => {
+    await open(twoTurns);
+    const going = rewindChat("n1", "m-2", { shown: "Go on" });
     await vi.waitFor(() => expect(call).toHaveBeenCalled());
     news("run.updated", run(2, "rolled_back"));
     await expect(going).resolves.toMatchObject({ done: true, aside: null });
-    expect(chatStore.getState().drafts.n1 || undefined).toBe(words);
+    expect(chatStore.getState().drafts.n1).toBe("Go on");
   });
 
   it("says why when the engine could not", async () => {

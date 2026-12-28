@@ -6,7 +6,6 @@ import { withoutImages } from "./imageRefs";
 import { engineMessages } from "./messages";
 import { activeRun, pendingApprovals, withError, type ChatState, type Raw } from "./reducer";
 import { rewindCommand } from "./rewind";
-import { whoSent } from "./together/sender";
 import { skipCommand, type Question } from "./requests";
 import type { SecretAnswer } from "./secretRequest";
 
@@ -102,9 +101,10 @@ function saidOf(state: ChatState, key: "rollbackFailure" | "rollbackUnrestored",
 /**
  * Takes the chat back to before the message `messageId`, whose words return to the field. The files stay as they are
  * unless `restoreFiles`: putting them back also deletes those Git does not have, so the person must have seen which. The
- * engine only says it took the command; this resolves once it has done it, or could not.
+ * engine only says it took the command; this resolves once it has done it, or could not. `shown`: the person's words as the
+ * chat shows them, without what dummyPlane put before them; absent, the message's own.
  */
-export async function rewindChat(nodeId: string, messageId: string, { restoreFiles = false } = {}): Promise<Rewound> {
+export async function rewindChat(nodeId: string, messageId: string, { restoreFiles = false, shown }: { restoreFiles?: boolean; shown?: string } = {}): Promise<Rewound> {
   const not: Rewound = { done: false, aside: null, unrestored: [] };
   const live = ready(nodeId);
   const chat = chatOf(nodeId);
@@ -139,9 +139,8 @@ export async function rewindChat(nodeId: string, messageId: string, { restoreFil
   }
   const { repositories } = saidOf(chatOf(nodeId), "rollbackUnrestored", commandId) ?? {};
   const unrestored = Array.isArray(repositories) ? repositories.filter((one): one is string => typeof one === "string") : [];
-  // What the person wrote alone (`./together/sender.ts`): a notice, or dummyPlane's note before a message, is not theirs to
-  // send again. Its pictures stay behind with it, and so do their references.
-  const said = words?.kind === "message" ? withoutImages(whoSent(words).text, words.files?.filter((file) => file.type === "image").length ?? 0) : "";
+  // Its pictures stay behind with it, and so do their references.
+  const said = words?.kind === "message" ? withoutImages(shown ?? words.text, words.files?.filter((file) => file.type === "image").length ?? 0) : "";
   if ((chatStore.getState().drafts[nodeId] ?? "").trim()) return { done: true, aside: said || null, unrestored };
   setDraft(nodeId, said);
   return { done: true, aside: null, unrestored };
