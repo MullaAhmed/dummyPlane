@@ -37,6 +37,8 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
   const box = useRef<HTMLDivElement>(null);
   // Only the active node is in the Tab order: the others' buttons and fields came ahead of the rails (tabStops.ts).
   const active = useCanvas((s) => s.activeNode === element.id);
+  // It lies over another node: it takes the pointer from it (canvas/topmost.ts). The active one does by itself.
+  const covers = useCanvas((s) => s.activeNode !== element.id && element.id in s.over);
   // The zoom the chrome counter-scales by (`dp-chrome-text`): the wrapper draws no box, its children inherit the property.
   const zoom = useCanvas((s) => chromeZoom(s.view.zoom));
   // Seen from afar, a terminal or a Fleet is its card, drawn over it; the node under it stays as it is (nodes/far).
@@ -50,7 +52,7 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
   // Whose "Close" and "Stop" these are, to a screen reader: an agent's node is a group named with it and its task.
   const label = useNodes((s) => agentLabel(s.nodes[element.id]));
   return (
-    <div ref={box} role={label ? "group" : undefined} aria-label={label || undefined} data-node-id={element.id} data-covered={covered ? "" : undefined} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
+    <div ref={box} role={label ? "group" : undefined} aria-label={label || undefined} data-node-id={element.id} data-covered={covered ? "" : undefined} data-covers={covers ? "" : undefined} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
       <ErrorBoundary scope="node" fallback={(error, retry) => <CrashNotice error={error} retry={retry} compact />}>
         <NodeOfKind element={element} />
         {covered && <FarCard nodeId={element.id} />}

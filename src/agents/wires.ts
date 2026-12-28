@@ -7,8 +7,7 @@ import type {
 } from "@excalidraw/excalidraw/element/types";
 import { currentPalette, PALETTES, type ThemeChoice } from "@/app/theme";
 import { groupAt, groupInfoOf, type SceneFrame } from "@/canvas/groups";
-import { underGrown } from "@/canvas/grownOnTop";
-import { findTerminalAt } from "@/canvas/hitTest";
+import { findAnyNodeAt, findTerminalAt } from "@/canvas/hitTest";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { sceneColorFor } from "@/theme/sceneColors";
 import { COLUMN_GAP, GROUP_GAP } from "./groupLayout";
@@ -1208,15 +1207,10 @@ export function withBoardLink(elements: readonly ExcalidrawElement[], agentId: s
   return withWire(elements, agentId, boardId, palette);
 }
 
-/** What a click of "Link" designates on a Kanban board: the topmost board under the pointer. */
+/** What a click of "Link" designates on a Kanban board: the board under the pointer, unless another node hides it there. */
 export function boardAt(elements: readonly ExcalidrawElement[], point: Point): string | null {
-  if (underGrown(elements, point)) return null;
-  for (let i = elements.length - 1; i >= 0; i--) {
-    const e = elements[i];
-    if (!isLiveBoard(e)) continue;
-    if (point.x >= e.x && point.x <= e.x + e.width && point.y >= e.y && point.y <= e.y + e.height) return e.id;
-  }
-  return null;
+  const node = findAnyNodeAt(elements, point.x, point.y);
+  return node && isLiveBoard(node) ? node.id : null;
 }
 
 /** Who spawned a terminal (its payload's `spawnedBy`); null or undefined for none. */
@@ -1358,15 +1352,10 @@ export function linkTargetAt(elements: readonly ExcalidrawElement[], frames: rea
   return groupAt(frames, point)?.id ?? null;
 }
 
-/** What a click of an agent's "Link" designates: the topmost fleet under the pointer. */
+/** What a click of an agent's "Link" designates: the fleet under the pointer, unless another node hides it there. */
 export function fleetAt(elements: readonly ExcalidrawElement[], point: Point): string | null {
-  if (underGrown(elements, point)) return null;
-  for (let i = elements.length - 1; i >= 0; i--) {
-    const e = elements[i];
-    if (e.isDeleted || nodeKindOf(e) !== "fleet") continue;
-    if (point.x >= e.x && point.x <= e.x + e.width && point.y >= e.y && point.y <= e.y + e.height) return e.id;
-  }
-  return null;
+  const node = findAnyNodeAt(elements, point.x, point.y);
+  return node && nodeKindOf(node) === "fleet" ? node.id : null;
 }
 
 /** The agents a fleet commands. */

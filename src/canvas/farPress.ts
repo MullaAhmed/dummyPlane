@@ -4,7 +4,7 @@ import { sceneOf } from "@/agents/placement";
 import { isCoveredByCard } from "@/nodes/far/covered";
 import { focusTerminal } from "@/nodes/terminal/registry";
 import { canvasStore, viewFrom } from "./canvasStore";
-import { handToCanvas } from "./ctrlSelect";
+import { handToCanvas } from "./handToCanvas";
 import { focusNode } from "./focusNode";
 import { findAnyNodeAt } from "./hitTest";
 import { NODE_ID_ATTRIBUTE } from "./liveControls";

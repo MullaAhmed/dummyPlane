@@ -7,8 +7,9 @@ const holds = ({ left, right, top, bottom }: DOMRect, x: number, y: number) => x
 
 /** The message of a chat drawn at this point, found by its box; undefined where there is none in sight. */
 function messageAt(doc: Document, x: number, y: number): HTMLElement | undefined {
-  // The host has no box of its own, what it holds does; the last one drawn lies over the others.
-  const node = [...doc.querySelectorAll<HTMLElement>(".excalidraw [data-node-id] > :first-child")].filter((one) => one.checkVisibility?.() !== false && holds(one.getBoundingClientRect(), x, y)).at(-1);
+  // The host has no box of its own, what it holds does; the last one drawn lies over the others, a card grown for a question over all.
+  const drawn = [...doc.querySelectorAll<HTMLElement>(".excalidraw [data-node-id] > :first-child")].filter((one) => one.checkVisibility?.() !== false && holds(one.getBoundingClientRect(), x, y));
+  const node = drawn.find((one) => one.hasAttribute("data-ask-grown")) ?? drawn.at(-1);
   if (!node?.matches("[data-chat]") || coveredByCard(node)) return undefined;
   const log = node.querySelector<HTMLElement>('[role="log"]');
   if (!log || !holds(log.getBoundingClientRect(), x, y)) return undefined;
