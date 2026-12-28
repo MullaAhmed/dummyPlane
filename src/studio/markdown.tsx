@@ -43,8 +43,9 @@ const INLINE = new RegExp(
     /<(?<auto>https?:\/\/[^\s<>]+)>/,
     // An address on its own: what closes the sentence or the bracket around it is not of it.
     /(?<![\w/@.])(?<url>https?:\/\/(?:\([^\s()<>"`]*\)|[^\s()<>"`\]])*(?:\([^\s()<>"`]*\)|[^\s()<>"`\].,;:!?'*_~]))/,
-    /!\[(?<image>[^\]]*)\]\((?:[^)\s]*)\)/,
-    /\[(?<label>[^\]]+)\]\((?<href>[^)\s]*)\)/,
+    // An address may hold brackets of its own, and be followed by a title.
+    /!\[(?<image>[^\]]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"\n]*")?\)/,
+    /\[(?<label>[^\]]+)\]\((?<href>(?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"\n]*")?\)/,
     /\*\*\*(?<both>[^*\s](?:.*?[^*\s])?)\*\*\*/,
     /\*\*(?<bold>.+?)\*\*/,
     /(?<!\w)__(?<bold2>.+?)__(?!\w)/,

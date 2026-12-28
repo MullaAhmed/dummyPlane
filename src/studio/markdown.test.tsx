@@ -141,6 +141,11 @@ describe("renderMarkdown", () => {
     expect(out).toContain("&lt;img src=x onerror=alert(1)&gt;");
   });
 
+  it("reads a link whose address holds brackets, or that has a title", () => {
+    expect(html("[a](https://x.dev/a_(b)), [c](https://x.dev/c \"The page\").")).toMatch(/href="https:\/\/x.dev\/a_\(b\)"[^>]*>a<\/a>, <a href="https:\/\/x.dev\/c"[^>]*>c<\/a>\./);
+    expect(html("[bad](javascript:alert(1)), out")).toContain("bad</span>, out");
+  });
+
   it("drops javascript: links", () => {
     const out = html("[x](javascript:alert(1)) [y]( JavaScript:alert(1)) [z](data:text/html,hi)");
     expect(out).not.toContain("href");
