@@ -87,6 +87,9 @@ describe("the dialogs a parent may answer", () => {
     expect(read(PERMISSION).guard).toBe(false);
     // Wherever the width wraps it, a border in between included; text above the dialog does not count.
     expect(guardedDialog(GUARDED.replace("[dummyPlane-", "│ [dummy").replace(" guard]", "│ Plane-guard]"))).toBe(true);
+    // However long its reason, with a folder a line: past the lines a dialog's own words are read from.
+    const listed = GUARDED.replace(GUARD_MARKER, `${GUARD_MARKER} removes 60 paths:\n${Array.from({ length: 60 }, (_, i) => ` - D:/work/task-${i}`).join("\n")}\n`);
+    expect(guardedDialog(listed)).toBe(true);
     expect(guardedDialog(`${GUARD_MARKER}\n\n${PERMISSION}`)).toBe(false);
   });
 

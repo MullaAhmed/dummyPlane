@@ -660,8 +660,9 @@ fn the_reason_names_the_target_and_says_how_to_make_it_checkable() {
     assert!(asks(Shell::Bash, &long).len() < 1500);
     let many: String = (0..50).map(|i| format!("rm -rf $UNSET{i}; ")).collect();
     let reason = asks(Shell::Bash, &many);
-    assert!(reason.contains("more deletes like these"), "{reason}");
-    assert!(reason.len() < 6 * 1100, "{}", reason.len());
+    assert!(reason.contains("removes 50 paths"), "{reason}");
+    assert!(reason.contains("\n- and 38 more\n"), "{reason}");
+    assert!(reason.len() < 3 * 1100, "{}", reason.len());
 }
 
 /// The whole folder and its history are asked for the new forms as for `rm -rf`.

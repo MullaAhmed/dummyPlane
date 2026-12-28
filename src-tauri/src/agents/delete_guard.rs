@@ -71,6 +71,7 @@ mod open;
 pub mod own;
 pub(super) mod shell;
 mod spellings;
+mod told;
 mod tools;
 mod vars;
 mod worktrees;
@@ -112,6 +113,7 @@ use shell::{
     CLOSE, ENTER, LEAVE, OPEN, Statement, assignment, case_turn, command_at, command_name,
     statements,
 };
+use told::{Found, REMOVES, Room, STARTED};
 use vars::Vars;
 
 /// Tools that carry no command: files, searches, the web, questions to the person, Claude's own lists. A tool is
@@ -184,8 +186,7 @@ const WORK_LIMIT: usize = 2 * 1024 * 1024;
 const MAX_VALUE: usize = 512;
 /// How much a path may grow by what is filled into it.
 const MAX_GROWTH: usize = 4096;
-/// The reasons of a command's asks that are told, and the folders of a `find` that are read.
-const MAX_ASKS: usize = 6;
+/// The folders of a `find` that are read.
 const MAX_STARTS: usize = 16;
 /// The paths the guard looks up on disk in one command (each is a system call).
 const MAX_STATS: usize = 16;
@@ -791,48 +792,6 @@ struct Run<'a> {
     over: bool,
     /// It leaves what git ignores (`git clean` without `-x`): the folder where agents work is.
     spares_ignored: bool,
-}
-
-/// What a command was found to do: the first denial, or the reasons to ask.
-#[derive(Default)]
-struct Found {
-    deny: Option<Verdict>,
-    asks: Vec<String>,
-    more: usize,
-}
-
-impl Found {
-    fn add(&mut self, verdict: Verdict) {
-        if verdict.deny {
-            self.deny.get_or_insert(verdict);
-        } else if !self.asks.contains(&verdict.reason) {
-            if self.asks.len() < MAX_ASKS {
-                self.asks.push(verdict.reason);
-            } else {
-                self.more += 1;
-            }
-        }
-    }
-
-    fn verdict(self) -> Option<Verdict> {
-        if let Some(deny) = self.deny {
-            return Some(deny);
-        }
-        if self.asks.is_empty() {
-            return None;
-        }
-        let mut reason = self.asks.join(" ");
-        if self.more > 0 {
-            reason.push_str(&format!(
-                " The same command has {} more deletes like these.",
-                self.more
-            ));
-        }
-        Some(Verdict {
-            deny: false,
-            reason,
-        })
-    }
 }
 
 /// What stands before the command of a PowerShell statement: what assigns it (`$x =`, `[string]$a, $b +=`,
@@ -1907,7 +1866,11 @@ impl Guard {
     ) -> Option<Verdict> {
         let mut run = Run {
             exists,
-            found: Found::default(),
+            found: Found::new(if self.pushes {
+                Room::CARD
+            } else {
+                Room::TERMINAL
+            }),
             stats: 0,
             links: links::Looks::default(),
             over: false,
@@ -2859,9 +2822,9 @@ impl Guard {
         } else if history {
             "its git history"
         } else if others {
-            "where other agents of this project work"
+            told::SHARED.0
         } else if glob {
-            "what matches under it, outside its folder"
+            told::MATCHES.0
         } else {
             // Each look is a system call: a command with hundreds of targets is not looked up in full.
             let seen = if run.stats < MAX_STATS {
@@ -2871,9 +2834,9 @@ impl Guard {
                 None
             };
             match seen {
-                Some(true) => "which exists, outside its folder",
-                Some(false) => "which does not exist yet, outside its folder",
-                None => "which was not checked, outside its folder",
+                Some(true) => told::EXISTS.0,
+                Some(false) => told::NOT_YET.0,
+                None => told::UNSEEN.0,
             }
         };
         let scope = show(scope, false);
@@ -2890,7 +2853,7 @@ impl Guard {
             Verdict {
                 deny: false,
                 reason: format!(
-                    "dummyPlane asks before a recursive delete {}: this one removes {shown}, {what}. The agent was started in {scope}. The user approves it only if that really is meant to go. If it is refused or goes unanswered, do not retry it: {INSTEAD}",
+                    "dummyPlane asks before a recursive delete {}{REMOVES}{shown}, {what}.{STARTED}{scope}. The user approves it only if that really is meant to go. If it is refused or goes unanswered, do not retry it: {INSTEAD}",
                     if others {
                         "in the folder this project's agents share"
                     } else {
@@ -2919,7 +2882,7 @@ impl Guard {
                 "`{target}`, something under {} that is only known when the command runs",
                 show(under, false)
             ),
-            (None, None) => format!("`{target}`, a path that is only known when the command runs"),
+            (None, None) => format!("`{target}`, {}", told::LATER.0),
         };
         Some(if self.unattended {
             Verdict {
@@ -2932,7 +2895,7 @@ impl Guard {
             Verdict {
                 deny: false,
                 reason: format!(
-                    "dummyPlane asks before a recursive delete it cannot check: this one removes {what} (a variable nothing set, a command's output, or a folder a `cd` lost). The agent was started in {scope}. The user approves it only if that really is meant to go. If it is refused or goes unanswered, do not retry it as it is: {WRITE_OUT} {INSTEAD}"
+                    "dummyPlane asks before a recursive delete it cannot check (its path holds a variable nothing set or a command's output, or starts in a folder a `cd` lost){REMOVES}{what}.{STARTED}{scope}. The user approves it only if that really is meant to go. If it is refused or goes unanswered, do not retry it as it is: {WRITE_OUT} {INSTEAD}"
                 ),
             }
         })

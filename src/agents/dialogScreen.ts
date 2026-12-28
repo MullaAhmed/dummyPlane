@@ -41,6 +41,8 @@ const FOOTER = /enter to (confirm|continue|select)|esc to (cancel|reject|exit|go
 const UNDER_FOOTER = 4;
 /** How far above its footer a dialog's first line may be. */
 const MAX_DIALOG_LINES = 30;
+/** The same where the guard's mark is sought: its reason lists folders, and stands under a command of any length. */
+const MAX_GUARDED_LINES = 200;
 const CURSOR = /^[❯›]\s*/;
 /** A numbered choice ("1. Yes"), its cursor left out. */
 const NUMBERED = /^\d+\.\s/;
@@ -80,7 +82,7 @@ const cut = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEX
 const cutStart = (text: string) => (text.length > MAX_TEXT ? `…${text.slice(text.length - MAX_TEXT + 1).trimStart()}` : text);
 
 /** Its lines, from its first one to its footer (included), or null when the screen ends on no dialog. */
-function dialogLines(lines: readonly string[]): string[] | null {
+function dialogLines(lines: readonly string[], most: number): string[] | null {
   let footer = -1;
   for (let i = lines.length - 1, seen = 0; i >= 0 && seen <= UNDER_FOOTER; i--) {
     if (!lines[i]) continue;
@@ -98,7 +100,7 @@ function dialogLines(lines: readonly string[]): string[] | null {
     const at = tail.findIndex((line) => LOGIN_SCREEN.test(line));
     return at === -1 ? null : tail.slice(at);
   }
-  let start = Math.max(0, footer - MAX_DIALOG_LINES);
+  let start = Math.max(0, footer - most);
   for (let i = footer - 1; i >= start; i--) {
     if (RULE.test(lines[i])) {
       start = i + 1;
@@ -122,11 +124,11 @@ function kindOf(content: readonly string[], agent: AgentId): DialogKind {
 }
 
 /** Its lines but for its footer and dashed rules, blank lines kept (they part its choices from the rest), none at its end. */
-function bodyOf(screen: string, agent: AgentId): string[] | null {
+function bodyOf(screen: string, agent: AgentId, most = MAX_DIALOG_LINES): string[] | null {
   // Gemini's and Grok's questions have no footer to start from: they are read by their options.
   if (isAnchored(agent)) return anchoredBody(screen, agent);
   if (agent !== "claude" && agent !== "codex") return null;
-  const found = dialogLines(screen.split("\n").map(tidy));
+  const found = dialogLines(screen.split("\n").map(tidy), most);
   if (!found) return null;
   const hasFooter = FOOTER.test(found[found.length - 1]);
   const body = (hasFooter ? found.slice(0, -1) : found).filter((line) => !DASHED.test(line));
@@ -146,7 +148,7 @@ export const GUARD_MARKER = "[dummyPlane-guard]";
  * border split it). Its lines whole: a wide terminal's line is longer than `dialogBody` keeps.
  */
 export function guardedDialog(screen: string, agent: AgentId = "claude"): boolean {
-  const body = bodyOf(screen, agent);
+  const body = bodyOf(screen, agent, MAX_GUARDED_LINES);
   return body !== null && body.join("").replace(/[\s│┃]/g, "").includes(GUARD_MARKER);
 }
 

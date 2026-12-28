@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use super::{Cx, Exp, Guard, Resolved, Run, Verdict, show};
+use super::{Cx, Exp, Guard, REMOVES, Resolved, Run, STARTED, Verdict, show};
 
 /// How long one look at the disk may take, of the 2 s a hook has: past it the delete asks.
 const LOOK: Duration = Duration::from_millis(500);
@@ -277,7 +277,8 @@ impl Guard {
             Verdict {
                 deny: false,
                 reason: format!(
-                    "dummyPlane asks before a recursive delete it cannot check: this one removes `{target}`, and {why}. The user approves it only if that really is meant to go. If it is refused or goes unanswered, do not retry it: {}",
+                    "dummyPlane asks before a recursive delete it cannot check, as {why}{REMOVES}`{target}`.{STARTED}{}. The user approves it only if that really is meant to go. If it is refused or goes unanswered, do not retry it: {}",
+                    show(self.scope.as_deref().unwrap_or_default(), false),
                     super::INSTEAD
                 ),
             }
