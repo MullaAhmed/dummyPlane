@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { editQueued, moveQueued, removeQueued, resumeQueue, setChatModel, showStep, steerWithQueued } from "./chatCommands";
+import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, settleEffort, showStep, steerWithQueued } from "./chatCommands";
 import { closeChat, openChat, sendChat } from "./chatSession";
 import { chatOf, chatStore } from "./chatStore";
 import { EngineCallError } from "./connection";
@@ -17,7 +17,9 @@ vi.mock("./link", () => ({
     return mocks.link;
   },
 }));
-vi.mock("./engine", () => ({ ensureKit: () => Promise.resolve(), ensureProject: () => Promise.resolve("project-1"), chatKit: () => Promise.resolve("claudeAgent"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("./engine", () => ({ ensureKit: () => Promise.resolve(), ensureProject: () => Promise.resolve("project-1"), chatKit: () => Promise.resolve("claudeAgent"), modelSelection: (model: string, instanceId = "claudeAgent", effort?: string) => ({ instanceId, model, ...(effort ? { effort } : {}) }) }));
+const defaults = vi.hoisted(() => ({ read: (): Promise<{ effort?: string }> => Promise.resolve({}) }));
+vi.mock("@/ipc/claudeExtensions", async (original) => ({ ...(await original<object>()), claudeLaunchDefaults: () => defaults.read() }));
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
 
 const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-6" } } as unknown as TerminalPayload;
@@ -156,7 +158,7 @@ describe("the model of a chat", () => {
     expect(call.mock.calls).toHaveLength(before);
     expect(model()).toBe("claude-haiku-4-5");
     await sendChat("n1", "Hello");
-    expect(call).toHaveBeenLastCalledWith("orchestration.launchThread", expect.objectContaining({ modelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5" } }));
+    expect(call).toHaveBeenLastCalledWith("orchestration.launchThread", expect.objectContaining({ modelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5", effort: "high" } }));
   });
 
   it("goes back on the node when the engine refused it", async () => {
@@ -165,5 +167,71 @@ describe("the model of a chat", () => {
     await expect(setChatModel("n1", "claude-nope")).resolves.toBe(false);
     expect(model()).toBe("claude-sonnet-5-6");
     expect(chatOf("n1").errors).toEqual(["No such model"]);
+  });
+});
+
+describe("a chat with no effort of its own", () => {
+  const effort = () => terminalOf(nodesStore.getState().nodes.n1)?.engine?.effort;
+  const picks = () => (call.mock.calls as unknown as [string, { type?: string }][]).filter(([, payload]) => payload.type === "thread.model-selection.set");
+
+  beforeEach(() => void (defaults.read = () => Promise.resolve({ effort: "low" })));
+
+  it("is given one, once, on its card and in the engine", async () => {
+    await open(run(1, "completed"));
+    await Promise.all([settleEffort("n1"), settleEffort("n1")]);
+    await settleEffort("n1");
+    expect(effort()).toBe("low");
+    expect(picks()).toHaveLength(1);
+    expect(last()).toMatchObject({ type: "thread.model-selection.set", modelSelection: { effort: "low" } });
+  });
+
+  it("is given one again when it has lost it", async () => {
+    await open(run(1, "completed"));
+    await settleEffort("n1");
+    nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload: PAYLOAD } } });
+    await settleEffort("n1");
+    expect(picks()).toHaveLength(2);
+  });
+
+  it("keeps the level the person picked while the settings were read", async () => {
+    await open(run(1, "completed"));
+    let answer = (_: { effort?: string }) => {};
+    defaults.read = () => new Promise((resolve) => (answer = resolve));
+    const settled = settleEffort("n1");
+    await setChatEffort("n1", "max");
+    answer({ effort: "low" });
+    await settled;
+    expect(effort()).toBe("max");
+    expect(picks()).toHaveLength(1);
+  });
+
+  it("is asked later when its link is down, not counted as refused", async () => {
+    await open(run(1, "completed"));
+    connection.lose("socket closed");
+    await settleEffort("n1");
+    expect(effort()).toBeUndefined();
+    expect(picks()).toHaveLength(0);
+    await vi.waitFor(() => expect(chatStore.getState().links.n1).not.toEqual({ state: "ready" }));
+  });
+
+  it("leaves a refused pick's newer successor alone", async () => {
+    await open(run(1, "completed"));
+    let refuse = (_: Error) => {};
+    call.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    const first = setChatEffort("n1", "low");
+    await setChatEffort("n1", "max");
+    refuse(new EngineCallError("No"));
+    await first;
+    expect(effort()).toBe("max");
+  });
+
+  // Last: a refusal is remembered for this chat.
+  it("is not asked again once the engine refused, so nothing loops", async () => {
+    await open(run(1, "completed"));
+    call.mockRejectedValueOnce(new EngineCallError("No"));
+    await settleEffort("n1");
+    await settleEffort("n1");
+    expect(effort()).toBeUndefined();
+    expect(picks()).toHaveLength(1);
   });
 });

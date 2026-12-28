@@ -112,8 +112,14 @@ export function effortTaken(payload: TerminalPayload): EffortLevel | undefined {
   return read === undefined || effortLevelsShown(read, payload.model, !ownAgentsOff(payload)).includes(effort) ? effort : undefined;
 }
 
-/** The level a chat runs at when neither it nor the person's settings name one: the engine's own default. */
+/**
+ * The level a chat runs at when neither it nor the person's settings name one. dummyPlane's own, and it is said to the
+ * engine: what the engine would pick by itself differs by model (Medium for most of the newest, t3's model manifest).
+ */
 export const DEFAULT_EFFORT: EffortLevel = "high";
+
+/** Whether a Claude model takes an effort: of those the engine knows, only Haiku 4.5 takes none, and drops what it is sent. */
+export const takesEffort = (model: string): boolean => !/haiku-4/.test(model);
 
 /** A Claude model id's version, to tell the newer of two of one family: `claude-fable-5-2` is 5 then 2. */
 const versionOf = (model: string): [number, number] => {

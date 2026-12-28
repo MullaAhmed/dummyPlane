@@ -54,6 +54,11 @@ it("sets the level the slider is moved to", async () => {
   expect(actions.setEffort.mock.calls).toEqual([["max"], ["medium"]]);
 });
 
+it("shows no effort for a model that takes none", async () => {
+  await draw({ model: "claude-haiku-4-5" });
+  expect(trigger()).toBeNull();
+});
+
 it("leaves the permissions out of the field where the card's foot has them", async () => {
   await draw({}, true);
   expect(host.querySelector("[data-chat-mode]")).toBeNull();

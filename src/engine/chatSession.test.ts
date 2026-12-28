@@ -34,7 +34,7 @@ vi.mock("@/ipc/engine", () => ({
 }));
 vi.mock("./workplace", () => ({ workplaceOf: mocks.workplaceOf }));
 vi.mock("./upload", () => ({ uploadBytes: vi.fn(() => Promise.resolve()) }));
-vi.mock("./engine", () => ({ ensureKit: mocks.ensureKit, forgetKit: mocks.forgetKit, ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, turnKit: mocks.turnKit, standIn: mocks.standIn, modelSelection: (model: string, instanceId = "claudeAgent") => ({ instanceId, model }) }));
+vi.mock("./engine", () => ({ ensureKit: mocks.ensureKit, forgetKit: mocks.forgetKit, ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject, chatKit: mocks.chatKit, turnKit: mocks.turnKit, standIn: mocks.standIn, modelSelection: (model: string, instanceId = "claudeAgent", effort?: string) => ({ instanceId, model, ...(effort ? { effort } : {}) }) }));
 
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
 let session: typeof import("./chatSession");
@@ -575,7 +575,8 @@ describe("sendChat", () => {
       threadId: "t1",
       projectId: "p1",
       title: "Hello",
-      modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-5-6" },
+      // A chat with no level of its own is told one: the engine would pick another by itself.
+      modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-5-6", effort: "high" },
       runtimeMode: "approval-required",
       interactionMode: "default",
       workspaceStrategy: { type: "root" },
@@ -590,6 +591,15 @@ describe("sendChat", () => {
     expect(connection.streams).toHaveLength(2);
     expect(connection.streams[1].tag).toBe("orchestration.subscribeThread");
     expect(connection.streams[1].payload).toEqual({ threadId: "t1", acceptTextDeltas: true });
+  });
+
+  it("keeps the level its card was given, on the node and in the engine", async () => {
+    const connection = await openedNew();
+    const cards = await import("@/store/nodes");
+    cards.nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload: { ...PAYLOAD, engine: { ...PAYLOAD.engine!, effort: "low" } } } } });
+    await session.sendChat("n1", "Hello");
+    expect(connection.launches()[0].modelSelection).toMatchObject({ effort: "low" });
+    expect(cards.terminalOf(cards.nodesStore.getState().nodes.n1)!.engine!.effort).toBe("low");
   });
 
   it("makes a message sent while the launch is pending wait, then dispatches it: never a second launch", async () => {

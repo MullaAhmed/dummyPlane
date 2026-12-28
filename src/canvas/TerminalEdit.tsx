@@ -25,7 +25,7 @@ import type { ModelChoice } from "@/ipc/agentModels";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
 import { MODEL_CHOICES, modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
-import { DEFAULT_EFFORT, effortLevelsShown, levelsOf, ownAgentsOff, settingsEffort } from "@/agents/modelEfforts";
+import { DEFAULT_EFFORT, effortLevelsShown, levelsOf, ownAgentsOff, settingsEffort, takesEffort } from "@/agents/modelEfforts";
 import { useSubagentSettings } from "@/app/subagentSettings";
 import { permissionHelpFor } from "./permissionHelp";
 import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes/terminal/folder";
@@ -491,9 +491,11 @@ function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayloa
           onChange={(model) => void setChatModel(nodeId, model).then(failed(t.chatModelFailed))}
         />
       </Row>
-      <Row label={t.effort}>
-        <EffortSlider key={nodeId} settled levels={levels} value={effort} own={DEFAULT_EFFORT} onChange={(level) => void setChatEffort(nodeId, level).then(failed(t.chatModelFailed))} />
-      </Row>
+      {takesEffort(engine.model) && (
+        <Row label={t.effort}>
+          <EffortSlider key={nodeId} settled levels={levels} value={effort} own={DEFAULT_EFFORT} onChange={(level) => level && void setChatEffort(nodeId, level).then(failed(t.chatModelFailed))} />
+        </Row>
+      )}
       <Row label={t.permission} htmlFor={ids.mode} note={nextMode ? m.then(m.names[mode], m.names[nextMode]) : m.does[mode].join(". ")}>
         <Choice
           id={ids.mode}
