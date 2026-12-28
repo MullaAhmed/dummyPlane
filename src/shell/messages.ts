@@ -144,8 +144,8 @@ export const shellMessages = defineMessages(
       fleetReady: (name: string) => `${name} is ready. Closing it stops it.`,
       stopped: (name: string) => `${name} is stopped`,
       /** Deleted with running ones, in one selection: named after them. */
-      stoppedToo: (names: string[]) => (names.length === 1 ? `${names[0]} is stopped, and closes too.` : `These are stopped, and close too: ${names.join(", ")}.`),
-      others: (things: string[]) => `Also deleted: ${things.join(", ")}.`,
+      stoppedToo: (names: string[]) => (names.length === 1 ? `${names[0]} is stopped, and closes too` : `These are stopped, and close too: ${names.join(", ")}`),
+      others: (things: string[]) => `Also deleted: ${things.join(", ")}`,
       things: {
         note: (n: number) => (n === 1 ? "1 note" : `${n} notes`),
         kanban: (n: number) => (n === 1 ? "1 board" : `${n} boards`),

@@ -108,7 +108,7 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
     ...(alsoStopped.length > 0 ? [t.stoppedToo(names.slice(running.length))] : []),
     ...(others.length > 0 ? [t.others(others)] : []),
   ];
-  const description = also.length > 0 ? [question.endsWith(".") ? question : `${question}.`, ...also].join(" ") : question;
+  const description = also.length > 0 ? [question, ...also].map((said) => (said.endsWith(".") ? said : `${said}.`)).join(" ") : question;
   // The agents are gone once closed: the exit keeps the words the dialog asked with.
   const shown = useExitSnapshot(open, {
     title: alone ? t.titleOne(name) : t.titleMany(names.length),
