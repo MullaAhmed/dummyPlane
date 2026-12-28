@@ -110,7 +110,7 @@ repository:
   browser, `root`: a project or an editor only at a folder of dummyPlane's own, `src/engine/clientRoots.ts`)
   and its answer is checked again (`gate::check_answered`: its fields, never full access, always a `dp-*` kit, no
   engine-made worktree).
-- Upstream's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle opens dummyPlane's own terminal
+- Upstream's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle (`PanelLayoutControls.tsx` and `useChatTerminalActions.ts` patches, `dock.ts`) opens dummyPlane's own terminal
   dock under the page.
 - The right panel's "Open a surface" menu greys nothing in a started thread (`ChatRightPanel.tsx` override). Terminal opens
   that same dock, only where the app frames the page and the chat is not read only: never in web access, and the engine's

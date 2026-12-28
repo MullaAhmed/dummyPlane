@@ -3,7 +3,7 @@
 // - the app opens a thread (`open`), gives its look (`theme`: CSS variables over the page's own) and its words (`words`), and says what a
 //   chat's thread must tell the person (`agents`: what it waits on, why it is read only), which the slot in it shows;
 // - the page tells the app the thread on screen (`route`), asks for a chat's card (`canvas`) and for dummyPlane's
-//   terminal dock (`terminal`: the page's own terminal is not served);
+//   terminal dock (`terminal`: the page's own terminal is not served), which says back whether it is open (`dock`);
 // - a drag that began in the page (its sidebar's edge) and is let go over the app, outside the frame, is ended by the
 //   page when the app says where it saw the release (`pressed` to the app, `release` back: `./pressRelease.ts`);
 // - the widths of the page's columns, and the groups folded in its list, are kept by the app, not by this page's storage (new at every start): the page is
@@ -15,6 +15,7 @@
 import { agentMark, whoSent as readWho } from "dp:sender";
 import "./cohesive.css";
 import { appOrigins, parentOriginOf } from "./handshake";
+import { pageDock, type DockState } from "./dock";
 import { familyUnder, inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { keepColumns } from "./columns";
@@ -104,6 +105,7 @@ type FromApp =
   | { dp: "focus" }
   | { dp: "sidebar" }
   | { dp: "around"; around: Around | null }
+  | { dp: "dock"; open: boolean }
   | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; asks?: AskWords; closed?: string }
   | { dp: "notSent"; threadId: string; key: string; why: string }
@@ -246,6 +248,11 @@ function take(message: FromApp) {
       }
     }
   }
+  if (message.dp === "dock") {
+    dock.hear(message.open === true);
+    version += 1;
+    for (const listener of listeners) listener();
+  }
   if (message.dp === "around") {
     around = message.around && typeof message.around === "object" ? message.around : null;
     version += 1;
@@ -315,6 +322,9 @@ const sayRoute = () => {
   if (location.pathname === said) return;
   said = location.pathname;
   tell({ route: said });
+  // What hangs on the thread on screen (the terminal toggle, `dockState`) is read again.
+  version += 1;
+  for (const listener of listeners) listener();
 };
 for (const name of ["pushState", "replaceState"] as const) {
   const original = history[name].bind(history);
@@ -439,8 +449,13 @@ const bridge = {
     const agent = agents.get(threadId);
     return parentOrigin !== null && agent !== undefined && agent.readOnly === undefined;
   },
-  /** The terminal drawer of a thread opened or closed: dummyPlane's own dock shows under the page. */
+  /** Asks for dummyPlane's own dock under the page, for a thread, or its closing. */
   terminal: (threadId: string | null, open: boolean) => tell({ terminal: { threadId, open } }),
+  /** The dock as the header's toggle shows it, for the thread on screen (`./dock.ts`). */
+  dockState(): DockState {
+    return dock.state(threadOfPath(location.pathname));
+  },
+  toggleDock: (threadId: string) => dock.toggle(threadId),
   /**
    * Who sent a message of the person's side, read as the app's own feed reads it (src/engine/together/sender.ts): the
    * person (`sender` null), another agent, dummyPlane, or one that only says it is from an agent. The engine's marks
@@ -511,6 +526,7 @@ const bridge = {
     return undefined;
   },
 };
+const dock = pageDock({ here: (threadId) => bridge.terminalHere(threadId), tell: (threadId, open) => bridge.terminal(threadId, open) });
 (window as unknown as { __dpBridge: typeof bridge }).__dpBridge = bridge;
 if (isRemote(window)) {
   remote = connectRemote(window, (message) => take(message as FromApp), () => {
