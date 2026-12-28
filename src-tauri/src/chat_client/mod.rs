@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::agents::engine::EngineState;
+use crate::agents::engine::{Bridge, EngineState};
 use crate::sync::lock;
 use proxy::{AppDoor, Door, Judge, Proxy, Verdict};
 
@@ -81,10 +81,11 @@ struct Running {
     secret: String,
 }
 
-/// The proxy's session on the engine that runs: its port, and the token issued for it.
+/// The proxy's session on one start of the engine: its port, and the token issued for it.
 #[derive(Clone)]
 struct Session {
-    engine_url: String,
+    /// The start it was issued on: each has a key of its own here, which a renewed token leaves as it is.
+    engine: Bridge,
     port: u16,
     token: String,
 }
@@ -135,13 +136,19 @@ pub fn bundle_dir(app: &AppHandle) -> Option<PathBuf> {
 
 struct AppEngine {
     session: Arc<Mutex<Option<Session>>>,
+    /// The start of the engine that runs, if one does.
+    running: Box<dyn Fn() -> Option<Bridge> + Send + Sync>,
 }
 
 impl proxy::Engine for AppEngine {
+    /// Looked at on every call: once the start the session was issued on is over, its port is anyone's to take, so the
+    /// session is forgotten, and the next `renew_session` issues one.
     fn target(&self) -> Option<(u16, String)> {
-        lock(&self.session)
-            .as_ref()
-            .map(|s| (s.port, s.token.clone()))
+        let mut session = lock(&self.session);
+        // Asked with the session held, so that one issued meanwhile is not judged by the start before.
+        let running = (self.running)();
+        session.take_if(|s| running.as_ref() != Some(&s.engine));
+        session.as_ref().map(|s| (s.port, s.token.clone()))
     }
 }
 
@@ -232,8 +239,13 @@ fn open(app: &AppHandle) -> Result<ChatClientInfo, String> {
 /// What a server of the client's calls the engine and the app by: one session and one gate for them all.
 fn engine_and_judge(app: &AppHandle) -> (Arc<dyn proxy::Engine>, Arc<dyn Judge>) {
     let state = app.state::<ChatClientState>();
+    let started = app.clone();
     let engine = Arc::new(AppEngine {
         session: state.session.clone(),
+        running: Box::new(move || {
+            let info = started.state::<EngineState>().running_info();
+            info.map(|info| info.bridge)
+        }),
     });
     let judge = Arc::new(AppJudge {
         app: app.clone(),
@@ -252,13 +264,13 @@ fn renew_session(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<ChatClientState>();
     let renew = lock(&state.session)
         .as_ref()
-        .is_none_or(|s| s.engine_url != info.url);
+        .is_none_or(|s| s.engine != info.bridge);
     if renew {
         let port =
             port_of(&info.url).ok_or("chat-client-failed: the engine's address is unknown")?;
         let token = crate::commands::engine::issue_scoped_token(app, &SCOPES)?;
         *lock(&state.session) = Some(Session {
-            engine_url: info.url.clone(),
+            engine: info.bridge.clone(),
             port,
             token,
         });
@@ -289,6 +301,46 @@ impl Drop for ChatClientState {
     fn drop(&mut self) {
         if let Some(running) = lock(&self.running).take() {
             running.proxy.stop();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proxy::Engine;
+
+    fn start(key: &str) -> Bridge {
+        Bridge {
+            command: "bridge".into(),
+            args: vec![key.into()],
+            env: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn nothing_is_sent_to_an_engine_that_ended_with_its_session() {
+        let session = Arc::new(Mutex::new(None));
+        let running = Arc::new(Mutex::new(Some(start("first"))));
+        let now = running.clone();
+        let engine = AppEngine {
+            session: session.clone(),
+            running: Box::new(move || lock(&now).clone()),
+        };
+        let issued = || Session {
+            engine: start("first"),
+            port: 4100,
+            token: "first-token".into(),
+        };
+        *lock(&session) = Some(issued());
+        assert_eq!(engine.target(), Some((4100, "first-token".into())));
+
+        // It ended, or another one is starting; then the next one runs, its session not issued yet.
+        for next in [None, Some(start("second"))] {
+            *lock(&session) = Some(issued());
+            *lock(&running) = next;
+            assert_eq!(engine.target(), None);
+            assert!(lock(&session).is_none(), "the old session is forgotten");
         }
     }
 }
