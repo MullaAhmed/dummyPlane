@@ -57,8 +57,8 @@ export interface TextScheme {
   soft: Tint;
   /** How far text-2 and text-3 step from the ink toward the canvas: the palette's own steps. */
   quiet: readonly [number, number];
-  /** The radial dial's tints, and the terminal's body it may open over. */
-  dial: { wedge: Tint; off: Tint; hub: Tint };
+  /** The radial dial's glass: what its filter makes of a tone (0 to 1: `scale` times it, plus `lift`), the tint over that; then its fills' tints, and the terminal's body it may open over. */
+  dial: { lens: readonly [scale: number, lift: number]; disc: Tint; wedge: Tint; off: Tint; hub: Tint };
   terminal: string;
 }
 
@@ -69,7 +69,7 @@ export const TEXT_SCHEMES: Record<ThemeChoice, TextScheme> = {
     hover: ["#173F32", 0.06],
     soft: ["#173F32", 0.12],
     quiet: [0.12, 0.25],
-    dial: { wedge: ["#FFFDF8", 0.84], off: ["#F2EBDB", 0.94], hub: ["#F2EBDB", 0.78] },
+    dial: { lens: [0.75, 0.375], disc: ["#FFFDF8", 0.2], wedge: ["#FFFDF8", 0.5], off: ["#F2EBDB", 0.86], hub: ["#F2EBDB", 0.55] },
     terminal: "#0F2921",
   },
   expressive: {
@@ -78,10 +78,16 @@ export const TEXT_SCHEMES: Record<ThemeChoice, TextScheme> = {
     hover: ["#F4F4F1", 0.06],
     soft: ["#F4F4F1", 0.12],
     quiet: [0.19, 0.31],
-    dial: { wedge: ["#40424B", 0.8], off: ["#282930", 0.76], hub: ["#16171C", 0.78] },
+    dial: { lens: [0.55, 0], disc: ["#0E0E11", 0.22], wedge: ["#545763", 0.34], off: ["#1E1F25", 0.42], hub: ["#101115", 0.42] },
     terminal: "#0B0B0E",
   },
 };
+
+/** What the dial's fills lie on over `ground`: its glass (`--dp-dial-glass`, the blur and the saturation aside) under its tint. */
+export function dialGround(ground: string, { lens: [scale, lift], disc }: Pick<TextScheme["dial"], "lens" | "disc">): string {
+  const seen = [1, 3, 5].map((at) => Math.round(Math.min(1, (parseInt(ground.slice(at, at + 2), 16) / 255) * scale + lift) * 255));
+  return blend(`#${seen.map((tone) => tone.toString(16).padStart(2, "0")).join("")}`, ...disc);
+}
 
 /** What a chosen text colour writes on <html>; with none chosen they are the tokens' own (tokens.css, glass.ts). */
 export const TEXT_VARS = ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-dial-text", "--dp-dial-text-2", "--dp-dial-text-3"] as const;
@@ -113,8 +119,8 @@ export function appInk(palette: ThemeChoice, chosen: string, { grounds: panes, o
   const text3 = fitInk(third, way, readsOn(rest)).color;
 
   const under = [...grounds, terminal];
-  const lit = (behind: readonly string[]) => behind.flatMap((ground) => [over(ground, dial.wedge), over(ground, dial.hub)]);
-  const off = under.map((ground) => over(ground, dial.off));
+  const lit = (behind: readonly string[]) => behind.map((ground) => dialGround(ground, dial)).flatMap((ground) => [over(ground, dial.wedge), over(ground, dial.hub)]);
+  const off = under.map((ground) => over(dialGround(ground, dial), dial.off));
   return {
     ...ink,
     vars: {

@@ -27,8 +27,6 @@
   --dp-ease-out: cubic-bezier(0.22,1,0.36,1);
   --dp-dur-fast: 150ms;
   --dp-dur: 200ms;
-  /* The radial dial's glass: what lies behind its wedges and hub, blurred and a little more saturated. */
-  --dp-dial-glass: blur(16px) saturate(1.5);
   /* The dial's one motion of its own, Tangerine's spring (response 0.28, damping 0.78): it opens and picks a petal with it. */
   --dp-dial-spring: linear(0,0.071,0.227,0.406,0.575,0.717,0.827,0.906,0.959,0.992,1.01,1.018,1.02,1.018,1.015,1.012,1);
   --dp-dial-dur: 300ms;
@@ -179,11 +177,17 @@
      --dp-dial-disc) and edged with the ink at a low alpha; round the disc, the float shadow's colour. A greyed wedge is nearly
      opaque here: its text-3 must hold 4.5:1 over calm's dark terminals too. legibility.test.ts measures the ink on
      each tint over the canvas, a surface, a card, a terminal and its head, black, white and the ink. */
-  --dp-dial-disc: rgba(229,218,192,0.5);
-  --dp-dial-wedge: rgba(255,253,248,0.84);
-  --dp-dial-wedge-off: rgba(242,235,219,0.94);
-  --dp-dial-hub: rgba(242,235,219,0.78);
-  --dp-dial-edge: rgba(23,63,50,0.26);
+  /* The dial's glass: what lies behind it, blurred, its colours kept strong, and its tones drawn toward the ground's side
+     (lighter here, darker in expressive), so that the tints over it stay thin and the words still read over anything. */
+  --dp-dial-glass: blur(18px) saturate(1.9) contrast(0.5) brightness(1.5);
+  --dp-dial-disc: rgba(255,253,248,0.2);
+  --dp-dial-wedge: rgba(255,253,248,0.5);
+  --dp-dial-wedge-off: rgba(242,235,219,0.86);
+  --dp-dial-hub: rgba(242,235,219,0.55);
+  --dp-dial-edge: rgba(23,63,50,0.2);
+  /* The light on each pane of it: along its upper edge, and a sheen that is gone before its words. */
+  --dp-dial-rim: rgba(255,255,255,0.95);
+  --dp-dial-sheen: rgba(255,255,255,0.4);
   --dp-dial-shadow: rgba(23,63,50,0.16);
   --dp-draw: #173F32;
   /* Dialog and sheet veil: tinted with the ink, so it reads as light, not grey. */
@@ -274,11 +278,14 @@
   --dp-float-shadow: 0 0 #0000;
   /* The radial dial, glass: the wedges two steps over the canvas, the hub and a greyed wedge one, each a translucent
      tint over the blur; no shadow. */
-  --dp-dial-disc: rgba(14,14,17,0.5);
-  --dp-dial-wedge: rgba(64,66,75,0.8);
-  --dp-dial-wedge-off: rgba(40,41,48,0.76);
-  --dp-dial-hub: rgba(22,23,28,0.78);
-  --dp-dial-edge: rgba(244,244,241,0.3);
+  --dp-dial-glass: blur(18px) saturate(1.9) brightness(0.55);
+  --dp-dial-disc: rgba(14,14,17,0.22);
+  --dp-dial-wedge: rgba(84,87,99,0.34);
+  --dp-dial-wedge-off: rgba(30,31,37,0.42);
+  --dp-dial-hub: rgba(16,17,21,0.42);
+  --dp-dial-edge: rgba(244,244,241,0.18);
+  --dp-dial-rim: rgba(255,255,255,0.6);
+  --dp-dial-sheen: rgba(255,255,255,0.14);
   --dp-dial-shadow: transparent;
   --dp-draw: #F4F4F1;
   /* Dialog and sheet veil (the former hard-coded rgb(0 0 0 / .25)). */

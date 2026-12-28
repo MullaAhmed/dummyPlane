@@ -5,7 +5,7 @@ import { blend, contrast, fromOklch, oklch } from "./colorMath";
 import { cssBlock, readSource } from "./cssBlocks";
 import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_SCHEMES, OPACITY_STEPS, paletteLook } from "./glass";
 import { DIFF_FLOOR, DIFF_GROUNDS, LIFTED_INKS, liftTerminalTheme, type TerminalGround } from "./terminalInk";
-import { appInk, fitInk, readsOn, TEXT_SCHEMES, TEXT_VARS } from "./textInk";
+import { appInk, fitInk, readsOn, dialGround, TEXT_SCHEMES, TEXT_VARS } from "./textInk";
 import { APP_TEXT_SWATCHES, TERMINAL_TEXT_SWATCHES } from "./textSwatches";
 
 // Slow under the load of the full suite: this file's tests get their own timeout.
@@ -66,9 +66,12 @@ describe("the app's text in a chosen colour", () => {
       const scheme = TEXT_SCHEMES[palette];
       expect(scheme.grounds).toEqual(["--dp-canvas", "--dp-surface", "--dp-card", "--dp-terminal-head"].map((name) => t[name].toUpperCase()));
       expect(scheme.terminal).toBe(t["--dp-terminal"]);
-      for (const [name, tint] of Object.entries({ "--dp-hover": scheme.hover, "--dp-accent-soft": scheme.soft, "--dp-dial-wedge": scheme.dial.wedge, "--dp-dial-wedge-off": scheme.dial.off, "--dp-dial-hub": scheme.dial.hub })) {
+      for (const [name, tint] of Object.entries({ "--dp-hover": scheme.hover, "--dp-accent-soft": scheme.soft, "--dp-dial-disc": scheme.dial.disc, "--dp-dial-wedge": scheme.dial.wedge, "--dp-dial-wedge-off": scheme.dial.off, "--dp-dial-hub": scheme.dial.hub })) {
         expect(t[name], `${palette} ${name}`).toBe(rgba(tint));
       }
+      // The dial's glass, as its filter works a tone out: its contrast, then its brightness.
+      const part = (name: string) => Number(new RegExp(`${name}\\(([\\d.]+)\\)`).exec(t["--dp-dial-glass"])?.[1] ?? 1);
+      expect(scheme.dial.lens).toEqual([part("contrast") * part("brightness"), ((1 - part("contrast")) / 2) * part("brightness")]);
       // The palette's own quieter roles, by the same steps: within a shade of what tokens.css writes.
       for (const [i, role] of ["--dp-text-2", "--dp-text-3"].entries()) expect(contrast(blend(t["--dp-text"], t["--dp-canvas"], scheme.quiet[i]), t[role]), `${palette} ${role}`).toBeLessThan(1.06);
     }
@@ -104,10 +107,10 @@ describe("the app's text in a chosen colour", () => {
       for (const picked of PICKED) {
         const { vars } = appInk(palette, picked, look);
         for (const ground of [...grounds, terminal, "#000000", "#FFFFFF"]) {
-          for (const tint of [dial.wedge, dial.hub]) expect(contrast(vars["--dp-dial-text"], blend(ground, ...tint)), `${picked} over ${ground}`).toBeGreaterThanOrEqual(4.5);
+          for (const tint of [dial.wedge, dial.hub]) expect(contrast(vars["--dp-dial-text"], blend(dialGround(ground, dial), ...tint)), `${picked} over ${ground}`).toBeGreaterThanOrEqual(4.5);
         }
         for (const ground of [...grounds, terminal]) {
-          const off = blend(ground, ...dial.off);
+          const off = blend(dialGround(ground, dial), ...dial.off);
           expect(contrast(vars["--dp-dial-text-3"], off), `${picked} greyed over ${ground}`).toBeGreaterThanOrEqual(4.5);
           expect(contrast(vars["--dp-dial-text-2"], blend(off, ...soft)), `${picked} greyed and pointed at over ${ground}`).toBeGreaterThanOrEqual(4.5);
         }

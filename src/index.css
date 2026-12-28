@@ -578,7 +578,7 @@
 
 /* Each petal and the hub draw their own edge, and no rim runs round them all: it made one plate of the wheel. */
 .dp-dial-hub {
-  box-shadow: inset 0 0 0 1px var(--dp-dial-edge);
+  box-shadow: inset 0 0 0 1px var(--dp-dial-edge), inset 0 1px 0 var(--dp-dial-sheen);
 }
 
 /* The wheel springs open from 0.84, as Tangerine's does: a scale alone, never a fade, which would stop the glass. */

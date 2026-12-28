@@ -7,6 +7,7 @@ import { cssBlock, readSource, sourceFiles } from "./cssBlocks";
 import { displayColorFor } from "./sceneColors";
 import { PALETTES as SCHEMES, type ThemeChoice } from "@/app/theme";
 import { GROUND_TOKENS, PROGRESS_TOKEN, TEXT_TOKENS, TONES, TONE_FILL, TONE_SOFT_ALPHA, TONE_TOKEN } from "@/openui/tones";
+import { dialGround, TEXT_SCHEMES } from "./textInk";
 import { TOAST_CLASSES, TOAST_TONES } from "@/components/ui/sonner";
 import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, GLASS_SCHEMES, LIFTED_ROLES, MARK_TOKENS, OPACITY_STEPS, PAGE_VARS, pageOpacity, paletteLook } from "./glass";
 
@@ -56,12 +57,14 @@ it("writes on the danger fill at 4.5:1: the radial dial's chip that ends somethi
 it("writes on the radial dial's glass at 4.5:1 over what may lie behind it, and a greyed wedge's tint stands quieter on the canvas than one that runs", () => {
   for (const [palette, selector] of Object.entries(PALETTES)) {
     const t = cssBlock(tokens, selector);
-    // Glass: each tint is measured over what its blur may leave behind it. Over the palette's own grounds (the canvas, a
+    const glass = (ground: string) => dialGround(ground, TEXT_SCHEMES[palette as keyof typeof TEXT_SCHEMES].dial);
+    // Glass: each tint is measured over what its filter and the disc's tint make of what lies behind it. Over the palette's own grounds (the canvas, a
     // node's surface, a card, a terminal and its head), every ink the dial writes: at rest the name in the ink and the
     // glyph in text-2 (a level's chevron, an icon, in text-3 at 3:1), greyed both in text-3 on the quieter tint, greyed
     // and pointed text-2 on the selection's tint over it, the hub the ink and text-2.
     const own: Record<string, string> = { canvas: t["--dp-canvas"], surface: t["--dp-surface"], card: t["--dp-card"], terminal: t["--dp-terminal"], "terminal head": t["--dp-terminal-head"] };
-    for (const [ground, hex] of Object.entries(own)) {
+    for (const [ground, raw] of Object.entries(own)) {
+      const hex = glass(raw);
       for (const ink of ["--dp-text", "--dp-text-2"]) {
         for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t[ink], over(hex, t[bg])), `${palette} ${ink} on ${bg} over the ${ground}`).toBeGreaterThanOrEqual(4.5);
       }
@@ -71,13 +74,13 @@ it("writes on the radial dial's glass at 4.5:1 over what may lie behind it, and 
       expect(contrast(t["--dp-text-2"], over(off, t["--dp-accent-soft"])), `${palette} text-2 on a pointed greyed wedge over the ${ground}`).toBeGreaterThanOrEqual(4.5);
     }
     // Over anything else, black, white or a block of the ink itself: the names, in the ink, on the wedges and the hub.
-    for (const [ground, hex] of Object.entries({ black: "#000000", white: "#ffffff", ink: t["--dp-text"] })) {
+    for (const [ground, raw] of Object.entries({ black: "#000000", white: "#ffffff", ink: t["--dp-text"] })) {
+      const hex = glass(raw);
       for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t["--dp-text"], over(hex, t[bg])), `${palette} the ink on ${bg} over ${ground}`).toBeGreaterThanOrEqual(4.5);
-      // As it is drawn, the disc's tint between the two: over a picture as bright or as dark as can be, 7:1.
-      const disc = over(hex, t["--dp-dial-disc"]);
-      for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t["--dp-text"], over(disc, t[bg])), `${palette} the ink on ${bg} on the disc over ${ground}`).toBeGreaterThanOrEqual(7);
+      // And it is glass: the thin tint leaves half or more of what the filter lets through.
+      for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(Number(/([\d.]+)\)$/.exec(t[bg])![1]), `${palette} ${bg}`).toBeLessThanOrEqual(0.55);
     }
-    const canvas = t["--dp-canvas"];
+    const canvas = glass(t["--dp-canvas"]);
     expect(contrast(over(canvas, t["--dp-dial-wedge-off"]), canvas), `${palette} greyed wedge quieter than a running one`).toBeLessThan(contrast(over(canvas, t["--dp-dial-wedge"]), canvas));
   }
 });
