@@ -150,6 +150,21 @@ it("offers the closed agent back, and gives the canvas the keyboard", async () =
   expect(restore).toHaveBeenCalledOnce();
 });
 
+it("closes agents of several canvases each on its own, with one Undo for all", async () => {
+  await nodesStore.getState().create("far", { workspaceId: "w2", kind: "terminal", payload: { title: "Far", name: "Far", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
+  const [here, there] = [vi.fn(() => "back" as const), vi.fn(() => "back" as const)];
+  vi.mocked(removeUndoably).mockClear().mockReturnValueOnce({ ids: ["batman"], restore: here }).mockReturnValueOnce({ ids: ["far"], restore: there });
+  vi.mocked(toast.success).mockClear();
+  await act(async () => uiStore.getState().setClosing({ agents: ["batman", "far"], remove: ["batman", "wire", "far"] }));
+  await act(async () => button("Close the agents").click());
+  // What has no row of its own (a wire) goes with the first.
+  expect(vi.mocked(removeUndoably).mock.calls).toEqual([["w1", ["batman", "wire"]], ["w2", ["far"]]]);
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("2 agents closed", expect.anything());
+  (vi.mocked(toast.success).mock.calls[0][1]!.action as unknown as { onClick: () => void }).onClick();
+  expect(here).toHaveBeenCalledOnce();
+  expect(there).toHaveBeenCalledOnce();
+});
+
 describe("an agent that opened sub-agents (spawn_agent)", () => {
   beforeAll(async () => {
     const terminal = (name: string, spawnedBy?: string) => ({

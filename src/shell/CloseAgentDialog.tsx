@@ -27,16 +27,19 @@ import { QuietButton } from "./buttons";
 import { shellMessages } from "./messages";
 
 /**
- * Takes them off their own canvas in one step, on screen or not (an agent of another project, closed from the Agents
- * panel), with the Undo "Close N finished" offers: it brings them back, stopped.
+ * Takes them off their own canvases, each in one step, on screen or not (an agent of another project, closed from the Agents
+ * panel; several chats, from the chats' page), with the Undo "Close N finished" offers: it brings them back, stopped.
  */
 function closeWithUndo(leaving: readonly string[], agents: readonly string[]) {
-  const workspaceId = nodesStore.getState().nodes[agents[0]]?.workspaceId;
-  const removal = workspaceId ? takeOff(workspaceId, leaving) : null;
+  const { nodes } = nodesStore.getState();
+  const first = nodes[agents[0]]?.workspaceId;
+  // What has no row (a wire) goes with the first agent.
+  const canvasOf = (id: string) => nodes[id]?.workspaceId ?? first;
+  const removals = [...new Set([first, ...leaving.map(canvasOf)])].flatMap((canvas) => (canvas && takeOff(canvas, leaving.filter((id) => canvasOf(id) === canvas))) || []);
   // Off screen, nothing is left to take off: the canvas on screen is another's.
-  if (!removal) return workspaceId && sceneAccess(workspaceId)?.shown === false ? undefined : removeNodes(leaving, []);
+  if (removals.length === 0) return first && sceneAccess(first)?.shown === false ? undefined : removeNodes(leaving, []);
   const t = messages(agentsMessages).panel;
-  toast.success(t.finishedClosed(agents.length), { action: { label: t.undoClose, onClick: () => void removal.restore() } });
+  toast.success(t.finishedClosed(agents.length), { action: { label: t.undoClose, onClick: () => removals.forEach((removal) => removal.restore()) } });
 }
 
 /**

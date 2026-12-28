@@ -7,7 +7,7 @@ import { canvasAgentsStore } from "@/agents/canvasAgents";
 import { fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { themeStore } from "@/app/theme";
 import { answerAsk, onAsks } from "@/chat/client/asks";
-import { agentsMessage, bringBack, goBack, handedMessage, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
+import { agentsMessage, bringBack, goBack, handedMessage, maySend, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
 import { keepOpenProject } from "@/engine/openProject";
 import { webAccessSay } from "@/ipc/webAccess";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -40,10 +40,11 @@ let unkeep: (() => void) | undefined;
 export function answerPage(page: number, message: unknown): void {
   if (!message || typeof message !== "object") return;
   unkeep ??= keepOpenProject();
-  const asked = message as { route?: unknown; who?: unknown; back?: unknown; asked?: unknown };
+  const asked = message as { route?: unknown; who?: unknown; back?: unknown; asked?: unknown; maySend?: unknown };
   if (asked.who !== undefined) webAccessSay(handedMessage(asked.who), page).catch(failed);
   if (typeof asked.back === "string") void goBack(asked.back);
   if (asked.asked !== undefined) void answerAsk(asked.asked, nodeOfThread).then((not) => not && webAccessSay(not, page).catch(failed));
+  if (asked.maySend !== undefined) void maySend(asked.maySend).then((said) => said && webAccessSay(said, page).catch(failed));
   if (typeof asked.route === "string") {
     const threadId = threadOf(asked.route);
     notePageThread(page, threadId);

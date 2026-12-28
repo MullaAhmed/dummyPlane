@@ -91,6 +91,9 @@ export const chatMessages = defineMessages({
   /** The chat page: what its search says of a chat whose card was closed (opening it brings the card back). */
   client: {
     closed: "Closed",
+    /** In place of Delete, for a chat with a card: what the card's own Close does. */
+    close: "Close",
+    closeFailed: "The chat was not closed",
     /** An MCP server's sign-in, pressed in the full view: done in the terminal, where Claude signs in to its servers. */
     signIn: { title: "Sign in from the terminal", next: "Press Terminal on this card, then type /mcp" },
     usageNotSaved: "Your answer on usage was not saved",

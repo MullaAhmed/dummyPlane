@@ -17,6 +17,7 @@ import "./cohesive.css";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { familyUnder, inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
+import { closingDoors } from "./closing";
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
 import { connectRemote, inAppWindow, isRemote } from "./remote";
@@ -105,7 +106,8 @@ type FromApp =
   | { dp: "sidebar" }
   | { dp: "around"; around: Around | null }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; asks?: AskWords; closed?: string }
+  | { dp: "words"; sender: Words; asks?: AskWords; closed?: string; close?: string }
+  | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "notSent"; threadId: string; key: string; why: string }
   | { dp: "handed"; marks: Record<string, Handed | null>; files?: Record<string, FromSaved> }
   | { dp: "browser"; native: boolean }
@@ -130,6 +132,7 @@ const asking = new Map<string, { text: string; saved: boolean }>();
 let version = 0;
 let around: Around | null = null;
 let closedWord = "Closed";
+let closeWord = "Close";
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
 /** The answers that did not go, by thread, with why. */
 const notSent = new Map<string, { key: string; why: string }>();
@@ -253,6 +256,8 @@ function take(message: FromApp) {
   }
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = { ...words, ...message.sender };
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
+  if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
+  if (message.dp === "maySend") closing.heardMaySend(message);
   if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
   if (message.dp === "notSent" && typeof message.threadId === "string" && typeof message.why === "string") {
     notSent.set(message.threadId, { key: message.key, why: message.why });
@@ -350,7 +355,11 @@ const linesKept = new Map<string, { sent: unknown; lines: FullAutoLine[] }>();
  */
 const inWindow = inAppWindow(window);
 
+/** Close in place of Delete for a chat with a card, and whether a message may go (`./closing.ts`). */
+const closing = closingDoors({ hasCard: (threadId) => bridge.agent(threadId) !== undefined, inWindow, tell, word: () => closeWord });
+
 const bridge = {
+  ...closing,
   /** What the page's settings show here (`./shown.ts`): its rows and sections, its shortcuts, its pages. */
   settingHidden: (id: string | undefined): boolean => settingHidden(id, inWindow),
   commandHidden,
