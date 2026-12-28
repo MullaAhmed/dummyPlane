@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { openUrl } from "@/host";
 import { toast } from "sonner";
@@ -27,8 +27,24 @@ const linkClass = "gap-1.5 px-2 text-xs font-normal [&_svg]:text-dp-text-2";
 export function NoAgent() {
   const t = useMessages(homeMessages).noAgent;
   const [checking, setChecking] = useState(false);
-  const [asked, setAsked] = useState<AgentId | null>(null);
+  // A new object at each press: pressed again, its command is brought back into sight.
+  const [ask, setAsk] = useState<{ agent: AgentId } | null>(null);
+  const asked = ask?.agent ?? null;
+  const root = useRef<HTMLDivElement>(null);
+  const prompt = useRef<HTMLDivElement>(null);
   const project = useProjects((s) => recentProject(s.projects));
+
+  // It opens under every card, below the window in most sizes. The keyboard goes to it as a whole, not to its Run button:
+  // Enter pressed twice on Install would run a command nobody read.
+  useEffect(() => {
+    if (!ask) return;
+    prompt.current?.scrollIntoView({ block: "center" });
+    prompt.current?.focus({ preventScroll: true });
+  }, [ask]);
+  const back = (agent: AgentId) => {
+    setAsk(null);
+    root.current?.querySelector<HTMLElement>(`[data-install="${agent}"]`)?.focus();
+  };
 
   const copy = (id: AgentId) =>
     void navigator.clipboard.writeText(AGENT_INSTALLS[id]!.command).then(
@@ -36,7 +52,7 @@ export function NoAgent() {
       () => toastError(t.copyFailed, { next: t.copyFailedNext }),
     );
   const install = (agent: AgentId) => {
-    setAsked(null);
+    setAsk(null);
     void installFromHome(agent);
   };
   const recheck = async () => {
@@ -56,7 +72,7 @@ export function NoAgent() {
   };
 
   return (
-    <div data-no-agent className="mt-6 border-t border-dp-line pt-6">
+    <div ref={root} data-no-agent className="mt-6 border-t border-dp-line pt-6">
       <p className="font-medium text-dp-text">{t.title}</p>
       <p className="mb-4 text-sm text-dp-text-2">{t.hint}</p>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
@@ -77,7 +93,7 @@ export function NoAgent() {
                   size="sm"
                   data-install={id}
                   aria-label={t.installAgent(agent.label)}
-                  onClick={() => setAsked(id)}
+                  onClick={() => setAsk({ agent: id })}
                   className={cn("px-3 text-xs font-normal", asked === id && "bg-dp-hover")}
                 >
                   {t.install}
@@ -101,8 +117,8 @@ export function NoAgent() {
         })}
       </ul>
       {asked && (
-        <div className="mt-3 max-w-md rounded-lg border border-dp-line bg-dp-card p-2">
-          <InstallPrompt key={asked} agent={asked} onBack={() => setAsked(null)} onRun={() => install(asked)} />
+        <div ref={prompt} tabIndex={-1} className="mt-3 max-w-md rounded-lg border border-dp-line bg-dp-card p-2 outline-none">
+          <InstallPrompt key={asked} agent={asked} onBack={() => back(asked)} onRun={() => install(asked)} />
         </div>
       )}
       <p className="mt-3 text-(length:--text-ui) leading-5 text-dp-text-2">{project ? t.opensIn(project.name) : t.asksFolder}</p>

@@ -139,6 +139,25 @@ it("shows the other agents' command before installing them", async () => {
   expect(host.querySelector("[data-install-prompt]")).toBeNull();
 });
 
+it("brings the command into sight and gives it the keyboard, not its Run button, each time Install is pressed", async () => {
+  const seen = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => undefined);
+  await render();
+  const install = host.querySelector<HTMLButtonElement>("[data-install='claude']")!;
+  await act(async () => install.click());
+  const box = () => host.querySelector("[data-install-prompt='claude']")!.parentElement!;
+  expect(seen.mock.contexts).toEqual([box()]);
+  // Enter pressed twice on Install must not run what was not read yet.
+  expect(document.activeElement).toBe(box());
+  install.focus();
+  await act(async () => install.click());
+  expect(seen).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).toBe(box());
+  // Closed again, the keyboard is back where it was.
+  await act(async () => button("Install Claude").click());
+  expect(document.activeElement).toBe(install);
+  seen.mockRestore();
+});
+
 it("closes the prompt without installing", async () => {
   await render();
   await act(async () => host.querySelector<HTMLButtonElement>("[data-install='qwen']")!.click());

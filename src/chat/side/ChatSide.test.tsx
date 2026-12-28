@@ -101,6 +101,20 @@ it("follows a note that comes to, or leaves, a canvas that is not on screen", as
   expect(texts()).not.toContain("Late");
 });
 
+it("gives the keyboard to the note just added, and leaves it alone after", async () => {
+  await draw();
+  await press("notes");
+  await act(async () => document.querySelector<HTMLButtonElement>("[data-add-note]")!.click());
+  await vi.waitFor(() => expect(texts()).toHaveLength(3));
+  const fields = [...document.querySelectorAll<HTMLTextAreaElement>("[data-chat-note] textarea")];
+  const fresh = fields.find((field) => field.value === "")!;
+  await vi.waitFor(() => expect(document.activeElement).toBe(fresh));
+  const other = fields.find((field) => field !== fresh)!;
+  other.focus();
+  await act(async () => nodesStore.getState().update("its", { text: "Changed" }));
+  expect(document.activeElement).toBe(other);
+});
+
 it("writes a note in its own record, as the canvas does", async () => {
   await draw();
   await press("notes");

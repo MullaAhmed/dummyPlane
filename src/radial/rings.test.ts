@@ -98,6 +98,16 @@ describe("the rings", () => {
     expect(labels("selection")).toEqual(["Copy", "Paste", "Duplicate", "Bring to front", "Delete", "Send to back", "Arrange the selection", "More"]);
   });
 
+  it("restarts a chat from its Restart wedge, as its ⋯ menu does, under the key a saved ring knows", () => {
+    const restart = RINGS.terminal.find((slot) => slot.short === "restart")!;
+    const chat = { title: "", name: "Storm", agent: "claude", cwd: "C:/p", shell: "default", command: "", engine: { threadId: "t", model: "m", launched: true } };
+    nodesStore.setState((s) => ({ nodes: { ...s.nodes, storm: { id: "storm", workspaceId: "w1", kind: "terminal", payload: chat } as never } }));
+    expect(idOf(restart, { ...ctx, terminalId: "storm" })).toBe("chat.restart");
+    expect(lineOf(restart, { ...ctx, terminalId: "storm" })).toMatchObject({ enabled: true });
+    expect(idOf(restart)).toBe("terminal.relaunch");
+    expect(restart.key ?? restart.command).toBe("terminal.relaunch");
+  });
+
   it("puts what the ring has no room for in its More arc, clockwise", () => {
     // The canvas ring has Kanban in More's place, and no arc (12 Nov).
     expect(arcLabels("canvas")).toEqual([]);
