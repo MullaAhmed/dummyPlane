@@ -15,6 +15,8 @@ import { focusNode } from "@/canvas/focusNode";
 import { linkedAgents, NO_LINKS } from "@/agents/wires";
 import { toast } from "sonner";
 import { messages, useMessages } from "@/i18n";
+import { INSTANT } from "@/lib/answerHold";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { useNow } from "@/lib/useNow";
 import { StatusLine } from "@/nodes/foot/StatusLine";
@@ -533,8 +535,9 @@ function AmendmentPrompt({ nodeId, mission }: { nodeId: string; mission: Mission
   const t = useMessages(missionMessages).amendment;
   const keepFocus = useKeepFocus();
   const opens = mission.amendment?.opens;
+  const hold = useAnswerHold(JSON.stringify(mission.amendment));
   return (
-    <div data-mission-amendment role="group" aria-label={t.title} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
+    <div ref={hold} data-mission-amendment role="group" aria-label={t.title} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
       <p className={READING}>{t.title}</p>
       {/* Plan approval by phase: approving it is the next phase's gate answered. */}
       {opens && (
@@ -618,8 +621,9 @@ function PlanActions({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   const t = useMessages(missionMessages);
   const keepFocus = useKeepFocus();
   const launching = mission.state === "lancement";
+  const hold = useAnswerHold(JSON.stringify(mission.plan));
   return (
-    <footer data-mission-actions className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-dp-line px-3 py-2">
+    <footer ref={hold} data-mission-actions className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-dp-line px-3 py-2">
       {mission.state === "plan" && <p className="w-full text-right text-dp-text-3">{t.changePlan}</p>}
       {mission.state === "plan" && (
         <Button variant="outline" size="sm" data-discard-plan="" onClick={() => keepFocus(() => discardPlan(nodeId))}>
@@ -717,8 +721,9 @@ function LandPrompt({ nodeId, landing }: { nodeId: string; landing: LandRequest 
   const t = useMessages(missionMessages).land;
   const keepFocus = useKeepFocus();
   const more = landing.count - landing.commits.length;
+  const hold = useAnswerHold(landing.at);
   return (
-    <div data-mission-land role="group" aria-label={t.title(landing.target)} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
+    <div ref={hold} data-mission-land role="group" aria-label={t.title(landing.target)} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
       <p className={READING}>{t.title(landing.target)}</p>
       <p>{t.body(landing.target, landing.count, landing.branch)}</p>
       {!landing.fastForward && <p>{t.moved(landing.target, landing.branch)}</p>}
@@ -731,7 +736,7 @@ function LandPrompt({ nodeId, landing }: { nodeId: string; landing: LandRequest 
         {more > 0 && <li>{t.more(more)}</li>}
       </ul>
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" onClick={() => keepFocus(() => answerLand(nodeId, landing.at, false))}>
+        <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" {...INSTANT} onClick={() => keepFocus(() => answerLand(nodeId, landing.at, false))}>
           {t.notNow}
         </Button>
         <AccentButton size="sm" onClick={() => keepFocus(() => answerLand(nodeId, landing.at, true))}>
@@ -815,6 +820,7 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
   const keepFocus = useKeepFocus();
   const [details, setDetails] = useState(false);
   const list = useId();
+  const hold = useAnswerHold(ask.at);
   const { worktrees, branches, trash, strays, target } = ask.leftovers;
   const plan = planOf(ask.leftovers);
   const worktreeLine = (w: LeftoversRequest["leftovers"]["worktrees"][number]) => {
@@ -824,7 +830,7 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
     return steps.filter(Boolean).join("; ");
   };
   return (
-    <div data-mission-leftovers role="group" aria-label={t.title} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
+    <div ref={hold} data-mission-leftovers role="group" aria-label={t.title} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
       <p className={READING}>{t.title}</p>
       <p>{t.body(worktrees.length, branches.length)}</p>
       {/* What the click does and what it leaves, in the future, as counts: the names and paths are behind "Show details". */}
@@ -835,7 +841,7 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
       </p>
       {/* What the click does besides: the finished terminals still in the worktrees that go are closed first. */}
       {ask.closing && ask.closing.length > 0 && <p>{t.closing(ask.closing.map((c) => c.name))}.</p>}
-      <Button type="button" variant="ghost" size="xs" aria-expanded={details} aria-controls={list} onClick={() => setDetails(!details)} className="-ml-2 w-fit self-start font-normal text-dp-text-2 hover:text-dp-text">
+      <Button type="button" {...INSTANT} variant="ghost" size="xs" aria-expanded={details} aria-controls={list} onClick={() => setDetails(!details)} className="-ml-2 w-fit self-start font-normal text-dp-text-2 hover:text-dp-text">
         {details ? t.hideDetails : t.showDetails}
         <ChevronDown aria-hidden className={cn("size-4 text-dp-text-3 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", details && "rotate-180")} />
       </Button>
@@ -858,7 +864,7 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
         </ul>
       )}
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" onClick={() => keepFocus(() => answerLeftovers(nodeId, ask.at, false))}>
+        <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" {...INSTANT} onClick={() => keepFocus(() => answerLeftovers(nodeId, ask.at, false))}>
           {t.notNow}
         </Button>
         <AccentButton size="sm" onClick={() => keepFocus(() => answerLeftovers(nodeId, ask.at, true))}>

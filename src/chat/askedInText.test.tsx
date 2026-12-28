@@ -11,10 +11,14 @@ import { agentActivityStore, personActivities } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
 import { nodesStore } from "@/store/nodes";
 import { putQuestionAside, textQuestionsStore } from "@/store/textQuestions";
+import { setAnswerHold } from "@/lib/answerHold";
 import { ChatBody } from "./ChatBody";
 import { chatWord } from "./chatWord";
 import type { ChatActions, ChatShown } from "./shown";
 import { actionsOf, shownOf } from "./testShape";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

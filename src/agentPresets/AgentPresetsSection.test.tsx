@@ -11,6 +11,7 @@ import type { ExtensionItem } from "@/ipc/claudeExtensions";
 import { modelLabel } from "@/mission/router";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
+import { setAnswerHold } from "@/lib/answerHold";
 import AgentPresetsSection from "./AgentPresetsSection";
 import { installPresetPlugin } from "./installPlugin";
 import { agentPresetsMessages } from "./messages";
@@ -20,6 +21,9 @@ import { propose, resetProposals } from "./proposals";
 import { agentPresetsStore } from "./store";
 import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
 import { presetsKey, type AgentPreset, type PresetMissing, type ProjectPresets } from "./types";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 // What a start does on the canvas is `launchPreset.ts`'s (PresetsPanel.test.tsx); here only that the button asks for it.

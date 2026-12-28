@@ -117,7 +117,11 @@ vi.mock("@/engine/browser/live", async () => {
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { setAnswerHold } from "@/lib/answerHold";
 import { ChatBrowser } from "./ChatBrowser";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -296,7 +296,7 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
       )}
       {download && download.state !== "inProgress" && (
         <div className="absolute inset-x-2 bottom-2 z-10 flex flex-col gap-2">
-          <Bar data-page-download={download.state}>
+          <Bar data-page-download={download.state} asked={download.state === "asked" ? download.downloadId : null}>
             <p className="min-w-0 flex-1 truncate" title={download.path ?? download.url}>
               {download.state === "asked" ? n.offers(downloadName(download.url)) : download.state === "completed" ? n.saved(download.path ?? downloadName(download.url)) : download.state === "interrupted" ? n.interrupted : n.refused}
             </p>

@@ -10,12 +10,16 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
+import { setAnswerHold } from "@/lib/answerHold";
 import { goalFocusTaken, goalStore, markGoalSent, SENT_MS, wantGoalFocus } from "./goalStore";
 import { leftoversStore } from "./leftovers";
 import { missionMessages } from "./messages";
 import { NEW_MISSION, type Mission } from "./mission";
 import { MissionPanel } from "./MissionPanel";
 import { setMission } from "./store";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 /**
  * The goal field of a Fleet with no goal (D-16, audit 3): a text area at the head of the panel, Enter sends it, Shift+Enter

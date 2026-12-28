@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { INSTANT } from "@/lib/answerHold";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/openui/plainParts";
 import { ASK_PART, AskAnswers, AskCard } from "./AskCard";
@@ -27,7 +28,7 @@ export function AskedInTextCard({ asked, write, say, putAside }: { asked: AskedI
   };
   const quick = asked.yesOrNo && say !== undefined;
   return (
-    <AskCard kind="text-question" icon={MessageCircleQuestion} title={t.title} more={0}>
+    <AskCard kind="text-question" asked={asked.part} icon={MessageCircleQuestion} title={t.title} more={0}>
       <div
         data-asked-words=""
         data-ask-part=""
@@ -51,7 +52,7 @@ export function AskedInTextCard({ asked, write, say, putAside }: { asked: AskedI
             )
           }
         >
-          <Button type="button" size="sm" variant={quick ? "outline" : "default"} data-write-answer="" disabled={sending} onClick={write}>
+          <Button type="button" size="sm" variant={quick ? "outline" : "default"} data-write-answer="" {...INSTANT} disabled={sending} onClick={write}>
             {t.write}
           </Button>
           {quick && (

@@ -6,6 +6,7 @@ import { canvasMessages } from "@/canvas/messages";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { KIT_COLUMN, KitHead } from "@/libraryPage/kitParts";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
 import { agentPresetsMessages } from "./messages";
@@ -41,6 +42,8 @@ export function ProposalCard({ proposal, focus, onFocused }: { proposal: PresetP
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
+  // Once one is answered, the next stands in its place.
+  const hold = useAnswerHold(proposal.id);
   // Re-read at each change of the presets: the card shows what Apply would save now.
   useAgentPresets((s) => s.version);
   const read = readProposal(proposal);
@@ -65,7 +68,7 @@ export function ProposalCard({ proposal, focus, onFocused }: { proposal: PresetP
   };
 
   return (
-    <article aria-labelledby={titleId} data-proposal={proposal.id} className={cn(KIT_COLUMN, "gap-4")}>
+    <article ref={hold} aria-labelledby={titleId} data-proposal={proposal.id} className={cn(KIT_COLUMN, "gap-4")}>
       <KitHead
         icon={SlidersHorizontal}
         name={

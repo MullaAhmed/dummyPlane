@@ -101,3 +101,9 @@ html[data-theme-id="dummyplane"],
 html[data-theme-id="dummyplane"] body {
   background-color: var(--background) !important;
 }
+
+/* What asks came just now: its buttons take no press yet (src/lib/answerHold.ts). Their size and place stay. */
+[data-answer-hold] [aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}

@@ -33,7 +33,11 @@ vi.mock("@/ipc/nativeBrowser", () => ({
 
 import { canvasStore } from "@/canvas/canvasStore";
 import { forgetViews } from "@/engine/browser/nativeSwap";
+import { setAnswerHold } from "@/lib/answerHold";
 import { NativeView } from "./NativeView";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 const TAB: BrowserTab = { threadId: "t1", tabId: "a", navStatus: { _tag: "Success", url: "https://example.com/", title: "Example" }, canGoBack: false, canGoForward: false, updatedAt: "1" };
 

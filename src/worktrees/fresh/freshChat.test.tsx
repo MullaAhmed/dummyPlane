@@ -5,10 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@/ipc/db";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
+import { setAnswerHold } from "@/lib/answerHold";
 import { emptySettings, worktreeSettingsStore } from "../projectSettings";
 import FreshChatDialog from "./FreshChatDialog";
 import { askFresh, freshStore } from "./freshStore";
 import { SetupApproval } from "./SetupApproval";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 const app = vi.hoisted(() => ({ make: vi.fn(), addChat: vi.fn(), openView: vi.fn(), branches: vi.fn(), file: vi.fn(), commands: vi.fn(), approve: vi.fn(), run: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn(), canvas: vi.fn() }));
 vi.mock("@/canvas/canvasOnScreen", () => ({ canvasOnScreen: app.canvas }));

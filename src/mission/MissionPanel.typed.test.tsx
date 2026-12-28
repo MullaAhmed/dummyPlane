@@ -13,6 +13,7 @@ import { GENERIC_SWITCHES, type FleetType } from "@/fleetTypes/types";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
+import { setAnswerHold } from "@/lib/answerHold";
 import { notify } from "./events";
 import type { MissionFlow } from "./flow";
 import { holdSeat, freeSeat } from "./active";
@@ -22,6 +23,9 @@ import { commitEnds, commitStarts } from "./sharedGroups";
 import { NEW_MISSION, type Member, type Mission, type QueuedTask, type SubTask } from "./mission";
 import { MissionPanel } from "./MissionPanel";
 import { missionOf } from "./store";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 /**
  * The mission panel of a typed mission (docs/fleet.md, "In the mission panel", card 8a): a task's role, phase and preset,

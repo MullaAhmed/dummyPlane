@@ -16,6 +16,7 @@ import { usePlugins } from "@/plugins/pluginsStore";
 import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { takeSkillsIntent } from "@/skills/skillsIntentStore";
 import { projectsStore } from "@/store/projects";
+import { setAnswerHold } from "@/lib/answerHold";
 import { approve, startWithout, takeBack } from "./approve";
 import LibrarySection from "./LibrarySection";
 import { SetupActs } from "./setup/acts";
@@ -23,6 +24,9 @@ import { useSetup } from "./setupStore";
 import { useLibrary } from "./store";
 import { libraryItem } from "./testItem";
 import type { Arriving, Brought, Copied, ExportPreview, FolderWaits, LibraryItem, Notes, SetupText, SetupWaiting, SetupWaits, ShareOutcome } from "./types";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./setup/holds", () => ({ STARTS_HOLD_BACK: true }));

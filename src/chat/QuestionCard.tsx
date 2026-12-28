@@ -60,7 +60,7 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
     if (answers) send(answer(ask.requestId, answers));
   };
   return (
-    <AskCard kind="question" icon={MessageCircleQuestion} title={titleOf(question, t.title)} from={ask.from} more={more}>
+    <AskCard kind="question" asked={`${ask.requestId}:${question?.id}`} icon={MessageCircleQuestion} title={titleOf(question, t.title)} from={ask.from} more={more}>
       <form onSubmit={submit} className="flex min-h-0 min-w-0 flex-col gap-3">
         <div ref={list.ref} style={list.style} data-ask-part="" data-cut={list.below ? "below" : undefined} className={cn(ASK_PART, "-m-0.5 min-h-10 p-0.5")}>
           {question && <Asked key={question.id} question={question} draft={drafts[question.id]} shut={sending} change={(draft) => setDrafts((all) => ({ ...all, [question.id]: draft }))} />}

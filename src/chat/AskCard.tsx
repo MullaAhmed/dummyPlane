@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import { useMessages } from "@/i18n";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { cn } from "@/lib/utils";
 import { chatMessages } from "./messages";
 
@@ -10,12 +11,16 @@ import { chatMessages } from "./messages";
  * It stands over the message field, out of the scrolling list: rows arriving above never move its buttons under the
  * pointer. One at a time, the others counted (`more`). No box of its own: a hairline above it and its title in the wait
  * colour, as the canvas's card has the one amber edge already. Its quiet buttons have a fill and no line.
+ * `asked` names what it asks: the next one takes its place at once, so its buttons wait until it can have been read, No's
+ * too, as the agent is told it (`@/lib/answerHold`). None for a card with nothing to answer on it.
  */
-export function AskCard({ kind, icon: Icon, title, from, more, children }: { kind: string; icon: LucideIcon; title: string; from?: string; more: number; children: ReactNode }) {
+export function AskCard({ kind, asked = null, icon: Icon, title, from, more, children }: { kind: string; asked?: string | null; icon: LucideIcon; title: string; from?: string; more: number; children: ReactNode }) {
   const t = useMessages(chatMessages).ask;
+  const hold = useAnswerHold(asked);
   return (
     // A question gives way where the card is short (its choices scroll, Answer and Skip stay); the others keep their height.
     <div
+      ref={hold}
       data-pinned-approval=""
       data-ask={kind}
       data-approval={kind === "question" || kind === "secret" ? undefined : kind}

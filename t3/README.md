@@ -219,6 +219,11 @@ woken where it stood, at the same address, size and profile (upstream's `reopenC
 into, nor one an agent drives. The code is in the `ChatBannerLane.tsx` override; the `ServerBrowserSurface.tsx` patch
 tells it what it sees. Measured on a scratch engine: 0.83 cores for a hidden moving tab before, 0 asleep.
 
+An answer counts only for the request that could be read (`src/lib/answerHold.ts`, imported as `dp:answers`, the rule of the
+canvas's cards too): the next request takes the place of an answered one at once, and the second click of a double click, or a
+held Enter, approved it unread. Held in the `ComposerPendingApprovalActions.tsx` and `ChatBannerLane.tsx` overrides, and for
+questions by the `ComposerPendingUserInputPanel.tsx` and `usePendingThreadRequests.ts` patches.
+
 No link of the client leads to upstream's sites (`t3/links.mjs`): a thread's link is `dummyplane://open/threads/<environment>/<thread>`,
 here as on the canvas (`src/links/t3Link.ts`), and the links older messages hold to upstream's hosted app still open. What
 only upstream's site does is not shown: prompt links, pairing through its hosted app, its star prompt, its privacy policy.

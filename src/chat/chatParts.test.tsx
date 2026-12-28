@@ -6,11 +6,15 @@ import type { FeedRow } from "@/engine/feed";
 import type { ChatTool, QueuedMessage } from "@/engine/reducer";
 import type { StepDetail } from "@/engine/toolResult";
 import { MODEL_CHOICES } from "@/mission/router";
+import { setAnswerHold } from "@/lib/answerHold";
 import { ChatBody } from "./ChatBody";
 import { chatWord } from "./chatWord";
 import type { ChatShown, ShownApproval } from "./shown";
 import { StepDetailView } from "./StepDetailView";
 import { actionsOf, shownOf } from "./testShape";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -23,6 +23,10 @@ import { boardChoices, chosenBoard, NEW_BOARD, setMissionBoard } from "@/kanban/
 import { answerLand, landAgain, refusedStore, type LandRefusal } from "./land";
 import { answerLeftovers, askLeftovers, leftoversStore } from "./leftovers";
 import { tabTo } from "@/components/ui/tabTo";
+import { setAnswerHold } from "@/lib/answerHold";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 // The real endMission: "Stop the mission" ends the mission through it (./stop.ts).
