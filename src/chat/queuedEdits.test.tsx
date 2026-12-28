@@ -72,6 +72,11 @@ it("puts the words typed into a waiting message in the field when the agent take
   expect(toast.info).toHaveBeenCalledOnce();
 });
 
+it("opens a change with the cursor after its words", async () => {
+  await pencil();
+  expect([editor()!.selectionStart, editor()!.selectionEnd]).toEqual(["And the tests".length, "And the tests".length]);
+});
+
 it("puts them after what is written there", async () => {
   await act(async () => chatStore.getState().setDraft("quill", "Half a thought"));
   await pencil();

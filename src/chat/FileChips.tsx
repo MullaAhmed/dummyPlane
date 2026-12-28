@@ -33,7 +33,7 @@ function WrittenPicture({ file: { id, name, state }, number, online, remove, ret
           </span>
         )}
         <span className="absolute top-1 right-1 flex gap-1">
-          {state.status === "failed" && (
+          {state.status === "failed" && !state.final && (
             <HintedButton size="icon-xs" variant="ghost" aria-label={t.retry(name)} hint={t.retry(name)} hintSide="top" className={OVER} onClick={() => retry(id)}>
               <RotateCw />
             </HintedButton>
@@ -92,7 +92,7 @@ export function FileChips({ files, online, remove, retry }: { files: readonly At
                 </span>
               )}
               <span className="flex shrink-0">
-                {state.status === "failed" && (
+                {state.status === "failed" && !state.final && (
                   <HintedButton size="icon-xs" variant="ghost" aria-label={t.retry(name)} hint={t.retry(name)} hintSide="top" className="text-dp-text-2" onClick={() => retry(id)}>
                     <RotateCw />
                   </HintedButton>

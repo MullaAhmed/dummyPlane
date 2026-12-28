@@ -271,6 +271,12 @@ describe("files that go with a message", () => {
     expect(actions.removeFile).toHaveBeenCalledWith("f3");
   });
 
+  it("offers no second try for a file that can never go: an empty one, a picture too large", async () => {
+    const final = (reason: string) => ({ status: "failed" as const, reason, final: true as const });
+    await body({ files: [{ id: "f4", name: "empty.txt", state: final("The file is empty") }, { id: "f5", name: "huge.png", image: true, state: final("A picture can be 10 MB at most") }] });
+    expect(["Send empty.txt again", "Send huge.png again", "Remove empty.txt", "Remove huge.png"].map((label) => button(label) !== undefined)).toEqual([false, false, true, true]);
+  });
+
   it("attaches what is picked", async () => {
     const actions = await body({});
     const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;

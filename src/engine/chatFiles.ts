@@ -49,7 +49,7 @@ export function attachFile(nodeId: string, file: File): string {
   held.set(id, { at: nodeId, file, sent: { type, name: file.name.slice(0, 255) || "file", mimeType: file.type || "application/octet-stream", sizeBytes: file.size }, transfer: new AbortController() });
   change(nodeId, (list) => attach(list, { id, name: file.name, image: type === "image" }));
   const why = refused(file, type);
-  if (why) change(nodeId, (list) => uploadFailed(list, id, why));
+  if (why) change(nodeId, (list) => uploadFailed(list, id, why, true));
   else void transfer(nodeId, id);
   return id;
 }
@@ -224,7 +224,7 @@ export function giveBackFiles(nodeId: string, files: readonly SentFile[]) {
     id: file.id,
     name: file.name,
     ...(file.type === "image" ? { image: true } : {}),
-    state: file.here ? { status: "failed", reason: held.get(file.id)?.file ? t.outOfReach : t.files.notKept } : { status: "ready", uploadedId: file.id },
+    state: file.here ? (held.get(file.id)?.file ? { status: "failed", reason: t.outOfReach } : { status: "failed", reason: t.files.notKept, final: true }) : { status: "ready", uploadedId: file.id },
   }));
   const known = new Set(files.map((file) => file.id));
   change(nodeId, (list) => [...back, ...list.filter((file) => !known.has(file.id))]);

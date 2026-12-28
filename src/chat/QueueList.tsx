@@ -138,6 +138,8 @@ function EditLine({ runId, own, saving, save }: { runId: string; own: readonly S
   // where the change may be, or the keys typed on would be the canvas's.
   useLayoutEffect(() => {
     const own = field.current;
+    // Typed words go on from its end; `autoFocus` leaves the cursor before them.
+    own?.setSelectionRange(own.value.length, own.value.length);
     const next = own?.closest("[data-chat-asks]")?.parentElement?.querySelector<HTMLTextAreaElement>("[data-chat-field]");
     return () => {
       if (!next || document.activeElement !== own) return;

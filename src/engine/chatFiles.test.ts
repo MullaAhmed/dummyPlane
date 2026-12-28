@@ -177,7 +177,7 @@ describe("a file attached to a message", () => {
     const huge = picture("huge.png");
     Object.defineProperty(huge, "size", { value: 10 * 1024 * 1024 + 1 });
     attachFile("n1", huge);
-    expect(files().map((one) => one.state)).toEqual([{ status: "failed", reason: "The file is empty" }, { status: "failed", reason: "A picture can be 10 MB at most" }]);
+    expect(files().map((one) => one.state)).toEqual([{ status: "failed", reason: "The file is empty", final: true }, { status: "failed", reason: "A picture can be 10 MB at most", final: true }]);
     expect(asked()).toEqual([]);
   });
 
