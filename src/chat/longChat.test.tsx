@@ -267,6 +267,25 @@ describe("a reply that is being written", () => {
     expect(at.top).toBe(at.height - 300);
   });
 
+  it("is gone back to when the reader sends a message from further up, not when an agent does", async () => {
+    const { box, at, scrolled } = await followed();
+    box.scrollTop = 100;
+    await scrolled();
+    const sent = (id: string, by?: "agent"): FeedRow => ({ kind: "message", id, entry: { kind: "message", id, role: "user", text: "Now", streaming: false, pending: true, ...(by ? { by } : {}), run: 99, at: 0 } });
+    at.height += 100;
+    await draw([...LONG.slice(0, 20), sent("theirs", "agent")]);
+    expect(at.top).toBe(100);
+    at.height += 100;
+    await draw([...LONG.slice(0, 20), sent("theirs", "agent"), sent("mine")]);
+    expect(at.top).toBe(at.height - 300);
+    expect(latest()).toBeNull();
+    // Once: the same message drawn again does not take the reader back.
+    box.scrollTop = 100;
+    await scrolled();
+    await draw([...LONG.slice(0, 21), sent("theirs", "agent"), sent("mine")]);
+    expect(at.top).toBe(100);
+  });
+
   it("keeps what a press opened where it is", async () => {
     const { box, at, grow } = await followed();
     const here = at.top;

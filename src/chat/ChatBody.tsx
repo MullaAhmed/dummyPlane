@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
@@ -214,14 +214,20 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
     if (more && undrawn === 0 && !atBottom.current && scrollTop < NEAR_TOP_PX) actions.earlier?.();
   };
   const first = rows[0]?.id ?? "";
+  // What the person sent last, on its way: they are taken to it once, from wherever they were reading.
+  const mine = useMemo(() => rows.findLast((row) => row.kind === "message" && row.entry.pending === true && !row.entry.by)?.id, [rows]);
+  const wentTo = useRef(mine);
   useLayoutEffect(() => {
     const { first: was, top, height } = place.current;
     const older = was !== "" && was !== first && rows.some((row) => row.id === was);
     // The height was read at the last scroll or change of size (`look`): nothing is measured for a row that only came last.
     if (box.current && older && !atBottom.current && seen()) box.current.scrollTop = top + box.current.scrollHeight - height;
     place.current = { ...place.current, first };
-    stay();
-  }, [rows, first, undrawn, errors, phase, box]);
+    if (mine !== undefined && mine !== wentTo.current) {
+      wentTo.current = mine;
+      toLatest();
+    } else stay();
+  }, [rows, first, mine, undrawn, errors, phase, box]);
   // Opened empty, the list itself comes with the first row: watched from then on.
   // The engine said why, as the last line of the conversation: "The run failed" under it would say less, again.
   const last = rows.at(-1);
