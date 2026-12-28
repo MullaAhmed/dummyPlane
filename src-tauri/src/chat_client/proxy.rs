@@ -814,7 +814,7 @@ fn api(shared: &Shared, conn: &mut Conn, head: &Head, rest: &[u8]) -> io::Result
         }
         Route::Forward => {
             let Some((engine_port, token)) = shared.engine.target() else {
-                return refuse(conn, "503 Service Unavailable", "the engine is not running");
+                return refuse(conn, "503 Service Unavailable", "the engine is starting");
             };
             forward(untimed(conn)?, head, rest, engine_port, &token)
         }
@@ -823,7 +823,7 @@ fn api(shared: &Shared, conn: &mut Conn, head: &Head, rest: &[u8]) -> io::Result
                 return refuse(conn, "400 Bad Request", "not a WebSocket");
             };
             let Some((engine_port, token)) = shared.engine.target() else {
-                return refuse(conn, "503 Service Unavailable", "the engine is not running");
+                return refuse(conn, "503 Service Unavailable", "the engine is starting");
             };
             rpc(shared, untimed(conn)?, head, key, engine_port, &token)
         }
