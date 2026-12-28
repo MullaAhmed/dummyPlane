@@ -5586,6 +5586,16 @@
           "          {members.some((member) => (window as { __dpBridge?: { hasCard?: (id: string) => boolean } }).__dpBridge?.hasCard?.(member.id)) ? null : (\n            <>\n              <MenuSeparator />\n              <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"rename\")}>\n                <PencilIcon />\n                <T>Rename group</T>\n              </MenuItem>\n              <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"dissolve\")}>\n                <UngroupIcon />\n                <T>Ungroup threads</T>\n              </MenuItem>\n            </>\n          )}\n"
         ]
       ]
+    },
+    "apps/web/src/components/chat/ComposerPrimaryActions.tsx": {
+      "upstreamBlob": "fe9f81e67c42ea83a275640bbd4e078b800c3fb3",
+      "why": "Stop stays while one types to an agent at work: Send comes beside it and never in its place",
+      "edits": [
+        [
+          "      {action}\n      {stopPhase === \"pending\" ||",
+          "      {action}\n      {/* dummyPlane: Stop keeps its place at the edge while words are typed, Send stands before it. */}\n      {canInterrupt || stopPhase === \"pending\" ||"
+        ]
+      ]
     }
   }
 }
