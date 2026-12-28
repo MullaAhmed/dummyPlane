@@ -26,6 +26,8 @@ interface ChatViewState {
   askedIn: string | null;
   /** Counts the times a chat was asked for: its field takes the keyboard each time, the chat shown already included. */
   asked: number;
+  /** Opened with no chat asked for, none selected on the canvas since it was left: the page stands where it was (`./client/place.ts`). */
+  again: boolean;
   /** Whether the list stands at the left of the chat. The Agents panel keeps the right lane: both can be open. */
   list: boolean;
 }
@@ -33,7 +35,7 @@ interface ChatViewState {
 /** Narrower than this (CSS px) the list would leave the chat too little: the view starts without it. */
 const ROOM_FOR_LIST = 1100;
 
-export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, thread: null, askedIn: null, asked: 0, list: typeof window === "undefined" || window.innerWidth >= ROOM_FOR_LIST }));
+export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, thread: null, askedIn: null, asked: 0, again: false, list: typeof window === "undefined" || window.innerWidth >= ROOM_FOR_LIST }));
 
 export const useChatView = <T,>(selector: (state: ChatViewState) => T): T => useStore(chatViewStore, selector);
 
@@ -64,21 +66,32 @@ export function shownChat(nodeId: string | null, { nodes, isClosed, workspaces, 
   return chatsOf(nodes, activeId).find((id) => !isClosed(id)) ?? null;
 }
 
+/** What was selected on the canvas when the view was left: still so, it asks for nothing. Null before the first time. */
+let left: { selected: string | undefined } | null = null;
+
+const selectedChat = () => {
+  const { nodes } = nodesStore.getState();
+  return canvasStore.getState().view.selectedIds.find((id) => isEnginePayload(terminalOf(nodes[id])));
+};
+
 /** Opens the chat view: on this chat, else on the one selected on the canvas, else on the last one shown. */
 export function openChatView(nodeId?: string) {
-  const { nodes } = nodesStore.getState();
-  const selected = canvasStore.getState().view.selectedIds.find((id) => isEnginePayload(terminalOf(nodes[id])));
+  const selected = selectedChat();
   const asked = nodeId ?? selected;
-  chatViewStore.setState((s) => ({ open: true, thread: null, ...(asked ? { nodeId: asked, askedIn: screenProjectId() } : {}), asked: s.asked + 1 }));
+  const again = left !== null && nodeId === undefined && (selected === undefined || selected === left.selected);
+  chatViewStore.setState((s) => ({ open: true, again, thread: null, ...(asked ? { nodeId: asked, askedIn: screenProjectId() } : {}), asked: s.asked + 1 }));
 }
 
 /** Opens the chat view on a chat with no card, which it gets none for: only the page shows one. */
-export const openThreadView = (threadId: string) => chatViewStore.setState((s) => ({ open: true, thread: threadId, asked: s.asked + 1 }));
+export const openThreadView = (threadId: string) => chatViewStore.setState((s) => ({ open: true, again: false, thread: threadId, asked: s.asked + 1 }));
 
 /** The view follows to chat `nodeId`, of any project, without being opened or asked for (the chat page went there). */
 export const followChat = (nodeId: string) => chatViewStore.setState({ nodeId, thread: null, askedIn: screenProjectId() });
 
-export const closeChatView = () => chatViewStore.setState({ open: false });
+export function closeChatView() {
+  if (chatViewStore.getState().open) left = { selected: selectedChat() };
+  chatViewStore.setState({ open: false });
+}
 
 /** From the view to an agent that waits: its chat here when it is one, else its card, where its question is answered. */
 export function answerAgent(agent: OpenAgent) {

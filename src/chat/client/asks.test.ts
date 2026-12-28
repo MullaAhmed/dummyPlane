@@ -5,7 +5,7 @@ import { chatStore } from "@/engine/chatStore";
 import { emptyChat, type ChatEntry, type ChatState } from "@/engine/reducer";
 import { deciderWaitsStore } from "@/store/deciderWaits";
 import { nodesStore } from "@/store/nodes";
-import { putQuestionAside, textQuestionsStore } from "@/store/textQuestions";
+import { putQuestionAside, setTextQuestion, textQuestionsStore } from "@/store/textQuestions";
 import { answerAsk, askOf, onAsks } from "./asks";
 import { agentsMessage, wordsMessage } from "./bridge";
 
@@ -21,7 +21,7 @@ function reply(text: string, id = "m1") {
   chatStore.setState({ chats: { a: chat } });
   reflectQuestion("a", chat);
 }
-const told = () => agentsMessage().agents.find((one) => one.threadId === "t") as { asks?: unknown } | undefined;
+const told = () => agentsMessage().agents.find((one) => one.threadId === "t") as { asks?: unknown; plan?: true } | undefined;
 
 beforeEach(() => {
   engine.sendChat.mockReset().mockResolvedValue(true);
@@ -84,4 +84,12 @@ describe("a question a reply only ends on, in the Chat view", () => {
     });
     expect(await answerAsk({ threadId: "t", key: "m1", answer: "no" }, nodeOf)).toEqual({ dp: "notSent", threadId: "t", key: "m1", why: "dispatch refused" });
   });
+});
+
+it("tells the page that a chat's plan is ready, which is no question on its card", () => {
+  setTextQuestion("a", { question: "Its plan is ready", part: "Its plan is ready", since: 1, key: "plan-1", plan: true });
+  expect(told()).toMatchObject({ plan: true });
+  expect(told()?.asks).toBeUndefined();
+  setTextQuestion("a", null);
+  expect(told()).not.toHaveProperty("plan");
 });

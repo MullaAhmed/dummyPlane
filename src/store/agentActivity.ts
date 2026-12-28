@@ -143,11 +143,12 @@ export function withDecision(activity: AgentActivity | undefined, decision: Flee
 
 /**
  * `activity` as the person reads it when the agent's last reply asks them something: at rest it waits on them, though
- * nothing on its screen does. An autonomous agent's question is the Decider's.
+ * nothing on its screen does. An autonomous agent's question is the Decider's; its plan is the person's all the same, and
+ * is told as any wait is (no `asks`: `@/shell/askedAlert` tells the questions of last replies).
  */
 export function withQuestion(activity: AgentActivity | undefined, ask: TextQuestion | undefined, autonomous: boolean): AgentActivity | undefined {
-  if (!ask || autonomous || activity?.activity !== "idle" || activity.left || activity.failed !== undefined || activity.interrupted) return activity;
-  return { activity: "waiting", since: ask.since, message: ask.question, asks: true };
+  if (!ask || (autonomous && !ask.plan) || activity?.activity !== "idle" || activity.left || activity.failed !== undefined || activity.interrupted) return activity;
+  return { activity: "waiting", since: ask.since, message: ask.question, ...(ask.plan ? {} : { asks: true as const }) };
 }
 
 /** `activity` of `nodeId` as the person reads it while the Decider has its wait (`deciderHas`): at work with the Decider. */

@@ -1,6 +1,6 @@
 import type { EngineConnection } from "./connection";
 import type { FeedInput } from "./feed";
-import { isSettled, type ChatState, type Raw } from "./reducer";
+import { chatPhase, isSettled, type ChatState, type Raw } from "./reducer";
 import { pendingRequests, type PendingRequests, type ThreadRequests } from "./requests";
 import { rewindTargets, type RewindCheckpoint, type RewindRun, type RewindTarget, type RewindTurnItem } from "./rewind";
 import type { SecretField, SecretRequest } from "./secretRequest";
@@ -93,6 +93,18 @@ function read(held: ChatState["records"]): Facts {
 
 /** Read once for each change of the steps: a reply that streams changes none of them. */
 const facts = new WeakMap<ChatState["records"], Facts>();
+
+/**
+ * The plan that waits for an answer: the last thing said, a word of the agent's after it aside, in a chat at rest. By its
+ * row's id in the conversation.
+ */
+export function standingPlan(state: ChatState): string | undefined {
+  const phase = chatPhase(state);
+  if (phase === "running" || phase === "stopping" || phase === "queued") return undefined;
+  const { proposals = {} } = feedInput(state);
+  const last = state.entries.findLast((entry) => (entry.kind === "message" ? entry.role === "user" : Boolean(proposals[entry.id])));
+  return last?.kind === "message" ? undefined : last?.id;
+}
 
 export function feedInput(state: ChatState): FeedInput {
   let known = facts.get(state.records);

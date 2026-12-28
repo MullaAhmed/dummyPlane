@@ -92,6 +92,7 @@ export function askOf(input: AskInput): Ask {
     const login = dialog.kind === "login" || dialog.kind === "mcp";
     return { head: login ? t.waits : approval.question, words: dialog.question ?? dialog.title, code: false, go: login ? "open" : "answer" };
   }
+  if (activity?.activity === "waiting" && textAsk?.plan && !activity.decision) return { head: textAsk.question, words: "", code: false, go: "review" };
   if (activity?.asks && textAsk) return { head: approval.question, words: textAsk.question, code: false, go: "answer" };
   if (activity?.decision) return { head: t.decision, words: activity.message ?? "", code: false, go: "review" };
   if (activity?.activity !== "waiting" && report?.status === "blocked") return { head: t.blocked, words: report.summary, code: false, go: "open" };

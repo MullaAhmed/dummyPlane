@@ -5,7 +5,6 @@ import { notePastedBlock } from "@/agents/typedWords";
 import { approvalText } from "@/engine/approvalText";
 import { chatModeOf, stricter, threadModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
-import type { FeedRow } from "@/engine/feed";
 import { goAhead } from "@/engine/planAnswer";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, settleEffort, showStep, steerWithQueued } from "@/engine/chatCommands";
@@ -14,9 +13,9 @@ import { clearErrors, discardUnsent, retryChat, sendAgain, sendChat, sendDraft, 
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink, useElsewhere } from "@/engine/chatStore";
 import { chatCommands } from "@/engine/commandList";
 import { findFiles } from "@/engine/projectFiles";
-import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
+import { rewindable, standingPlan, stepFailed, waitingOn } from "@/engine/chatView";
 import { turnsOf } from "@/engine/code/changes";
-import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatPhase, type ChatState } from "@/engine/reducer";
+import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
 import { readStill, wordsOf } from "@/engine/stillChat";
 import { withTask } from "@/engine/together/sender";
 import { withVisits } from "@/engine/visits";
@@ -125,15 +124,8 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   }, [chat, threadId, writes]);
   const blocked = useBlockedReport(payload, facts.phase);
   const asks = useAskedInText(nodeId, facts.phase);
-  const plan = useMemo(() => standingPlan(rows, facts.phase), [rows, facts.phase]);
+  const plan = useMemo(() => standingPlan(chat), [chat]);
   return { name, link, archived: isArchivedChat(chat), more: chat.more === true, blocked, asks, plan, folder: payload.cwd, rows, words, draft, files, elsewhere, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
-}
-
-/** The plan that waits for an answer: the last thing said, a word of the agent's after it aside, in a chat at rest. */
-export function standingPlan(rows: readonly FeedRow[], phase: ChatPhase): string | undefined {
-  if (phase === "running" || phase === "stopping" || phase === "queued") return undefined;
-  const last = rows.findLast((row) => row.kind === "proposal" || (row.kind === "message" && row.entry.role === "user"));
-  return last?.kind === "proposal" ? last.id : undefined;
 }
 
 /** When the first of the turns here began: what a long chat not read whole starts with. */

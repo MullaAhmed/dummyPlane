@@ -5934,6 +5934,20 @@
           "              onClick={() => {\n                dpRetryEngine();\n                void handleReconnectActiveEnvironmentStable(\n                  activeEnvironmentUnavailableState.environmentId,\n                );\n              }}"
         ]
       ]
+    },
+    "apps/web/src/components/chat/timelineScrollAnchoring.ts": {
+      "upstreamBlob": "70f4e639293b01b7976d6b2c89e0ecf9afa56570",
+      "why": "where the person reads in each chat outlives the page, which the app ends while the canvas is shown (t3/place.ts)",
+      "edits": [
+        [
+          "const rememberedTimelinePositions = new Map<string, RememberedTimelinePosition>();\n",
+          "// dummyPlane: kept over a page loaded anew (t3/place.ts).\nconst rememberedTimelinePositions = (((window as { __dpBridge?: { positions?: { read: () => Map<string, unknown>; keep: (all: ReadonlyMap<string, unknown>) => void } } }).__dpBridge?.positions?.read()) ?? new Map()) as Map<string, RememberedTimelinePosition>;\n"
+        ],
+        [
+          "    if (oldest !== undefined) rememberedTimelinePositions.delete(oldest);\n  }\n",
+          "    if (oldest !== undefined) rememberedTimelinePositions.delete(oldest);\n  }\n  (window as { __dpBridge?: { positions?: { read: () => Map<string, unknown>; keep: (all: ReadonlyMap<string, unknown>) => void } } }).__dpBridge?.positions?.keep(rememberedTimelinePositions);\n"
+        ]
+      ]
     }
   }
 }

@@ -6,16 +6,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
 import { sendChat } from "@/engine/chatSession";
-import { feedInput } from "@/engine/chatView";
-import { feedOf, type FeedRow } from "@/engine/feed";
+import { feedInput, standingPlan } from "@/engine/chatView";
+import { feedOf } from "@/engine/feed";
+import { forgetQuestion, reflectQuestion } from "@/agents/textQuestions";
+import { agentActivityStore, personActivities } from "@/store/agentActivity";
+import { deciderWaitsStore } from "@/store/deciderWaits";
+import { textQuestionsStore } from "@/store/textQuestions";
+import { askedInText } from "./askedInText";
+import { chatWord } from "./chatWord";
 import { goAhead } from "@/engine/planAnswer";
-import { applyItem, chatPhase, emptyChat, type ChatState } from "@/engine/reducer";
+import { applyItem, emptyChat, type ChatState } from "@/engine/reducer";
 import { setAnswerHold } from "@/lib/answerHold";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { ChatBody } from "./ChatBody";
 import type { ChatActions, ChatShown } from "./shown";
 import { actionsOf, shownOf } from "./testShape";
-import { standingPlan } from "./useChatShown";
 
 // What a press does, not when it counts: that is unreadAnswers.test.tsx's.
 setAnswerHold(0);
@@ -72,11 +77,10 @@ describe("a plan the agent proposes", () => {
   });
 
   it("waits for an answer until the person writes or the agent works", () => {
-    const rows: FeedRow[] = rowsOf(planned);
-    expect(standingPlan(rows, chatPhase(planned))).toBe(rows[1].id);
-    expect(standingPlan(rows, "running")).toBeUndefined();
+    expect(standingPlan(planned)).toBe(rowsOf(planned)[1].id);
+    expect(standingPlan(applyItem(planned, run(2, "running")))).toBeUndefined();
     const after = chatWith(run(1, "completed"), ...said(1, 1, "user", "Plan it"), proposed(1), run(2, "completed"), ...said(2, 1, "user", "Smaller"));
-    expect(standingPlan(rowsOf(after), chatPhase(after))).toBeUndefined();
+    expect(standingPlan(after)).toBeUndefined();
   });
 });
 
@@ -148,5 +152,44 @@ describe("going ahead", () => {
     vi.mocked(threadModeOf).mockReturnValue("asks");
     expect(await goAhead("ada", "asks")).toBe("done");
     expect(setChatMode).not.toHaveBeenCalled();
+  });
+});
+
+describe("a ready plan waits for the person, wherever the chat is listed", () => {
+  const node = (more: object = {}) => ({ workspaceId: "w", kind: "terminal", payload: { title: "", name: "Quill", agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: "t", model: "m" }, ...more } }) as NodeRecord;
+  const readAs = (chat: ChatState) => {
+    agentActivityStore.setState({ activities: { n: { activity: "idle", since: 1 } } });
+    reflectQuestion("n", chat);
+    return personActivities().n;
+  };
+  afterEach(() => {
+    forgetQuestion("n");
+    deciderWaitsStore.setState({ autonomous: {} });
+    nodesStore.setState({ nodes: {} });
+  });
+
+  it("reads Waiting on the card's foot", () => {
+    const rows = rowsOf(planned);
+    expect(chatWord(shownOf({ rows, plan: rows[1].id }))).toEqual({ label: "Waiting", tone: "waiting" });
+  });
+
+  it("is a wait in the panel and the notifications, a sub-agent's and an autonomous agent's too: nobody else can press it", () => {
+    for (const more of [{}, { spawnedBy: "boss" }]) {
+      forgetQuestion("n");
+      nodesStore.setState({ nodes: { n: node(more) } });
+      expect(readAs(planned)).toMatchObject({ activity: "waiting", message: "Its plan is ready" });
+    }
+    deciderWaitsStore.setState({ autonomous: { n: true } });
+    expect(personActivities().n).toMatchObject({ activity: "waiting" });
+    // Its agent is at rest all the same: a message reaches it.
+    expect(agentActivityStore.getState().activities.n.activity).toBe("idle");
+  });
+
+  it("is over once the person wrote, and is no question to answer Yes to", () => {
+    nodesStore.setState({ nodes: { n: node() } });
+    expect(readAs(planned)?.asks).toBeUndefined();
+    expect(askedInText(textQuestionsStore.getState().asks.n, false, "idle")).toBeUndefined();
+    const after = chatWith(run(1, "completed"), ...said(1, 1, "user", "Plan it"), proposed(1), run(2, "completed"), ...said(2, 1, "user", "Smaller"), ...said(2, 2, "assistant", "Done."));
+    expect(readAs(after)).toMatchObject({ activity: "idle" });
   });
 });
