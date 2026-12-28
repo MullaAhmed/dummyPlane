@@ -86,33 +86,57 @@ html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
 }
 
 /*
- * Short of room, the words go first, the marks stay: the header keeps no room for these, and they would lie over the
- * chat's title. The step's title goes with them: the chat's row in the list says it.
+ * The room these take is measured (./headerRoom.ts): the row under them, the chat's name or the open panel's tabs, keeps clear
+ * of it. Short of room, `data-dp-fit` goes up and they say less, each still named by its label and its hint: the words
+ * but the step's title, shorter; then that title; then who waits is its dot; last, a line of their own.
  */
-@media (max-width: 68rem) {
-  .dp-around-word,
-  .dp-around-step b {
-    display: none;
-  }
-}
-
-/* Beside the app's panel in a small window: who waits is its dot, named by its label. */
-@media (max-width: 48rem) {
-  .dp-around-waiting span:not(.dp-around-dot) {
-    display: none;
-  }
+[data-chat-header] .pr-24,
+[data-right-panel-tabbar].pr-28 {
+  padding-right: var(--dp-room, revert-layer);
 }
 
 /*
- * The right panel open, its tabs and its + stand under these controls: the marks alone stay (each has its words as its name
- * and in its hint), and the tabs keep clear of them. Over them, no tab could be read nor the + pressed.
+ * A line of their own under the panel's tabs, which grow by it: where the panel is too narrow for both, and in a small window,
+ * where the panel lies over the chat and holds them itself.
  */
-[data-workspace-titlebar-controls]:has(> span[aria-hidden="false"]) .dp-around :is(.dp-around-word, .dp-around-step b, .dp-around-failed, .dp-around-waiting span:not(.dp-around-dot)) {
+[data-right-panel-tabbar]:has(.dp-around),
+html[data-dp-line] [data-right-panel-tabbar].pr-28 {
+  position: relative;
+  height: calc(var(--workspace-topbar-height) + 2.25rem);
+  padding-bottom: 2.25rem;
+}
+
+[data-right-panel-tabbar] .dp-around,
+.dp-around[data-dp-fit="4"] {
+  position: absolute;
+  right: 0.75rem;
+  height: 2.25rem;
+  padding-right: 0;
+  margin-right: 0;
+  border-right: 0;
+}
+
+[data-right-panel-tabbar] .dp-around {
+  bottom: 0;
+}
+
+[data-workspace-titlebar-controls] .dp-around[data-dp-fit="4"] {
+  top: 100%;
+  right: 0;
+}
+
+.dp-around:is([data-dp-fit="1"], [data-dp-fit="2"], [data-dp-fit="3"], [data-dp-fit="4"]) .dp-around-word,
+.dp-around:is([data-dp-fit="2"], [data-dp-fit="3"], [data-dp-fit="4"]) :is(.dp-around-step b, .dp-around-failed),
+.dp-around:is([data-dp-fit="3"], [data-dp-fit="4"]) .dp-around-waiting span:not(.dp-around-dot) {
   display: none;
 }
 
-body:has([data-workspace-titlebar-controls] .dp-around) [data-right-panel-tabbar].pr-28 {
-  padding-right: 20.5rem;
+.dp-around[data-dp-fit="1"] .dp-around-step {
+  max-width: 12rem;
+}
+
+.dp-around:is([data-dp-fit="1"], [data-dp-fit="2"]) .dp-around-waiting {
+  max-width: 9rem;
 }
 
 /*

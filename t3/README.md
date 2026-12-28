@@ -216,6 +216,9 @@ another agent that waits) stands in upstream's own header, before its panel togg
 `PanelLayoutControls.tsx` patch, `src/chat/client/Around.tsx`: the app says what they are, the page says which was
 pressed); a press opens the app's panel beside the page (`src/chat/side`). A row of the list says what its agent is on
 (its step under way, else its task) on the line where upstream names the machine (the `SidebarThreadRow.tsx` patch, `doing`).
+The room these controls take is
+measured (`t3/headerRoom.ts`): the chat's name, or the open panel's tabs, keep clear of it, and short of room the controls say
+less before the tabs lose any; in a narrow panel they stand on a line under its tabs.
 In the frame the sidebar's wordmark is not drawn: the title bar right above it carries the mark (`t3/cohesive.css`).
 Until the page is tied to the app the frame's own ground stands in its place, never upstream's black start.
 
