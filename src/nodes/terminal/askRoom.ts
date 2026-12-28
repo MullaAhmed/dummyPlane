@@ -238,7 +238,7 @@ function gestured(): boolean {
 }
 
 /** The canvas the card stands on, when it is the one on screen and may be changed now. */
-function shownScene(nodeId: string): { payload: TerminalPayload; workspaceId: string; elements: readonly ExcalidrawElement[]; view: CanvasView } | null {
+export function shownScene(nodeId: string): { payload: TerminalPayload; workspaceId: string; elements: readonly ExcalidrawElement[]; view: CanvasView } | null {
   const { api, view } = canvasStore.getState();
   const record = nodesStore.getState().nodes[nodeId];
   const payload = terminalOf(record);

@@ -59,7 +59,7 @@ export function FileChips({ files, online, remove, retry }: { files: readonly At
   const pictures = files.filter((file) => file.image);
   const others = files.filter((file) => !file.image);
   return (
-    <div role="group" aria-label={t.label} className="flex max-h-48 flex-col gap-1.5 overflow-y-auto px-2 pt-2">
+    <div role="group" aria-label={t.label} className="flex max-h-[min(12rem,max(2.5rem,35cqh))] flex-col gap-1.5 overflow-y-auto px-2 pt-2">
       {pictures.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {pictures.map((file, i) => (

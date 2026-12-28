@@ -71,8 +71,9 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   // Anything already said, waiting or written keeps the field: folded, it could be neither answered nor sent.
   const folded = fieldFolded && shown.rows.length === 0 && shown.queued.length === 0 && shown.files.length === 0 && shown.draft === "";
   return (
-    // Its height is what the cards that ask measure themselves by (`cqh`): in a low card their long parts scroll sooner.
-    <div ref={root} data-chat-height="" className="relative flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]">
+    // Its height is what the cards that ask and the field measure themselves by (`cqh`): in a low card their long parts
+    // scroll sooner. Nothing in it is ever drawn past it, over the card's foot.
+    <div ref={root} data-chat-height="" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip [container-type:size]">
       {shown.link.state !== "gone" ? (
         <>
           {said ? (
@@ -100,7 +101,8 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
           ) : (
             <div data-node-chrome="" className="flex min-h-0 flex-1 flex-col">{pane}</div>
           )}
-          {/* Never taller than the card: the conversation gives way first, then what asks and waits scrolls. The field stays whole. */}
+          {/* Never taller than the card: the conversation gives way first, then what asks and waits scrolls, then a long
+              draft and its files do (`ChatComposer`). With no room for one line of it, the field goes. */}
           <div className={cn("flex max-h-full min-h-0 shrink-0 flex-col", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
             <div data-node-chrome="" data-chat-asks="" className={cn(COLUMN, "flex min-h-0 flex-col gap-2 overflow-y-auto not-empty:pb-2")}>
               {/* What cannot reach the engine gives way too, and scrolls: it never lies over what asks. */}
@@ -109,7 +111,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
               <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} asks={shown.asks} write={write} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
             </div>
-            <div data-node-chrome="" className={cn(COLUMN, "shrink-0")}>
+            <div data-node-chrome="" className={cn(COLUMN, "shrink-0 [@container(max-height:5rem)]:hidden")}>
               <Composer
                 name={shown.name}
                 phase={shown.phase}
@@ -223,7 +225,8 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   };
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    // Its own padding keeps the list from shrinking to nothing: what is left of it is cut here, not drawn over the field.
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-clip">
       <div
         ref={box}
         role="log"

@@ -28,6 +28,9 @@ import { AgentFoot, type FootWord } from "./AgentFoot";
 import { ArrivalFlash } from "./ArrivalFlash";
 import { keepChatWheel } from "./chatWheel";
 import { useAskRoom } from "./askRoom";
+import { useChatSize } from "./chatSize";
+import { frameStyle, NODE_FRAME } from "./frame";
+import { MinimizedCard } from "./MinimizedCard";
 import { SwitchCard } from "./SwitchCard";
 import { HeaderButton } from "./NodeHeader";
 import type { PillTone } from "./pill";
@@ -61,14 +64,13 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
 
   useSeen(payload.engine?.threadId, useHasKeyboard(rootRef));
 
-  // Looked at a second after it comes near, and put right if its conversation does not show (`@/chat/nearCheck`). Not
-  // while minimized: its card has no room for a conversation.
-  const minimized = payload.minimized === true;
-  useEffect(() => (rootRef.current && !minimized ? watchNear(nodeId, rootRef.current) : undefined), [nodeId, minimized]);
+  // Looked at a second after it comes near, and put right if its conversation does not show (`@/chat/nearCheck`).
+  useEffect(() => (rootRef.current ? watchNear(nodeId, rootRef.current) : undefined), [nodeId]);
+  useChatSize(nodeId);
   const drawKey = useRedraws(nodeId);
   // What it asks in words and choices, when that is what its card shows: an approval stands before it.
   const asking = shown.refusal || shown.approvals.length > 0 ? null : (shown.questions[0]?.requestId ?? (shown.secrets.length > 0 || shown.blocked ? null : (shown.asks?.part ?? null)));
-  useAskRoom(nodeId, rootRef, asking && `${drawKey} ${asking}`, minimized);
+  useAskRoom(nodeId, rootRef, asking && `${drawKey} ${asking}`, false);
 
   const header = <ChatHeader nodeId={nodeId} payload={payload} />;
   // Its word, not its process status: a chat also starts, reconnects, and can be deleted (`chatWord`).
@@ -97,6 +99,26 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
       {/* Going to its terminal view: under its header, over its conversation, which stays as it is meanwhile. */}
       <SwitchCard nodeId={nodeId} place="top-12" />
     </ChatCard>
+  );
+}
+
+/**
+ * A chat whose agent reported its work done, or that the person minimized: a terminal's small card
+ * (`./MinimizedCard.tsx`), whose element is too small to hold a conversation, a field and a foot. The chat stays linked.
+ */
+export function MinimizedChat({ nodeId, payload }: { nodeId: string; payload: TerminalPayload }) {
+  const selected = useCanvas((s) => s.view.selectedIds.includes(nodeId));
+  const status = useTerminalStatus(nodeId);
+  const activity = useActivity(nodeId);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => openChat(nodeId, payload), [nodeId, payload]);
+  // Minimized while it stood grown for a question: it opens at its own size.
+  useAskRoom(nodeId, root, null, true);
+  return (
+    <div ref={root} data-terminal={nodeId} className={NODE_FRAME} style={frameStyle(selected, activity?.activity === "waiting", payload.decider === true)}>
+      <MinimizedCard nodeId={nodeId} payload={payload} status={status} activity={activity} />
+      <ArrivalFlash nodeId={nodeId} />
+    </div>
   );
 }
 

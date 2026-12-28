@@ -112,8 +112,6 @@ export const nodesMessages = defineMessages(
       modelDefault: "Default model at next start",
       /** A chat's agent mark, where a terminal has its switch to another CLI: a chat keeps the agent it started with. */
       chatAgent: (agent: string) => `${agent}, in a chat: a chat keeps its agent`,
-      /** A chat's model in its header: it is chosen under its message field, or in its Edit panel. */
-      chatModel: (model: string) => `${model} answers its next messages`,
       current: "current",
       options: "Options…",
       doubleClickRename: "Double-click to rename",

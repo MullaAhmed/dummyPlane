@@ -21,6 +21,9 @@ import type { ChatActions, ChatShown } from "./shown";
 /** The most the field grows to before it scrolls: a few lines, the conversation keeps the room. */
 const FIELD_MAX_PX = 160;
 
+/** And in a low card, what is left of it beside the field's buttons, one line at least; with files, beside them too (`cqh`: ChatBody). */
+const FIELD_ROOM = { alone: "max-h-[max(2.25rem,calc(100cqh-3.5rem))]", withFiles: "max-h-[max(2.25rem,calc(65cqh-3.5rem))]" };
+
 /** How the field's words are laid out, shared with the chips behind them (`RefLayer`). */
 const FIELD_TEXT = "px-3 pt-2 pb-1 text-(length:--text-ui) leading-5";
 
@@ -30,7 +33,8 @@ function fitField(field: HTMLTextAreaElement) {
   const needed = field.scrollHeight;
   field.style.height = `${Math.min(needed, FIELD_MAX_PX)}px`;
   // A scrollbar only past the cap: under the canvas's zoom a fraction of a pixel would draw one below it.
-  field.style.overflowY = needed > FIELD_MAX_PX ? "auto" : "hidden";
+  const room = parseFloat(getComputedStyle(field).maxHeight);
+  field.style.overflowY = needed > Math.min(FIELD_MAX_PX, Number.isNaN(room) ? Infinity : room) ? "auto" : "hidden";
 }
 
 type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "effort" | "mode" | "nextMode" | "threadMode"> &
@@ -94,16 +98,16 @@ export function ChatComposer(props: Props) {
     if (fieldRef.current) fitField(fieldRef.current);
   }, [draft, fieldRef]);
 
-  // And when its width changes (a card resized, a pane opened beside the chat view): its lines wrap anew, and a field
-  // that scrolls only past its cap would otherwise hide what no longer fits.
+  // And when its size changes (a card resized, a pane opened beside the chat view): its lines wrap anew or its room is
+  // less, and a field that scrolls only past its cap would otherwise hide what no longer fits.
   useEffect(() => {
     const field = fieldRef.current;
     if (!field || typeof ResizeObserver === "undefined") return;
-    let width = field.clientWidth;
+    let [width, height] = [field.clientWidth, field.clientHeight];
     const watch = new ResizeObserver(() => {
-      if (field.clientWidth === width) return;
-      width = field.clientWidth;
+      if (field.clientWidth === width && field.clientHeight === height) return;
       fitField(field);
+      [width, height] = [field.clientWidth, field.clientHeight];
     });
     watch.observe(field);
     return () => watch.disconnect();
@@ -152,7 +156,7 @@ export function ChatComposer(props: Props) {
             event.stopPropagation();
             attachHere(pasted);
           }}
-          className={`relative min-h-9 w-full resize-none bg-transparent ${FIELD_TEXT} text-dp-text outline-none placeholder:text-dp-text-3`}
+          className={`relative min-h-9 w-full resize-none bg-transparent ${files.length > 0 ? FIELD_ROOM.withFiles : FIELD_ROOM.alone} ${FIELD_TEXT} text-dp-text outline-none placeholder:text-dp-text-3`}
         />
       </div>
       {denies && ready && (
