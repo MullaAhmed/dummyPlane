@@ -12,7 +12,7 @@ use super::{ModelProxy, OPENCODE_MODELS, Setup, Speaks, forward};
 use crate::pty::shell::{Agent, checked_model};
 use crate::sync::lock;
 
-/// How long a list is believed.
+/// How long a list is offered before the proxy is asked again.
 const WARM: Duration = Duration::from_secs(600);
 const PATIENCE: Duration = Duration::from_secs(15);
 /// A list is a few kilobytes: past this it is something else.
@@ -48,7 +48,8 @@ impl ModelProxy {
         let Some(setup) = setup else {
             return Ok(None);
         };
-        let names = match self.listed(&setup) {
+        let fresh = (lock(&self.kept).as_ref()).is_some_and(|kept| kept.at.elapsed() < WARM);
+        let names = match self.listed(&setup).filter(|_| fresh) {
             Some(names) => names,
             None => {
                 let names = Arc::new(fetched(&setup).await?);
@@ -64,11 +65,11 @@ impl ModelProxy {
         Ok(Some(names.iter().filter(fits).cloned().collect()))
     }
 
-    /// The list kept of `setup`, while it is believed.
+    /// The list last read of `setup`, however old: a launch does not wait for another.
     pub(super) fn listed(&self, setup: &Arc<Setup>) -> Option<Arc<Vec<String>>> {
         lock(&self.kept)
             .as_ref()
-            .filter(|kept| Arc::ptr_eq(&kept.of, setup) && kept.at.elapsed() < WARM)
+            .filter(|kept| Arc::ptr_eq(&kept.of, setup))
             .map(|kept| kept.names.clone())
     }
 

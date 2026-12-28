@@ -31,7 +31,7 @@ export const modelProxyMessages = defineMessages({
     "Remote Control and the usage meter do not work through a proxy. They need an account of your own.",
   ],
   url: "Address",
-  urlHint: "A gateway such as CLIProxyAPI, which answers at http://127.0.0.1:8317",
+  urlHint: "A gateway such as CLIProxyAPI",
   urlExample: "http://127.0.0.1:8317",
   key: "Key",
   /** Under the switch, while it is on: what agents can be started on. */

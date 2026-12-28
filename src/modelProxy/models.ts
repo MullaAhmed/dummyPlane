@@ -3,6 +3,7 @@
  * lists (Rust `model_proxy::listing`), which may be of any maker. One list for the whole app, read at the start and when the
  * proxy changes: every place that offers or judges a Claude model reads it here.
  */
+import { useEffect } from "react";
 import { createStore, useStore } from "zustand";
 import { agentModels } from "@/ipc/agentModels";
 import type { AgentId } from "@/ipc/pty";
@@ -31,6 +32,7 @@ let last = 0;
 /** Reads the list again; of two reads under way, the later one's answer stands. Never throws. */
 export function loadProxyModels(): Promise<void> {
   const turn = ++last;
+  asked = Date.now();
   const settle = (list: ProxyList) => {
     if (turn === last) proxyModelsStore.setState((now) => ({ list, revision: now.revision + 1 }));
   };
@@ -53,6 +55,16 @@ export async function proxyModelsRead(ms: number): Promise<void> {
   await Promise.race([reading, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]).finally(() => clearTimeout(timer));
 }
 
+/** How long a list that could not be read is left before a picker asks again. */
+const AGAIN_MS = 15_000;
+let asked = 0;
+
+/** Asks again for a list that could not be read: the proxy may have started after dummyPlane did. */
+function readAgain() {
+  if (proxyModelsStore.getState().list.state !== "error" || reading || Date.now() - asked < AGAIN_MS) return;
+  void loadProxyModels();
+}
+
 export interface ClaudeChoice {
   model: string;
   modelLabel: string;
@@ -69,6 +81,7 @@ export function claudeChoices(list: ProxyList): readonly ClaudeChoice[] {
 /** The same, with `held`, the model something has already, first when it is not offered: a list never shows blank. */
 export function useClaudeChoices(held?: string | null): readonly ClaudeChoice[] {
   const choices = claudeChoices(useProxyModels((state) => state.list));
+  useEffect(readAgain, []);
   return !held || choices.some((choice) => choice.model === held) ? choices : [{ model: held, modelLabel: modelLabel(held) }, ...choices];
 }
 

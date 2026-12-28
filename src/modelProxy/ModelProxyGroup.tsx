@@ -20,7 +20,7 @@ import { shellMessages } from "@/shell/messages";
 import { modelProxyMessages } from "./messages";
 import { useProxyModels } from "./models";
 import { levelsMissing } from "./startModel";
-import { forgetModelProxy, loadModelProxy, readProxyModels, saveModelProxy, turnModelProxy, useModelProxy } from "./store";
+import { forgetModelProxy, loadModelProxy, modelProxyStore, readProxyModels, saveModelProxy, turnModelProxy, useModelProxy } from "./store";
 
 const WAYS: readonly Speaks[] = ["anthropic", "openai", "both"];
 /** The tools each way of talking serves (Rust `model_proxy::served`). */
@@ -33,6 +33,8 @@ export function ModelProxyGroup() {
   const proxy = useModelProxy((state) => state.proxy);
   useEffect(() => {
     void loadModelProxy();
+    // The proxy may list others since the app started.
+    if (modelProxyStore.getState().proxy?.on) readProxyModels();
   }, []);
   if (!proxy) return null;
   if (!proxy.supported)

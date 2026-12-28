@@ -173,9 +173,9 @@ function Rung({ ladder, level, offered, installed, lists, describedBy, onRefused
   const target = rung.agent;
   const model = rung.model ?? ladderDefault(target, level);
   // A choice's words: a listed model by its list's label, Claude's by its own, else its name; none, the tool's default.
-  const shown = model === undefined ? t.ownDefault(AGENTS[target].label) : (lists[target]?.find((choice) => choice.id === model)?.label ?? modelLabel(model));
   const typed = target !== "claude" && !lists[target];
   const claude = useProxyModels((state) => state.list);
+  const shown = model === undefined ? t.ownDefault(AGENTS[target].label) : toolsLabel(target, model, lists[target]?.find((choice) => choice.id === model)?.label ?? modelLabel(model), claude, t);
   const name = t.levels[level].toLowerCase();
   return (
     <span className="flex w-48 shrink-0 flex-col gap-1">
@@ -206,12 +206,18 @@ function Rung({ ladder, level, offered, installed, lists, describedBy, onRefused
   );
 }
 
+type Words = (typeof shellMessages)["modelLevels"];
+
+/** `label`, with its tool where Claude's list has the same model (the person's proxy serves both): the two would read alike. */
+const toolsLabel = (agent: LadderCli, model: string, label: string, claude: ProxyList, t: Words): string =>
+  agent !== "claude" && claude.state === "ready" && claude.names.includes(model) ? t.onTool(label, AGENTS[agent].label) : label;
+
 /**
  * The choices of one tool in a level's list: Claude's (`claudeChoices`), a model it cannot be started on now saying why; another tool's default then its listed models; one
  * that lists none, a single choice (its model then typed in the field), named by what is typed. `held`: the model the
  * level holds on that tool, kept as a choice when it is no longer offered, so the list never shows blank.
  */
-function choicesOf(agent: LadderCli, held: string | undefined, listed: readonly ModelChoice[] | undefined, claude: ProxyList, t: (typeof shellMessages)["modelLevels"]): { value: string; label: string }[] {
+function choicesOf(agent: LadderCli, held: string | undefined, listed: readonly ModelChoice[] | undefined, claude: ProxyList, t: Words): { value: string; label: string }[] {
   if (agent === "claude") {
     const offered = claudeChoices(claude);
     const known = offered.map((choice) => ({ value: valueOf(agent, choice.model), label: choice.modelLabel }));
@@ -222,7 +228,7 @@ function choicesOf(agent: LadderCli, held: string | undefined, listed: readonly 
   }
   const own = t.ownDefault(AGENTS[agent].label);
   if (!listed) return [{ value: valueOf(agent, held), label: held ?? own }];
-  const choices = [{ value: valueOf(agent, undefined), label: own }, ...listed.map((choice) => ({ value: valueOf(agent, choice.id), label: choice.label }))];
+  const choices = [{ value: valueOf(agent, undefined), label: own }, ...listed.map((choice) => ({ value: valueOf(agent, choice.id), label: toolsLabel(agent, choice.id, choice.label, claude, t) }))];
   return held && !listed.some((choice) => choice.id === held) ? [...choices, { value: valueOf(agent, held), label: t.unlisted(held) }] : choices;
 }
 

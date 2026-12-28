@@ -1,6 +1,6 @@
 # One setup, and the model proxy
 
-Status: 26 Dec 2026, on `feat/one-setup`.
+Status: 28 Dec 2026. Built on `feat/one-setup`; the proxy's models on `feat/proxy-models`.
 
 A person sets dummyPlane up once. dummyPlane applies it to each tool (Claude Code, Codex, opencode…). Which tool runs is a detail, under Advanced.
 
@@ -85,6 +85,18 @@ What this gives, and what it does not:
 
 A chat's settings are read once, when its Claude starts. The proxy being on is part of what names a kit, so that a chat takes it up, or leaves it, at its next turn, as it does when its project's setup changes.
 
+### Its models
+
+While the proxy is on, what dummyPlane offers is what the proxy lists (`GET /v1/models`, `model_proxy/listing.rs`), of any maker: in a chat, a terminal's panel, a preset, Models by level, and the Chat view's own picker (the engine instance's `customModels`). It is read at the start, when the proxy changes, at a Test, and again after 10 minutes. `agent_models` answers it, for Claude Code and Codex, so that a paired browser has it too. While it cannot be read, dummyPlane offers what it offers without a proxy, and says why in Settings.
+
+- **It is asked OpenAI's way first**, whatever the proxy speaks. CLIProxyAPI (8.1.39) answers a call that names Anthropic's version, or comes from Claude Code, with made-up names (`claude-fable-5-dd-los-1.6-tpg` for `gpt-6.1-sol`).
+- **A gateway's names have `/`, `:` and `@`** (`team/moonshotai/kimi-k3:free`), so a model's name may too: 128 characters, a letter or digit first (`checked_model`, `MODEL_ID`). Every shell gets it quoted.
+- **Codex is never given a Claude model.** A model its own catalog knows keeps the reasoning levels the catalog says; for another none is offered.
+- **The levels name what Claude Code calls haiku, sonnet, opus and fable** (`ANTHROPIC_DEFAULT_*_MODEL`), where the person set another maker's model for them. Claude Code uses these for its background work, its own sub-agents, and a start with no model named. Settings says which levels open on a model the proxy does not have.
+- **A model Claude Code does not know is held to 200,000 tokens** (`CLAUDE_CODE_MAX_CONTEXT_TOKENS`). It would assume 1M, and a smaller model would refuse a long conversation before it was compacted. A model it knows keeps its own window, and a value of the person's own stays.
+- **A new chat nobody chose a model for** starts on the person's model for that level where the proxy lacks the usual one (`startable`). A chat or terminal that has a model the proxy lacks keeps it: the proxy says so, and another is the person's to choose.
+- **Off again**, a level on a model only the proxy had goes back to Claude's own for that level, and the answer to the agent says so.
+
 ### Never the person's own account
 
 While the proxy is on, an agent whose tool it does not serve **does not start**, and says why. A proxy that is down, or refuses the key, is an error in the agent. An agent that started through the proxy keeps the forwarder's address: turned off, it is refused with words that say to restart it, and it does not go on with the person's account by itself.
@@ -112,4 +124,4 @@ A CLI that takes no permission is never one a level goes to: the work stays on i
 
 ### Tried
 
-`agents/model_proxy/live.rs` (ignored tests) runs the Claude Code, Codex and opencode of the PC against a stand-in, with a made-up key and with settings of the project's or the person's that name another way, then looks for the key in every file the run made. A real t3 0.1.16 with no sign-in was run the same way, with a trap where the person's own account would be.
+`agents/model_proxy/live.rs` (ignored tests) runs the Claude Code, Codex and opencode of the PC against a stand-in, with a made-up key and with settings of the project's or the person's that name another way, then looks for the key in every file the run made. `a_real_gateway_s_models_are_listed_and_run` runs the three on a CLIProxyAPI that is running (`DP_LIVE_UPSTREAM`), with models of no Claude. A real t3 0.1.16 with no sign-in was run the same way, with a trap where the person's own account would be.

@@ -242,6 +242,8 @@ export const shellMessages = defineMessages(
       /** Claude's: a model the person's proxy does not have, and one only a proxy has, while it is off. */
       notOnProxy: (model: string) => `${model}, not on your proxy`,
       needsProxy: (model: string) => `${model}, needs your proxy`,
+      /** A proxy's model that more than one tool can run: which one this choice is. */
+      onTool: (model: string, tool: string) => `${model} on ${tool}`,
       /** Under a level's name: the work an agent rates at that level. */
       levelHints: { faible: "Lookups and mechanical changes", moyen: "Most work", eleve: "Hard design and debugging", extreme: "Only the hardest problems" },
       // The global switch, just above, is off: no level picks anything until a node's switch is turned on.

@@ -1,9 +1,12 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { listedNow } from "@/agents/modelEfforts";
 import { MODEL_CHOICES } from "@/mission/router";
 import { teamRoute } from "@/mission/teamModel";
-import { claudeChoices, claudeLists, loadProxyModels, othersOnProxy, proxyModelsRead, proxyModelsStore, type ProxyList } from "./models";
+import { claudeChoices, claudeLists, loadProxyModels, othersOnProxy, proxyModelsRead, proxyModelsStore, useClaudeChoices, type ProxyList } from "./models";
 import { levelsMissing, startable } from "./startModel";
 
 const ipc = vi.hoisted(() => ({ agentModels: vi.fn() }));
@@ -57,6 +60,30 @@ describe("the list", () => {
     first([]);
     await old;
     expect(proxyModelsStore.getState().list).toEqual(ready("gpt-6.1-sol"));
+  });
+
+  it("is asked for again by a picker, now and then, when it could not be read", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    ipc.agentModels.mockRejectedValue(new Error("no answer"));
+    await loadProxyModels();
+    const Picker = () => createElement("p", null, useClaudeChoices("gpt-6.1-sol").map((choice) => choice.model).join(" "));
+    const host = document.createElement("div");
+    const show = async () => {
+      const root = createRoot(host);
+      await act(async () => root.render(createElement(Picker)));
+      const text = host.textContent;
+      act(() => root.unmount());
+      return text;
+    };
+    ipc.agentModels.mockResolvedValue(listed("gpt-6.1-sol"));
+    // The model it has is offered whatever the list.
+    expect(await show()).toBe(["gpt-6.1-sol", ...MODEL_CHOICES.map((choice) => choice.model)].join(" "));
+    expect(ipc.agentModels).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(1_020_000);
+    expect(await show()).toBe("gpt-6.1-sol");
+    expect(ipc.agentModels).toHaveBeenCalledTimes(2);
+    now.mockRestore();
   });
 
   it("is waited for only while it is read, and not for ever", async () => {
