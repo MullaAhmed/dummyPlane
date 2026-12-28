@@ -115,7 +115,6 @@ export interface ChatActions {
   removeFile: (id: string) => void;
   stop: () => void;
   setModel: (model: string) => void;
-  /** Undefined: back to the person's settings, else the model's own. */
   setEffort: (effort: EffortLevel) => void;
   setMode: (mode: ChatMode) => void;
   /** Without what is missing, from now on; and once more with all of it. */

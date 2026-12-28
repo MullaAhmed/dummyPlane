@@ -36,7 +36,8 @@ import { chatOfThread } from "./continueAsChat";
 import { openConversation } from "./conversations";
 import { chatKit, modelSelection } from "./engine";
 import { isImported } from "./imports";
-import { CHAT_MODEL, launchModel } from "./launchChat";
+import { selectionOfThread } from "./threadSelection";
+import { CHAT_MODEL, launchEffort, launchModel } from "./launchChat";
 import { engineMessages } from "./messages";
 import { placeChatOf } from "./placeChat";
 import type { Raw } from "./reducer";
@@ -112,9 +113,12 @@ async function launch(ask: GateAsk): Promise<GateAnswer> {
     instance = await chatKit(connection, nodeId, cwd, {}, {});
   }
   const name = nodeNameOf(nodesStore.getState().nodes[nodeId]);
-  const out = capped({ ...payload, threadId, modelSelection: modelSelection(model, instance), ...(name ? { title: name } : {}) }, ceilingOf(nodeId));
+  // The level picked in the client, else the card's, else the person's: never left out (`launchEffort`).
+  const asked = picked === model ? selectionOfThread(payload).effort : undefined;
+  const effort = asked ?? terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.effort ?? (await launchEffort(cwd, model));
+  const out = capped({ ...payload, threadId, modelSelection: modelSelection(model, instance, effort), ...(name ? { title: name } : {}) }, ceilingOf(nodeId));
   const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
-  if (engine) nodesStore.getState().update(nodeId, { engine: { ...engine, instance, mode: modeAsked(out) } });
+  if (engine) nodesStore.getState().update(nodeId, { engine: { ...engine, effort, instance, mode: modeAsked(out) } });
   return { kind: "payload", payload: out };
 }
 

@@ -7,6 +7,7 @@ import { modelSelection } from "./engine";
 import { launchEffort } from "./launchChat";
 import { activeRun } from "./reducer";
 import type { SentFile } from "./sentMessages";
+import { selectionOfThread } from "./threadSelection";
 import type { StepDetail } from "./toolResult";
 
 /**
@@ -49,14 +50,14 @@ export async function setChatModel(nodeId: string, model: string): Promise<boole
   return chooseSelection(nodeId, engine, { model });
 }
 
-/** How hard the chat's next turns think (the engine's `effort`; undefined: the model's own), the same way as its model. */
-export async function setChatEffort(nodeId: string, effort: string | undefined): Promise<boolean> {
+/** How hard the chat's next turns think (the engine's `effort`), the same way as its model. */
+export async function setChatEffort(nodeId: string, effort: string): Promise<boolean> {
   const engine = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
   if (!engine) return false;
   return chooseSelection(nodeId, engine, { effort });
 }
 
-/** The chats being given a level, or that the engine refused one: asked once, never in a loop. */
+/** The chats being given a level now, and those the engine refused one: neither is asked again, so no refusal loops. */
 const settling = new Set<string>();
 
 /**
@@ -66,11 +67,18 @@ const settling = new Set<string>();
 export async function settleEffort(nodeId: string): Promise<void> {
   const session = sessionOf(nodesStore.getState().nodes[nodeId]);
   if (!session?.engine || session.engine.effort || settling.has(nodeId)) return;
+  // Launched and not talking: nothing would reach it. Asked again once it talks (`useChatShown`).
+  if ((chatOf(nodeId).launched || session.engine.launched) && !ready(nodeId)) return;
+  // A level the thread has already, picked in the Chat view's page say, is the chat's: it is only written on the node.
+  const held = selectionOfThread(chatOf(nodeId).records.thread).effort;
+  if (held) return updateSession(nodeId, { engine: { ...session.engine, effort: held } });
   settling.add(nodeId);
   const effort = await launchEffort(session.cwd, session.engine.model, session.accountId);
   // Picked meanwhile: the person's stands.
   const now = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
-  if (now && !now.effort) await setChatEffort(nodeId, effort);
+  const refused = now && !now.effort && !(await setChatEffort(nodeId, effort));
+  // Refused by an engine it can talk to. Anything else may be asked again: a chat can lose its level (back from its terminal view).
+  if (!refused || !ready(nodeId)) settling.delete(nodeId);
 }
 
 /** Its model and effort, on the node at once, and in the engine once it has the thread; put back when it refuses. */
@@ -89,9 +97,9 @@ async function chooseSelection(nodeId: string, engine: EngineChat, change: Parti
   const instance = typeof held === "string" ? held : engine.instance;
   const taken = await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(chosen.model, instance, chosen.effort) });
   if (!taken) {
-    // What else changed meanwhile stays: only this change is put back.
+    // What changed meanwhile stays, a newer pick of the same thing too: only what this change still holds is put back.
     const now = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
-    if (now) choose({ ...now, model: engine.model, effort: engine.effort });
+    if (now) choose({ ...now, model: now.model === chosen.model ? engine.model : now.model, effort: now.effort === chosen.effort ? engine.effort : now.effort });
   }
   return taken;
 }

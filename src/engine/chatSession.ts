@@ -746,12 +746,13 @@ async function launch(live: Live, message: Outgoing, how: How, asks: boolean): P
     .then((choices) => chatKit(connection, session.nodeId, session.cwd, kitShapeOf(session.nodeId, payload), choices, asks))
     .then(async (instance) => {
       logStage(session.nodeId, "first message's kit", sent);
+      const card = () => sessionOf(nodesStore.getState().nodes[session.nodeId])?.engine ?? payload?.engine;
+      // Never left out: the engine would run its own default, and the card show another (`launchEffort`).
+      const fallback = card()?.effort ? undefined : await launchEffort(session.cwd, modelOf(session), payload?.accountId);
       // As its card says now, not when the message was sent: writing the kit takes seconds, and a mode picked meanwhile is the
       // one it starts in. One picked from here on is its next (`./chatModePicker.ts`).
-      const chosen = sessionOf(nodesStore.getState().nodes[session.nodeId])?.engine ?? payload?.engine;
-      const mode = chosen?.mode;
-      // Never left out: the engine would run its own default, and the card show another (`launchEffort`).
-      const effort = chosen?.effort ?? (await launchEffort(session.cwd, modelOf(session), payload?.accountId));
+      const mode = card()?.mode;
+      const effort = card()?.effort ?? fallback;
       await connection.call("orchestration.launchThread", {
         commandId: message.commandId,
         threadId: session.threadId,

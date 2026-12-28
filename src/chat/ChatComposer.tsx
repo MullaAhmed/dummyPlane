@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUp, ChevronDown, Loader2, Paperclip, Square } from "lucide-react";
+import { takesEffort } from "@/agents/modelEfforts";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { readyToSend } from "@/engine/attachments";
@@ -111,7 +112,7 @@ export function ChatComposer(props: Props) {
   const choices = (
     <>
       <ModelChoice model={model} setModel={setModel} />
-      <EffortChoice model={model} effort={effort} setEffort={setEffort} />
+      {takesEffort(model) && <EffortChoice model={model} effort={effort} setEffort={setEffort} />}
       {!modeInFoot && <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />}
     </>
   );

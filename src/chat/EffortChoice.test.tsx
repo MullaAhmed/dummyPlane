@@ -35,7 +35,9 @@ it("stands beside the model and names the level chosen", async () => {
 });
 
 it("says a level with none chosen yet, the engine's own, never the bare word", async () => {
-  await draw();
+  await draw({ model: "claude-opus-5-6" });
+  expect(trigger().textContent).toBe("Medium");
+  await draw({ model: "claude-sonnet-5-5" });
   expect(trigger().textContent).toBe("High");
 });
 
@@ -52,6 +54,21 @@ it("sets the level the slider is moved to", async () => {
   await act(async () => void thumb().dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })));
   await act(async () => void thumb().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })));
   expect(actions.setEffort.mock.calls).toEqual([["max"], ["medium"]]);
+});
+
+it("shows no effort for a model that takes none", async () => {
+  await draw({ model: "claude-haiku-4-5" });
+  expect(trigger()).toBeNull();
+});
+
+it("lets no key of the open slider reach the canvas, which would close the agent on Backspace", async () => {
+  await draw({ effort: "high" });
+  await open();
+  const heard = vi.fn();
+  document.addEventListener("keydown", heard);
+  for (const key of ["Backspace", "Delete", "ArrowLeft", "a"]) await act(async () => void thumb().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  document.removeEventListener("keydown", heard);
+  expect(heard).not.toHaveBeenCalled();
 });
 
 it("leaves the permissions out of the field where the card's foot has them", async () => {

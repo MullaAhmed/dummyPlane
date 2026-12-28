@@ -1,4 +1,5 @@
 import * as React from "react";
+import { keepKeys } from "./keepKeys";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
 import { OVERLAY_COLLISION_PADDING } from "@/shell/overlayBounds";
@@ -18,6 +19,7 @@ function PopoverTrigger(props: React.ComponentProps<typeof PopoverPrimitive.Trig
 }
 
 function PopoverContent({
+  onKeyDown,
   className,
   align = "center",
   sideOffset = 10,
@@ -36,6 +38,7 @@ function PopoverContent({
           POPOVER_BOUNDS,
           className,
         )}
+        onKeyDown={keepKeys(onKeyDown)}
         {...props}
       />
     </PopoverPrimitive.Portal>

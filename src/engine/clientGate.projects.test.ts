@@ -98,6 +98,15 @@ describe("a chat launched from a page, in a project the window does not show", (
     expect(workspacesStore.getState()).toMatchObject({ projectId: "a", activeId: "a1" });
   });
 
+  it("keeps the level picked in the page, on its card and in the engine, and names one when the page does not", async () => {
+    const answer = await ask("launch", null, { threadId: "t-new", projectId: "e-b", modelSelection: { model: "claude-opus-5-6", instanceId: "x", options: [{ id: "effort", value: "max" }] } });
+    expect(answer).toMatchObject({ payload: { modelSelection: { options: [{ id: "effort", value: "max" }] } } });
+    expect(terminalOf(nodesStore.getState().nodes.new)?.engine?.effort).toBe("max");
+    nodesStore.setState({ nodes: {} });
+    const plain = await ask("launch", null, { threadId: "t-two", projectId: "e-b", modelSelection: { model: "claude-opus-5-6", instanceId: "x" } });
+    expect(plain).toMatchObject({ payload: { modelSelection: { options: [{ id: "effort", value: "medium" }] } } });
+  });
+
   it("goes on the canvas on screen when the folder is that project's", async () => {
     await ask("launch", null, { projectId: "e-a" });
     expect(world.placed).toEqual([["a1", "C:\\api"]]);

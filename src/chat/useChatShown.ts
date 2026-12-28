@@ -93,7 +93,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const unsettled = payload.engine !== undefined && !payload.engine.effort;
   useEffect(() => {
     if (unsettled) void settleEffort(nodeId);
-  }, [nodeId, unsettled]);
+  }, [nodeId, unsettled, link]);
   // After the letter itself is drawn: in a long chat, every message of the person's is drawn again for the first one.
   const writes = useDeferredValue(draft.trim() !== "" || files.length > 0);
   const facts = useMemo(() => {
