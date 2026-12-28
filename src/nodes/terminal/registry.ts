@@ -50,6 +50,8 @@ interface Entry {
   zoom: number;
   opened: boolean;
   session: SessionState;
+  /** Its saved output being read (`restoreSession`): a start waits for it, or it would land in the new process's screen. */
+  restoring?: Promise<void>;
   /** When output was last written: a quiet agent is ready. */
   lastOutput?: number;
   /** When the user last typed in it: an event typed meanwhile would join their half-written text. */
@@ -102,12 +104,23 @@ export function setLivePtys(nodeIds: string[]) {
 /**
  * A terminal just created starts on its first mount, `delayMs` later (groups
  * stagger their agents). Until then it reads STARTING, not STOPPED.
+ * One already shown has had that mount: its record is listed as soon as it is
+ * created, and marked only once its row is written, so what lists terminals
+ * (the dock under a chat) may show it in between. It starts from here.
  */
 export function markForAutostart(nodeId: string, delayMs = 0) {
   // A chat has no process to start: no "starting" status either, which nothing would ever clear.
   if (isEngineNode(nodeId)) return;
+  // Started by hand before its mark: it has its process.
+  if (isRunning(nodeId) || isRestarting(nodeId)) return;
   autostart.mark(nodeId, delayMs);
   terminalStatusStore.getState().set(nodeId, { state: "starting" });
+  const entry = entries.get(nodeId);
+  const payload = sessionOf(nodesStore.getState().nodes[nodeId]);
+  if (!entry || !payload) return;
+  // The mark is still there to run after the wait, unless it was closed, or started by hand.
+  const start = () => void runAutostart(nodeId, () => entry, payload);
+  void Promise.resolve(entry.restoring).then(start, start);
 }
 
 function create(nodeId: string): Entry {
@@ -288,7 +301,7 @@ export function mountTerminal(nodeId: string, host: HTMLElement, payload: Termin
   if (existing) return;
   if (runAutostart(nodeId, () => entry, payload)) return;
   if (livePtys.delete(nodeId)) void reattachSession(nodeId, entry.term, entry.session);
-  else void restoreSession(nodeId, entry.term, entry.session);
+  else entry.restoring = restoreSession(nodeId, entry.term, entry.session);
 }
 
 /**

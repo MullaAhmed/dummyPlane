@@ -350,6 +350,62 @@ it("keeps the stagger it was marked with, whichever comes first", async () => {
   expect(restoreSession).not.toHaveBeenCalled();
 });
 
+describe("shown before it was marked: a new terminal's record is listed while its row is still being written", () => {
+  /** The record alone, as `create` leaves it before its row is written, shown at once (the dock under a chat). */
+  const shownUnmarked = () => {
+    nodesStore.setState((s) => ({ nodes: { ...s.nodes, [node]: { workspaceId: "w1", kind: "terminal", payload } } }));
+    mountTerminal(node, host(), payload, 1);
+    expect(startSession).not.toHaveBeenCalled();
+  };
+
+  it("starts once marked, and once only", async () => {
+    shownUnmarked();
+    markForAutostart(node);
+    await vi.waitFor(() => expect(startSession).toHaveBeenCalledTimes(1));
+    expect(startSession).toHaveBeenCalledWith(node, xtermOf(node), payload, "new");
+    startUnseen(node, payload);
+    mountTerminal(node, host(), payload, 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the saved output being read, which is not to land in the new process's screen", async () => {
+    let read = () => {};
+    vi.mocked(restoreSession).mockReturnValueOnce(new Promise((resolve) => (read = resolve)));
+    shownUnmarked();
+    markForAutostart(node);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(startSession).not.toHaveBeenCalled();
+    read();
+    await vi.waitFor(() => expect(startSession).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps its turn in a group", async () => {
+    shownUnmarked();
+    markForAutostart(node, 60);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(startSession).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(startSession).toHaveBeenCalledTimes(1));
+  });
+
+  it("starts nothing when it was closed meanwhile", async () => {
+    shownUnmarked();
+    markForAutostart(node);
+    disposeTerminal(node);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(startSession).not.toHaveBeenCalled();
+  });
+
+  it("starts no second process for one the person started before the mark", async () => {
+    shownUnmarked();
+    await relaunchTerminal(node, payload, "new");
+    markForAutostart(node);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(startSession).not.toHaveBeenCalled();
+    expect(terminalStatusStore.getState().statuses[node]).toEqual({ state: "running" });
+  });
+});
+
 it("starts nothing for a node closed before its turn, and leaves no xterm behind", () => {
   markForAutostart(node);
   disposeTerminal(node);

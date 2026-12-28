@@ -23,8 +23,10 @@ interface DockState {
   nodeId: string | null;
   /** One was asked for: it takes the keyboard as it shows, where the arrows moving over the tabs leave it on them. */
   asked: boolean;
+  /** The folder's first one is being made: its record is listed before it can start, and is not shown until then. */
+  making: boolean;
 }
-export const dockStore = createStore<DockState>()(() => ({ open: false, nodeId: null, asked: false }));
+export const dockStore = createStore<DockState>()(() => ({ open: false, nodeId: null, asked: false, making: false }));
 export const useDock = <T,>(selector: (state: DockState) => T): T => useStore(dockStore, selector);
 
 /** A plain terminal, or one whose person started an agent in it: it is still that terminal. */
@@ -63,5 +65,13 @@ export async function openTerminalFor(chatId: string): Promise<void> {
 export function toggleDock(chatId: string, none: boolean) {
   const open = !dockStore.getState().open;
   dockStore.setState({ open, asked: open });
-  if (open && none) void openTerminalFor(chatId);
+  if (open && none) void openFirstFor(chatId);
+}
+
+/** The folder's first terminal (`openTerminalFor`), one at a time: pressed again while it is made, it makes no second. */
+export async function openFirstFor(chatId: string): Promise<void> {
+  if (dockStore.getState().making) return;
+  dockStore.setState({ making: true });
+  await openTerminalFor(chatId);
+  dockStore.setState({ making: false });
 }
