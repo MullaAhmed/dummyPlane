@@ -664,7 +664,8 @@
       "cwd",
       "editor",
       "position",
-      "projectRoot"
+      "projectRoot",
+      "reveal"
     ],
     "filesystem.browse": [
       "partialPath",
