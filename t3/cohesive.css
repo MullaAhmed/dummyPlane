@@ -191,3 +191,12 @@ html[data-theme-id="dummyplane"]:not(.dark) {
   --diffs-fg-number-addition-override: color-mix(in srgb, var(--diff-addition) 40%, var(--foreground));
   --diffs-fg-number-deletion-override: color-mix(in srgb, var(--diff-deletion) 60%, var(--foreground));
 }
+
+/* What asks stands over the message field (DpApprovalDock): it is measured by the conversation's height, and "Scroll to end" stands on it. */
+:has(> [data-dp-dock]) {
+  container-type: size;
+}
+
+.chat-scroll-to-bottom {
+  margin-bottom: var(--dp-ask-room, 0px);
+}
