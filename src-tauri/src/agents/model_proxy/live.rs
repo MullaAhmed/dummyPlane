@@ -143,7 +143,7 @@ fn claude_code_goes_through_it_whatever_the_project_says() {
     let (url, heard) = stand_in(model);
     let trial = trial(&url, Speaks::Both, true);
     let mut settings = json!({});
-    claude(&trial).write_claude(&mut settings, &[]);
+    claude(&trial).write_claude(&mut settings, &Theirs::default());
     std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
     // As a person who set a gateway up by hand has it.
     let by_hand = json!({ "env": {
@@ -231,7 +231,7 @@ fn claude_code_in_a_chat_has_no_pass_on_its_line_and_ends_with_the_chat() {
     let trial = trial(&url, Speaks::Both, true);
     let way = ChatWay {
         grant: trial.proxy.for_chats("dp-live", true).unwrap().unwrap(),
-        apart: Vec::new(),
+        theirs: Theirs::default(),
         program: bridge(),
     };
     trial.proxy.chat_opened("live", "thread-1");
@@ -276,12 +276,12 @@ fn held_for_a_rig() {
     let upstream = std::env::var("DP_LIVE_UPSTREAM").expect("DP_LIVE_UPSTREAM");
     let trial = trial(&upstream, Speaks::Both, true);
     let mut settings = json!({});
-    claude(&trial).write_claude(&mut settings, &[]);
+    claude(&trial).write_claude(&mut settings, &Theirs::default());
     std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
     // And those of a chat's kit, whose thread the rig says in `chat`, until it writes `closed`.
     let way = ChatWay {
         grant: trial.proxy.for_chats("dp-live", true).unwrap().unwrap(),
-        apart: Vec::new(),
+        theirs: Theirs::default(),
         program: bridge(),
     };
     let mut settings = json!({});

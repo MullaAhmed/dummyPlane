@@ -3,6 +3,7 @@ import { agentModels } from "@/ipc/agentModels";
 import type { AgentId } from "@/ipc/pty";
 import { errorText } from "@/lib/format";
 import { noteModels, type ModelsRead } from "@/agents/modelEfforts";
+import { useProxyModels } from "@/modelProxy/models";
 
 export type { ModelsRead };
 
@@ -14,10 +15,11 @@ const refusal = (error: unknown): string => {
 
 /**
  * The models `agent`'s own CLI offers in `cwd` (`agentModels`), read once the panel shows them (`wanted`) and again when
- * the folder changes. An answer for another folder is dropped.
+ * the folder or the person's model proxy changes. An answer for another folder is dropped.
  */
 export function useAgentModels(agent: AgentId, cwd: string, wanted: boolean): ModelsRead {
-  const token = `${agent}\n${cwd}`;
+  const revision = useProxyModels((state) => state.revision);
+  const token = `${agent}\n${cwd}\n${revision}`;
   const [result, setResult] = useState<{ token: string; read: ModelsRead } | null>(null);
   useEffect(() => {
     if (!wanted) return;

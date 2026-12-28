@@ -5,7 +5,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadio
 import { readyToSend } from "@/engine/attachments";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
-import { MODEL_CHOICES, modelLabel } from "@/mission/router";
+import { modelLabel } from "@/mission/router";
+import { useClaudeChoices } from "@/modelProxy/models";
 import { HintedButton } from "@/shell/buttons";
 import { isPicture } from "@/engine/chatFiles";
 import { useCommandMenu } from "./CommandMenu";
@@ -222,6 +223,7 @@ const ModelChoice = memo(function ModelChoice({ model, setModel }: { model: stri
     setOpen(true);
   });
   const label = modelLabel(model);
+  const choices = useClaudeChoices(model);
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
@@ -233,7 +235,7 @@ const ModelChoice = memo(function ModelChoice({ model, setModel }: { model: stri
       <DropdownMenuContent align="start" side="top" className="min-w-44">
         <DropdownMenuLabel>{t.modelHint}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={model} onValueChange={setModel}>
-          {MODEL_CHOICES.map((choice) => (
+          {choices.map((choice) => (
             <DropdownMenuRadioItem key={choice.model} value={choice.model}>
               {choice.modelLabel}
             </DropdownMenuRadioItem>

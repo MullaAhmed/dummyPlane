@@ -23,6 +23,7 @@ import { renameFleet } from "@/fleet/fleets";
 import { claudeLaunchDefaults, skillStyle, skillStylePlugin, type ClaudeLaunchDefaults, type ExtensionChoice } from "@/ipc/claudeExtensions";
 import { createBlankPreset } from "@/agentPresets/createPreset";
 import type { ModelChoice } from "@/ipc/agentModels";
+import { useClaudeChoices } from "@/modelProxy/models";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
 import { MODEL_CHOICES, modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
@@ -473,10 +474,9 @@ function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayloa
   // The mode the engine has for it, read again with its thread (the chat's own card reads it so).
   const threadMode = useStore(shellStore, () => chatModeOf(nodeId));
   const engine = session.engine;
+  const models = useClaudeChoices(engine?.model);
   if (!engine) return null;
   const { mode, nextMode } = modesShown(threadMode, engine.next);
-  const known = MODEL_CHOICES.some((choice) => choice.model === engine.model);
-  const models = known ? MODEL_CHOICES : [{ model: engine.model, modelLabel: modelLabel(engine.model) }, ...MODEL_CHOICES];
   const levels = effortLevelsShown(null, engine.model, false);
   const effort = levels.find((level) => level === engine.effort);
   const failed = (text: string) => (done: boolean) => void (done || toastError(text));
@@ -1052,12 +1052,11 @@ function ModelNameField({ id, value, placeholder, onChange }: { id: string; valu
 
 /**
  * The `--model` of the next launch: none, the model Claude picks itself (`own` names it), or one of the
- * current family; a stored one off the list stays offered.
+ * current family (of the person's model proxy, while it is on); a stored one off the list stays offered.
  */
 function ModelSelect({ id, value, own, onChange }: { id: string; value: string | undefined; own: string; onChange: (model: string | undefined) => void }) {
   const t = useMessages(canvasMessages).selection;
-  const known = !value || MODEL_CHOICES.some((choice) => choice.model === value);
-  const models = known ? MODEL_CHOICES : [{ model: value, modelLabel: modelLabel(value) }, ...MODEL_CHOICES];
+  const models = useClaudeChoices(value);
   const options = [{ value: NONE, label: own }, ...models.map((m) => ({ value: m.model, label: m.modelLabel }))];
   return <Choice id={id} label={t.model} value={value ?? NONE} options={options} onChange={(next) => onChange(next === NONE ? undefined : next)} />;
 }

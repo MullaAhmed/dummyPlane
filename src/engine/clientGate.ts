@@ -22,6 +22,7 @@
 import { listen } from "@/host";
 import { call } from "@/ipc/invoke";
 import { messages } from "@/i18n";
+import { claudeLists } from "@/modelProxy/models";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { agentBrowserAllowed } from "./browser/access";
 import { backendStore, refreshBackend } from "./browser/backend";
@@ -95,10 +96,10 @@ async function launch(ask: GateAsk): Promise<GateAnswer> {
   // The canvas of the project that folder is of, whose question and rules are asked: never the one that is on screen by chance.
   const at = await canvasFor(cwd);
   if (!at) return refuse(words().outside);
-  // A chat runs on a Claude kit: a model of another provider picked in the client gives way to the one the person's
-  // chats start on.
+  // A chat runs on a Claude kit: a model it cannot be started on (another provider's, unless the person's model proxy has
+  // it) gives way to the one the person's chats start on.
   const picked = text((payload.modelSelection as Raw | undefined)?.model);
-  const model = picked?.startsWith("claude") ? picked : await launchModel(cwd).catch(() => CHAT_MODEL);
+  const model = picked && (claudeLists(picked) ?? picked.startsWith("claude")) ? picked : await launchModel(cwd).catch(() => CHAT_MODEL);
   const nodeId = await placeChatOf(at.workspaceId, at.center, { threadId, cwd, model });
   if (!nodeId) return refuse(words().noCard);
   const connection = await connected();

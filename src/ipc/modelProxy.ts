@@ -33,6 +33,8 @@ export const modelProxySave = (url: string, key: string | null, speaks: Speaks) 
 export const modelProxyTurn = (on: boolean) => call<ModelProxy>("model_proxy_turn", { on });
 export const modelProxyForget = () => call<ModelProxy>("model_proxy_forget");
 export const modelProxyTest = () => call<Tried[]>("model_proxy_test");
+/** The models by level were changed: what the engine writes itself (a chat's title) takes the light level's. */
+export const modelProxyLevels = () => call<void>("model_proxy_levels");
 
 /** Whether a tool is signed in, for those it can be told of without starting them. */
 export const toolsSignedIn = () => call<{ agent: AgentId; signed_in: boolean }[]>("tools_signed_in");

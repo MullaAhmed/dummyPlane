@@ -12,6 +12,10 @@ const WENT: Record<Went, (status: number | null) => string> = {
   unreachable: () => "no answer. Check the address and your connection",
 };
 
+const joined = (names: readonly string[], word: string) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} ${word} ${names[names.length - 1]}` : (names[0] ?? ""));
+const both = (names: readonly string[]) => joined(names, "and");
+const either = (names: readonly string[]) => joined(names, "or");
+
 export const modelProxyMessages = defineMessages({
   group: "Model proxy",
   toggle: "Call models through your own proxy",
@@ -27,14 +31,23 @@ export const modelProxyMessages = defineMessages({
     "Remote Control and the usage meter do not work through a proxy. They need an account of your own.",
   ],
   url: "Address",
-  urlExample: "https://gateway.example.com",
+  urlHint: "A gateway such as CLIProxyAPI, which answers at http://127.0.0.1:8317",
+  urlExample: "http://127.0.0.1:8317",
   key: "Key",
+  /** Under the switch, while it is on: what agents can be started on. */
+  lists: (count: number, cli: string) => (count === 1 ? `It lists one model, offered wherever you choose ${cli}'s` : `It lists ${count} models, offered wherever you choose ${cli}'s`),
+  listFailed: "Your proxy's models could not be read",
+  listFailedNext: "Until they are, dummyPlane offers the ones it knows",
+  readAgain: "Read again",
+  /** `models`, then `levels`: what the proxy lacks, and the levels that open on it. */
+  missing: (models: readonly string[]) => `Your proxy has no ${either(models)}`,
+  missingNext: (levels: readonly string[], cli: string) => `Choose another model for ${both(levels)}, under Models by level. ${cli} uses those for its own work too`,
   keySet: "Kept by Windows. Type to replace it",
   keyNew: "Paste the key",
   speaks: "It speaks",
   ways: { anthropic: "Anthropic", openai: "OpenAI", both: "Both" } satisfies Record<Speaks, string>,
   /** Under the choice: the tools that way of talking serves. */
-  waysHint: (tools: readonly string[]) => `For ${tools.length > 1 ? `${tools.slice(0, -1).join(", ")} and ${tools[tools.length - 1]}` : tools[0]}`,
+  waysHint: (tools: readonly string[]) => `For ${both(tools)}`,
   save: "Save",
   test: "Test",
   testing: "Testing…",

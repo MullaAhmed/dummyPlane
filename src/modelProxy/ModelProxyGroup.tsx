@@ -3,6 +3,7 @@ import { CircleCheck, OctagonAlert } from "lucide-react";
 import { toast } from "sonner";
 import { AGENTS } from "@/agents/catalog";
 import { isAvailable, useAgents } from "@/agents/agentsStore";
+import { useModelRouter } from "@/app/modelRouterSetting";
 import { confirmAction } from "@/components/confirm";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
@@ -12,10 +13,14 @@ import { useMessages } from "@/i18n";
 import { modelProxyTest, type ModelProxy, type Speaks, type Tried } from "@/ipc/modelProxy";
 import type { AgentId } from "@/ipc/pty";
 import { errorText } from "@/lib/format";
+import { modelLabel } from "@/mission/router";
 import { MoreAbout } from "@/settings/MoreAbout";
 import { ButtonRow, GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
+import { shellMessages } from "@/shell/messages";
 import { modelProxyMessages } from "./messages";
-import { forgetModelProxy, loadModelProxy, saveModelProxy, turnModelProxy, useModelProxy } from "./store";
+import { useProxyModels } from "./models";
+import { levelsMissing } from "./startModel";
+import { forgetModelProxy, loadModelProxy, readProxyModels, saveModelProxy, turnModelProxy, useModelProxy } from "./store";
 
 const WAYS: readonly Speaks[] = ["anthropic", "openai", "both"];
 /** The tools each way of talking serves (Rust `model_proxy::served`). */
@@ -40,6 +45,34 @@ export function ModelProxyGroup() {
     );
   // What is kept fills the fields: they start again from it once it is saved or forgotten.
   return <Form key={`${proxy.url}|${proxy.speaks}|${proxy.keySet}`} proxy={proxy} />;
+}
+
+/** While it is on: how many models it lists, or why none, and the levels whose model it does not have. */
+function Lists() {
+  const t = useMessages(modelProxyMessages);
+  const names = useMessages(shellMessages).modelLevels.levels;
+  const list = useProxyModels((state) => state.list);
+  const ladders = useModelRouter((state) => state.levels);
+  if (list.state === "error")
+    return (
+      <GroupBlock>
+        <InlineProblem place="row" title={t.listFailed} next={t.listFailedNext} error={list.message} action={{ label: t.readAgain, onClick: readProxyModels }} />
+      </GroupBlock>
+    );
+  if (list.state !== "ready") return null;
+  const missing = levelsMissing(ladders, list);
+  return (
+    <GroupBlock className="flex flex-col gap-2">
+      <p data-proxy-lists="" className={SETTING_HINT}>
+        {t.lists(list.names.length, AGENTS.claude.label)}
+      </p>
+      {missing.length > 0 && (
+        <div data-proxy-missing="">
+          <InlineProblem place="row" tone="warning" title={t.missing([...new Set(missing.map(({ model }) => modelLabel(model)))])} next={t.missingNext(missing.map(({ level }) => names[level]), AGENTS.claude.label)} />
+        </div>
+      )}
+    </GroupBlock>
+  );
 }
 
 function Form({ proxy }: { proxy: ModelProxy }) {
@@ -81,6 +114,7 @@ function Form({ proxy }: { proxy: ModelProxy }) {
   const test = async () => {
     setTried("testing");
     if (!(await change(async () => setTried(await modelProxyTest())))) setTried(null);
+    readProxyModels();
   };
   const forget = async () => {
     if (!(await confirmAction({ title: t.forgetTitle, description: t.forgetText, confirm: t.forgetYes, cancel: t.forgetNo, destructive: true }))) return;
@@ -103,6 +137,7 @@ function Form({ proxy }: { proxy: ModelProxy }) {
           <InlineProblem place="row" title={proxy.fault} />
         </GroupBlock>
       )}
+      {proxy.on && !proxy.fault && <Lists />}
       {left.length > 0 && (
         <GroupBlock>
           <div data-proxy-not-served="" className={SETTING_HINT}>
@@ -124,6 +159,7 @@ function Form({ proxy }: { proxy: ModelProxy }) {
       <form id={form} onSubmit={(event) => void save(event)} className="contents">
         <SettingRow
           label={t.url}
+          hint={t.urlHint}
           control={({ id }) => <Input id={id} value={url} onChange={(event) => setUrl(event.target.value)} placeholder={t.urlExample} spellCheck={false} autoComplete="off" aria-invalid={wrong !== null || undefined} aria-describedby={wrong ? wrongId : undefined} className={FIELD} />}
         />
         <SettingRow

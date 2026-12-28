@@ -19,9 +19,10 @@ use crate::agents::extensions::{self, Places};
 use crate::agents::guard_addon;
 use crate::agents::heard_calls::{self, Missed as MissedCalls, Step};
 use crate::agents::mode_gate::Held;
-use crate::agents::model_proxy::{ChatWay, Grant, ModelProxy};
+use crate::agents::model_proxy::{ChatWay, Grant, ModelProxy, Theirs};
 use crate::agents::{presets, prompts};
 use crate::commands::agents::{self, AgentState};
+use crate::commands::model_proxy::levels_now;
 use crate::db::Db;
 use crate::library::hold::Hold;
 use crate::pty::shell::{Agent, which_locate};
@@ -186,11 +187,11 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
             &agents::user_home(),
         )
     });
-    let apart = folder.map(|folder| apart(folder, config_dir, &hold));
+    let theirs = folder.map(|folder| theirs(folder, config_dir, &hold));
     let proxy = (app.state::<ModelProxy>())
         .for_chats(&spec.id(), spec.proxied)
         .map_err(chat_kit::refused)?
-        .map(|grant| chat_way(grant, apart.unwrap_or_default()))
+        .map(|grant| chat_way(app, grant, theirs.unwrap_or_default()))
         .transpose()?;
     Ok(Composed {
         proxy,
@@ -240,14 +241,14 @@ fn kit_in(
         .map_err(|err| chat_kit::failed("the chat's kit", err))
 }
 
-/// What the settings a chat in `folder` goes by name in `NO_PROXY`: not a project's that waits for the user.
-fn apart(folder: &Path, config_dir: Option<&Path>, hold: &Hold) -> Vec<String> {
+/// What the settings a chat in `folder` goes by say that the proxy's must not undo: not a project's that waits for the user.
+fn theirs(folder: &Path, config_dir: Option<&Path>, hold: &Hold) -> Theirs {
     Places::of(folder, config_dir)
         .map(|places| Places {
             hold: hold.claude().cloned().unwrap_or_default(),
             ..places
         })
-        .map(|places| places.no_proxy())
+        .map(|places| places.theirs())
         .unwrap_or_default()
 }
 
@@ -259,15 +260,15 @@ const ENGINE_HOLDER: &str = "engine";
 pub fn engine_way(app: &AppHandle) -> Result<Option<ChatWay>, String> {
     (app.state::<ModelProxy>().for_engine(ENGINE_HOLDER))
         .unwrap_or_else(|_| Some(Grant::nowhere()))
-        .map(|grant| chat_way(grant, Vec::new()))
+        .map(|grant| chat_way(app, grant, Theirs::default()))
         .transpose()
 }
 
-fn chat_way(grant: Grant, apart: Vec<String>) -> Result<ChatWay, String> {
+fn chat_way(app: &AppHandle, grant: Grant, theirs: Theirs) -> Result<ChatWay, String> {
     let program = bridge_next_to(&own_exe()?);
     Ok(ChatWay {
-        grant,
-        apart,
+        grant: grant.on_levels(levels_now(app)),
+        theirs,
         program,
     })
 }
@@ -647,8 +648,8 @@ mod tests {
         let names = |host: &str| format!("{{\"env\":{{\"NO_PROXY\":\"{host}\"}}}}");
         std::fs::write(project.join(".claude/settings.json"), names("*")).unwrap();
         std::fs::write(config.join("settings.json"), names("own.example")).unwrap();
-        let free = apart(&project, Some(&config), &Hold::default());
-        assert_eq!(free, ["own.example", "*"]);
+        let free = theirs(&project, Some(&config), &Hold::default());
+        assert_eq!(free.no_proxy, ["own.example", "*"]);
         let waits = Hold {
             way: crate::library::hold::Way::Claude(crate::library::hold::ClaudeHold {
                 carried: Some(serde_json::json!({})),
@@ -656,7 +657,8 @@ mod tests {
             }),
             ..Hold::default()
         };
-        assert_eq!(apart(&project, Some(&config), &waits), ["own.example"]);
+        let held = theirs(&project, Some(&config), &waits);
+        assert_eq!(held.no_proxy, ["own.example"]);
     }
 
     #[test]

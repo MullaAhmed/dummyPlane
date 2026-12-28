@@ -239,6 +239,9 @@ export const shellMessages = defineMessages(
       notInstalled: (model: string, tool: string) => `${model}, ${tool} not installed`,
       /** A model saved for a level that its CLI no longer lists: kept, to be seen; the router falls back meanwhile. */
       unlisted: (model: string) => `${model}, no longer listed`,
+      /** Claude's: a model the person's proxy does not have, and one only a proxy has, while it is off. */
+      notOnProxy: (model: string) => `${model}, not on your proxy`,
+      needsProxy: (model: string) => `${model}, needs your proxy`,
       /** Under a level's name: the work an agent rates at that level. */
       levelHints: { faible: "Lookups and mechanical changes", moyen: "Most work", eleve: "Hard design and debugging", extreme: "Only the hardest problems" },
       // The global switch, just above, is off: no level picks anything until a node's switch is turned on.
@@ -250,7 +253,7 @@ export const shellMessages = defineMessages(
       // Under the table, in danger, for a field whose model was refused: which one, in the field's own name.
       notKept: (cli: string, level: string) => `Could not keep ${cli}'s model for the ${level} level`,
       // Under the fields, once one was refused: what a field may hold; the one outlined in red was not kept.
-      format: "Not a model name: letters, digits and - . _ [ ], 64 at most, never a Claude model",
+      format: "Not a model name: letters, digits and - . _ / : @ [ ], 128 at most, never a Claude model",
     },
     troubleshoot: {
       title: "Troubleshooting",

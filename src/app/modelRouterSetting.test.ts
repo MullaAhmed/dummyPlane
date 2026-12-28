@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { errorToasts } from "@/lib/errorToast.testkit";
+import { proxyModelsStore } from "@/modelProxy/models";
+import { modelProxyStore } from "@/modelProxy/store";
 import { DEFAULT_CLI_LEVELS, levelsLeftOut, loadModelRouter, modelRouterStore, restoreLadder, setCliLevel, setOwnLadder, setModelRouterOn, setRung } from "./modelRouterSetting";
 
 /** The IPC calls made, in order. */
@@ -23,6 +25,8 @@ const savedSettings = () => calls.filter(([cmd]) => cmd === "set_setting").map((
 beforeEach(() => {
   calls = [];
   modelRouterStore.setState(modelRouterStore.getInitialState());
+  proxyModelsStore.setState(proxyModelsStore.getInitialState());
+  modelProxyStore.setState(modelProxyStore.getInitialState());
 });
 afterEach(() => {
   clearMocks();
@@ -199,14 +203,27 @@ describe("the ladders: a rung on another agent", () => {
     expect(modelRouterStore.getState().levels).toEqual({ codex: { moyen: { agent: "codex" } } });
   });
 
-  it("refuses a Claude model on Codex, and a Codex model on Claude, and saves nothing", async () => {
+  it("refuses a Claude model on Codex, and another maker's on Claude with no model proxy, and saves nothing", async () => {
     backend();
+    proxyModelsStore.setState({ list: { state: "off" } });
     expect(await setRung("claude", "extreme", { agent: "codex", model: "claude-opus-5-6" })).toBe(false);
     expect(await setRung("claude", "extreme", { agent: "codex", model: "sonnet" })).toBe(false);
     expect(await setRung("codex", "faible", { agent: "claude", model: "gpt-mini" })).toBe(false);
     expect(await setRung("codex", "faible", { agent: "codex", model: "gpt 5" })).toBe(false);
     expect(modelRouterStore.getState().levels).toEqual({});
     expect(savedSettings()).toEqual([]);
+  });
+
+  it("keeps the model proxy's on Claude, and has the engine follow while the proxy is on", async () => {
+    backend();
+    proxyModelsStore.setState({ list: { state: "ready", names: ["team/kimi-k3:free"] } });
+    const follows = () => calls.filter(([cmd]) => cmd === "model_proxy_levels").length;
+    expect(await setRung("claude", "faible", { agent: "claude", model: "team/kimi-k3:free" })).toBe(true);
+    expect(savedSettings()).toEqual([{ key: "agents.modelRouterLevels", value: { claude: { faible: "team/kimi-k3:free" } } }]);
+    expect(follows()).toBe(0);
+    modelProxyStore.setState({ proxy: { on: true } as never });
+    await setRung("claude", "faible", undefined);
+    expect(follows()).toBe(1);
   });
 
   it("reads a map mixing both shapes whole", () => {
@@ -216,7 +233,7 @@ describe("the ladders: a rung on another agent", () => {
     };
     expect(levelsLeftOut(mixed)).toBe("none");
     // A rung that cannot be read beside readable ones: some; only unreadable ones: all.
-    expect(levelsLeftOut({ claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: "gpt-mini" } })).toBe("some");
+    expect(levelsLeftOut({ claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: "gpt mini" } })).toBe("some");
     expect(levelsLeftOut({ claude: { extreme: { agent: "aider" } } })).toBe("all");
   });
 });

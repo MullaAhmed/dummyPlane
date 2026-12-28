@@ -576,7 +576,7 @@ describe("Models by level, inline under the model router", () => {
     expect([...rows().querySelectorAll("[role='alert']")].map((line) => line.textContent)).toEqual([
       "Could not keep Codex's model for the medium level",
     ]);
-    expect(rows().textContent).toContain("Not a model name: letters, digits and - . _ [ ], 64 at most");
+    expect(rows().textContent).toContain("Not a model name: letters, digits and - . _ / : @ [ ], 128 at most");
     expect(modelRouterStore.getState().levels.codex?.moyen).toEqual(own);
     await typeAndLeave(field("moyen"), "gpt-mid");
     expect(field("moyen").hasAttribute("aria-invalid")).toBe(false);

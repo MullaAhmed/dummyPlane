@@ -201,6 +201,7 @@ pub fn run() {
             commands::model_proxy::model_proxy_turn,
             commands::model_proxy::model_proxy_forget,
             commands::model_proxy::model_proxy_test,
+            commands::model_proxy::model_proxy_levels,
             commands::model_proxy::tools_signed_in,
             commands::engine::engine_start,
             chat_client::chat_client_open,

@@ -9,6 +9,7 @@
 //! changes anything.
 
 mod forward;
+mod listing;
 #[cfg(all(test, windows))]
 mod live;
 #[cfg(test)]
@@ -24,6 +25,7 @@ use crate::pty::shell::Agent;
 use crate::sync::lock;
 use crate::vault;
 use forward::{Shared, Whose};
+pub use listing::{LEVELS_KEY, Levels, WINDOW_ENV};
 
 /// The variable that holds an agent's pass, for a tool that reads its key from one it is told the name of.
 pub const PASS_ENV: &str = "DUMMYPLANE_MODEL_PASS";
@@ -96,6 +98,20 @@ pub struct State {
 pub struct Grant {
     base: String,
     pass: String,
+    /// The models the proxy lists, where they were read: opencode is told them by name.
+    listed: Arc<Vec<String>>,
+    /// What the person's levels name (`on_levels`).
+    levels: Levels,
+}
+
+/// What the person's and the project's settings say that dummyPlane's own file, which stands over theirs, must not undo
+/// (`Places::theirs`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Theirs {
+    /// What they name in `NO_PROXY`.
+    pub no_proxy: Vec<String>,
+    /// They say how much a model Claude Code does not know holds.
+    pub window: bool,
 }
 
 /// How the engine's Claudes reach the proxy. The engine hands Claude its settings on the command line, which any program
@@ -105,7 +121,7 @@ pub struct Grant {
 pub struct ChatWay {
     pub grant: Grant,
     /// As `Grant::write_claude`'s.
-    pub apart: Vec<String>,
+    pub theirs: Theirs,
     /// The bridge.
     pub program: PathBuf,
 }
@@ -115,7 +131,7 @@ impl ChatWay {
     pub fn write(&self, settings: &mut Value, file: &Path) -> std::io::Result<()> {
         let kept = file.with_file_name(PASS_FILE);
         crate::agents::chat_kit::put(&kept, self.grant.pass.as_bytes())?;
-        self.grant.write_claude(settings, &self.apart);
+        self.grant.write_claude(settings, &self.theirs);
         settings["env"]["ANTHROPIC_AUTH_TOKEN"] = json!("");
         let said = |path: &Path| path.display().to_string().replace('\\', "/");
         settings["apiKeyHelper"] = json!(format!(
@@ -125,6 +141,14 @@ impl ChatWay {
         ));
         Ok(())
     }
+
+    /// For the engine's own calls (a chat's title), which name the lightest Claude model (`src/engine/engine.ts`,
+    /// TEXT_MODEL): the person's light level in its place, where it is another maker's.
+    pub fn own_calls(&self, settings: &mut Value) {
+        if let Some(light) = self.grant.levels.light() {
+            settings["modelOverrides"] = json!({ (OPENCODE_MODELS[0].0): light });
+        }
+    }
 }
 
 /// The proxy of one app.
@@ -133,6 +157,8 @@ pub struct ModelProxy {
     mark: PathBuf,
     held: Mutex<Held>,
     shared: Arc<Shared>,
+    /// The models it lists, as last read.
+    kept: Mutex<Option<listing::Kept>>,
 }
 
 #[derive(Default)]
@@ -153,6 +179,7 @@ impl ModelProxy {
             mark: data.join(ON_FILE),
             held: Mutex::default(),
             shared: Arc::default(),
+            kept: Mutex::default(),
         };
         let mut held = lock(&proxy.held);
         match vault::read(&proxy.credential) {
@@ -179,7 +206,8 @@ impl ModelProxy {
         State {
             on: held.on,
             url: (held.setup.as_ref()).map_or_else(String::new, |setup| setup.url.clone()),
-            speaks: (held.setup.as_ref()).map_or(Speaks::Anthropic, |setup| setup.speaks),
+            // Not set yet: most gateways speak both.
+            speaks: (held.setup.as_ref()).map_or(Speaks::Both, |setup| setup.speaks),
             key_set: held.setup.is_some(),
             supported: cfg!(windows),
             fault: held.on.then(|| fault(&held)).flatten(),
@@ -288,6 +316,8 @@ impl ModelProxy {
         Ok(Some(Grant {
             base: format!("http://127.0.0.1:{port}"),
             pass,
+            listed: self.listed(setup).unwrap_or_default(),
+            levels: Levels::default(),
         }))
     }
 
@@ -325,6 +355,7 @@ impl ModelProxy {
             .setup
             .clone()
             .ok_or("Enter an address and a key first")?;
+        self.forget_list();
         let mut tried = Vec::new();
         for way in [Speaks::Anthropic, Speaks::Openai] {
             let asked = match way {
@@ -393,15 +424,21 @@ impl Grant {
         Self {
             base: "http://127.0.0.1:9".into(),
             pass: "off".into(),
+            listed: Arc::default(),
+            levels: Levels::default(),
         }
+    }
+
+    /// The same, with what the person's levels name now.
+    pub fn on_levels(self, levels: Levels) -> Self {
+        Self { levels, ..self }
     }
 
     /// Puts Claude on the proxy, in the settings dummyPlane starts it with. They stand over the person's and the project's
     /// own, whose `env` may name another address, another key or a cloud: each is answered here.
-    /// `apart`: what the person's and the project's settings name in `NO_PROXY` (`Places::no_proxy`), kept, as this file's
-    /// own stands over theirs.
-    pub fn write_claude(&self, settings: &mut Value, apart: &[String]) {
-        let apart = no_proxy(apart);
+    /// `theirs` is kept, as this file's own stands over it.
+    pub fn write_claude(&self, settings: &mut Value, theirs: &Theirs) {
+        let apart = no_proxy(&theirs.no_proxy);
         for (name, value) in [
             ("ANTHROPIC_BASE_URL", self.base.as_str()),
             ("ANTHROPIC_AUTH_TOKEN", self.pass.as_str()),
@@ -413,7 +450,11 @@ impl Grant {
             ("CLAUDE_CODE_USE_MANTLE", ""),
             ("NO_PROXY", apart.as_str()),
             ("no_proxy", apart.as_str()),
-        ] {
+        ]
+        .into_iter()
+        .chain(self.levels.env())
+        .chain((!theirs.window).then_some((listing::WINDOW_ENV, listing::WINDOW)))
+        {
             settings["env"][name] = json!(value);
         }
     }
@@ -459,14 +500,19 @@ impl Grant {
     /// opencode's settings, over its files: one provider, and no other. A provider of dummyPlane's own name: a sign-in of
     /// the person's to `anthropic` would have its calls sent to their account, whatever address is set.
     fn opencode_config(&self) -> Value {
-        let models: serde_json::Map<String, Value> = OPENCODE_MODELS
+        let (names, model, small) = listing::opencode_models(&self.listed, &self.levels);
+        let called = |id: &str| {
+            (OPENCODE_MODELS.iter().find(|(known, _)| *known == id))
+                .map_or_else(|| id.to_string(), |(_, name)| name.to_string())
+        };
+        let models: serde_json::Map<String, Value> = names
             .iter()
-            .map(|(id, name)| (id.to_string(), json!({ "name": name })))
+            .map(|id| (id.clone(), json!({ "name": called(id) })))
             .collect();
         json!({
             "enabled_providers": [PROVIDER],
-            "model": format!("{PROVIDER}/{}", OPENCODE_MODELS[1].0),
-            "small_model": format!("{PROVIDER}/{}", OPENCODE_MODELS[0].0),
+            "model": format!("{PROVIDER}/{model}"),
+            "small_model": format!("{PROVIDER}/{small}"),
             "provider": { PROVIDER: {
                 "name": "Model proxy",
                 "npm": "@ai-sdk/anthropic",

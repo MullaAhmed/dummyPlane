@@ -4,6 +4,7 @@ import { loadElsewhereLinks } from "@/agents/elsewhere/links";
 import { installFullAuto } from "@/agents/fullAutoStore";
 import { loadFleetAgent } from "@/fleet/fleetAgent";
 import { loadMenuLayout } from "@/menus/menuLayout";
+import { loadProxyModels } from "@/modelProxy/models";
 import { loadModelProxy } from "@/modelProxy/store";
 import { loadNotifications } from "@/notifications/store";
 import { loadArrangeLayout } from "./arrangeLayoutSetting";
@@ -42,6 +43,8 @@ export async function loadBootSettings(): Promise<void> {
     loadSubagentSettings(),
     loadModelRouter(),
     loadModelProxy(),
+    // Not waited for: a proxy that does not answer would hold the start.
+    void loadProxyModels(),
     // Off at every start: the window shows what Rust holds, and follows it.
     installFullAuto(),
     loadAgentsPanel(),
