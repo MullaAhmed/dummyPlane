@@ -21,7 +21,7 @@ import { releaseToCanvas } from "@/canvas/canvasFocus";
 import { useActivity } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, sessionOf, useNodes } from "@/store/nodes";
 import { isAlive, useTerminalStatus } from "@/store/terminalStatus";
-import { uiStore, useUi, type ClosingAgents } from "@/store/ui";
+import { uiStore, useUi, type ClosingAgents, type LeavingThing } from "@/store/ui";
 import { useExitSnapshot } from "@/lib/useExitSnapshot";
 import { QuietButton } from "./buttons";
 import { shellMessages } from "./messages";
@@ -74,7 +74,11 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
   const status = useTerminalStatus(closing?.agents[0] ?? "");
   const names = (closing?.agents ?? []).map((id) => nodeNameOf(nodes[id]) || all.fallbackAgent);
   const close = () => uiStore.getState().setClosing(null);
-  const one = names.length <= 1;
+  // Deleted with stopped ones (a selection): the question is about those that run, the others are named after it.
+  const alsoStopped = closing?.stopped ?? [];
+  const running = names.slice(0, names.length - alsoStopped.length);
+  const one = running.length <= 1;
+  const alone = names.length <= 1;
   const name = names[0] ?? t.fallbackName;
   const first = closing?.agents[0] ? nodes[closing.agents[0]] : undefined;
   const fleet = one && first?.kind === "fleet";
@@ -88,10 +92,10 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
   // Asked for its sub-agents only: the agent itself has stopped (one being started again has not).
   const stopped = one && children.length > 0 && closing !== null && !isAlive(closing.agents[0]);
   const finished = closing?.finished;
-  const description = finished
+  const question = finished
     ? t.finished(names, finished.kept.map((id) => nodeNameOf(nodes[id]) || all.fallbackAgent))
     : !one
-    ? t.several(names)
+    ? t.several(running)
     : inMission
       ? t.inMission(name)
       : stopped
@@ -99,12 +103,18 @@ function CloseAgentContent({ closing, open }: { closing: ClosingAgents | null; o
         : fleet
           ? state ? t[`fleet${state}`](name) : t.fleet(name)
           : chat ? t[state === "Working" ? "chatWorking" : "chatReady"](name) : state ? t[`agent${state}`](name) : t.agent(name);
+  const others = (Object.entries(closing?.others ?? {}) as [LeavingThing, number][]).map(([thing, count]) => t.things[thing](count));
+  const also = [
+    ...(alsoStopped.length > 0 ? [t.stoppedToo(names.slice(running.length))] : []),
+    ...(others.length > 0 ? [t.others(others)] : []),
+  ];
+  const description = also.length > 0 ? [question.endsWith(".") ? question : `${question}.`, ...also].join(" ") : question;
   // The agents are gone once closed: the exit keeps the words the dialog asked with.
   const shown = useExitSnapshot(open, {
-    title: one ? t.titleOne(name) : t.titleMany(names.length),
+    title: alone ? t.titleOne(name) : t.titleMany(names.length),
     description,
     childNames: children.map((id) => nodeNameOf(nodes[id]) || all.fallbackAgent),
-    confirmLabel: fleet ? t.confirmFleet : one ? t.confirmOne : t.confirmMany,
+    confirmLabel: fleet && alone ? t.confirmFleet : alone ? t.confirmOne : t.confirmMany,
   });
   const confirm = () => {
     if (!closing || !open) return;

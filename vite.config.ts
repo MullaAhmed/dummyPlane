@@ -7,6 +7,7 @@ import { excalidrawThinSelection } from "./scripts/excalidraw-thin-selection.mjs
 import { excalidrawNodeLinkIcons } from "./scripts/excalidraw-link-icon.mjs";
 import { excalidrawIdleFrames } from "./scripts/excalidraw-idle-frames.mjs";
 import { excalidrawTopHit } from "./scripts/excalidraw-top-hit.mjs";
+import { excalidrawAskDelete } from "./scripts/excalidraw-ask-delete.mjs";
 import { appPage } from "./scripts/app-page.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
@@ -15,9 +16,9 @@ const agentsFolder = fileURLToPath(new URL("./.dummyplane/worktrees", import.met
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react(), tailwindcss(), excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames(), excalidrawTopHit(), appPage()],
+  plugins: [react(), tailwindcss(), excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames(), excalidrawTopHit(), excalidrawAskDelete(), appPage()],
   // In dev, Excalidraw is pre-bundled apart from the app's plugins: the same rewrites run there.
-  optimizeDeps: { rolldownOptions: { plugins: [excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames(), excalidrawTopHit()] } },
+  optimizeDeps: { rolldownOptions: { plugins: [excalidrawThinSelection(), excalidrawNodeLinkIcons(), excalidrawIdleFrames(), excalidrawTopHit(), excalidrawAskDelete()] } },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

@@ -63,6 +63,17 @@ it("lists the agents an undo or Delete would end together, and removes all that 
   expect(removeNodes).toHaveBeenLastCalledWith(["batman", "cyborg", "g"], []);
 });
 
+it("says all that a deleted selection takes: the stopped agent and the rest", async () => {
+  await act(async () =>
+    uiStore.getState().setClosing({ agents: ["batman", "cyborg"], remove: ["batman", "cyborg", "n", "d1", "d2"], stopped: ["cyborg"], others: { note: 1, drawing: 2 } }),
+  );
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain("Close 2 agents?");
+  expect(dialog.textContent).toContain("Batman is still running. Closing it stops it. Cyborg is stopped, and closes too. Also deleted: 1 note, 2 drawings.");
+  await act(async () => button("Close the agents").click());
+  expect(removeNodes).toHaveBeenLastCalledWith(["batman", "cyborg", "n", "d1", "d2"], []);
+});
+
 it("names the finished ones it closes and those it leaves open, and closes them by their own way", async () => {
   const close = vi.fn();
   await act(async () => uiStore.getState().setClosing({ agents: ["batman", "cyborg"], remove: ["batman", "cyborg"], finished: { kept: ["raven"], close } }));

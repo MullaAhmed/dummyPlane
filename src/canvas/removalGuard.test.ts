@@ -108,14 +108,24 @@ describe("the removal guard (Annuler never ends a running agent unasked)", () =>
     expect(verdict.ask).toEqual({ agents: ["robin"], remove: ["robin", "g"], release: ["batman"] });
   });
 
-  it("asks for all the running agents at once when several left, without their group", () => {
+  it("asks for all the running agents at once when several left, without their group, and holds back what left with them", () => {
     running.add("batman").add("cyborg");
-    const loose = [element("batman"), element("cyborg"), element("flash")];
+    const loose = [element("flash"), element("batman"), element("note"), element("cyborg")];
+    const check = createRemovalGuard(isRunning, loose, (id) => id !== "note");
+    const verdict = check(loose.map(gone), ["flash", "batman", "note", "cyborg"]);
+    expect(ids(verdict.restore)).toEqual(["batman", "cyborg", "flash", "note"]);
+    expect(verdict.dispose).toEqual([]);
+    expect(verdict.ask).toEqual({ agents: ["batman", "cyborg", "flash"], remove: ["batman", "cyborg", "flash", "note"], stopped: ["flash"] });
+  });
+
+  it("lets a confirmed one go while another waits for its answer", () => {
+    running.add("batman");
+    const loose = [element("batman"), element("flash")];
     const check = createRemovalGuard(isRunning, loose);
-    const verdict = check(loose.map(gone), ["batman", "cyborg", "flash"]);
-    expect(ids(verdict.restore)).toEqual(["batman", "cyborg"]);
+    allowRemoval(["flash"]);
+    const verdict = check(loose.map(gone), ["batman", "flash"]);
     expect(verdict.dispose).toEqual(["flash"]);
-    expect(verdict.ask).toEqual({ agents: ["batman", "cyborg"], remove: ["batman", "cyborg"] });
+    expect(verdict.ask).toEqual({ agents: ["batman"], remove: ["batman"] });
   });
 
   it("puts back an agent a new scene replaced (Importer une scène), from the scene before", () => {

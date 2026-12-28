@@ -2,9 +2,10 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 
 /**
  * What to ask before running agents leave the canvas: their whole group, or the agents themselves; `release`, the
- * nodes the closing takes out of a group that goes with them (`remove`), which stay, in no group.
+ * nodes the closing takes out of a group that goes with them (`remove`), which stay, in no group; `stopped`, those of the
+ * agents that run nothing.
  */
-export type Closing = { group: string } | { agents: string[]; remove: string[]; release?: string[] };
+export type Closing = { group: string } | { agents: string[]; remove: string[]; release?: string[]; stopped?: string[] };
 
 export interface RemovalVerdict {
   /** Nodes that may go: their terminals are freed. */
@@ -25,7 +26,8 @@ const liveOf = (elements: readonly ExcalidrawElement[]) => new Map(elements.filt
 
 /**
  * A running agent never leaves the canvas unasked: Ctrl+Z
- * undoing its launch, Redo, Delete, the eraser or an imported scene would
+ * undoing its launch, Redo or an imported scene would (Delete asks before:
+ * ./deleteAsk.ts)
  * end its session. Given each change of the scene (deleted elements included)
  * and the nodes it removed, the guard lets the stopped and the confirmed ones
  * go, and puts the others back as they were, with their group when it left
@@ -33,16 +35,21 @@ const liveOf = (elements: readonly ExcalidrawElement[]) => new Map(elements.filt
  * kept but took out of a group that left (the undo of a first sub-agent: its
  * parent, loose again) goes back in it too, so that "Cancel" leaves the
  * family as it was; it is let out of the group once the closing is confirmed,
- * and the question is then the agents', not the group's: it stays.
+ * and the question is then the agents', not the group's: it stays. The nodes
+ * that needed no question wait for the same answer when they left with one
+ * that does: gone at once, "Cancel" would not bring them back.
  */
-export function createRemovalGuard(isRunning: (nodeId: string) => boolean, initial: readonly ExcalidrawElement[]) {
+export function createRemovalGuard(isRunning: (nodeId: string) => boolean, initial: readonly ExcalidrawElement[], isAgent: (nodeId: string) => boolean = () => true) {
   let previous = initial;
   return (elements: readonly ExcalidrawElement[], removed: readonly string[]): RemovalVerdict => {
     const before = previous;
     previous = elements;
-    const caught = removed.filter((id) => !confirmed.has(id) && isRunning(id));
+    const unasked = removed.filter((id) => !confirmed.has(id));
     removed.forEach((id) => confirmed.delete(id));
-    if (caught.length === 0) return { dispose: [...removed], restore: [], ask: null };
+    const running = unasked.filter(isRunning);
+    const stopped = unasked.filter((id) => !running.includes(id) && isAgent(id));
+    const caught = [...running, ...unasked.filter((id) => !running.includes(id))];
+    if (running.length === 0) return { dispose: [...removed], restore: [], ask: null };
 
     const was = liveOf(before);
     const now = liveOf(elements);
@@ -56,9 +63,10 @@ export function createRemovalGuard(isRunning: (nodeId: string) => boolean, initi
       released.length === 0 && left.length === 1 && changed.length === 0 && caught.every((id) => was.get(id)?.frameId === left[0])
         ? { group: left[0] }
         : {
-            agents: caught,
+            agents: [...running, ...stopped],
             remove: [...caught, ...left, ...members.map((e) => e.id)],
             ...(released.length > 0 ? { release: released.map((e) => e.id) } : {}),
+            ...(stopped.length > 0 ? { stopped } : {}),
           };
     // The arrows that joined them: Excalidraw's own deletion frees their ends (an undo takes them), and a node put
     // back alone leaves them orphans, which the wire upkeep then deletes: a link the user drew, lost by a closing
