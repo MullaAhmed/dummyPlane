@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { nodesStore } from "@/store/nodes";
+import { sideStore, useSide } from "../side/sideStore";
+import { readSource } from "@/theme/cssBlocks";
+
+vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
+const page = vi.hoisted(() => ({ told: [] as { dp: string; around: Record<string, unknown> | null }[], press: (_what: string) => undefined as unknown }));
+vi.mock("./bridge", async () => ({
+  clientTiedStore: (await import("zustand")).createStore(() => ({ tied: true })),
+  tellClient: (message: never) => void page.told.push(message),
+  onAroundPress: (heard: (what: string) => unknown) => ((page.press = heard), () => undefined),
+}));
+const { AroundInPage } = await import("./Around");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root;
+
+function View({ nodeId, threadId }: { nodeId: string | null; threadId: string | null }) {
+  return <AroundInPage nodeId={nodeId} threadId={threadId} side={useSide(1600, 500)} />;
+}
+const draw = (nodeId: string | null, threadId: string | null) => act(async () => root.render(<View nodeId={nodeId} threadId={threadId} />));
+const last = () => page.told.at(-1)!.around;
+
+beforeEach(async () => {
+  mockIPC(() => undefined);
+  page.told.length = 0;
+  sideStore.setState({ open: false, tab: "notes" });
+  nodesStore.setState({ nodes: {} });
+  for (const [id, name] of [["quill", "Quill"], ["robin", "Robin"]]) {
+    await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: { title: "", name, agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: id, model: "m" } } } as never);
+  }
+  root = createRoot(document.createElement("div"));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  clearMocks();
+});
+
+it("gives the page's header the Edit of the agent on screen, and its press opens and closes the app's panel", async () => {
+  await draw("quill", "quill");
+  expect(last()).toMatchObject({ threadId: "quill", edit: { label: "Edit" }, open: null, hints: { open: { edit: "Edit Quill" } } });
+  await act(async () => void page.press("edit"));
+  expect(last()).toMatchObject({ open: "edit" });
+  await draw("robin", "robin");
+  expect(last()).toMatchObject({ threadId: "robin", open: "edit", hints: { open: { edit: "Edit Robin" } } });
+  await act(async () => void page.press("edit"));
+  expect(last()).toMatchObject({ open: null });
+});
+
+it("offers nothing on a page of no agent: a new chat, or a thread with no card", async () => {
+  await draw(null, null);
+  expect(last()).toBeNull();
+  await draw(null, "import:x");
+  expect(last()).toBeNull();
+});
+
+it("leaves the chat's title its room in a narrow page: marks alone, then the dot of who waits", () => {
+  const css = readSource("../t3/cohesive.css").replace(/\s+/g, " ");
+  expect(css).toContain("@media (max-width: 68rem) { .dp-around-word, .dp-around-step b { display: none; } }");
+  expect(css).toContain("@media (max-width: 48rem) { .dp-around-waiting span:not(.dp-around-dot) { display: none; } }");
+});
+
+it("is drawn by the page's header only where the app sends it, so a browser from elsewhere has no dead button", () => {
+  const patch = readSource("../t3/manifest.json");
+  expect(patch).toContain("{around.edit ? (");
+  expect(patch).toContain("if (!bridge || !around) return null;");
+  // The bridge takes a press by its name: one it does not list is dropped.
+  expect(readSource("chat/client/bridge.ts")).toMatch(/const AROUND[^;]*"edit"/);
+});

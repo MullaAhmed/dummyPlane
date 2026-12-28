@@ -92,7 +92,8 @@ type Around = {
   step?: { at: string; title: string; failed?: string };
   notes?: { label: string; count: number };
   board?: { label: string; count: number };
-  open?: "notes" | "steps" | "board" | null;
+  edit?: { label: string };
+  open?: "notes" | "steps" | "board" | "edit" | null;
   waiting?: { label: string; hint: string };
   canvas?: string;
   hints?: { open: Record<string, string>; close: string };
@@ -429,7 +430,7 @@ const bridge = {
     return around && around.threadId !== null && around.threadId === threadOfPath(location.pathname) ? around : null;
   },
   /** A press on one of them: the app opens its panel beside the page, shows the card, or goes to who waits. */
-  aroundPress(what: "notes" | "steps" | "board" | "canvas" | "waiting") {
+  aroundPress(what: "notes" | "steps" | "board" | "edit" | "canvas" | "waiting") {
     tell({ around: what });
   },
   /** What the page's lists hide (`useDelegatedUnderParent`, patched): its own set, and every thread with no card on the canvas. */

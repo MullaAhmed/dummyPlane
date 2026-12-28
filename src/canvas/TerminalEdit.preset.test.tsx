@@ -331,3 +331,30 @@ describe("a terminal's preset in its edit panel", () => {
     expect(agentPresetsStore.getState().get(PROJECT, "p9")?.skills).toEqual(["review"]);
   });
 });
+
+describe("in the Chat view, over a canvas that may not be the agent's", () => {
+  const buttons = () => [...presetLine()!.parentElement!.querySelectorAll<HTMLButtonElement>("button")].map((b) => b.textContent);
+  const inChat = async (payload: TerminalPayload) => {
+    await show(payload);
+    await act(async () => root.render(<TerminalEdit nodeId="t1" />));
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
+  };
+
+  it("goes to the preset in the Library for an agent of the open project, not for another project's", async () => {
+    await inChat(terminal({ presetId: "p1" }));
+    expect(buttons()).toContain("Edit");
+    // Another project comes in the window: the Library would show that one's presets.
+    await act(async () => workspacesStore.setState({ projectId: "proj2" }));
+    expect(buttons()).not.toContain("Edit");
+    expect(presetLine()?.textContent).toBe("Frontend");
+  });
+
+  it("says which plugin is missing without the install, whose terminal opens on the canvas under the view", async () => {
+    const missing: PresetMissing[] = [{ kind: "plugin", name: "pl@market", reason: "notInstalled" }];
+    await show(terminal({ presetId: "p1", presetMissing: missing }));
+    await vi.waitFor(() => expect(missingItem("pl@market")?.querySelector("button")).toBeTruthy());
+    await inChat(terminal({ presetId: "p1", presetMissing: missing }));
+    expect(missingItem("pl@market")).not.toBeNull();
+    expect(missingItem("pl@market")!.querySelector("button")).toBeNull();
+  });
+});

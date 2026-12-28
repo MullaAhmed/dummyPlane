@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useStore } from "zustand";
-import { KanbanSquare, SquareDashedMousePointer, StickyNote, type LucideIcon } from "lucide-react";
+import { KanbanSquare, Pencil, SquareDashedMousePointer, StickyNote, type LucideIcon } from "lucide-react";
 import { nextWaiting, useWaitingAgents } from "@/agents/waitingAgents";
 import { stateWords } from "@/agents/messages";
 import { useMessages } from "@/i18n";
@@ -17,6 +17,7 @@ import { StepMark } from "../ChatFeed";
 import { answerAgent, showOnCanvas } from "../chatViewStore";
 import { chatMessages } from "../messages";
 import { boardsAround, notesAround, stepsAround, useAround } from "./around";
+import { useEditName } from "./editName";
 import { chatSideMessages } from "./messages";
 import type { Side, SideTab } from "./sideStore";
 
@@ -33,11 +34,12 @@ export function SideBar({ nodeId, side, agent = false }: { nodeId: string | null
   const steps = useAround(stepsAround, nodeId);
   const notes = useAround(notesAround, nodeId);
   const boards = useAround(boardsAround, nodeId);
+  const edit = useEditName(nodeId);
   // A page of no agent's has nothing around it: the bar stands there only while someone waits.
   const someoneWaits = useWaitingAgents().length > 0;
   if (nodeId === null && !someoneWaits) return <div aria-live="polite" />;
-  const opener = (tab: SideTab, Icon: LucideIcon, count: number): ReactNode => (
-    <Hint label={side.tab === tab ? t.close : t.open[tab]} side="bottom">
+  const opener = (tab: SideTab, Icon: LucideIcon, count: number, hint: string): ReactNode => (
+    <Hint label={side.tab === tab ? t.close : hint} side="bottom">
       <button type="button" data-side-button={tab} aria-expanded={side.tab === tab} onClick={() => side.toggle(tab)} className={cn(BUTTON, "shrink-0", side.tab === tab && "bg-dp-accent-soft text-dp-text")}>
         <Icon aria-hidden className="size-3.5" />
         {t.tabs[tab]}
@@ -52,8 +54,9 @@ export function SideBar({ nodeId, side, agent = false }: { nodeId: string | null
       <WaitingFor nodeId={nodeId} />
       {nodeId !== null && (
         <span className="flex shrink-0 items-center gap-1">
-          {opener("notes", StickyNote, notes.length)}
-          {opener("board", KanbanSquare, boards.length > 1 ? boards.length : 0)}
+          {opener("notes", StickyNote, notes.length, t.open.notes)}
+          {opener("board", KanbanSquare, boards.length > 1 ? boards.length : 0, t.open.board)}
+          {opener("edit", Pencil, 0, edit)}
         </span>
       )}
     </div>

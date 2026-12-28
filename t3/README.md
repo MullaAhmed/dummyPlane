@@ -206,7 +206,7 @@ Closed where upstream names the PC (`CommandPaletteThreadItems.tsx` patch), and 
 The page stands in dummyPlane's docked frame (`src/shell/layout.ts`, Docked): over the Chat view the app's title bar and
 its rail leave their floating places and stand flush with the window's edges, and the page fills the rest, upstream's layout
 whole (its sidebar, its header, its composer, its details card). The app draws no bar of its own over the page. What
-the canvas shows around an agent (where its work stands, its quick notes, the boards wired to it, the way to its card,
+the canvas shows around an agent (where its work stands, its quick notes, the boards wired to it, its Edit panel, the way to its card,
 another agent that waits) stands in upstream's own header, before its panel toggles and drawn as they are (the
 `PanelLayoutControls.tsx` patch, `src/chat/client/Around.tsx`: the app says what they are, the page says which was
 pressed); a press opens the app's panel beside the page (`src/chat/side`). A row of the list says what its agent is on

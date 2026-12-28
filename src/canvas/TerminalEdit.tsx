@@ -43,6 +43,7 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { useActivity } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, sessionOf, updateSession, useNodes, type NodeRecord } from "@/store/nodes";
 import { isRunning, useTerminalStatus } from "@/store/terminalStatus";
+import { useWorkspaces } from "@/store/workspaces";
 import { formatTokens } from "@/usage/usage";
 import { useNodeSession } from "@/usage/usageStore";
 import { AutonomousRow, offersAutonomy } from "@/autonomy/AutonomousRow";
@@ -124,8 +125,10 @@ const latestSession = (nodeId: string) => sessionOf(nodesStore.getState().nodes[
  * CLI does not do. A Fleet is edited through its agent session (`session`, nested
  * in its node): its model, effort and shell only.
  * The panel closes from its X, or from the Edit in its node's header (SelectionPanel).
+ * With no `onFold` it stands in the Chat view (chat/side/EditTab.tsx), whose pane has the title and the X: what acts on
+ * the canvas in front, which is under the view and may not be the agent's, is left out there.
  */
-export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () => void }) {
+export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold?: () => void }) {
   const t = useMessages(canvasMessages).selection;
   const record = useNodes((s) => s.nodes[nodeId]);
   const [tab, setTab] = useState<Tab>("general");
@@ -149,30 +152,32 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
   useEffect(() => () => flushLaunchRestart(nodeId), [nodeId]);
   if (!record) return null;
 
-  const general = <General nodeId={nodeId} record={record} session={session} liveFolder={claude ? live : null} preset={session?.extras ? undefined : preset.preset} />;
+  const general = <General nodeId={nodeId} record={record} session={session} liveFolder={claude ? live : null} preset={session?.extras ? undefined : preset.preset} inChat={!onFold} />;
   return (
     <section aria-label={t.edit} className="flex min-h-0 flex-col gap-3">
       {/* The panel's head: its title in the primary text, a step above the field labels; the X quiet until pointed at. */}
-      <div className="flex items-center justify-between gap-2">
-        <p className="min-w-0 truncate text-(length:--text-ui) leading-6 font-medium text-dp-text">{t.editTerminal(name || (fleet ? t.thisFleet : t.thisTerminal))}</p>
-        {/* Says what it does in the app's hint (a group's chevron, over the canvas, keeps a native title). */}
-        <Hint label={t.closePanel}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t.closePanel}
-            // Where the keyboard lands when the panel opens from the keyboard (SelectionPanel).
-            data-fold
-            onMouseDown={keepCanvasFocus}
-            onClick={onFold}
-            // Its glyph stands 4 px from the panel's edge, over the switches' column (-mr-1).
-            className="-mr-1 text-dp-text-3 hover:text-dp-text"
-          >
-            <X className="size-3.5" />
-          </Button>
-        </Hint>
-      </div>
+      {onFold && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-(length:--text-ui) leading-6 font-medium text-dp-text">{t.editTerminal(name || (fleet ? t.thisFleet : t.thisTerminal))}</p>
+          {/* Says what it does in the app's hint (a group's chevron, over the canvas, keeps a native title). */}
+          <Hint label={t.closePanel}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t.closePanel}
+              // Where the keyboard lands when the panel opens from the keyboard (SelectionPanel).
+              data-fold
+              onMouseDown={keepCanvasFocus}
+              onClick={onFold}
+              // Its glyph stands 4 px from the panel's edge, over the switches' column (-mr-1).
+              className="-mr-1 text-dp-text-3 hover:text-dp-text"
+            >
+              <X className="size-3.5" />
+            </Button>
+          </Hint>
+        </div>
+      )}
       <div className="flex min-h-0 flex-col">
         {tabbed && session ? (
           <PanelTabs value={shown} onValueChange={(value) => setTab(value as Tab)} className="min-h-0 flex-1 gap-3">
@@ -224,6 +229,7 @@ function General({
   session,
   liveFolder,
   preset,
+  inChat,
 }: {
   nodeId: string;
   record: NodeRecord;
@@ -231,6 +237,8 @@ function General({
   liveFolder: string | null;
   /** The agent preset it starts from: what its launch takes where this panel names nothing (`effectiveLaunch`). */
   preset?: AgentPreset;
+  /** In the Chat view, over a canvas that may not be the agent's. */
+  inChat: boolean;
 }) {
   const t = useMessages(canvasMessages).selection;
   const lock = useNodes((s) => folderLockOf(nodeId, s.nodes));
@@ -353,7 +361,8 @@ function General({
               onKeyDown={endEdit(name)}
               className={cn(FIELD, "min-w-0 flex-1")}
             />
-            {!fleet && <CommandIconButton id="terminal.duplicate" ctx={commandContext} onMouseDown={keepCanvasFocus} />}
+            {/* The copy goes on the canvas in front, beside its source there. */}
+            {!fleet && !inChat && <CommandIconButton id="terminal.duplicate" ctx={commandContext} onMouseDown={keepCanvasFocus} />}
           </div>
         </Row>
         {claude && !chat && <RemoteRow nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
@@ -370,7 +379,7 @@ function General({
           <Rows>
             {/* The agent preset it starts from: its settings first, this panel's on top of them. There before its repo has one: the row is where one is made. */}
             {takesPresets && !fleet && (session.presetId || (!session.role && !session.extras)) && (
-              <PresetRow nodeId={nodeId} session={session} presets={presetChoices} projectId={repo.projectId} onChoose={(presetId) => setLaunch({ presetId, presetMissing: undefined })} />
+              <PresetRow nodeId={nodeId} session={session} presets={presetChoices} projectId={repo.projectId} inChat={inChat} onChoose={(presetId) => setLaunch({ presetId, presetMissing: undefined })} />
             )}
             {agent && takes("model") && (
               <Row label={t.model} htmlFor={ids.model} note={claude ? <RunningModel nodeId={nodeId} running={running} /> : models.state === "error" ? <span data-models-error>{t.modelsFailed(models.message.split(/\r?\n/)[0])}</span> : undefined}>
@@ -517,11 +526,14 @@ const CHAT_MODES: readonly ChatMode[] = ["auto", "edits", "asks", "plan"];
  * longer has it (the launch went without one), with a way to the preset's section. Under it, what its last launch went
  * without, by name and why ("2 missing"). Nothing here edits the preset: the panel's settings act on top of it.
  */
-function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: string; session: TerminalPayload; presets: readonly AgentPreset[]; projectId: string | null; onChoose: (presetId: string | undefined) => void }) {
+function PresetRow({ nodeId, session, presets, projectId, inChat, onChoose }: { nodeId: string; session: TerminalPayload; presets: readonly AgentPreset[]; projectId: string | null; inChat: boolean; onChoose: (presetId: string | undefined) => void }) {
   const t = useMessages(canvasMessages).selection;
   const words = useMessages(agentPresetsMessages).missing;
   const loading = useMessages(canvasMessages).loading;
   const { preset, deleted } = useTerminalPreset(nodeId, session);
+  // The Library shows the open project's presets: the way to it is offered for an agent of that project alone.
+  const openProject = useWorkspaces((s) => s.projectId);
+  const library = projectId && (!inChat || projectId === openProject);
   const reported = session.presetMissing ?? [];
   const gone = deleted || reported.some((item) => item.kind === "preset");
   const missing = reported.filter((item) => item.kind !== "preset");
@@ -562,7 +574,7 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
                 <span key={`${item.kind}:${item.name}`} data-missing-item={item.name} className="block break-words">
                   <span className="font-mono text-dp-text-2">{item.name}</span> · {missingText(item, words)}
                   {/* A plugin this PC lacks offers Claude's own install, in a terminal in plain sight. */}
-                  {item.kind === "plugin" && item.reason === "notInstalled" && canInstallPlugin(item.name) && (
+                  {item.kind === "plugin" && item.reason === "notInstalled" && !inChat && canInstallPlugin(item.name) && (
                     <Hint label={words.installPluginLabel(item.name)}>
                       <Button
                         type="button"
@@ -601,13 +613,13 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
           </SelectContent>
         </Select>
         {/* Edit opens the preset this one names, not the first of the list. Nothing to edit once it is gone or none. */}
-        {!gone && session.presetId && projectId && (
+        {!gone && session.presetId && library && (
           <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => showPreset(projectId, session.presetId!)} className={SIDE_BUTTON}>
             {t.editPreset}
           </Button>
         )}
         {/* None chosen: the way to make one, in the Library. A terminal whose project is not found has nowhere to keep it. */}
-        {(gone || !session.presetId) && projectId && (
+        {(gone || !session.presetId) && library && (
           <Hint label={t.presetNewLabel}>
             <Button type="button" variant="secondary" size="sm" aria-label={t.presetNewLabel} onMouseDown={keepCanvasFocus} onClick={() => void createPreset()} className={SIDE_BUTTON}>
               {t.presetNew}

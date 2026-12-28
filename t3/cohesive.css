@@ -85,9 +85,20 @@ html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
   background: var(--warning, #f5a524);
 }
 
-/* Short of room, the words go first, the marks stay. */
+/*
+ * Short of room, the words go first, the marks stay: the header keeps no room for these, and they would lie over the
+ * chat's title. The step's title goes with them: the chat's row in the list says it.
+ */
 @media (max-width: 68rem) {
-  .dp-around-word {
+  .dp-around-word,
+  .dp-around-step b {
+    display: none;
+  }
+}
+
+/* Beside the app's panel in a small window: who waits is its dot, named by its label. */
+@media (max-width: 48rem) {
+  .dp-around-waiting span:not(.dp-around-dot) {
     display: none;
   }
 }
