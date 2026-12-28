@@ -4,6 +4,7 @@ import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { markHanded, markSentFiles } from "@/engine/together/handed";
 import { agentsMessage, connectClient, handedMessage, maySend, nodeOnPage, pageThreadStore, wordsMessage } from "./bridge";
+import { showFile } from "./files";
 import { canvasAgentsStore } from "@/agents/canvasAgents";
 import { shownChat } from "../chatViewStore";
 import { keptSidebarHidden } from "./layout";
@@ -49,6 +50,19 @@ describe("the app's side of the handshake (N5)", () => {
     off = connectClient(iframe, PAGE, "env");
     from(iframe.contentWindow, ORIGIN, { dpClient: true, hello: true });
     expect(posted).toEqual([{ message: { dp: "hello" }, origin: ORIGIN }]);
+  });
+
+  it("opens a file pressed on a card once the page is there, once, and at once from then on", () => {
+    showFile({ threadId: "t1", path: "src/a.ts", line: 7 });
+    const { iframe, posted } = frame();
+    off = connectClient(iframe, PAGE, "env");
+    const files = () => posted.map(({ message }) => message).filter((message) => (message as { dp: string }).dp === "file");
+    expect(files()).toEqual([]);
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, ready: true });
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, ready: true });
+    expect(files()).toEqual([{ dp: "file", environmentId: "env", threadId: "t1", path: "src/a.ts", line: 7 }]);
+    showFile({ threadId: "t2", path: "b.md" });
+    expect(files()).toHaveLength(2);
   });
 
   it("answers no hello from another origin or another window", () => {

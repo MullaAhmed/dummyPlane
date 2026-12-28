@@ -25,6 +25,54 @@ function planSteps(value: unknown): Facts["plans"][string] {
   });
 }
 
+/**
+ * The plans the agent proposed, by turn item. The engine keeps each on an item of its own and refuses the call that wrote
+ * it (Claude's `ExitPlanMode`), which would read as a step that failed: null for that one. A call whose plan the engine
+ * did not take up is the plan itself: it is nowhere else.
+ */
+function proposalsOf(held: ChatState["records"]): Facts["proposals"] {
+  const found: Record<string, string | null> = {};
+  const taken = new Set<string>();
+  const items = Object.entries(held.items);
+  for (const [id, item] of items) {
+    if (item.type !== "proposed_plan") continue;
+    const markdown = text(held.plans[text(item.planId) ?? ""]?.markdown) ?? text(item.markdown);
+    found[id] = markdown;
+    if (markdown) taken.add(`${String(item.runId)} ${markdown.trim()}`);
+  }
+  for (const [id, item] of items) {
+    if (item.toolName !== "ExitPlanMode") continue;
+    const markdown = text((item.input as Raw | null | undefined)?.plan);
+    if (markdown) found[id] = taken.has(`${String(item.runId)} ${markdown.trim()}`) ? null : markdown;
+  }
+  return found;
+}
+
+/** The turn item of a message bears the message's id, written as an address writes it. */
+const OF_MESSAGE = "turn-item:message:";
+
+/**
+ * The messages that are a sub-agent's answer: the engine sends one to the agent when its CLI's own sub-agent ends, and
+ * notes beside it, on an item of the same id, which one it was (t3 0.1.17).
+ */
+function resultsOf(held: ChatState["records"], agents: Facts["agents"]): Facts["results"] {
+  const found: Record<string, Facts["results"][string]> = {};
+  let names: Map<string | null, string> | undefined;
+  for (const [id, item] of Object.entries(held.items)) {
+    const source = item.source as Raw | null | undefined;
+    if (item.type !== "notification" || source?.work !== "subagent" || !id.startsWith(OF_MESSAGE)) continue;
+    names ??= new Map(Object.values(agents).map((agent) => [agent.childThreadId, agent.title]));
+    let messageId = id.slice(OF_MESSAGE.length);
+    try {
+      messageId = decodeURIComponent(messageId);
+    } catch {
+      // An id written another way is the message's as it is.
+    }
+    found[messageId] = { name: names.get(text(source.childThreadId)) ?? "", ok: item.outcome !== "failed" };
+  }
+  return found;
+}
+
 function read(held: ChatState["records"]): Facts {
   const agents: Record<string, Facts["agents"][string]> = {};
   const plans: Record<string, Facts["plans"][string]> = {};
@@ -33,14 +81,14 @@ function read(held: ChatState["records"]): Facts {
   for (const [id, item] of Object.entries(held.items)) {
     // A message is listed under its own id, not its turn item's.
     times[text(item.messageId) ?? id] = { startedAt: text(item.startedAt), completedAt: text(item.completedAt) };
-    if (item.type === "subagent") agents[id] = { title: text(item.title) ?? text(item.prompt)?.trim().split("\n")[0] ?? "", childThreadId: text(item.childThreadId) };
+    if (item.type === "subagent") agents[id] = { title: text(item.title) ?? text(item.prompt)?.trim().split("\n")[0] ?? "", childThreadId: text(item.childThreadId), prompt: text(item.prompt)?.trim() ?? "", result: text(item.result)?.trim() ?? "" };
     else if (item.type === "todo_list") plans[id] = planSteps(held.plans[text(item.planId) ?? ""]?.steps ?? item.steps);
     else if (item.type === "file_change") {
       const paths = records(item.changes).flatMap((change) => text(change.path) ?? []);
       if (paths.length > 0) changes[id] = paths;
     }
   }
-  return { agents, plans, times, changes };
+  return { agents, results: resultsOf(held, agents), plans, proposals: proposalsOf(held), times, changes };
 }
 
 /** Read once for each change of the steps: a reply that streams changes none of them. */

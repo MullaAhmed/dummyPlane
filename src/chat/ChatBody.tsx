@@ -1,9 +1,10 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
+import { TextFiles } from "@/openui/plainParts";
 import { WithoutLine } from "@/nodes/without/WithoutLine";
 import { ApprovalCard } from "./ApprovalCard";
 import { ArchivedBar } from "./ArchivedBar";
@@ -16,6 +17,7 @@ import { ErrorWords, FailureBox } from "./ErrorWords";
 import { ChatLinkPane, starts, talks } from "./ChatLinkPane";
 import { chatMessages } from "./messages";
 import { plainError } from "./plainError";
+import { PlanReadyCard } from "./PlanReadyCard";
 import { QuestionCard } from "./QuestionCard";
 import { RefusalCard } from "./RefusalCard";
 import { QueueList } from "./QueueList";
@@ -73,9 +75,12 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   const said = up || shown.rows.length > 0;
   // Anything already said, waiting or written keeps the field: folded, it could be neither answered nor sent.
   const folded = fieldFolded && shown.rows.length === 0 && shown.queued.length === 0 && shown.files.length === 0 && shown.draft === "";
+  const { openFile } = actions;
+  const files = useMemo(() => (openFile && shown.folder ? { folder: shown.folder, open: openFile } : null), [openFile, shown.folder]);
   return (
-    // Its height is what the cards that ask and the field measure themselves by (`cqh`): in a low card their long parts
-    // scroll sooner. Nothing in it is ever drawn past it, over the card's foot.
+    <TextFiles value={files}>
+    {/* Its height is what the cards that ask and the field measure themselves by (`cqh`): in a low card their long parts
+    // scroll sooner. Nothing in it is ever drawn past it, over the card's foot. */}
     <div ref={root} data-chat-height="" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip [container-type:size]">
       {shown.link.state !== "gone" ? (
         <>
@@ -112,7 +117,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
               {!up && said && <div className="min-h-0 overflow-y-auto">{pane}</div>}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
               {archived && <ArchivedBar press={() => actions.unarchive?.()} />}
-              {!archived && <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} asks={shown.asks} write={write} actions={actions} />}
+              {!archived && <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} plan={shown.plan} mode={shown.mode} asks={shown.asks} write={write} actions={actions} />}
               {!archived && <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />}
             </div>
             {!archived && (
@@ -157,11 +162,12 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
         pane
       )}
     </div>
+    </TextFiles>
   );
 }
 
-/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets, then what it reported blocked on, then what its last reply asks. */
-const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocked, asks, write, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets" | "blocked" | "asks"> & Pick<ChatBodyProps, "actions"> & { write: () => void }) {
+/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets, then what it reported blocked on, then the plan it proposed, then what its last reply asks. */
+const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocked, plan, mode, asks, write, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets" | "blocked" | "plan" | "mode" | "asks"> & Pick<ChatBodyProps, "actions"> & { write: () => void }) {
   const more = approvals.length + questions.length + secrets.length - 1;
   // First: nothing else can be asked of a chat that does not run.
   if (refusal) return <RefusalCard refusal={refusal} goOnWithout={actions.goOnWithout} tryAgain={actions.tryPicksAgain} />;
@@ -169,6 +175,7 @@ const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocke
   if (questions[0]) return <QuestionCard key={questions[0].requestId} ask={questions[0]} more={more} answer={actions.answerQuestion} dismiss={actions.dismissQuestion} />;
   if (secrets[0]) return <SecretCard key={secrets[0].id} request={secrets[0]} more={more} send={actions.sendSecret} />;
   if (blocked) return <BlockedCard blocked={blocked} write={write} />;
+  if (plan && actions.goAhead) return <PlanReadyCard key={plan} plan={plan} mode={mode} write={write} goAhead={actions.goAhead} />;
   if (asks) return <AskedInTextCard key={asks.part} asked={asks} write={write} say={actions.say} putAside={actions.putAside} />;
   return null;
 });
@@ -180,7 +187,10 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
   const t = useMessages(chatMessages);
   const own = useRef<HTMLDivElement>(null);
   const box = scrollRef ?? own;
+  /** The reader is at the end, and stays there as more comes. */
   const atBottom = useRef(true);
+  /** Something in the list was pressed: what it opens grows in place, once, and only that. */
+  const pressed = useRef(false);
   const [away, setAway] = useState(false);
   const inner = useRef<HTMLDivElement>(null);
   const blocks = useBlocks(rows);
@@ -189,27 +199,48 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
   // reading further up would find themselves there when it comes back. It is looked at again once it is seen.
   const seen = () => box.current !== null && box.current.checkVisibility?.() !== false;
   const stay = () => {
-    if (box.current && atBottom.current && seen()) box.current.scrollTop = box.current.scrollHeight;
+    if (!box.current || !atBottom.current || pressed.current || !seen()) return;
+    box.current.scrollTop = box.current.scrollHeight;
+    // Where that is, as the browser has it: `onScroll` tells the reader's own way up from it.
+    place.current.top = box.current.scrollTop;
   };
   /** Where the reader is: the first row here, and how far under it they look. Older turns that come above it move neither. */
   const place = useRef({ first: "", top: 0, height: 0 });
-  const look = () => {
+  const look = (scrolled: boolean) => {
     if (!box.current || !seen()) return;
     const { scrollHeight, scrollTop, clientHeight } = box.current;
-    atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM_PX;
+    const under = scrollHeight - scrollTop - clientHeight;
+    const near = under < NEAR_BOTTOM_PX;
+    if (scrolled) {
+      // Words come between a scroll to the end and the event that tells of it: the end is then far below, and nobody
+      // moved. Only a list that went up was scrolled up, by however little.
+      const wentUp = scrollTop < place.current.top - 1 && under > 1;
+      atBottom.current = !wentUp && (near || atBottom.current);
+      pressed.current = false;
+    } else if (pressed.current) {
+      atBottom.current &&= near;
+      pressed.current = false;
+    }
     place.current = { ...place.current, top: scrollTop, height: scrollHeight };
-    setAway(!atBottom.current);
+    if (scrolled && !near) stay();
+    setAway(!atBottom.current && !near);
     if (more && undrawn === 0 && !atBottom.current && scrollTop < NEAR_TOP_PX) actions.earlier?.();
   };
   const first = rows[0]?.id ?? "";
+  // What the person sent last, on its way: they are taken to it once, from wherever they were reading.
+  const mine = useMemo(() => rows.findLast((row) => row.kind === "message" && row.entry.pending === true && !row.entry.by)?.id, [rows]);
+  const wentTo = useRef(mine);
   useLayoutEffect(() => {
     const { first: was, top, height } = place.current;
     const older = was !== "" && was !== first && rows.some((row) => row.id === was);
     // The height was read at the last scroll or change of size (`look`): nothing is measured for a row that only came last.
     if (box.current && older && !atBottom.current && seen()) box.current.scrollTop = top + box.current.scrollHeight - height;
     place.current = { ...place.current, first };
-    stay();
-  }, [rows, first, undrawn, errors, phase, box]);
+    if (mine !== undefined && mine !== wentTo.current) {
+      wentTo.current = mine;
+      toLatest();
+    } else stay();
+  }, [rows, first, mine, undrawn, errors, phase, box]);
   // Opened empty, the list itself comes with the first row: watched from then on.
   // The engine said why, as the last line of the conversation: "The run failed" under it would say less, again.
   const last = rows.at(-1);
@@ -221,7 +252,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
     if (!box.current || !inner.current || typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(() => {
       stay();
-      look();
+      look(false);
     });
     watch.observe(box.current);
     watch.observe(inner.current);
@@ -229,8 +260,9 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
   }, [box, listed]);
   const toLatest = () => {
     atBottom.current = true;
+    pressed.current = false;
     setAway(false);
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+    stay();
   };
   return (
     // Its own padding keeps the list from shrinking to nothing: what is left of it is cut here, not drawn over the field.
@@ -242,9 +274,9 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
         aria-live={undrawn > 0 ? "off" : undefined}
         aria-label={t.conversation(name)}
         tabIndex={0}
-        onScroll={look}
+        onScroll={() => look(true)}
         // What a press opens grows under the pointer: the list stays where it is, not at its bottom.
-        onClickCapture={() => (atBottom.current = false)}
+        onClickCapture={() => (pressed.current = true)}
         className={cn("group/log min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
       >
         {!listed ? (

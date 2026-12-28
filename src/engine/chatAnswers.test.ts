@@ -223,6 +223,15 @@ describe("going back to a message", () => {
     expect(chatStore.getState().drafts.n1).toBe("half a thought");
   });
 
+  it("gives the field the words the chat showed, when it says them", async () => {
+    await open(twoTurns);
+    const going = rewindChat("n1", "m-2", { shown: "Go on" });
+    await vi.waitFor(() => expect(call).toHaveBeenCalled());
+    news("run.updated", run(2, "rolled_back"));
+    await expect(going).resolves.toMatchObject({ done: true, aside: null });
+    expect(chatStore.getState().drafts.n1).toBe("Go on");
+  });
+
   it("says why when the engine could not", async () => {
     await open(twoTurns);
     const going = rewindChat("n1", "m-2");

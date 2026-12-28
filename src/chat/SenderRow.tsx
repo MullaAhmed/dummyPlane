@@ -21,6 +21,7 @@ export function useSenderWords() {
   return (sender: Sender): string => {
     if (sender.from === "app") return t.app;
     if (sender.from === "claimed") return t.claimed(sender.name);
+    if (sender.what === "answer") return t.answer[sender.status === "failed" ? "failed" : "done"];
     if (sender.what === "report") return t.report(t.status[sender.status as keyof typeof t.status] ?? sender.status);
     return sender.what === "task" ? t.task : t.message;
   };
@@ -107,14 +108,15 @@ export function NoticeRow({ text, short }: { text: string; short?: string }) {
  */
 export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
   const t = useMessages(chatMessages).sender;
+  const { untitled } = useMessages(chatMessages).agents;
   const words = useSenderWords();
   const [open, setOpen] = useState(false);
   const id = useId();
   if (sender.from === "app") return <NoticeRow text={sender.text} />;
   const claimed = sender.from === "claimed";
-  const name = claimed ? null : sender.name;
+  const name = claimed ? null : sender.name || untitled;
   const long = isLong(sender.text);
-  const failed = sender.from === "agent" && sender.what === "report" && sender.status === "failed";
+  const failed = sender.from === "agent" && (sender.what === "report" || sender.what === "answer") && sender.status === "failed";
   return (
     <article data-chat-sender={sender.from} title={claimed ? t.unchecked : undefined} className={cn("flex max-w-[88%] min-w-0 items-start gap-2", open && "w-[88%]")}>
       <AgentMark name={name} />

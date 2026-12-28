@@ -277,7 +277,7 @@ export function takeFiles(nodeId: string, files: readonly DraftFile[], known: (f
   const before = chatStore.getState().files[nodeId] ?? [];
   const next = files.map(({ id, type, name, mimeType, sizeBytes, uploadedId, bytes, failed }): Attachment => {
     const had = before.find((file) => file.id === id);
-    const one = held.get(id) ?? held.get(had?.state.status === "ready" ? had.state.uploadedId : (uploadedId ?? id)) ?? { file: null, sent: { type, name: name.slice(0, 255) || "file", mimeType, sizeBytes }, transfer: new AbortController(), fromPage: true };
+    const one = held.get(id) ?? held.get(had?.state.status === "ready" ? had.state.uploadedId : (uploadedId ?? id)) ?? { at: nodeId, file: null, sent: { type, name: name.slice(0, 255) || "file", mimeType, sizeBytes }, transfer: new AbortController(), fromPage: true };
     if (bytes) one.file ??= bytes;
     held.set(id, one);
     if (had?.state.status === "ready") return had;

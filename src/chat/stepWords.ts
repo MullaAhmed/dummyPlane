@@ -24,12 +24,13 @@ export const stepStopped = (step: Pick<ChatTool, "status">) => step.status === "
 /** The folder a chat works in, for the paths its steps show. */
 export const ChatFolder = createContext("");
 
-/** A path as a step shows it, with forward slashes: from the chat's folder when it is in it, else its last folders. */
+/** A path as a step shows it, with forward slashes: from the chat's folder when it is in it or told from it, else its last folders. */
 export function shortPath(path: string, folder = ""): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   const home = folder.split(/[\\/]/).filter(Boolean);
   // Windows paths name one file in any case.
   if (home.length > 0 && parts.length > home.length && home.every((part, i) => part.toLowerCase() === parts[i].toLowerCase())) return parts.slice(home.length).join("/");
+  if (!/^(?:[a-z]:)?[\\/]/i.test(path)) return parts.join("/") || path;
   return parts.slice(-3).join("/") || path;
 }
 

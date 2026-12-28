@@ -27,6 +27,8 @@ export const chatMessages = defineMessages({
   /** A turn that was cut off: the button beside "Interrupted" or "Stopped", and the message it sends. */
   goOn: { button: "Continue", line: "Continue what you were doing" },
   runFailed: "The agent stopped on an error. Send a message to go on",
+  /** What to do about an error that ended a turn, when the app does not know it. */
+  runNext: "Send a message to try again, or pick another model under the message field first",
   /** Over an error the app knows: what to do is said under it, and may not be a message. */
   runStopped: "The agent stopped on an error",
   /** Under a message of the person's that did not reach the engine. */
@@ -71,6 +73,8 @@ export const chatMessages = defineMessages({
     task: "gave this task",
     report: (status: string) => `reported: ${status}`,
     status: { done: "done", failed: "failed", blocked: "blocked" },
+    /** A sub-agent of the agent's own, back with its answer. */
+    answer: { done: "sub-agent, answered", failed: "sub-agent, failed" },
     app: "From dummyPlane",
     /** A message read back from a saved session that opens as dummyPlane's lines do, with no mark that it is: nobody checked. */
     claimed: (name: string | null) => (name ? `says it is from ${name}` : "says it is from dummyPlane"),
@@ -87,7 +91,7 @@ export const chatMessages = defineMessages({
     /** Who wrote the person's own message, beside its time. */
     you: "You",
   },
-  agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent" },
+  agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent", /** What an opened one shows. */ task: "Asked", result: "Answered" },
   /** The chat page: what its search says of a chat whose card was closed (opening it brings the card back). */
   client: {
     closed: "Closed",
@@ -100,8 +104,23 @@ export const chatMessages = defineMessages({
   },
   /** A chat in the archive: read as it is, on its card and in the Chat view's page, with one press to take it out. */
   archived: { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" },
+  /** Under a reply, and over a plan. */
+  copy: { reply: "Copy reply", plan: "Copy plan" },
   changed: (files: number) => `${plural(files, "file", "files")} changed`,
   plan: { label: "Plan", progress: (done: number, all: number) => `${done} of ${all}`, todo: "to do", doing: "under way", done: "done" },
+  /** The plan the agent proposes in Plan only: over it, then the card that takes the person's answer (`PlanReadyCard`). */
+  proposal: {
+    label: "Proposed plan",
+    title: "Its plan is ready",
+    how: "To change it, write what to change. Going ahead ends Plan only for this chat",
+    howFree: "To change it, write what to change",
+    write: "Change it",
+    go: "Go ahead",
+    goAsks: "Go ahead, ask first",
+    goEdits: "Go ahead, edit files",
+    /** The permission it needs was not taken: nothing was sent. */
+    notYet: "Nothing was sent. Wait a moment, then press again",
+  },
   /** The record of a request, where it was asked. */
   request: {
     command: "Asked to run a command",
@@ -285,7 +304,11 @@ export const chatMessages = defineMessages({
     notFound: (cli: string) => ({ title: `${cli} was not found on this PC`, next: `Install it from the ＋ menu, or add its folder to the PATH, then restart dummyPlane` }),
     notStarted: (cli: string) => ({ title: `${cli} did not start`, next: `Send your message again. If it fails again, open ${cli} in a terminal from the ＋ menu to see what is wrong with it` }),
     notSignedIn: (cli: string) => ({ title: `${cli} is not signed in`, next: "Press Terminal on this card, type /login there, then send your message again" }),
+    model: { title: "This model cannot be used with your account", next: "Pick another model under the message field, then send your message again" },
+    busy: { title: "The model's service does not answer right now", next: "Wait a moment, then send your message again" },
     details: "Details",
+    /** The same in the Chat view, which has no card around it. */
+    notSignedInView: "Press Canvas, then Terminal on its card, type /login there, then send your message again",
   },
   /** A build made without the chat page (scripts/build-test-app.mjs makes it, or t3/build.mjs alone). */
   clientMissing: {

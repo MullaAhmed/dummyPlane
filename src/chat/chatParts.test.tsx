@@ -451,13 +451,15 @@ describe("the Latest button", () => {
   it("shows once the reader scrolls up, and takes them back to the bottom", async () => {
     await body({ rows: [work(six.slice(0, 1))] });
     const log = find('[role="log"]')!;
-    let top = 100;
+    let top = 900;
     Object.defineProperties(log, {
       scrollHeight: { configurable: true, get: () => 1000 },
       clientHeight: { configurable: true, get: () => 100 },
       scrollTop: { configurable: true, get: () => top, set: (value: number) => void (top = value) },
     });
+    await act(async () => void log.dispatchEvent(new Event("scroll")));
     expect(button("Latest")).toBeUndefined();
+    top = 100;
     await act(async () => void log.dispatchEvent(new Event("scroll")));
     await click(button("Latest")!);
     expect(top).toBe(1000);

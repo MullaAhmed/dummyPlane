@@ -2,8 +2,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { FeedRow } from "@/engine/feed";
 import type { Question } from "@/engine/requests";
 import type { SecretRequest } from "@/engine/secretRequest";
+import { markHanded } from "@/engine/together/handed";
 import { setAnswerHold } from "@/lib/answerHold";
 import { ChatBody } from "./ChatBody";
 import type { ChatShown } from "./shown";
@@ -242,7 +244,23 @@ describe("going back to a message", () => {
     expect(host.querySelector("[data-chat-back]")!.textContent).toContain("Your files stay as they are");
     expect(actions.goBack).not.toHaveBeenCalled();
     await click(button("Go back"));
-    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("m1");
+    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("m1", expect.any(String));
+  });
+
+  it("gives back the person's words as they are shown, without dummyPlane's note before them", async () => {
+    const text = "[dummyPlane] Your last turn was stopped by dummyPlane, not by the user.\n\nGo on";
+    markHanded(text, "note");
+    const actions = await body({ rows: [{ kind: "message", id: "n", entry: { kind: "message", id: "n", role: "user", text, streaming: false, run: 1, at: 1 } }], canGoBack: () => true });
+    await click(button("Go back to before this message"));
+    await click(button("Go back"));
+    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("n", "Go on");
+  });
+
+  it("is not offered on what the person did not write: a notice of dummyPlane's, another agent's message", async () => {
+    const line = (id: string, text: string): FeedRow => ({ kind: "message", id, entry: { kind: "message", id, role: "user", text, by: "agent", streaming: false, run: 1, at: 1 } });
+    await body({ rows: [line("a", "[dummyPlane] Wanda is waiting for the user (Has a question)."), line("b", "[dummyPlane] Message from Wanda (a linked agent): Hello")], canGoBack: () => true });
+    expect(host.textContent).toContain("Wanda is waiting");
+    expect(button("Go back to before this message")).toBeUndefined();
   });
 
   it("is not offered where the chat cannot, and Cancel does nothing", async () => {

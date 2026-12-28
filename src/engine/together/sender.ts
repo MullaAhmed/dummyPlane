@@ -19,6 +19,8 @@ export type Sender =
   /** Another agent: a message (`message`), the task it opened this one with (`task`), or its report (`report`). */
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
   | { from: "agent"; what: "report"; name: string; status: string; text: string }
+  /** A sub-agent of the agent's own CLI, whose answer the engine handed back (`ChatMessage.result`). */
+  | { from: "agent"; what: "answer"; name: string; status: string; text: string }
   /** dummyPlane itself: a notice, a reminder. */
   | { from: "app"; text: string }
   /** No mark says who wrote it, but it opens as dummyPlane's lines do: "says it is from `name`" (none: from dummyPlane). */
@@ -65,7 +67,8 @@ function split(text: string): { note: string | null; rest: string } {
  * Who sent `message`. `handed`: what the app marked of its words, when the caller knows it already (the chat page asks the
  * app); else it is looked up here, only for a message whose sender the engine does not know, or that opens with a note.
  */
-export function whoSent({ text, by, origin }: Pick<ChatMessage, "text" | "by" | "origin">, handed?: Handed | null): Who {
+export function whoSent({ text, by, origin, result }: Pick<ChatMessage, "text" | "by" | "origin" | "result">, handed?: Handed | null): Who {
+  if (result) return { sender: { from: "agent", what: "answer", name: result.name, status: result.ok ? "done" : "failed", text }, note: null, text: "" };
   const words = unwrapPasted(text);
   const mark = () => (handed === undefined ? handedAs(text) : handed);
   if (by === "agent" || (origin === "unknown" && mark() === "line")) {

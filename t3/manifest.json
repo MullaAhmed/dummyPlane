@@ -4103,10 +4103,36 @@
         ]
       ]
     },
+    "apps/web/src/components/chat/TimelineWorkEntryRow.tsx": {
+      "upstreamBlob": "1fed6242cb64a320551d29260c273cf99c60e5d0",
+      "why": "see session-logic.ts: under a failed turn's title stands what dummyPlane says of it, the error's own words then what to do next",
+      "edits": [
+        [
+          "            {item.failure.message}\n          </p>\n",
+          "            {workEntry.detail?.trim() || item.failure.message}\n          </p>\n"
+        ]
+      ]
+    },
     "apps/web/src/session-logic.ts": {
       "upstreamBlob": "fc7448334c6de61ed8e8023a9a10dbc50e75a9ad",
-      "why": "an agent's output (show_output) stands where it was shown, in place of the tool's grey line: the entry upstream makes for a page an agent renders, which no fold hides, at the calls the bridge names (t3/outputs.ts); a later change of the output stays a tool line",
+      "why": "an agent's output (show_output) stands where it was shown, in place of the tool's grey line: the entry upstream makes for a page an agent renders, which no fold hides, at the calls the bridge names (t3/outputs.ts); a later change of the output stays a tool line; and a failed turn is one row, in dummyPlane's words with what to do next, without the reply that says the same (t3/errors.ts)",
       "edits": [
+        [
+          "import type { ThreadStructure, ThreadStructureRuntime } from \"@t3tools/client-runtime/state/shell\";\n",
+          "import type { ThreadStructure, ThreadStructureRuntime } from \"@t3tools/client-runtime/state/shell\";\n\n// dummyPlane: a failed turn said once, in its words (t3/errors.ts).\ntype DpErrors = { errorShown?: (raw: string) => { label: string; detail: string } | null; errorRepeats?: (rows: ReadonlyArray<unknown>) => ReadonlySet<string> };\nconst dpErrors = () => (globalThis as { __dpBridge?: DpErrors }).__dpBridge;\n"
+        ],
+        [
+          "  if (item.retry === undefined) {\n    return {\n",
+          "  const dpShown = item.retry === undefined && item.failure.class !== \"usage_limit\" ? dpErrors()?.errorShown?.(item.failure.message) : null;\n  if (dpShown) return dpShown;\n  if (item.retry === undefined) {\n    return {\n"
+        ],
+        [
+          "  for (const row of input.visibleTurnItems) {\n    const { item } = row;\n    if (turnItemIsWorkspacePreparation(item) && !item.deferredWork) continue;\n",
+          "  const dpRepeats = dpErrors()?.errorRepeats?.(input.visibleTurnItems);\n  for (const row of input.visibleTurnItems) {\n    const { item } = row;\n    if (dpRepeats?.has(item.id)) continue;\n    if (turnItemIsWorkspacePreparation(item) && !item.deferredWork) continue;\n"
+        ],
+        [
+          "  // Answer rows can replace a message already present in the retained prefix.\n",
+          "  // dummyPlane: an error can take the place of the reply before it that says the same.\n  if (appended && input.visibleTurnItems.slice(before.visibleTurnItems.length).some(({ item }) => item.type === \"error\")) return null;\n  // Answer rows can replace a message already present in the retained prefix.\n"
+        ],
         [
           "  readonly resolve?: MessageResolver;\n}\n\nexport interface TimelineEntriesProjection {",
           "  readonly resolve?: MessageResolver;\n  /** dummyPlane: where agents' outputs stand, by the call that first showed each (t3/outputs.ts). */\n  readonly dpOutputs?: ReadonlyMap<string, HtmlRenderReference>;\n}\n\nexport interface TimelineEntriesProjection {"
@@ -4531,7 +4557,7 @@
         ],
         [
           "  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: null,\n",
-          "  // dummyPlane: a result says who needs the person, in the list's own words (t3/needsYou.ts).\n  const gt = useGT();\n  const dpStatus = resolveThreadListRowStatus(thread);\n  const dpNeeds =\n    dpStatus === \"approval\"\n      ? { label: gt({ context: \"thread status: needs approval\" })`Approval`, icon: \"approval\" as const, className: \"text-warning-foreground\" }\n      : dpStatus === \"input\"\n        ? { label: gt({ context: \"thread status: needs user input\" })`Input`, icon: \"input\" as const, className: \"text-indigo-600 dark:text-indigo-300\" }\n        : dpStatus === \"request\"\n          ? { label: gt({ context: \"thread status: guest request\" })`Request`, icon: \"request\" as const, className: \"text-guest-foreground\" }\n          : dpStatus === \"failed\"\n            ? { label: gt({ context: \"thread status\" })`Failed`, icon: \"failed\" as const, className: \"text-error-foreground\" }\n            : null;\n  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: dpNeeds?.label ?? null,\n"
+          "  // dummyPlane: a result says who needs the person, in the list's own words (t3/needsYou.ts).\n  const gt = useGT();\n  const dpStatus = resolveThreadListRowStatus(thread);\n  const dpNeeds =\n    dpStatus === \"approval\"\n      ? { label: gt({ context: \"thread status: needs approval\" })`Approval`, icon: \"approval\" as const, className: \"text-warning-foreground\" }\n      : dpStatus === \"input\"\n        ? { label: gt({ context: \"thread status: needs user input\" })`Input`, icon: \"input\" as const, className: \"text-warning-foreground\" }\n        : dpStatus === \"request\"\n          ? { label: gt({ context: \"thread status: guest request\" })`Request`, icon: \"request\" as const, className: \"text-guest-foreground\" }\n          : dpStatus === \"failed\"\n            ? { label: gt({ context: \"thread status\" })`Failed`, icon: \"failed\" as const, className: \"text-error-foreground\" }\n            : null;\n  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: dpNeeds?.label ?? null,\n"
         ],
         [
           "              <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />\n            </span>\n          </span>\n          {props.searchMatch ? (\n",

@@ -13,7 +13,10 @@
 
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
 import { agentMark, whoSent as readWho } from "dp:sender";
+// @ts-expect-error resolved by t3/vite.config.ts: the app's own reading of a chat's errors (src/engine/errorKinds.ts).
+import { errorKind as readKind, sameWords as readSame } from "dp:errors";
 import "./cohesive.css";
+import { errorsOf, type ErrorWords } from "./errors";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";
 import { familyUnder, inFamilyOrder } from "./families";
@@ -117,11 +120,12 @@ type FromApp =
   | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
+  | { dp: "file"; environmentId: string; threadId: string; path: string; line?: number }
   | { dp: "sidebar" }
   | { dp: "around"; around: Around | null }
   | { dp: "dock"; open: boolean }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; closed?: string; close?: string; archived?: { word: string; takeOut: string; failed: string } }
+  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; closed?: string; close?: string; archived?: { word: string; takeOut: string; failed: string } }
   | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "modeAnswer"; ask: number; why: string | null }
   | { dp: "notSent"; threadId: string; key: string; why: string }
@@ -155,6 +159,8 @@ let closeWord = "Close";
 let archivedWords = { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" };
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
 let modeWords: ModeWords | null = null;
+/** A failed turn said once, in the app's words (`./errors.ts`). */
+const errors = errorsOf(readKind, readSame);
 /** What each thread's picker shows, the same object while the app says the same. */
 const modesKept = new Map<string, { said: string; shown: ModeShown }>();
 /** The answers that did not go, by thread, with why. */
@@ -173,6 +179,10 @@ let hidden: { delegated: ReadonlySet<string>; listed: Listed | null; set: Readon
 
 /** Where outputs are drawn (`./outputs.ts`): what draws them is loaded with the first, its stylesheet before it. */
 declare const __DP_OUTPUTS__: { script: string; styles: string[] };
+/** A file of a thread's folder, asked for from its card: opened in the page's right panel (the ChatRightPanel.tsx override). */
+type FileAsk = { environmentId: string; threadId: string; path: string; line?: number };
+let fileAsked: FileAsk | null = null;
+let openFile: ((file: FileAsk) => void) | null = null;
 let placed = 0;
 const placedListeners = new Set<() => void>();
 const outputs = outputsOf({
@@ -312,6 +322,7 @@ function take(message: FromApp) {
   if (message.dp === "words" && typeof message.archived?.word === "string") archivedWords = { ...archivedWords, ...message.archived };
   if (message.dp === "maySend") closing.heardMaySend(message);
   if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
+  if (message.dp === "words" && message.errors) errors.words(message.errors);
   if (message.dp === "words" && message.modes) modeWords = message.modes;
   if (message.dp === "modeAnswer") modeAsks.answered(message);
   if (message.dp === "notSent" && typeof message.threadId === "string" && typeof message.why === "string") {
@@ -338,6 +349,12 @@ function take(message: FromApp) {
   if (message.dp === "copySelect") {
     copyOn = message.on === true;
     if (typeof message.word === "string" && message.word.length <= 40) copiedWord = message.word;
+  }
+  if (message.dp === "file" && [message.environmentId, message.threadId, message.path].every((one) => typeof one === "string" && one !== "")) {
+    const { environmentId, threadId, path, line } = message;
+    fileAsked = { environmentId, threadId, path, ...(typeof line === "number" ? { line } : {}) };
+    if (openFile) openFile(fileAsked);
+    if (openFile) fileAsked = null;
   }
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
   // Ctrl+B pressed in the app's frame round the page: the page's own button is pressed (the one on screen: it has a hidden twin).
@@ -460,6 +477,12 @@ const bridge = {
   fullAutoKey(): string {
     const threadId = threadOfPath(location.pathname);
     return threadId ? linesOf(agents.get(threadId)?.fullAuto).map((line) => line.id).join(" ") : "";
+  },
+  /** What opens a file asked for from a card; one asked for before it was there opens now. */
+  opensFiles(open: (file: FileAsk) => void) {
+    openFile = open;
+    if (fileAsked) open(fileAsked);
+    fileAsked = null;
   },
   /** True once the app answered the hello. */
   get framed() {
@@ -596,6 +619,9 @@ const bridge = {
     return () => void placedListeners.delete(listener);
   },
   mountOutput: (place: string, title: string, at: HTMLElement) => outputs.mount(place, title, at),
+  errorShown: errors.shown,
+  errorRepeats: errors.repeats,
+  errorInRows: errors.inRows,
   /** Whether what the page said went wrong in a thread is over (`./errorOver.ts`). */
   errorOver,
   /** The app's words for the rows of senders (src/chat/messages.ts `sender`). */

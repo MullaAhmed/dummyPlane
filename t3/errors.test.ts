@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { errorWords } from "../src/chat/plainError";
+import { errorKind, sameWords } from "../src/engine/errorKinds";
+import { errorsOf } from "./errors";
+
+const SAID = "API Error: 400 The request was refused: the model is not available to this account.";
+const row = (id: string, type: string, more: object = {}) => ({ item: { id, type, runId: "r1", ...more } });
+const error = (id: string, message = SAID) => row(id, "error", { failure: { class: "provider_error", message } });
+const read = () => {
+  const errors = errorsOf(errorKind, sameWords);
+  errors.words({ ...errorWords(), other: { title: "The agent stopped on an error", next: "Send a message to try again" } });
+  return errors;
+};
+
+describe("a failed turn in the page", () => {
+  it("leaves out the reply that says what the error after it says, and no other", () => {
+    const errors = read();
+    expect([...errors.repeats([row("a", "user_message", { text: "Go" }), row("b", "assistant_message", { text: `${SAID}\n` }), error("c")])]).toEqual(["b"]);
+    expect([...errors.repeats([row("b", "assistant_message", { text: "I looked first." }), error("c")])]).toEqual([]);
+    expect([...errors.repeats([row("b", "assistant_message", { text: SAID }), row("d", "command_execution"), error("c")])]).toEqual([]);
+    expect([...errors.repeats([row("b", "assistant_message", { text: SAID, runId: "r0" }), error("c")])]).toEqual([]);
+  });
+
+  it("is one row, with what happened, its own words and what to do next", () => {
+    expect(read().shown(SAID)).toEqual({ label: "This model cannot be used with your account", detail: `${SAID}\nPick another model under the message field, then send your message again` });
+    expect(read().shown("exit 1")).toEqual({ label: "The agent stopped on an error", detail: "exit 1\nSend a message to try again" });
+  });
+
+  it("stays the page's own row before the app gave its words", () => expect(errorsOf(errorKind, sameWords).shown(SAID)).toBeNull());
+
+  it("has no banner while a row says it", () => {
+    expect(read().inRows([error("c")], SAID)).toBe(true);
+    expect(read().inRows([error("c", "another")], SAID)).toBe(false);
+    expect(read().inRows([row("b", "assistant_message", { text: SAID })], SAID)).toBe(false);
+  });
+});

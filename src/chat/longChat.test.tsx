@@ -72,6 +72,7 @@ describe("a long conversation read in part", () => {
     while (resting.length > 0) await rest();
     let height = 2000;
     const box = sized(() => height);
+    await box.scroll(1700);
     await box.scroll(300);
     height = 9000;
     await part(LONG, false);
@@ -160,6 +161,8 @@ describe("a long conversation", () => {
       scrollHeight: { get: () => (measured++, hidden ? 0 : height) },
       checkVisibility: { value: () => !hidden },
     });
+    box.scrollTop = 4500;
+    await act(async () => void box.dispatchEvent(new Event("scroll")));
     box.scrollTop = 1200;
     await act(async () => void box.dispatchEvent(new Event("scroll")));
     hidden = true;
@@ -195,5 +198,100 @@ describe("a long conversation", () => {
     await draw([]);
     await draw(LONG.slice(0, 2));
     expect(watched.some((element) => element !== log() && element.contains(host.querySelector("[data-chat-user]")))).toBe(true);
+  });
+});
+
+describe("a reply that is being written", () => {
+  /** What watches the list grow (`ResizeObserver`), told by hand. */
+  let grown: () => void;
+  beforeEach(() => {
+    grown = () => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly hear: () => void) {}
+        observe = (element: Element) => {
+          if (element.closest('[role="log"]')) grown = this.hear;
+        };
+        unobserve = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+  });
+  const latest = () => host.querySelector<HTMLButtonElement>("[data-chat-latest] button");
+  /** A box whose `scrollTop` stops at its end, as a browser's does. */
+  async function followed() {
+    await draw(LONG.slice(0, 20));
+    const box = log() as HTMLElement;
+    const at = { height: 1000, top: 0 };
+    Object.defineProperties(box, {
+      scrollHeight: { get: () => at.height },
+      clientHeight: { value: 300 },
+      scrollTop: { get: () => at.top, set: (to: number) => (at.top = Math.max(0, Math.min(to, at.height - 300))) },
+    });
+    const scrolled = () => act(async () => void box.dispatchEvent(new Event("scroll")));
+    const grow = (by: number) => {
+      at.height += by;
+      return act(async () => grown());
+    };
+    await grow(0);
+    await scrolled();
+    return { box, at, scrolled, grow };
+  }
+
+  it("is followed when words come before the browser tells of the scroll to its end", async () => {
+    const { at, scrolled, grow } = await followed();
+    await grow(100);
+    // More words, laid out before the event of the scroll above.
+    at.height += 200;
+    await scrolled();
+    expect(latest()).toBeNull();
+    await grow(100);
+    expect(at.top).toBe(at.height - 300);
+  });
+
+  it("is left alone by one who scrolls up, by however little, and followed again from Latest on", async () => {
+    const { box, at, scrolled, grow } = await followed();
+    box.scrollTop = at.top - 20;
+    await scrolled();
+    const here = at.top;
+    await grow(100);
+    await grow(100);
+    expect(at.top).toBe(here);
+    await act(async () => latest()!.click());
+    expect(at.top).toBe(at.height - 300);
+    at.height += 200;
+    await scrolled();
+    await grow(100);
+    expect(latest()).toBeNull();
+    expect(at.top).toBe(at.height - 300);
+  });
+
+  it("is gone back to when the reader sends a message from further up, not when an agent does", async () => {
+    const { box, at, scrolled } = await followed();
+    box.scrollTop = 100;
+    await scrolled();
+    const sent = (id: string, by?: "agent"): FeedRow => ({ kind: "message", id, entry: { kind: "message", id, role: "user", text: "Now", streaming: false, pending: true, ...(by ? { by } : {}), run: 99, at: 0 } });
+    at.height += 100;
+    await draw([...LONG.slice(0, 20), sent("theirs", "agent")]);
+    expect(at.top).toBe(100);
+    at.height += 100;
+    await draw([...LONG.slice(0, 20), sent("theirs", "agent"), sent("mine")]);
+    expect(at.top).toBe(at.height - 300);
+    expect(latest()).toBeNull();
+    // Once: the same message drawn again does not take the reader back.
+    box.scrollTop = 100;
+    await scrolled();
+    await draw([...LONG.slice(0, 21), sent("theirs", "agent"), sent("mine")]);
+    expect(at.top).toBe(100);
+  });
+
+  it("keeps what a press opened where it is", async () => {
+    const { box, at, grow } = await followed();
+    const here = at.top;
+    await act(async () => void box.firstElementChild!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await grow(400);
+    expect(at.top).toBe(here);
+    expect(latest()).not.toBeNull();
   });
 });

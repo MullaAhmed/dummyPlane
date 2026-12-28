@@ -5,6 +5,8 @@ export const engineMessages = defineMessages({
   /** A restart asked of a chat: the engine runs it, there is no process of its own to start again. */
   noProcess: "A chat runs in the engine: it has no process of its own to restart",
   placeFailed: "Could not open the chat",
+  /** The message a yes to its plan sends, as the person's (`./planAnswer.ts`). */
+  planTaken: "The plan is good. Go ahead with it",
   /** The Chat view's gate refused what its client asked (`./clientGate.ts`): shown in the client, as its error. */
   clientGate: {
     // N6: the guard's question is answered where the person sees whose it is.

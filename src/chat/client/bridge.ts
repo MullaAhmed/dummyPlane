@@ -17,6 +17,8 @@ import { createStore } from "zustand";
 import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
+import { errorWords } from "../plainError";
+import { onFile, takeFile } from "./files";
 import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
 import { keepSetting } from "./pageSettings";
 import { currentPalette, currentTheme, themeStore } from "@/app/theme";
@@ -115,7 +117,10 @@ export function wordsMessage() {
   const files = messages(chatMessages).files;
   const { names, does, later, then, failed, onPc } = messages(chatMessages).mode;
   const modes = { names, does, later, then: then("{now}", "{next}"), failed, onPc };
-  return { dp: "words", modes, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, archived: { ...messages(chatMessages).archived } } as const;
+  const { runStopped, runNext, plainErrors } = messages(chatMessages);
+  const known = errorWords();
+  const errors = { ...known, notSignedIn: { ...known.notSignedIn, next: plainErrors.notSignedInView }, other: { title: runStopped, next: runNext } };
+  return { dp: "words", modes, errors, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, archived: { ...messages(chatMessages).archived } } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
@@ -286,7 +291,7 @@ export function nodeOnPage(threadId: string | null | undefined): string | null {
   return nodeOfThread(threadId) ?? asideNodeOf(threadId) ?? terminalOfImport(threadId) ?? null;
 }
 
-let frame: { window: Window; origin: string } | null = null;
+let frame: { window: Window; origin: string; environmentId: string } | null = null;
 
 /** How long the frame waits for the page to say its screen is drawn before it shows it all the same. */
 const DRAWN_LATEST = 4000;
@@ -308,6 +313,12 @@ export function onAroundPress(heard: (what: AroundPress) => void): () => void {
 /** Sends to the client, once its page is there. */
 export function tellClient(message: object) {
   frame?.window.postMessage(message, frame.origin);
+}
+
+/** The file asked for from a card goes to the page (`./files.ts`): at once, or as it comes. */
+function sendFile() {
+  const file = frame && takeFile();
+  if (file) tellClient({ dp: "file", environmentId: frame!.environmentId, ...file });
 }
 
 /** Whether the dock under the page is open: the page's toggle shows what this says, whoever opened or closed it. */
@@ -386,7 +397,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     // origins the proxy wrote into it (`t3/bridge.ts`). Sent to the proxy's origin alone.
     if (message.hello) iframe.contentWindow?.postMessage({ dp: "hello" }, origin);
     if (message.ready) {
-      frame = { window: iframe.contentWindow!, origin };
+      frame = { window: iframe.contentWindow!, origin, environmentId };
       tellClient(themeMessage());
       tellClient(wordsMessage());
       tellClient(copyMessage());
@@ -394,6 +405,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(dockMessage());
       tellClient(browserMessage());
       drafts.ready();
+      sendFile();
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
       late = setTimeout(() => clientTiedStore.setState({ tied: frame !== null }), DRAWN_LATEST);
     }
@@ -457,6 +469,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && sendAgents()),
     canvasAgentsStore.subscribe(sendAgents),
     agentActivityStore.subscribe(sendAgents),
+    onFile(sendFile),
     dockStore.subscribe((state, before) => state.open !== before.open && tellClient(dockMessage())),
     fullAutoLinesStore.subscribe(sendAgents),
     onAsks(sendAgents),

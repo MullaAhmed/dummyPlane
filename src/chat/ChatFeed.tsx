@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, memo, useContext, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { Check, ChevronRight, Info, ShieldQuestion, SquareTerminal, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
@@ -11,10 +11,11 @@ import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { StatusDot, type DotState } from "@/nodes/terminal/StatusDot";
 import type { StepState } from "@/nodes/steps";
+import { CopyButton } from "@/openui/CopyButton";
 import { Markdown } from "@/openui/plainParts";
 import { HintedButton } from "@/shell/buttons";
 import type { Block } from "./blocks";
-import { ErrorWords, FailureBox } from "./ErrorWords";
+import { RunFailure } from "./ErrorWords";
 import { NamedFiles, picturesOf, SentFiles } from "./FileChips";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
@@ -56,6 +57,8 @@ function heightOf(row: FeedRow): number {
       return 36 * row.agents.length;
     case "plan":
       return 36 + 24 * row.steps.length;
+    case "proposal":
+      return 40 + Math.round(row.markdown.length * 0.5);
     case "request":
       return 28;
     case "notice":
@@ -116,15 +119,11 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
   if (row.kind === "message") return row.entry.role === "assistant" ? <ReplyRow entry={row.entry} /> : <MessageRow row={row} goBack={goBack} />;
   if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
   if (row.kind === "plan") return <PlanRow row={row} />;
+  if (row.kind === "proposal") return <ProposalRow markdown={row.markdown} />;
   if (row.entry.type === VISIT_NOTICE) return <VisitRow text={row.entry.text} />;
   // dummyPlane's own line about a step (Full auto let it through): its quiet line, never the agent's words.
   if (row.entry.type === "full-auto") return <NoticeRow text={row.entry.text} />;
-  if (row.entry.type === "error")
-    return (
-      <FailureBox>
-        <ErrorWords error={row.entry.text} />
-      </FailureBox>
-    );
+  if (row.entry.type === "error") return <RunFailure error={row.entry.text} />;
   // A line the engine wrote itself: marked and small, so it is not read as the agent's words.
   return (
     <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text-3">
@@ -176,7 +175,14 @@ function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
   const words = useContext(Words);
   const live = useMemo(() => (entry.streaming ? { subscribe: words.subscribe, text: () => words.of(entry.id) ?? entry.text } : { subscribe: NO_WORDS.subscribe, text: () => entry.text }), [words, entry]);
   const text = useSyncExternalStore(live.subscribe, live.text);
-  return <Markdown text={text} reading className={cn("leading-5 text-dp-text select-text", REPLY)} />;
+  const t = useMessages(chatMessages).copy;
+  return (
+    <div className="group/reply relative min-w-0">
+      <Markdown text={text} reading className={cn("leading-5 text-dp-text select-text", REPLY)} />
+      {/* Laid at the end of its last line, half in the gap under it: no reply is taller for it. */}
+      {!entry.streaming && <CopyButton text={text} label={t.reply} className="absolute right-0 -bottom-1.5 opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100" />}
+    </div>
+  );
 }
 
 function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
@@ -215,11 +221,11 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   ) : (
     said
   );
-  if (!goBack) return <div data-said="" className={cn(TURN, "group/said flex min-w-0")}>{mine}</div>;
+  // Going back gives the words back to the field, as the person's to send again: only theirs are.
+  if (!goBack || sender) return <div data-said="" className={cn(TURN, "group/said flex min-w-0")}>{mine}</div>;
   return (
     <div data-said="" className={cn(TURN, "group/said flex min-w-0 flex-col gap-1.5")}>
       <div className="flex min-w-0 items-start gap-1">
-        {sender && mine}
         {/* In sight under the pointer and on the keyboard: a button beside every message would be louder than the words. */}
         <HintedButton
           size="icon-xs"
@@ -233,9 +239,9 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
         >
           <Undo2 />
         </HintedButton>
-        {!sender && mine}
+        {mine}
       </div>
-      {asking && <GoBack close={() => setAsking(false)} go={() => goBack(row.entry.id)} />}
+      {asking && <GoBack close={() => setAsking(false)} go={() => goBack(row.entry.id, text)} />}
     </div>
   );
 }
@@ -309,15 +315,56 @@ function AgentsRow({ agents }: { agents: readonly FeedAgent[] }) {
   return (
     <ul aria-label={t.label} data-chat-agents="" className="flex flex-col divide-y divide-dp-line rounded-lg border border-dp-line">
       {agents.map((agent) => (
-        <li key={agent.id} className="flex min-h-9 min-w-0 items-center gap-2 px-3 py-1.5 text-(length:--text-ui)">
-          <StatusDot state={AGENT_DOT[agent.status]} />
-          <span title={agent.title} className="min-w-0 truncate text-dp-text">
-            {agent.title || t.untitled}
-          </span>
-          <span className={cn("ml-auto shrink-0 text-xs", agent.status === "failed" ? "text-dp-danger" : "text-dp-text-2")}>{t[agent.status]}</span>
-        </li>
+        <AgentRow key={agent.id} agent={agent} />
       ))}
     </ul>
+  );
+}
+
+/** One of the agent's own sub-agents: opened in place, what it was asked and what it answered. */
+function AgentRow({ agent }: { agent: FeedAgent }) {
+  const t = useMessages(chatMessages).agents;
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const has = agent.prompt !== "" || agent.result !== "";
+  const line = (
+    <>
+      <StatusDot state={AGENT_DOT[agent.status]} />
+      <span title={agent.title} className="min-w-0 truncate text-dp-text">
+        {agent.title || t.untitled}
+      </span>
+      <span className={cn("ml-auto shrink-0 text-xs", agent.status === "failed" ? "text-dp-danger" : "text-dp-text-2")}>{t[agent.status]}</span>
+    </>
+  );
+  if (!has) return <li className="flex min-h-9 min-w-0 items-center gap-2 px-3 py-1.5 text-(length:--text-ui)">{line}</li>;
+  return (
+    <li className="min-w-0 text-(length:--text-ui)">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-9 w-full min-w-0 items-center gap-2 rounded-lg px-3 py-1.5 text-left transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset"
+      >
+        {line}
+        <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-dp-text-3 transition-[rotate] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-90")} />
+      </button>
+      {open && (
+        <dl id={id} className="max-h-96 overflow-y-auto px-3 pt-0.5 pb-3">
+          {([["task", agent.prompt], ["result", agent.result]] as const).map(
+            ([part, words]) =>
+              words && (
+                <div key={part} className="mt-1.5 min-w-0">
+                  <dt className="text-xs text-dp-text-2">{t[part]}</dt>
+                  <dd className="mt-0.5">
+                    <Markdown text={words} reading className="leading-5 text-dp-text select-text" />
+                  </dd>
+                </div>
+              ),
+          )}
+        </dl>
+      )}
+    </li>
   );
 }
 
@@ -344,6 +391,20 @@ function PlanRow({ row }: { row: Of<"plan"> }) {
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/** The plan the agent proposes, whole, set apart from its words: what the person says yes to must be there to read. */
+function ProposalRow({ markdown }: { markdown: string }) {
+  const { proposal: t, copy } = useMessages(chatMessages);
+  return (
+    <section aria-label={t.label} data-chat-proposal="" className="min-w-0 rounded-lg border border-dp-line px-3 py-2">
+      <p className="flex items-center justify-between gap-2 text-xs text-dp-text-2">
+        {t.label}
+        <CopyButton text={markdown} label={copy.plan} className="-my-1 -mr-1 bg-transparent" />
+      </p>
+      <Markdown text={markdown} reading className={cn("mt-1.5 leading-5 text-dp-text select-text", REPLY)} />
     </section>
   );
 }

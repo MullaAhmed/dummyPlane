@@ -10,8 +10,11 @@ export const openuiMessages = defineMessages({
   buttonSent: "Sent",
   tableEmpty: "No rows",
   openLink: (url: string) => `Open ${url}`,
+  /** What a drawn Mermaid diagram is to a screen reader: its source, which says it in words. */
+  diagram: (source: string) => `Diagram: ${source}`,
   copied: "Copied",
   copyCode: "Copy code",
+  copyFailed: "Could not copy",
   sortBy: (column: string) => (column ? `Sort by ${column}` : "Sort by this column"),
   allRows: (count: number) => `Show all ${count.toLocaleString("en-US")} rows`,
   fewerRows: "Show fewer rows",

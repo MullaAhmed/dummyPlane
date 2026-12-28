@@ -18,7 +18,7 @@ export function turnLines(rows: readonly FeedRow[], turns: readonly Turn[], befo
   if (changed.length === 0) return NONE;
   const ends = new Map<number, string>();
   for (const row of rows) {
-    // The plan is of no run.
+    // The list of steps is of no run.
     if (row.kind === "plan") continue;
     ends.set("entry" in row ? row.entry.run : row.run, row.id);
   }

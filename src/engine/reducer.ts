@@ -38,6 +38,8 @@ export interface ChatMessage {
    * dummyPlane handed (`./together/handed.ts`) before it calls it anyone's.
    */
   origin?: "unknown";
+  /** What a sub-agent of the agent's own (its CLI's) answered, which the engine hands it back as a message: whose it is. */
+  result?: { name: string; ok: boolean };
   /** When the person or another agent wrote it, as the engine keeps it (ISO): the time under it in the feed. Not kept on a reply: it comes after its first words, and would make a still row new (`./stillChat.ts`). */
   createdAt?: string;
   /**
@@ -203,7 +205,7 @@ const NOT_A_LINE = new Set(["user_message", "assistant_message", "reasoning", "a
 /** Turn items the engine writes in its own words. */
 const NOTICES = new Set(["system_notice", "run_interrupt_result"]);
 /** Steps that are something even without a word of their own: the view shows what they hold (`./chatView.ts`). */
-const WORDLESS = new Set(["subagent", "todo_list"]);
+const WORDLESS = new Set(["subagent", "todo_list", "proposed_plan"]);
 
 /**
  * A run's ordinal: from its record, else from its id, which the engine writes `run:thread:<id>:ordinal:<n>`. A message
