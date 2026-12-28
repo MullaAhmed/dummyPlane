@@ -322,6 +322,9 @@ const sayRoute = () => {
   if (location.pathname === said) return;
   said = location.pathname;
   tell({ route: said });
+  // What hangs on the thread on screen (the terminal toggle, `dockState`) is read again.
+  version += 1;
+  for (const listener of listeners) listener();
 };
 for (const name of ["pushState", "replaceState"] as const) {
   const original = history[name].bind(history);
