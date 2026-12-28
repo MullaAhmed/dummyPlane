@@ -1,6 +1,10 @@
 import { createStore, useStore } from "zustand";
 import type { AgentId } from "@/ipc/pty";
 import type { LaunchOptions } from "@/agents/launchAgent";
+import type { NodeKind } from "@/canvas/nodeElement";
+
+/** What the question before a deletion counts beside the agents it names. */
+export type LeavingThing = Exclude<NodeKind, "terminal" | "fleet"> | "group" | "link" | "drawing";
 
 /**
  * The running agents whose closing waits for confirmation, and what goes with
@@ -13,6 +17,10 @@ export type ClosingAgents = {
   remove: string[];
   children?: string[];
   release?: string[];
+  /** Those of `agents` that run nothing: they go with the selection being deleted, and the question says so. */
+  stopped?: string[];
+  /** What else goes with that selection, counted. */
+  others?: Partial<Record<LeavingThing, number>>;
   /** Asked by "Close N finished" (`@/agents/closeFinished`): `kept`, those it leaves open because work they started still runs, or may; `close`, its yes. */
   finished?: { kept: string[]; close: () => void };
 };

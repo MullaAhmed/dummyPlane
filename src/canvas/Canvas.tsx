@@ -37,6 +37,7 @@ import { currentWorkArea } from "@/shell/lane";
 import { skipCanvasStop } from "./tabStops";
 import { CanvasHeld, canvasStore, EMPTY_VIEW, fullSizeView, useCanvas, viewFrom } from "./canvasStore";
 import { installCtrlSelect } from "./ctrlSelect";
+import { installDeleteAsk } from "./deleteAsk";
 import { installFarPress } from "./farPress";
 import { installDoubleClickSelect } from "./doubleClickSelect";
 import { arrivedInPlace } from "./arrive";
@@ -157,6 +158,9 @@ const AT_REST = {
 const OPEN_FROM_CANVAS = '[aria-haspopup][aria-expanded="true"]';
 const EXCALIDRAW_DIALOG = ".excalidraw-modal-container";
 
+/** The nodes a closing question names; the others that left with them only wait for its answer. */
+const isAgentOrFleet = (nodeId: string) => ["terminal", "fleet"].includes(nodesStore.getState().nodes[nodeId]?.kind ?? "");
+
 const renderNode = (element: ExcalidrawElement) => <NodeHost element={element as Parameters<typeof NodeHost>[0]["element"]} />;
 
 function LoadedCanvas({ workspaceId, scene, covered, letGo }: { workspaceId: string; scene: LoadedScene; covered: boolean; letGo: () => void }) {
@@ -173,7 +177,7 @@ function LoadedCanvas({ workspaceId, scene, covered, letGo }: { workspaceId: str
   const palette = usePalette();
   const initialData = useMemo(() => withSceneDefaults(scene.initialData), [scene]);
   // A running agent never leaves unasked, nor one being started again; sceneSync tells which nodes left.
-  const guardRemovals = useMemo(() => createRemovalGuard(closingNeedsAsk, scene.initialData.elements ?? []), [scene]);
+  const guardRemovals = useMemo(() => createRemovalGuard(closingNeedsAsk, scene.initialData.elements ?? [], isAgentOrFleet), [scene]);
   const removedNow = useRef<string[]>([]);
   // Whether the scene holds nothing: the invitation's. Read from the loaded scene first, so a workspace with terminals never flashes it before Excalidraw's first change.
   const [empty, setEmpty] = useState(() => isEmptyScene(scene.initialData.elements ?? []));
@@ -196,6 +200,8 @@ function LoadedCanvas({ workspaceId, scene, covered, letGo }: { workspaceId: str
 
   // A chat card grown over its neighbours takes the pointer from them. First of all: the others read what it leaves.
   useEffect(() => (api ? installGrownOnTop() : undefined), [api]);
+  // Deleting a selection that holds a running agent asks before anything goes.
+  useEffect(() => (api ? installDeleteAsk() : undefined), [api]);
   // Ctrl+click on a node adds it to the selection, or takes it out. Before the double-click's, which two of them are not.
   useEffect(() => (api ? installCtrlSelect() : undefined), [api]);
   // While it moves, the glass lays no blur (canvasMoving.ts, index.css).
@@ -493,7 +499,7 @@ function showAtFullSize(api: ExcalidrawImperativeAPI, nodeId: string) {
 
 /**
  * Frees the terminals that may go; puts back the running agents that left
- * unasked, as they were and outside the undo history, then asks.
+ * unasked, and what left with them, as they were and outside the undo history, then asks.
  */
 function settleRemovals({ dispose, restore, ask }: RemovalVerdict) {
   for (const id of dispose) {
