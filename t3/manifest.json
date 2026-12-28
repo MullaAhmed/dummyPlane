@@ -4257,7 +4257,7 @@
         ],
         [
           "...(outline.collapsed && key !== routeRowThreadKey ? { hidden: true } : {})",
-          "// dummyPlane: and those at work or waiting for the person; only those at rest fold away.\n        ...(outline.collapsed && key !== routeRowThreadKey && !(thread.hasPendingApprovals || thread.hasPendingUserInput || isThreadWorking(thread)) ? { hidden: true } : {})"
+          "// dummyPlane: and those at work or waiting for the person; only those at rest fold away.\n        ...(outline.collapsed && key !== routeRowThreadKey && !(thread.hasPendingApprovals || thread.hasPendingUserInput || thread.pendingSubagentRequest != null || isThreadWorking(thread)) ? { hidden: true } : {})"
         ],
         [
           "? partition.activeThreads\n",
@@ -4463,7 +4463,7 @@
     },
     "apps/web/src/components/sidebar/SidebarThreadRow.tsx": {
       "upstreamBlob": "7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477",
-      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name",
+      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name; a chat that failed or waits for an approval has its name at full strength, seen or not, and a search result says so where its time stood (t3/needsYou.ts)",
       "edits": [
         [
           "variant === \"outline\" && (token.id === \"pullRequest\" || token.id === \"agents\");",
@@ -4480,6 +4480,22 @@
         [
           "// The fields thread rows show. Provider status pushes refresh `checkedAt`,",
           "/** dummyPlane: what the agent of a row is on, as the app says it now (t3/bridge.ts). */\nfunction DpDoing({ threadId, className }: { threadId: string; className: string }) {\n  const bridge = (window as { __dpBridge?: { subscribe: (listener: () => void) => () => void; version: () => number; doing: (id: string, version?: number) => string | null } }).__dpBridge;\n  const version = useSyncExternalStore(bridge?.subscribe ?? (() => () => {}), bridge?.version ?? (() => 0));\n  const text = bridge?.doing(threadId, version) ?? null;\n  return text ? (\n    <span data-dp-doing title={text} className={className}>\n      {text}\n    </span>\n  ) : null;\n}\n\n// The fields thread rows show. Provider status pushes refresh `checkedAt`,"
+        ],
+        [
+          "                    ? \"text-sidebar-foreground/95\"\n",
+          "                    ? \"text-sidebar-foreground\"\n"
+        ],
+        [
+          "props.isActive || isWoke || status === \"input\" || status === \"request\"\n",
+          "props.isActive || isWoke || status === \"input\" || status === \"request\" || status === \"approval\" || status === \"failed\"\n"
+        ],
+        [
+          "  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: null,\n",
+          "  // dummyPlane: a result says who needs the person, in the list's own words (t3/needsYou.ts).\n  const gt = useGT();\n  const dpStatus = resolveThreadListRowStatus(thread);\n  const dpNeeds =\n    dpStatus === \"approval\"\n      ? { label: gt({ context: \"thread status: needs approval\" })`Approval`, icon: \"approval\" as const, className: \"text-warning-foreground\" }\n      : dpStatus === \"input\"\n        ? { label: gt({ context: \"thread status: needs user input\" })`Input`, icon: \"input\" as const, className: \"text-indigo-600 dark:text-indigo-300\" }\n        : dpStatus === \"request\"\n          ? { label: gt({ context: \"thread status: guest request\" })`Request`, icon: \"request\" as const, className: \"text-guest-foreground\" }\n          : dpStatus === \"failed\"\n            ? { label: gt({ context: \"thread status\" })`Failed`, icon: \"failed\" as const, className: \"text-error-foreground\" }\n            : null;\n  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: dpNeeds?.label ?? null,\n"
+        ],
+        [
+          "              <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />\n            </span>\n          </span>\n          {props.searchMatch ? (\n",
+          "              {dpNeeds ? (\n                <span data-dp-needs className={cn(\"inline-flex items-center gap-1\", dpNeeds.className)}>\n                  <TopStatusIcon icon={dpNeeds.icon} className=\"size-3\" />\n                  {dpNeeds.label}\n                </span>\n              ) : (\n                <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />\n              )}\n            </span>\n          </span>\n          {props.searchMatch ? (\n"
         ]
       ]
     },
@@ -5325,7 +5341,7 @@
     },
     "apps/web/src/components/settings/ArchivedThreadsPanel.tsx": {
       "upstreamBlob": "9cd7397e9f565d4e8620a90dd0c1f2b7d9fa2f00",
-      "why": "an archived chat that still has a card is closed as from its card, not deleted (t3/closing.ts)",
+      "why": "an archived chat that still has a card is closed as from its card, not deleted (t3/closing.ts); an archived chat that waits for the person or failed says so, as in the list (t3/needsYou.ts)",
       "edits": [
         [
           "type ArchiveAction = (typeof ARCHIVE_ACTIONS)[number][\"action\"];\n",
@@ -5366,6 +5382,18 @@
         [
           "                label={m(label)}\n",
           "                label={action === \"dp-close\" ? label : m(label)}\n"
+        ],
+        [
+          "import { ProjectFavicon } from \"../ProjectFavicon\";\n",
+          "import { ProjectFavicon } from \"../ProjectFavicon\";\nimport { resolveThreadStatusPill } from \"../Sidebar.logic\";\nimport { resolveThreadListRowStatus } from \"@t3tools/client-runtime/state/thread-status\";\n"
+        ],
+        [
+          "export function ArchivedThreadsPanel() {\n",
+          "/** dummyPlane: what an archived chat still needs of the person, in the search's words. */\nfunction DpNeeds({ thread }: { thread: Parameters<typeof resolveThreadStatusPill>[0][\"thread\"] }) {\n  const m = useMessages();\n  const dp = (window as { __dpBridge?: { needsYou: (status: string) => boolean } }).__dpBridge;\n  const pill = dp?.needsYou(resolveThreadListRowStatus(thread)) ? resolveThreadStatusPill({ thread }) : null;\n  return pill ? <span data-dp-needs className={pill.colorClass}>{`${m(pill.label)} \\u00b7 `}</span> : null;\n}\n\nexport function ArchivedThreadsPanel() {\n"
+        ],
+        [
+          "            {hasMultipleEnvironments ? `${thread.environmentLabel} · ` : null}\n",
+          "            <DpNeeds thread={thread} />\n            {hasMultipleEnvironments ? `${thread.environmentLabel} · ` : null}\n"
         ]
       ]
     },
@@ -5480,6 +5508,48 @@
         [
           "  dark: \"pierre-dark\",",
           "  dark: READABLE_DARK_THEME_NAME,"
+        ]
+      ]
+    },
+    "packages/client-runtime/src/state/threadStatus.ts": {
+      "upstreamBlob": "e7207097974ed0cc05524756d9da5c683bcc3d98",
+      "why": "the list says what the card says (t3/needsYou.ts): a failure stays Failed once seen, until the chat runs again or is settled, and an approval never steps back",
+      "edits": [
+        [
+          "export type ThreadListStatus =\n",
+          "/** dummyPlane: which chats need the person (t3/needsYou.ts, through t3/bridge.ts). */\nconst dpNeeds = () =>\n  (globalThis as { __dpBridge?: { rowStatus: <T extends string>(status: T, row: object) => T | \"failed\"; needsYou: (status: string) => boolean } }).__dpBridge;\n\nexport type ThreadListStatus =\n"
+        ],
+        [
+          "  if (status !== \"failed\" || thread.latestRun?.status !== \"failed\") return status;\n  return hasUnseenRunFailure(thread) ? status : \"ready\";\n",
+          "  if (status !== \"failed\" || thread.latestRun?.status !== \"failed\") return dpNeeds()?.rowStatus(status, thread) ?? status;\n  return hasUnseenRunFailure(thread) ? status : (dpNeeds()?.rowStatus(\"ready\" as ThreadListStatus, thread) ?? \"ready\");\n"
+        ],
+        [
+          "  if (\n    input.isActive ||\n",
+          "  if (dpNeeds()?.needsYou(input.status)) return false;\n  if (\n    input.isActive ||\n"
+        ]
+      ]
+    },
+    "packages/client-runtime/src/state/threadShell.ts": {
+      "upstreamBlob": "0fec07bf5ef3fbd173bd4af6f79b636406361c2f",
+      "why": "a chat that waits for the person by the app's word alone (the Library's question, a setup, a sign-in, a question its reply ends on: t3/needsYou.ts) counts as one that asks, wherever the page reads who waits: rows, shelves, folded groups and projects, search",
+      "edits": [
+        [
+          "  const pendingSubagentRequestsAtom = Atom.family((environmentId: EnvironmentId) => {\n",
+          "  // dummyPlane: what the app alone knows to wait for the person (t3/needsYou.ts, through t3/bridge.ts).\n  const dpWaitsAtom = Atom.make((get): ReadonlyArray<string> => {\n    const bridge = (globalThis as { __dpBridge?: { waits: () => ReadonlyArray<string>; subscribe: (heard: () => void) => () => void } }).__dpBridge;\n    if (!bridge) return [];\n    get.addFinalizer(bridge.subscribe(() => get.setSelf(bridge.waits())));\n    return bridge.waits();\n  }).pipe(Atom.withLabel(\"dp-waits\"));\n\n  const pendingSubagentRequestsAtom = Atom.family((environmentId: EnvironmentId) => {\n"
+        ],
+        [
+          "        next.set(threadId, request === \"user_only_input\" ? \"user_input\" : request);\n      }\n",
+          "        next.set(threadId, request === \"user_only_input\" ? \"user_input\" : request);\n      }\n      for (const id of get(dpWaitsAtom)) if (!next.has(id as ThreadId)) next.set(id as ThreadId, \"user_input\");\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/Sidebar.logic.ts": {
+      "upstreamBlob": "53b0697d65047101a803ffcdf9b4984e85b30818",
+      "why": "search says Failed as the list and the card do, seen or not (t3/needsYou.ts)",
+      "edits": [
+        [
+          "  if (hasUnseenRunFailure(thread)) {\n",
+          "  // dummyPlane: seen or not (t3/needsYou.ts).\n  if (hasUnseenRunFailure(thread) || (window as { __dpBridge?: { stillFailed: (row: object) => boolean } }).__dpBridge?.stillFailed(thread)) {\n"
         ]
       ]
     }
