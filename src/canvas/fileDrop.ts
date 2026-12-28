@@ -30,10 +30,11 @@ const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("F
 
 function placeOf(target: EventTarget | null, point: Point): Place {
   if (!(target instanceof Element)) return { on: "elsewhere" };
-  let scope = target.closest(`[${NODE_ID_ATTRIBUTE}], ${CHAT_VIEW}`);
+  let scope = target.closest(CHAT_VIEW);
   if (!scope) {
     const { api } = canvasStore.getState();
     if (!api || !target.closest(".excalidraw")) return { on: "elsewhere" };
+    // The one on top there, whichever node the event is on.
     const at = sceneOf(point, viewFrom(api.getAppState()));
     const node = findAnyNodeAt(api.getSceneElements(), at.x, at.y);
     if (!node) return { on: "canvas" };

@@ -3,6 +3,7 @@ import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/t
 import { sceneOf } from "@/agents/placement";
 import { nodeInSight } from "./arrive";
 import { canvasStore, viewFrom } from "./canvasStore";
+import { handToCanvas } from "./handToCanvas";
 import { findAnyNodeAt } from "./hitTest";
 import { CHROME_ATTRIBUTE, liveControlAt, NODE_ID_ATTRIBUTE } from "./liveControls";
 
@@ -57,16 +58,6 @@ const ctrlTaken = ({ selectedLinearElement, editingLinearElement, croppingElemen
 /** The event as Excalidraw and React read it from here on: Shift held, Ctrl not. */
 function readAsShift(event: PointerEvent) {
   for (const [key, value] of [["ctrlKey", false], ["metaKey", false], ["shiftKey", true]] as const) Object.defineProperty(event, key, { configurable: true, value });
-}
-
-/** The press given to the canvas in place of the control or the header it was on, which never hears it; the canvas then keeps the pointer (Excalidraw captures it). */
-export function handToCanvas(event: PointerEvent, canvas: Element, shiftKey: boolean) {
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  const { pointerId, pointerType, isPrimary, pressure, button, buttons, clientX, clientY, screenX, screenY } = event;
-  canvas.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, pointerId, pointerType, isPrimary, pressure, button, buttons, clientX, clientY, screenX, screenY, shiftKey }),
-  );
 }
 
 /** The selection a click on `node` makes: taken out if it was in, else added, in place of its group's frame if that was selected (Excalidraw holds one or the other). */

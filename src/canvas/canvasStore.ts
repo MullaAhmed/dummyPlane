@@ -123,6 +123,9 @@ interface CanvasState {
   /** The scene rectangle of each node: where the overlays anchor. */
   nodeRects: Record<string, Rect>;
   setNodeRects: (rects: Record<string, Rect>) => void;
+  /** The nodes each node lies over, of those that lie over any (./topmost.ts). */
+  over: Record<string, string[]>;
+  setOver: (over: Record<string, string[]>) => void;
   /** The drawn (non-node) elements selected on screen: what the selection panel acts on. */
   drawnSelection: ExcalidrawElement[];
   setDrawnSelection: (elements: ExcalidrawElement[]) => void;
@@ -186,6 +189,12 @@ export const canvasStore = createStore<CanvasState>()((set, get) => ({
     const current = get().noteHosts;
     const ids = Object.keys(hosts);
     if (ids.length !== Object.keys(current).length || ids.some((id) => current[id] !== hosts[id])) set({ noteHosts: hosts });
+  },
+  over: {},
+  setOver: (over) => {
+    const current = get().over;
+    const ids = Object.keys(over);
+    if (ids.length !== Object.keys(current).length || !ids.every((id) => current[id] !== undefined && sameIds(over[id], current[id]))) set({ over });
   },
   stackedNotes: [],
   setStackedNotes: (ids) => {

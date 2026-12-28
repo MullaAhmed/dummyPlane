@@ -7,7 +7,7 @@ import { fleetLinks } from "@/agents/wires";
 import { useTheme } from "@/app/theme";
 import { watchCanvasMoving } from "@/canvas/canvasMoving";
 import { canvasStore, EMPTY_VIEW, useCanvas, viewFrom } from "@/canvas/canvasStore";
-import { framesFromScene } from "@/canvas/groups";
+import { framesFromScene, hiddenNodeIds } from "@/canvas/groups";
 import { isDummyPlaneLink, nodeKindOf, type NodeKind } from "@/canvas/nodeElement";
 import { DotGrid } from "@/canvas/overlay/DotGrid";
 import { GroupBackdrops } from "@/canvas/overlay/GroupBackdrops";
@@ -18,6 +18,7 @@ import { EXCALIDRAW_UI_OPTIONS, withSceneDefaults } from "@/canvas/sceneDefaults
 import { createSceneDerivation } from "@/canvas/sceneDerive";
 import { liveNodeIds, liveNodeRects } from "@/canvas/sceneSync";
 import { pinCanvasScroll } from "@/canvas/scrollPin";
+import { installTopmost, overOf } from "@/canvas/topmost";
 import { noteHostsOf, stackedNoteIds } from "@/nodes/note/link";
 import type { StoredFile } from "@/ipc/db";
 import { nodesStore } from "@/store/nodes";
@@ -99,6 +100,8 @@ export function FollowerCanvas({ canvasId, copy }: { canvasId: string; copy: Can
   }, [api]);
   useEffect(() => (api ? pinCanvasScroll(api.refresh) : undefined), [api]);
   useEffect(() => watchCanvasMoving(), []);
+  // Where cards overlap, the one on top alone takes the pointer, as in the window.
+  useEffect(() => (api ? installTopmost() : undefined), [api]);
 
   const derive = useMemo(
     () =>
@@ -106,7 +109,10 @@ export function FollowerCanvas({ canvasId, copy }: { canvasId: string; copy: Can
         selection: () => undefined,
         scene: (elements) => {
           const store = canvasStore.getState();
-          store.setFrames(framesFromScene(elements));
+          const frames = framesFromScene(elements);
+          store.setFrames(frames);
+          // In the scene's own order: no card grows over the others here.
+          store.setOver(overOf(elements, hiddenNodeIds(frames)));
           store.setNodeIds(liveNodeIds(elements));
           store.setNodeRects(liveNodeRects(elements));
           store.setLinks(fleetLinks(elements));
@@ -120,7 +126,7 @@ export function FollowerCanvas({ canvasId, copy }: { canvasId: string; copy: Can
   useEffect(
     () => () => {
       clearTimeout(keep.current);
-      canvasStore.setState({ frames: [], nodeIds: [], nodeRects: {}, links: {}, wires: [], noteHosts: {}, stackedNotes: [], activeNode: null });
+      canvasStore.setState({ frames: [], nodeIds: [], nodeRects: {}, over: {}, links: {}, wires: [], noteHosts: {}, stackedNotes: [], activeNode: null });
       canvasStore.getState().setView({ ...canvasStore.getState().view, selectedIds: [], tool: EMPTY_VIEW.tool, mode: null, editingFrame: null });
       derive.reset();
     },

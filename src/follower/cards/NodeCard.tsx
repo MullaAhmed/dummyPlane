@@ -38,9 +38,10 @@ export const NodeCard = memo(function NodeCard({ nodeId, kind }: { nodeId: strin
 /** What takes the pointer in a card (follower.css) takes the wheel too: all of it that nothing there scrolls with is the canvas's. */
 function OverCanvas({ nodeId, zoom, children }: { nodeId: string; zoom: number; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  const covers = useCanvas((s) => s.activeNode !== nodeId && nodeId in s.over);
   useCanvasWheel(box);
   return (
-    <div ref={box} data-node-id={nodeId} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
+    <div ref={box} data-node-id={nodeId} data-covers={covers ? "" : undefined} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
       {children}
     </div>
   );

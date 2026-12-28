@@ -41,12 +41,13 @@ import { installFarPress } from "./farPress";
 import { installDoubleClickSelect } from "./doubleClickSelect";
 import { arrivedInPlace } from "./arrive";
 import { activatedByPress, installLiveControls } from "./liveControls";
-import { installGrownOnTop } from "./grownOnTop";
+import { drawnOrder, installGrownOnTop } from "./grownOnTop";
 import { installMessageUnderPointer } from "./messageUnderPointer";
 import { installPinchZoom } from "./pinchZoom";
 import { installSelectInCard } from "./selectInCard";
 import { scheduleEraserGuard } from "./eraserGuard";
-import { framesFromScene } from "./groups";
+import { framesFromScene, hiddenNodeIds } from "./groups";
+import { installTopmost, overOf } from "./topmost";
 import { drawnSelectionOf } from "./drawnSelection";
 import { EmptyCanvas, isEmptyScene } from "./EmptyCanvas";
 import { SelectionPanel } from "./SelectionPanel";
@@ -194,8 +195,10 @@ function LoadedCanvas({ workspaceId, scene, covered, letGo }: { workspaceId: str
   // A box scrolled under the canvas would leave Excalidraw's hit tests off by that much (after a resize).
   useEffect(() => (api ? pinCanvasScroll(api.refresh) : undefined), [api]);
 
-  // A chat card grown over its neighbours takes the pointer from them. First of all: the others read what it leaves.
+  // A chat card grown over its neighbours is over them for Excalidraw too.
   useEffect(() => (api ? installGrownOnTop() : undefined), [api]);
+  // Where nodes overlap, the one on top alone takes the pointer. Before all that follow: they read what it leaves.
+  useEffect(() => (api ? installTopmost() : undefined), [api]);
   // Ctrl+click on a node adds it to the selection, or takes it out. Before the double-click's, which two of them are not.
   useEffect(() => (api ? installCtrlSelect() : undefined), [api]);
   // While it moves, the glass lays no blur (canvasMoving.ts, index.css).
@@ -239,7 +242,9 @@ function LoadedCanvas({ workspaceId, scene, covered, letGo }: { workspaceId: str
         scene: (elements) => {
           setEmpty(isEmptyScene(elements));
           const store = canvasStore.getState();
-          store.setFrames(framesFromScene(elements));
+          const frames = framesFromScene(elements);
+          store.setFrames(frames);
+          store.setOver(overOf(drawnOrder(elements), hiddenNodeIds(frames)));
           store.setNodeIds(liveNodeIds(elements));
           store.setNodeRects(liveNodeRects(elements));
           store.setLinks(fleetLinks(elements));
@@ -258,6 +263,7 @@ function LoadedCanvas({ workspaceId, scene, covered, letGo }: { workspaceId: str
       canvasStore.getState().setFrames([]);
       canvasStore.getState().setNodeIds([]);
       canvasStore.getState().setNodeRects({});
+      canvasStore.getState().setOver({});
       canvasStore.getState().setLinks({});
       canvasStore.getState().setWires([]);
       canvasStore.getState().setDrawnSelection([]);

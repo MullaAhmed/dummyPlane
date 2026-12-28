@@ -1,4 +1,5 @@
 import { underGrown } from "@/canvas/grownOnTop";
+import { findAnyNodeAt } from "@/canvas/hitTest";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { nodeKindOf, type NodeKind } from "@/canvas/nodeElement";
 import { boxOf } from "./arrangeDrawings";
@@ -17,16 +18,11 @@ export const LINKABLE_NODES: readonly NodeKind[] = ["output", "file", "git", "no
 const inside = (box: { x: number; y: number; width: number; height: number }, point: Point) =>
   point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height;
 
-/** The topmost live node of `LINKABLE_NODES` under `point`; a locked one (a folded group hides it) is none. */
+/** The node under `point` when it is one of `LINKABLE_NODES`: one that another node hides there is none, nor a locked one (a folded group hides it). */
 export function linkableNodeAt(elements: readonly ExcalidrawElement[], point: Point): string | null {
-  if (underGrown(elements, point)) return null;
-  for (let i = elements.length - 1; i >= 0; i--) {
-    const e = elements[i];
-    const kind = nodeKindOf(e);
-    if (e.isDeleted || e.locked || !kind || !LINKABLE_NODES.includes(kind)) continue;
-    if (inside(e, point)) return e.id;
-  }
-  return null;
+  const node = findAnyNodeAt(elements, point.x, point.y);
+  const kind = node && nodeKindOf(node);
+  return kind && LINKABLE_NODES.includes(kind) ? node.id : null;
 }
 
 /**

@@ -4,7 +4,7 @@ import { drawnOrder } from "./grownOnTop";
 import { NODE_KINDS, nodeKindOf, type NodeKind } from "./nodeElement";
 
 /**
- * Topmost live node of one of `kinds` containing the scene point, or null. Later
+ * The topmost live node containing the scene point, if it is one of `kinds`, else null: a node hides those under it, whatever its kind. Later
  * elements are drawn above earlier ones, so the array is searched from the end.
  * A chat card grown for a question is over them all (./grownOnTop.ts). Rotation is ignored: nodes are never rotated in practice.
  */
@@ -15,9 +15,9 @@ function findNodeAt(elements: readonly ExcalidrawElement[], x: number, y: number
     // A locked node is one a folded group keeps hidden; the eraser's lock (eraserGuard) only keeps it from being erased.
     if (element.isDeleted || (element.locked && !lockedByEraser(element))) continue;
     const kind = nodeKindOf(element);
-    if (!kind || !kinds.includes(kind)) continue;
+    if (!kind) continue;
     const inside = x >= element.x && x <= element.x + element.width && y >= element.y && y <= element.y + element.height;
-    if (inside) return element;
+    if (inside) return kinds.includes(kind) ? element : null;
   }
   return null;
 }

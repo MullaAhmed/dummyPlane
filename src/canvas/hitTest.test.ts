@@ -72,3 +72,12 @@ describe("findTerminalOrFleetAt", () => {
     expect(findTerminalOrFleetAt([drawn], 10, 10)).toBeNull();
   });
 });
+
+it("finds no terminal nor Fleet that another node hides there: what is on top is what one sees", () => {
+  const terminal = at(0, 0);
+  const output = createNodeElement("output", { x: 280, y: 260 });
+  expect(findTerminalAt([terminal, output], 100, 100)).toBeNull();
+  expect(findTerminalOrFleetAt([terminal, output], 100, 100)).toBeNull();
+  expect(findTerminalAt([terminal, output], 700, 100)).toBe(terminal);
+  expect(findTerminalAt([output, terminal], 100, 100)).toBe(terminal);
+});
