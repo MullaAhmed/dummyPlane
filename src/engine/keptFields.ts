@@ -90,7 +90,7 @@ function restore(storage: FieldStorage): string[] {
       const reason = messages(engineMessages).files.notKept;
       const files = (kept.files ?? []).flatMap((file): Attachment[] => {
         if ("id" in file) return back.has(file.id) ? [back.get(file.id)!] : [];
-        return [{ id: crypto.randomUUID(), name: file.name, ...(file.image ? { image: true } : {}), state: { status: "failed", reason } }];
+        return [{ id: crypto.randomUUID(), name: file.name, ...(file.image ? { image: true } : {}), state: { status: "failed", reason, final: true } }];
       });
       chatStore.getState().setFiles(nodeId, files);
     }

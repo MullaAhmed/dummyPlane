@@ -6,6 +6,7 @@ import { engineLink } from "./link";
 import { shiftImages, withoutImage } from "./imageRefs";
 import { engineMessages } from "./messages";
 import type { SentFile } from "./sentMessages";
+import type { DraftFile } from "@/chat/client/draftWords";
 import { uploadBytes } from "./upload";
 
 /**
@@ -19,6 +20,8 @@ interface Held {
   file: File | null;
   sent: Omit<SentFile, "id">;
   transfer: AbortController;
+  /** The Chat view's page sends it up, not this. */
+  fromPage?: boolean;
   /** Its way up, once begun: the engine's id for it. */
   up?: Promise<string>;
 }
@@ -88,6 +91,7 @@ async function sendUp(nodeId: string, id: string, one: Held, file: File): Promis
 async function transfer(nodeId: string, id: string): Promise<void> {
   const one = held.get(id);
   if (!one?.file) return;
+  one.fromPage = false;
   one.up = sendUp(nodeId, id, one, one.file);
   try {
     const attachmentId = await one.up;
@@ -99,6 +103,26 @@ async function transfer(nodeId: string, id: string): Promise<void> {
 
 /** The file itself the engine holds under `id`, while this run of the app still has it: a sent picture shows from it at once. */
 export const heldFile = (id: string): File | undefined => held.get(id)?.file ?? undefined;
+
+/** The bytes of a file the engine holds under `id`: this run's own, else the engine's, asked for as the chat page asks (`assets.createUrl`). */
+export async function fetchFile({ id, name, mimeType = held.get(id)?.sent.mimeType }: Pick<SentFile, "id" | "name"> & Partial<Pick<SentFile, "mimeType">>): Promise<Blob> {
+  const connection = engineLink.connection;
+  if (!connection?.url) throw new Error("no engine");
+  const { relativeUrl } = await connection.call<{ relativeUrl: string }>("assets.createUrl", {
+    resource: { _tag: "attachment", attachmentId: id, fileName: name, ...(mimeType ? { mimeType } : {}), disposition: "inline" },
+  });
+  const answer = await fetch(connection.url + relativeUrl);
+  if (!answer.ok) throw new Error(`picture ${answer.status}`);
+  return answer.blob();
+}
+
+/** Gets the bytes of a picture put back after a restart, and holds them as those of one attached now. */
+export async function holdBytes(id: string): Promise<void> {
+  const one = held.get(id);
+  if (!one || one.file) return;
+  const blob = await fetchFile({ id, name: one.sent.name });
+  one.file ??= new File([blob], one.sent.name, { type: one.sent.mimeType });
+}
 
 /** What the engine was told of the file it holds under `id`, to keep it across a restart. */
 export const fileSent = (id: string) => held.get(id)?.sent;
@@ -243,4 +267,38 @@ export function dropFiles(nodeId: string) {
     held.get(id)?.transfer.abort();
     held.delete(id);
   }
+}
+
+/**
+ * The files of the chat's draft as the Chat view's field has them now (`@/chat/client/drafts`). One taken off there was let go
+ * of there, or went with its message: it only leaves this field. One still going up from here was not known there, and stays.
+ */
+export function takeFiles(nodeId: string, files: readonly DraftFile[], known: (file: Attachment) => boolean) {
+  const before = chatStore.getState().files[nodeId] ?? [];
+  const next = files.map(({ id, type, name, mimeType, sizeBytes, uploadedId, bytes, failed }): Attachment => {
+    const had = before.find((file) => file.id === id);
+    const one = held.get(id) ?? held.get(had?.state.status === "ready" ? had.state.uploadedId : (uploadedId ?? id)) ?? { file: null, sent: { type, name: name.slice(0, 255) || "file", mimeType, sizeBytes }, transfer: new AbortController(), fromPage: true };
+    if (bytes) one.file ??= bytes;
+    held.set(id, one);
+    if (had?.state.status === "ready") return had;
+    const as = { id, name, ...(type === "image" ? { image: true } : {}) };
+    if (uploadedId) {
+      held.set(uploadedId, one);
+      return { ...as, state: { status: "ready", uploadedId } };
+    }
+    if (had) return had;
+    return { ...as, state: failed === undefined ? { status: "uploading", progress: 0 } : { status: "failed", reason: failed } };
+  });
+  const there = new Set(files.map((file) => file.id));
+  const own = before.filter((file) => !there.has(file.id) && !known(file));
+  for (const file of before) if (!there.has(file.id) && known(file) && file.state.status !== "ready") held.get(file.id)?.transfer.abort();
+  change(nodeId, () => [...next, ...own]);
+}
+
+/** Whether a file goes up from here, and not from the Chat view's page. */
+export const goesUpHere = ({ id, state }: Attachment) => state.status === "uploading" && !held.get(id)?.fromPage;
+
+/** The Chat view's page is gone, with what it was sending up: that goes up from here. */
+export function takeOverUploads() {
+  for (const [nodeId, files] of Object.entries(chatStore.getState().files)) for (const file of files) if (file.state.status === "uploading" && !goesUpHere(file)) void transfer(nodeId, file.id);
 }

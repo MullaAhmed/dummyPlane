@@ -198,6 +198,11 @@ export const chatMessages = defineMessages({
     label: (name: string) => `Message to ${name}`,
     placeholder: (name: string) => `Message ${name}…`,
     denies: "Sending this denies the request above",
+    /** What the Chat view's field holds and a card's cannot (`./client/draftWords.ts` ELSEWHERE): a message sent from the card leaves it there. */
+    elsewhere: (kinds: readonly string[]) => {
+      const names: Record<string, string> = { terminal: "terminal lines", review: "review comments", page: "notes on a page", chat: "links to chats", machine: "links to PCs", reply: "the reply you quote" };
+      return `Stays in the Chat view, not sent from here: ${kinds.map((kind) => names[kind] ?? kind).join(", ")}`;
+    },
     send: "Send (Enter)",
     queue: "Send next, after this work (Enter)",
     steer: "Send now",

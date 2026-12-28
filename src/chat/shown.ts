@@ -81,6 +81,8 @@ export interface ChatShown {
   draft: string;
   /** What goes with the message being written. */
   files: readonly Attachment[];
+  /** What the Chat view's field holds beside them, which goes with a message sent from there alone. */
+  elsewhere?: readonly string[];
   /** The model of its next turns. */
   model: string;
   /** How hard its next turns think; absent: the person's settings, else the model's own. */

@@ -1,5 +1,4 @@
-import { fileSent, heldFile } from "@/engine/chatFiles";
-import { engineLink } from "@/engine/link";
+import { fetchFile, heldFile } from "@/engine/chatFiles";
 import type { SentFile } from "@/engine/sentMessages";
 
 type Named = Pick<SentFile, "id" | "name"> & Partial<Pick<SentFile, "mimeType">>;
@@ -32,15 +31,8 @@ export function forgetImageUrl(id: string) {
   URL.revokeObjectURL(url);
 }
 
-async function fetched({ id, name, mimeType = fileSent(id)?.mimeType }: Named): Promise<string> {
-  const connection = engineLink.connection;
-  if (!connection?.url) throw new Error("no engine");
-  const { relativeUrl } = await connection.call<{ relativeUrl: string }>("assets.createUrl", {
-    resource: { _tag: "attachment", attachmentId: id, fileName: name, ...(mimeType ? { mimeType } : {}), disposition: "inline" },
-  });
-  const answer = await fetch(connection.url + relativeUrl);
-  if (!answer.ok) throw new Error(`picture ${answer.status}`);
-  const blob = await answer.blob();
+async function fetched(file: Named): Promise<string> {
+  const blob = await fetchFile(file);
   // Only a picture is drawn: anything else the engine answered is not.
   if (!blob.type.startsWith("image/")) throw new Error("not a picture");
   return URL.createObjectURL(blob);

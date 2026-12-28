@@ -9,7 +9,7 @@ import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsk
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, settleEffort, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { clearErrors, discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat, wholeChat } from "@/engine/chatSession";
-import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
+import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink, useElsewhere } from "@/engine/chatStore";
 import { chatCommands } from "@/engine/commandList";
 import { findFiles } from "@/engine/projectFiles";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
@@ -84,6 +84,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const link = useChatLink(nodeId);
   const draft = useChatDraft(nodeId);
   const files = useChatFiles(nodeId);
+  const elsewhere = useElsewhere(nodeId);
   const linesBefore = useRef<ReturnType<typeof turnLines>>(undefined);
   const lines = useMemo(() => (linesBefore.current = turnLines(rows, turnsOf(chat), linesBefore.current)), [rows, chat]);
   const threadId = payload.engine?.threadId ?? "";
@@ -118,7 +119,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   }, [chat, threadId, writes]);
   const blocked = useBlockedReport(payload, facts.phase);
   const asks = useAskedInText(nodeId, facts.phase);
-  return { name, link, archived: isArchivedChat(chat), more: chat.more === true, blocked, asks, folder: payload.cwd, rows, words, draft, files, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
+  return { name, link, archived: isArchivedChat(chat), more: chat.more === true, blocked, asks, folder: payload.cwd, rows, words, draft, files, elsewhere, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
 }
 
 /** When the first of the turns here began: what a long chat not read whole starts with. */
