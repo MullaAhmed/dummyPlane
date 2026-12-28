@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
+import { TextFiles } from "@/openui/plainParts";
 import { WithoutLine } from "@/nodes/without/WithoutLine";
 import { ApprovalCard } from "./ApprovalCard";
 import { AskedInTextCard } from "./AskedInTextCard";
@@ -71,9 +72,12 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   const said = up || shown.rows.length > 0;
   // Anything already said, waiting or written keeps the field: folded, it could be neither answered nor sent.
   const folded = fieldFolded && shown.rows.length === 0 && shown.queued.length === 0 && shown.files.length === 0 && shown.draft === "";
+  const { openFile } = actions;
+  const files = useMemo(() => (openFile && shown.folder ? { folder: shown.folder, open: openFile } : null), [openFile, shown.folder]);
   return (
-    // Its height is what the cards that ask and the field measure themselves by (`cqh`): in a low card their long parts
-    // scroll sooner. Nothing in it is ever drawn past it, over the card's foot.
+    <TextFiles value={files}>
+    {/* Its height is what the cards that ask and the field measure themselves by (`cqh`): in a low card their long parts
+    // scroll sooner. Nothing in it is ever drawn past it, over the card's foot. */}
     <div ref={root} data-chat-height="" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip [container-type:size]">
       {shown.link.state !== "gone" ? (
         <>
@@ -150,6 +154,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
         pane
       )}
     </div>
+    </TextFiles>
   );
 }
 

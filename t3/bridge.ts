@@ -112,6 +112,7 @@ type FromApp =
   | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
+  | { dp: "file"; environmentId: string; threadId: string; path: string; line?: number }
   | { dp: "sidebar" }
   | { dp: "around"; around: Around | null }
   | { dp: "dock"; open: boolean }
@@ -164,6 +165,10 @@ let hidden: { delegated: ReadonlySet<string>; listed: Listed | null; set: Readon
 
 /** Where outputs are drawn (`./outputs.ts`): what draws them is loaded with the first, its stylesheet before it. */
 declare const __DP_OUTPUTS__: { script: string; styles: string[] };
+/** A file of a thread's folder, asked for from its card: opened in the page's right panel (the ChatRightPanel.tsx override). */
+type FileAsk = { environmentId: string; threadId: string; path: string; line?: number };
+let fileAsked: FileAsk | null = null;
+let openFile: ((file: FileAsk) => void) | null = null;
 let placed = 0;
 const placedListeners = new Set<() => void>();
 const outputs = outputsOf({
@@ -322,6 +327,12 @@ function take(message: FromApp) {
     copyOn = message.on === true;
     if (typeof message.word === "string" && message.word.length <= 40) copiedWord = message.word;
   }
+  if (message.dp === "file" && [message.environmentId, message.threadId, message.path].every((one) => typeof one === "string" && one !== "")) {
+    const { environmentId, threadId, path, line } = message;
+    fileAsked = { environmentId, threadId, path, ...(typeof line === "number" ? { line } : {}) };
+    if (openFile) openFile(fileAsked);
+    if (openFile) fileAsked = null;
+  }
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
   // Ctrl+B pressed in the app's frame round the page: the page's own button is pressed (the one on screen: it has a hidden twin).
   if (message.dp === "sidebar") [...document.querySelectorAll<HTMLElement>("[data-sidebar-control] [data-slot=sidebar-trigger]")].find((button) => button.offsetWidth > 0)?.click();
@@ -439,6 +450,12 @@ const bridge = {
   fullAutoKey(): string {
     const threadId = threadOfPath(location.pathname);
     return threadId ? linesOf(agents.get(threadId)?.fullAuto).map((line) => line.id).join(" ") : "";
+  },
+  /** What opens a file asked for from a card; one asked for before it was there opens now. */
+  opensFiles(open: (file: FileAsk) => void) {
+    openFile = open;
+    if (fileAsked) open(fileAsked);
+    fileAsked = null;
   },
   /** True once the app answered the hello. */
   get framed() {

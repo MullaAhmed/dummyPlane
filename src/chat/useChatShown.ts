@@ -30,6 +30,8 @@ import { putQuestionAside } from "@/store/textQuestions";
 import { useAskedInText } from "./askedInText";
 import { useBlockedReport } from "./blocked";
 import { openBeside } from "./beside/besideStore";
+import { openChatView } from "./chatViewStore";
+import { showFile } from "./client/files";
 import { closeCards } from "./closeCards";
 import { chatMessages } from "./messages";
 import { answerRefusal, useRefusal } from "./refusal";
@@ -187,6 +189,12 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
         return done;
       },
       openStep: (stepId) => showStep(nodeId, stepId),
+      openFile: (path, line) => {
+        const threadId = payload.engine?.threadId;
+        if (!threadId) return;
+        openChatView(nodeId);
+        showFile({ threadId, path, line });
+      },
       openTurn: (turn) => openBeside(nodeId, "changes", turn),
       retry: () => retryChat(nodeId, payload),
       close: () => closeCards([nodeId]),

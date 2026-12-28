@@ -17,6 +17,7 @@ import { createStore } from "zustand";
 import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
+import { onFile, takeFile } from "./files";
 import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
 import { keepSetting } from "./pageSettings";
 import { currentPalette, currentTheme, themeStore } from "@/app/theme";
@@ -293,7 +294,7 @@ export function nodeOnPage(threadId: string | null | undefined): string | null {
   return nodeOfThread(threadId) ?? asideNodeOf(threadId) ?? terminalOfImport(threadId) ?? null;
 }
 
-let frame: { window: Window; origin: string } | null = null;
+let frame: { window: Window; origin: string; environmentId: string } | null = null;
 
 /** How long the frame waits for the page to say its screen is drawn before it shows it all the same. */
 const DRAWN_LATEST = 4000;
@@ -315,6 +316,12 @@ export function onAroundPress(heard: (what: AroundPress) => void): () => void {
 /** Sends to the client, once its page is there. */
 export function tellClient(message: object) {
   frame?.window.postMessage(message, frame.origin);
+}
+
+/** The file asked for from a card goes to the page (`./files.ts`): at once, or as it comes. */
+function sendFile() {
+  const file = frame && takeFile();
+  if (file) tellClient({ dp: "file", environmentId: frame!.environmentId, ...file });
 }
 
 /** Whether the dock under the page is open: the page's toggle shows what this says, whoever opened or closed it. */
@@ -388,13 +395,14 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     // origins the proxy wrote into it (`t3/bridge.ts`). Sent to the proxy's origin alone.
     if (message.hello) iframe.contentWindow?.postMessage({ dp: "hello" }, origin);
     if (message.ready) {
-      frame = { window: iframe.contentWindow!, origin };
+      frame = { window: iframe.contentWindow!, origin, environmentId };
       tellClient(themeMessage());
       tellClient(wordsMessage());
       tellClient(copyMessage());
       tellClient(agentsMessage());
       tellClient(dockMessage());
       tellClient(browserMessage());
+      sendFile();
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
       late = setTimeout(() => clientTiedStore.setState({ tied: frame !== null }), DRAWN_LATEST);
     }
@@ -450,6 +458,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && sendAgents()),
     canvasAgentsStore.subscribe(sendAgents),
     agentActivityStore.subscribe(sendAgents),
+    onFile(sendFile),
     dockStore.subscribe((state, before) => state.open !== before.open && tellClient(dockMessage())),
     fullAutoLinesStore.subscribe(sendAgents),
     onAsks(sendAgents),

@@ -40,6 +40,9 @@ const INLINE = new RegExp(
     /\\(?<escaped>[!-/:-@[-`{-~])/,
     /``(?<code2>(?:[^`]|`(?!`))+)``/,
     /`(?<code>[^`]+)`/,
+    /<(?<auto>https?:\/\/[^\s<>]+)>/,
+    // An address on its own: what closes the sentence or the bracket around it is not of it.
+    /(?<![\w/@.])(?<url>https?:\/\/(?:\([^\s()<>"`]*\)|[^\s()<>"`\]])*(?:\([^\s()<>"`]*\)|[^\s()<>"`\].,;:!?'*_~]))/,
     /!\[(?<image>[^\]]*)\]\((?:[^)\s]*)\)/,
     /\[(?<label>[^\]]+)\]\((?<href>[^)\s]*)\)/,
     /\*\*\*(?<both>[^*\s](?:.*?[^*\s])?)\*\*\*/,
@@ -144,6 +147,11 @@ export type LinkRenderer = (href: string, label: ReactNode[], key: number) => Re
  */
 export interface MarkdownOptions extends Partial<MarkdownLinks> {
   link?: LinkRenderer;
+  /**
+   * Draws a file the text names, as a link's target or in code (`inCode`): a name can also be a word, or an address. Null
+   * for one that names none it can open.
+   */
+  file?: (name: string, label: ReactNode[], key: number, inCode: boolean) => ReactNode | null;
   /** Draws a fenced block, whole (`closed`) or still being written; undefined leaves it plain. */
   fence?: (code: string, language: string, closed: boolean, key: number) => ReactNode | undefined;
   className?: string;
@@ -151,6 +159,9 @@ export interface MarkdownOptions extends Partial<MarkdownLinks> {
 
 const linksOf = (options: MarkdownOptions): MarkdownLinks | undefined =>
   options.from !== undefined && options.openFile ? { from: options.from, openFile: options.openFile } : undefined;
+
+/** The options for a link's own words: a link in a link would open something else than it says. */
+const inLink = (options: MarkdownOptions): MarkdownOptions => ({ ...options, link: () => null, file: undefined, from: undefined, openFile: undefined });
 
 /** Renders inline formatting: code, bold, italic, links, images (as text). */
 export function renderInline(text: string, options: MarkdownOptions = {}): ReactNode[] {
@@ -168,20 +179,25 @@ export function renderInline(text: string, options: MarkdownOptions = {}): React
     if (is.escaped !== undefined) {
       out.push(is.escaped);
     } else if (code !== undefined) {
-      out.push(
+      const words = is.code2 === undefined ? code : code.trim();
+      const drawn = (
         <code key={k} className="rounded-sm bg-dp-field px-1 font-mono text-xs">
-          {is.code2 === undefined ? code : code.trim()}
-        </code>,
+          {words}
+        </code>
       );
+      out.push(options.file?.(words, [drawn], k, true) ?? drawn);
     } else if (is.image !== undefined) {
       out.push(<span key={k} className="text-dp-text-3">[{is.image || messages(studioMessages).markdownImage}]</span>);
-    } else if (is.label !== undefined) {
-      const href = safeHref(is.href);
-      const label = renderInline(is.label, options);
+    } else if (is.label !== undefined || is.auto !== undefined || is.url !== undefined) {
+      const target = is.href ?? is.auto ?? is.url;
+      const href = safeHref(target);
+      const label = is.label === undefined ? [target] : renderInline(is.label, inLink(options));
       const custom = href !== null && options.link ? options.link(href, label, k) : undefined;
+      const file = is.label === undefined ? null : options.file?.(target, label, k, false);
       const action = href === null ? null : linkAction(href, linksOf(options));
-      if (custom !== undefined) out.push(custom ?? <span key={k}>{label}</span>);
-      else if (href === null || action === null) out.push(<span key={k}>{label}</span>);
+      if (custom) out.push(custom);
+      else if (file) out.push(file);
+      else if (custom === null || href === null || action === null) out.push(<span key={k}>{label}</span>);
       else
         out.push(
           <a key={k} href={href} target="_blank" rel="noreferrer noopener" {...opener(action)} className={LINK_CLASS}>

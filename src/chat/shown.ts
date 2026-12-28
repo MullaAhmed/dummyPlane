@@ -140,6 +140,8 @@ export interface ChatActions {
   /** Takes the chat back to before a message, whose words return to the field. The files stay as they are. */
   goBack: (messageId: string) => Promise<boolean>;
   openStep: (stepId: string) => Promise<StepDetail | null>;
+  /** Opens a file of its folder that its words name, beside the conversation: `path` from that folder. */
+  openFile?: (path: string, line?: number) => void;
   /** Shows what a turn changed, beside the conversation. */
   openTurn?: (turn: number) => void;
   /** A message that did not reach the engine (`ChatMessage.unsent`): tried again, or dropped. */

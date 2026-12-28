@@ -1,7 +1,9 @@
+import { createContext, useContext } from "react";
 import { cn } from "@/lib/utils";
 import { Hint } from "@/shell/buttons";
 import { LINK_CLASS, renderMarkdown, type MarkdownOptions } from "@/studio/markdown";
 import { Diagram } from "./Diagram";
+import { fileInCode, fileOfLink } from "./fileNames";
 import { httpUrl, openLink } from "./actions";
 
 /**
@@ -14,7 +16,7 @@ import { httpUrl, openLink } from "./actions";
 export const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70";
 
 /** Markdown's links, through the opener, http(s) only; any other link reads as its label. */
-const MARKDOWN: MarkdownOptions = {
+const WEB: MarkdownOptions = {
   fence: (code, language, closed, key) => (closed && language.toLowerCase() === "mermaid" ? <Diagram key={key} source={code} /> : undefined),
   link: (href, label, key) =>
     httpUrl(href) ? (
@@ -25,6 +27,27 @@ const MARKDOWN: MarkdownOptions = {
       </Hint>
     ) : null,
 };
+
+/** The files a text around may name: those of `folder` alone, and what opens one (a chat's, beside its conversation). */
+export interface FilesOfText {
+  folder: string;
+  open: (path: string, line?: number) => void;
+}
+export const TextFiles = createContext<FilesOfText | null>(null);
+
+const withFiles = ({ folder, open }: FilesOfText): MarkdownOptions => ({
+  ...WEB,
+  file: (name, label, key, inCode) => {
+    const file = inCode ? fileInCode(name, folder) : fileOfLink(name, folder);
+    return file ? (
+      <Hint key={key} label={<span className="break-all">{file.line === undefined ? file.path : `${file.path}:${file.line}`}</span>}>
+        <button type="button" data-file-link="" className={cn(LINK_CLASS, "text-left break-all")} onClick={() => open(file.path, file.line)}>
+          {label}
+        </button>
+      </Hint>
+    ) : null;
+  },
+});
 
 /** The raw text, as written: what the user can always get back to. */
 export function Source({ text }: { text: string }) {
@@ -38,9 +61,11 @@ export const COMPACT = "gap-1.5 text-xs";
 export const COMPACT_READING = "gap-1.5 text-(length:--text-ui)";
 
 export function Markdown(props: { text: unknown; className?: string; compact?: boolean; reading?: boolean }) {
+  const files = useContext(TextFiles);
+  const options = files ? withFiles(files) : WEB;
   return (
     <div className={cn("min-w-0 break-words", props.className)}>
-      {renderMarkdown(String(props.text ?? ""), props.reading ? { ...MARKDOWN, className: COMPACT_READING } : props.compact ? { ...MARKDOWN, className: COMPACT } : MARKDOWN)}
+      {renderMarkdown(String(props.text ?? ""), props.reading ? { ...options, className: COMPACT_READING } : props.compact ? { ...options, className: COMPACT } : options)}
     </div>
   );
 }
