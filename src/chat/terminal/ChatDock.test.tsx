@@ -112,9 +112,9 @@ beforeEach(() => {
   screens.selected.clear();
   screens.listeners.clear();
   sent.files = [];
-  dockStore.setState({ open: false, nodeId: null, asked: false });
+  dockStore.setState({ open: false, nodeId: null, asked: false, making: false });
   dockedStore.setState({ nodeId: null });
-  workspacesStore.setState({ workspaces: [{ id: "w1", name: "One", kind: "canvas" }, { id: "w2", name: "Two", kind: "canvas" }] as never, activeId: "w1" });
+  workspacesStore.setState({ workspaces: [{ id: "w1", projectId: "p1", name: "One", kind: "canvas" }, { id: "w2", projectId: "p1", name: "Two", kind: "canvas" }] as never, activeId: "w1", projectId: "p1", status: "ready", held: {} });
 });
 
 afterEach(async () => {
@@ -179,6 +179,48 @@ it("makes a first terminal in the chat's folder when it has none, and only then"
   await press("[data-dock-button]");
   await settle();
   expect(made.add).toHaveBeenCalledOnce();
+});
+
+it("shows a first terminal once it is made, not while its row is being written", async () => {
+  let written = () => {};
+  made.add.mockImplementation(async (workspaceId: string, payload: TerminalPayload) => {
+    nodesStore.setState((s) => ({ nodes: { ...s.nodes, gale: { workspaceId, kind: "terminal", payload } } }));
+    await new Promise<void>((resolve) => (written = resolve));
+    return "gale";
+  });
+  await draw({ quill });
+  await press("[data-dock-button]");
+  await settle();
+  // Neither its screen, which would offer to start it again, nor the word that there is none.
+  expect(screens.mount).not.toHaveBeenCalled();
+  expect(host.textContent).not.toContain("No terminal in this folder yet");
+  await act(async () => written());
+  await settle();
+  expect(screens.mount).toHaveBeenCalledExactlyOnceWith("gale", 1);
+  expect(screens.focus).toHaveBeenLastCalledWith("gale");
+  expect(host.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Gale");
+});
+
+it("says there is none, with the way to try again, when the first one could not be made", async () => {
+  made.add.mockRejectedValue(new Error("disk full"));
+  await draw({ quill });
+  await press("[data-dock-button]");
+  await settle();
+  expect(host.textContent).toContain("No terminal in this folder yet");
+});
+
+it("lists the terminals of the chat's own project, when the window shows another", async () => {
+  workspacesStore.setState({
+    projectId: "p2",
+    workspaces: [{ id: "w9", projectId: "p2", name: "Nine", kind: "canvas" }] as never,
+    activeId: "w9",
+    held: { p1: { workspaces: [{ id: "w1", projectId: "p1", name: "One", kind: "canvas" }] as never, closed: [], lastCanvasId: "w1" } },
+  });
+  await draw({ quill, storm: node("Storm"), away: node("Away", {}, "w9") });
+  await press("[data-dock-button]");
+  await settle();
+  expect(tabs()).toEqual(["Storm"]);
+  expect(made.add).not.toHaveBeenCalled();
 });
 
 it("offers the selected text for this chat's message, whole, and only while there is some", async () => {

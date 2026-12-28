@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { ChevronDown, MessageCirclePlus, Plus, SquareDashedMousePointer, SquareTerminal } from "lucide-react";
 import { PanelTabs, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { SplitHandle } from "@/components/SplitHandle";
@@ -13,10 +14,11 @@ import { ResumeCard } from "@/nodes/terminal/ResumeCard";
 import { IconButton } from "@/shell/buttons";
 import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
+import { workspacesBeside } from "@/store/places";
 import { useWorkspaces } from "@/store/workspaces";
 import { showOnCanvas } from "../chatViewStore";
 import { addToChat } from "./addToChat";
-import { dockStore, openTerminalFor, terminalsIn, toggleDock, useDock } from "./dock";
+import { dockStore, openFirstFor, openTerminalFor, terminalsIn, toggleDock, useDock } from "./dock";
 import { chatTerminalMessages } from "./messages";
 
 /** The terminals' height is the person's to set (`SplitHandle` on the dock's top edge), kept under this name. */
@@ -32,11 +34,12 @@ export function dockRoom(dock: HTMLElement | null) {
   return { size: dock?.getBoundingClientRect().height ?? DOCK_MIN, min: DOCK_MIN, max: Math.max(DOCK_MIN, room - CHAT_KEEPS) };
 }
 
-/** The plain terminals of the chat's folder. */
-function useTerminalsIn(folder: string) {
+/** The plain terminals of the chat's folder, on the canvases of the chat's own project: the window may show another. */
+function useTerminalsIn(chatId: string, folder: string) {
   const nodes = useNodes((s) => s.nodes);
   const isClosed = useNodes((s) => s.isClosed);
-  const workspaces = useWorkspaces((s) => s.workspaces);
+  const canvasId = nodes[chatId]?.workspaceId;
+  const workspaces = useWorkspaces(useShallow(() => (canvasId ? workspacesBeside(canvasId) : [])));
   return useMemo(() => terminalsIn(folder, { nodes, isClosed, workspaces }), [folder, nodes, isClosed, workspaces]);
 }
 
@@ -44,7 +47,7 @@ function useTerminalsIn(folder: string) {
 export function DockButton({ chatId, folder }: { chatId: string; folder: string }) {
   const t = useMessages(chatTerminalMessages);
   const open = useDock((s) => s.open);
-  const none = useTerminalsIn(folder).length === 0;
+  const none = useTerminalsIn(chatId, folder).length === 0;
   return (
     <IconButton label={t.open} aria-expanded={open} data-dock-button="" onClick={() => toggleDock(chatId, none)}>
       <SquareTerminal />
@@ -59,8 +62,9 @@ export function DockButton({ chatId, folder }: { chatId: string; folder: string 
 export function ChatDock({ chatId, name, folder }: { chatId: string; name: string; folder: string }) {
   const t = useMessages(chatTerminalMessages);
   const wanted = useDock((s) => s.nodeId);
-  const list = useTerminalsIn(folder);
-  const shown = (list.find(({ nodeId }) => nodeId === wanted) ?? list[0])?.nodeId;
+  const making = useDock((s) => s.making);
+  const list = useTerminalsIn(chatId, folder);
+  const shown = (list.find(({ nodeId }) => nodeId === wanted) ?? (making ? undefined : list[0]))?.nodeId;
   const dock = useRef<HTMLElement>(null);
   const height = useSplitSize(DOCK_SPLIT);
   return (
@@ -106,10 +110,10 @@ export function ChatDock({ chatId, name, folder }: { chatId: string; name: strin
         </header>
         {shown ? (
           <Screen key={shown} nodeId={shown} />
-        ) : (
+        ) : making ? null : (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
             <p className="text-(length:--text-ui) text-dp-text-2">{t.none}</p>
-            <Button type="button" size="sm" variant="outline" onClick={() => void openTerminalFor(chatId)}>
+            <Button type="button" size="sm" variant="outline" onClick={() => void openFirstFor(chatId)}>
               {t.openOne}
             </Button>
           </div>
