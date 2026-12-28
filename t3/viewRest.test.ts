@@ -31,9 +31,15 @@ describe("the details card's grips", () => {
   });
 });
 
+describe("the palette", () => {
+  it("offers no triage of another product", () => {
+    expect(put("CommandPalette.tsx")).toContain("if (false && triageEnvironmentId !== null && canTriage)");
+  });
+});
+
 describe.skipIf(!existsSync(VENDOR))("those patches", () => {
   it("fit the pinned source", () => {
-    for (const file of ["Sidebar.tsx","NoActiveThreadState.tsx","chat/PanelLayoutControls.tsx","chat/ThreadDetailsBlocks.tsx"]) {
+    for (const file of ["Sidebar.tsx","NoActiveThreadState.tsx","chat/PanelLayoutControls.tsx","chat/ThreadDetailsBlocks.tsx","CommandPalette.tsx"]) {
       expect(applyEdits(readFileSync(resolve(VENDOR, COMPONENTS + file), "utf8"), patches[COMPONENTS + file]!.edits).ok, file).toBe(true);
     }
   });

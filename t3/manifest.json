@@ -4083,6 +4083,13 @@
     }
   },
   "patches": {
+    "apps/web/src/components/CommandPalette.tsx": {
+      "upstreamBlob": "0168e41fbd62947d7be6be9affd046f2529da76a",
+      "why": "no 'Triage an issue': it investigates a problem of upstream's and ends at a command the person does not have",
+      "edits": [
+        ["  if (triageEnvironmentId !== null && canTriage) {","  // dummyPlane: it triages upstream's own product, by its own command.\n  if (false && triageEnvironmentId !== null && canTriage) {"]
+      ]
+    },
     "apps/web/src/components/chat/ThreadDetailsBlocks.tsx": {
       "upstreamBlob": "77dc75ee14708f5f56d3893f1bc5dd7bd9fd8783",
       "why": "the grips that move the details card's blocks are hidden until focused: one Tab stop for them all, Up and Down between them (t3/grips.ts)",
