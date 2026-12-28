@@ -1,5 +1,8 @@
 // dummyPlane override of apps/web/src/components/chat/ComposerPendingApprovalActions.tsx: the page's own Approve and Decline,
-// except on a request that is dummyPlane's guard's question (a delete outside the chat's folder, a tool of the engine
+// in the card's words (Allow, Deny, Allow for this chat: src/chat/messages.ts) and with its answers alone: no "Cancel" beside
+// Deny, which did not say how it differed (Stop stops the agent). A provider's own words for an answer that lasts, or that
+// it warns of, stay: they say what it covers.
+// Except on a request that is dummyPlane's guard's question (a delete outside the chat's folder, a tool of the engine
 // that writes outside it). That one is answered in dummyPlane's own window alone, where the person sees whose it is:
 // the proxy's gate refuses its answer from here (N6 of the review of f09e28b7). In its place one button opens the
 // chat's card. Which requests are the guard's comes from the app over the bridge (t3/bridge.ts).
@@ -20,6 +23,20 @@ type Bridge = {
 };
 
 const bridge = (): Bridge | undefined => (window as unknown as { __dpBridge?: Bridge }).__dpBridge;
+type Option = NonNullable<ComponentProps<typeof Upstream>["options"]>[number];
+const CARD: readonly Option[] = [
+  { decision: "decline", label: "Deny" },
+  { decision: "acceptForSession", label: "Allow for this chat" },
+  { decision: "accept", label: "Allow" },
+];
+/** What the card would offer for the same request. */
+export const asOnCard = (theirs: readonly Option[] | undefined): readonly Option[] =>
+  theirs === undefined
+    ? CARD
+    : theirs
+        .filter((one) => one.decision !== "cancel" || !theirs.some((other) => other.decision === "decline"))
+        .map((one) => (one.warning || (one.decision !== "accept" && one.decision !== "decline") ? one : { ...one, label: one.decision === "accept" ? "Allow" : "Deny" }));
+
 const none = () => () => undefined;
 const zero = () => 0;
 
@@ -34,7 +51,7 @@ export function ComposerPendingApprovalActions(props: ComponentProps<typeof Upst
     return (
       <span ref={box} className="contents">
         {/* The other options are in a menu, drawn outside this element: asked by the request's name. */}
-        <Upstream {...props} onRespondToApproval={(id, decision) => (mayAnswer(id) ? props.onRespondToApproval(id, decision) : Promise.resolve())} />
+        <Upstream {...props} options={asOnCard(props.options)} onRespondToApproval={(id, decision) => (mayAnswer(id) ? props.onRespondToApproval(id, decision) : Promise.resolve())} />
       </span>
     );
   return (

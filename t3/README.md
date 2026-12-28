@@ -260,6 +260,12 @@ holds under `.dp-outputs` alone. The page's policy is unchanged: no eval (zod is
 In web access the app says nothing of outputs: the block is drawn from the thread's own calls, its buttons and images off, "As
 shown in this chat". A change made elsewhere (another agent's, an Undo, a deletion) is not seen there.
 
+The page says things in the card's words (`t3/words.mjs`): `CARD_WORDS`, whole strings that must be found or the build fails, and
+"chat" for its "thread", in the strings of its own English alone (`sayAsCard`), after gt hashed them. What the gate always refuses is
+not drawn: no Run in terminal, Move to project, Turn into project, nor Rename group and Ungroup on a group with cards. A blocked
+agent is said over the field, as on its card (`blocked`, `src/chat/client/needs.ts`). With the page under 980 wide an open right
+panel takes the chat's place whole, with "Back to chat"; a phone keeps upstream's sheet.
+
 ### What the client still lacks
 
 - Library holds and the setup approval: the gate holds the turn and the app's own dialog asks (over the view); the

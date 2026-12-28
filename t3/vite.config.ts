@@ -30,10 +30,12 @@ const { applyEdits } = (await import(pathToFileURL(path.join(root, "t3", "edits.
 // No link to upstream's sites, by the same list as the scan's.
 const { ownLinks } = (await import(pathToFileURL(path.join(root, "t3", "links.mjs")).href)) as { ownLinks: (code: string) => string };
 // The bare name in the client's text (t3/words.mjs), rewritten by the same rules as the scan reads by.
-const { PHRASES, LANGUAGES, rewritePhrases, rewriteTranslation } = (await import(pathToFileURL(path.join(root, "t3", "words.mjs")).href)) as {
+const { PHRASES, LANGUAGES, rewritePhrases, rewriteTranslation, CARD_WORDS, sayAsCard } = (await import(pathToFileURL(path.join(root, "t3", "words.mjs")).href)) as {
   PHRASES: [string, string][];
   LANGUAGES: Set<string>;
   rewritePhrases: (code: string, found: Set<string>) => string;
+  CARD_WORDS: Map<string, string>;
+  sayAsCard: (code: string, parse: (code: string) => unknown, found: Set<string>) => string;
   rewriteTranslation: (code: string) => string;
 };
 /** The phrases the build has met, over its chunks and its workers'. */
@@ -130,7 +132,10 @@ function brandPlugin(): Plugin {
     name: "dummyplane:brand",
     enforce: "post",
     renderChunk(code, chunk) {
-      const renamed = LANGUAGES.has(chunk.name) ? rewriteTranslation(rename(code)) : rename(code);
+      const named = LANGUAGES.has(chunk.name) ? rewriteTranslation(rename(code)) : rename(code);
+      // Its English alone: the client's own modules and their catalogue, not a library's or another language's.
+      const own = chunk.name === "en" || (!LANGUAGES.has(chunk.name) && chunk.moduleIds.some((id) => !id.includes("node_modules")));
+      const renamed = own ? sayAsCard(named, (text) => this.parse(text), phrasesFound) : named;
       return renamed === code ? null : { code: renamed, map: null };
     },
     transformIndexHtml(html) {
@@ -139,7 +144,7 @@ function brandPlugin(): Plugin {
     // After every chunk, the workers' before them: a phrase nothing said any more was reworded upstream.
     generateBundle(_options, bundle) {
       if (!Object.values(bundle).some((file) => file.fileName === "index.html")) return;
-      const gone = PHRASES.map(([from]) => from).filter((from) => !phrasesFound.has(from));
+      const gone = [...PHRASES.map(([from]) => from), ...CARD_WORDS.keys()].filter((from) => !phrasesFound.has(from));
       if (gone.length) this.error(`t3/words.mjs: the client no longer says ${gone.map((from) => JSON.stringify(from)).join(", ")}`);
     },
   };
