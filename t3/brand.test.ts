@@ -2,9 +2,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseAst } from "vite";
 import { afterAll, describe, expect, it } from "vitest";
 import { ownLinks } from "./links.mjs";
-import { rewritePhrases, rewriteTranslation, t3WordsIn } from "./words.mjs";
+import { chatMessages } from "@/chat/messages";
+import { rewritePhrases, rewriteTranslation, sayAsCard, t3WordsIn } from "./words.mjs";
 
 const check = (folder: string) => {
   try {
@@ -41,6 +43,19 @@ describe("the Chat view's client shows no T3 brand", () => {
     expect(rewritePhrases('"Waiting for a T3 thread","Use T3 desktop"', found)).toBe('"Waiting for a thread","Use the desktop app"');
     expect([...found]).toEqual(["a T3 thread", "T3 desktop"]);
     expect(rewriteTranslation('a=T3(b),c="der T3-Server";export{x as y,T3 as z}')).toBe('a=T3(b),c="der dummyPlane-Server";export{x as y,T3 as z}');
+  });
+
+  const card = (code: string) => sayAsCard(code, parseAst);
+
+  it("calls a chat a chat, and leaves the names in the code alone", () => {
+    expect(card('a("New thread");b("Threads");c(["Thread ",["id"]]);d(`this thread’s ${n} threads. Threads: two`)')).toBe('a("New chat");b("Chats");c(["Chat ",["id"]]);d(`this chat’s ${n} chats. Chats: two`)');
+    expect(card('x("Search chat threads...","Failed: thread gone")')).toBe('x("Search chats...","Failed: chat gone")');
+    for (const code of ['const thread = { kind: "thread", threads: 1 };', 'go("thread.settle", `thread:${id}`, "thread.", "/settings/threads", "group/thread")', "/Exception in thread /.test(x)", "for (const one of threads ) use(thread , one)"]) expect(card(code), code).toBe(code);
+  });
+
+  it("says the card's words for the same things", () => {
+    const { approval, queue } = chatMessages;
+    expect(card('x("Command approval", "File change approval", "App permission approval", `Steer message`)')).toBe(`x("${approval.command}", "${approval.fileChange}", "${approval.other}", \`${queue.steer}\`)`);
   });
 
   it("finds a link to T3's sites or its repository, not the schema's name nor a pattern that only reads one", () => {

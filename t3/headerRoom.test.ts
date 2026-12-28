@@ -78,6 +78,17 @@ it("shortens the controls before the tabs, and again as the panel narrows", () =
   expect(document.documentElement.hasAttribute("data-dp-line")).toBe(false);
 });
 
+it("counts the way back to the chat, before the tabs of a panel that took its place, as room the tabs do not have", () => {
+  const { fit, size } = page(800, [80, 24]);
+  expect(fit()).toBe(0);
+  const back = at(document.createElement("button"), () => 640, () => 120);
+  back.setAttribute("data-dp-back", "");
+  document.querySelector("[data-right-panel-tabbar]")!.prepend(back);
+  size.panel = 790;
+  resized();
+  expect(fit()).toBe(1);
+});
+
 it("with the panel shut keeps the chat's name clear, and nothing once the controls are gone", () => {
   const { fit, room } = page(0, []);
   expect(fit()).toBe(0);

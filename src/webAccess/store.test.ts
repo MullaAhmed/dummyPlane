@@ -25,6 +25,8 @@ vi.mock("@/ipc/db", async (original) => ({ ...(await original<object>()), ...db 
 vi.mock("@/chat/client/bridge", () => bridge);
 const modes = vi.hoisted(() => ({ onModes: vi.fn(() => () => {}), pickMode: vi.fn(() => Promise.resolve({ dp: "modeAnswer", ask: 3, why: null })) }));
 vi.mock("@/chat/client/modes", () => modes);
+const hearThread = vi.hoisted(() => vi.fn());
+vi.mock("@/chat/client/needs", () => ({ hearThread }));
 const readEveryProject = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("@/engine/cardsAnywhere", () => ({ readEveryProject }));
 vi.mock("@/engine/clientGate", () => ({ answerClientGate: vi.fn(() => Promise.resolve()) }));

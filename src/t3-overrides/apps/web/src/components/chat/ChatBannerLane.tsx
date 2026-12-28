@@ -9,7 +9,7 @@
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import { type LucideIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, NotebookPenIcon, PenLineIcon, ShieldCheckIcon } from "lucide-react";
+import { type LucideIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, OctagonPauseIcon, NotebookPenIcon, PenLineIcon, ShieldCheckIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, PreviewSessionSnapshot, ScopedThreadRef } from "@t3tools/contracts";
 import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
@@ -43,6 +43,7 @@ type Asked = {
   words: { title: string; yes: string; no: string; write: string; aside: string };
   failed: { why: string } | null;
 };
+type Blocked = { title: string; what: string; note: string; write: string };
 type Standing = { threadId: string; run: string | null; approval: boolean; question: string | null };
 type Mode = "plan" | "asks" | "edits" | "auto";
 type ModeShown = { value: Mode; now: Mode; options: { mode: Mode; label: string; description: string; disabledReason?: string }[] };
@@ -51,6 +52,7 @@ type Bridge = {
   pickMode?: (threadId: string, mode: string) => Promise<string | null>;
   mountOutput?: (place: string, title: string, at: HTMLElement) => () => void;
   asked?: (threadId: string, version: number) => Asked | null;
+  blocked?: (threadId: string, version: number) => Blocked | null;
   answerAsked?: (threadId: string, key: string, answer: "yes" | "no" | "aside") => void;
   errorOver?: (was: Standing, now: Standing) => boolean;
   framed: boolean;
@@ -252,8 +254,37 @@ export function DpAskedCard({ threadRef }: { threadRef: ScopedThreadRef }) {
   const b = bridge();
   const version = useSyncExternalStore(b?.subscribe ?? none, b?.version ?? zero);
   const asked = b?.framed ? b.asked?.(threadRef.threadId, version) : null;
+  const blocked = b?.framed && !asked ? (b.blocked?.(threadRef.threadId, version) ?? null) : null;
+  if (blocked) return <BlockedCard blocked={blocked} threadRef={threadRef} />;
   if (!b || !asked) return null;
   return <AskedCard key={asked.ask.key} asked={asked} threadRef={threadRef} answer={(answer) => b.answerAsked?.(threadRef.threadId, asked.ask.key, answer)} />;
+}
+
+/** An agent that reported it is blocked: what it needs, whole, and the way to the field, where it is answered (src/chat/BlockedCard.tsx). */
+function BlockedCard({ blocked, threadRef }: { blocked: Blocked; threadRef: ScopedThreadRef }) {
+  return (
+    <ComposerBanner.Attachment>
+      <ComposerBanner.Root variant="warning" role="group" aria-label={blocked.title} data-dp-blocked="">
+        <ComposerBanner.Row>
+          <ComposerBanner.Icon>
+            <OctagonPauseIcon />
+          </ComposerBanner.Icon>
+          <ComposerBanner.Content className="font-medium">{blocked.title}</ComposerBanner.Content>
+        </ComposerBanner.Row>
+        <ComposerBanner.Scroll>
+          <ComposerBanner.Body className="pe-4 pb-1 wrap-anywhere">
+            <ChatMarkdown text={blocked.what} cwd={undefined} threadRef={threadRef} lineBreaks className="text-foreground/85" />
+          </ComposerBanner.Body>
+        </ComposerBanner.Scroll>
+        <ComposerBanner.Body className="flex flex-wrap items-center gap-2 pe-4 pt-1 pb-1">
+          <Button type="button" size="sm" onClick={(event) => focusField(event.currentTarget)}>
+            {blocked.write}
+          </Button>
+          <span className="min-w-0 flex-1 basis-48 text-muted-foreground text-xs">{blocked.note}</span>
+        </ComposerBanner.Body>
+      </ComposerBanner.Root>
+    </ComposerBanner.Attachment>
+  );
 }
 
 function AskedCard({ asked: { ask, words, failed }, threadRef, answer }: { asked: Asked; threadRef: ScopedThreadRef; answer: (answer: "yes" | "no" | "aside") => void }) {

@@ -17,7 +17,7 @@ import "./cohesive.css";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";
 import { familyUnder, inFamilyOrder } from "./families";
-import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
+import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
@@ -66,6 +66,7 @@ type Message = { id: string; text: string; createdBy?: string; creationSource?: 
 
 /** `key`: the reply that asks. `yesOrNo`: Yes or No answers it whole. */
 type Ask = { key: string; part: string; yesOrNo: boolean };
+type Blocked = { title: string; what: string; note: string; write: string };
 type AskWords = { title: string; yes: string; no: string; write: string; aside: string };
 
 type Agent = {
@@ -81,6 +82,8 @@ type Agent = {
   mode?: ModeNow;
   /** The question its last reply ends on (src/chat/client/asks.ts): asked over the field, as on its card. */
   asks?: Ask;
+  /** What it reported it is blocked on, in its card's words (src/chat/client/needs.ts). */
+  blocked?: Blocked;
   /** Full auto's quiet lines (`./fullAuto.ts`): from the app alone. */
   fullAuto?: FullAutoLine[];
   /** What it is on, in its card's words (its step under way, else its task): the third line of its row in the list. */
@@ -89,7 +92,7 @@ type Agent = {
   marks?: Record<string, { initial: string; tint: string }>;
 };
 /** An agent in terminal view: its conversation's imported thread (`import:<instance>:<session>`) is read only. */
-type Terminal = Omit<Agent, "threadId" | "waiting" | "readOnly" | "back" | "guarded" | "asks"> & { session: string; readOnly: string };
+type Terminal = Omit<Agent, "threadId" | "waiting" | "readOnly" | "back" | "guarded" | "asks" | "blocked"> & { session: string; readOnly: string };
 /**
  * What the canvas shows around the agent of the thread on screen, for the page's own header (the PanelLayoutControls.tsx
  * patch): where its work stands, its notes and its boards, which of them the app's panel beside the page shows, and
@@ -492,6 +495,8 @@ const bridge = {
   /** What the search, the palette and the slot say of an archived chat, and the press that takes it out. */
   archivedWord: () => archivedWords.word,
   archivedWords: () => archivedWords,
+  /** The chats whose card the canvas closed, which the sidebar's search finds too (`./listed.ts`). */
+  closedChats: <T extends { id: string }>(threads: readonly T[], hidden: ReadonlySet<string>): readonly T[] => closedChats(threads, hidden),
   /** The page's "N more" older settled threads, counting only those with a card (`./listed.ts`). */
   unloadedCount: (loaded: readonly { id: string }[], theirs: number) => (listed ? unloadedListed(listed, loaded, theirs) : theirs),
   /** The Active rows with each family of agents in the order of its tree (`./families.ts`). */
@@ -565,6 +570,8 @@ const bridge = {
     const failed = notSent.get(threadId);
     return { ask, words: askWords, failed: failed?.key === ask.key ? failed : null };
   },
+  /** What thread `threadId`'s agent reported it is blocked on: answered by a message. */
+  blocked: (threadId: string, _version?: number): Blocked | null => agents.get(threadId)?.blocked ?? null,
   /** The person's press on that card: the app answers in its own words, or puts the question aside in both views. */
   answerAsked: (threadId: string, key: string, answer: "yes" | "no" | "aside") => tell({ asked: { threadId, key, answer } }),
   /** Where outputs stand among a thread's rows (`./outputs.ts`), and what tells that they moved. */

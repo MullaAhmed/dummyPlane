@@ -61,6 +61,7 @@ import { requestCloseChats } from "../closeCards";
 import { takeUsageAnswer } from "../usageAnswer";
 import { answerAsk, askOf, onAsks } from "./asks";
 import { modeFor, onModes, pickMode } from "./modes";
+import { blockedFor, hearThread } from "./needs";
 import { outputsFor } from "./outputs";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
@@ -153,6 +154,7 @@ export function agentsMessage() {
     const guarded = chat ? waitingOn(payload.engine.threadId, chat).approvals.flatMap((one) => (one.guarded ? [one.requestId] : [])) : [];
     const asks = askOf(nodeId);
     const mode = modeFor(nodeId, payload.engine);
+    const blocked = blockedFor(nodeId, payload);
     return [
       {
         threadId: payload.engine.threadId,
@@ -168,6 +170,8 @@ export function agentsMessage() {
         ...(mode ? { mode } : {}),
         // The question its last reply ends on, as the card asks it.
         ...(asks ? { asks } : {}),
+        // What it reported it is blocked on, as its card says it.
+        ...(blocked ? { blocked } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
         ...(fullAutoLinesOf(nodeId).length > 0 ? { fullAuto: fullAutoLinesOf(nodeId).map(({ id, at, text }) => ({ id, at, text })) } : {}),
       },
@@ -400,7 +404,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       // A chat whose card was closed, opened from the client's search: its card comes back to the canvas.
       const thread = threadOfPath(message.route, environmentId);
       pageThreadStore.setState({ threadId: thread ?? null });
-      if (thread && !nodeId) void bringBack(thread);
+      if (thread && nodeId) hearThread(thread);
+      else if (thread) void bringBack(thread).then(() => hearThread(thread));
     }
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
     if (typeof message.back === "string") void goBack(message.back);

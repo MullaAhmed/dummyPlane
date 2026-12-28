@@ -9,6 +9,7 @@ import {
   setPendingUserInputCustomAnswer,
   togglePendingUserInputOptionSelection,
   type PendingUserInputDraftAnswer,
+  resolvePendingUserInputAnswer,
 } from "@/engine/ported/pendingUserInput";
 import type { AskedQuestion, Question } from "@/engine/requests";
 import { useMessages } from "@/i18n";
@@ -41,8 +42,9 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
   const last = at >= ask.questions.length - 1;
   const several = ask.questions.length > 1;
   const list = useCut<HTMLDivElement>(question);
-  const answered = question !== undefined && buildPendingUserInputAnswers([question], drafts) !== null;
-  const answers = buildPendingUserInputAnswers(ask.questions, drafts);
+  const answersTo = (questions: readonly AskedQuestion[]) => (questions.some((one) => pickedNone(one, drafts[one.id])) ? null : buildPendingUserInputAnswers(questions, drafts));
+  const answered = question !== undefined && answersTo([question]) !== null;
+  const answers = answersTo(ask.questions);
   // Taken, the card stays shut until the engine settles the request and it goes; not taken, it opens again.
   const send = (reached: Promise<boolean>) => {
     setSending(true);
@@ -93,6 +95,13 @@ export function QuestionCard({ ask, more, answer, dismiss }: { ask: Question; mo
       </form>
     </AskCard>
   );
+}
+
+/** Several may be picked and none is: the engine's client takes it for "none of these", which nobody said. Skip lets it go. */
+function pickedNone(question: AskedQuestion, draft: PendingUserInputDraftAnswer | undefined): boolean {
+  if (!question.multiSelect || question.required === false) return false;
+  const answer = resolvePendingUserInputAnswer(question, draft);
+  return Array.isArray(answer) && answer.length === 0;
 }
 
 function Asked({ question, draft, shut, change }: { question: AskedQuestion; draft: PendingUserInputDraftAnswer | undefined; shut: boolean; change: (draft: PendingUserInputDraftAnswer) => void }) {

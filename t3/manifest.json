@@ -4294,12 +4294,20 @@
         [
           "      if (clicked.value !== \"delete\") return;\n",
           "      if (clicked.value === \"dp-close\") {\n        (window as { __dpBridge?: { closeChats?: (threadIds: readonly string[]) => void } }).__dpBridge?.closeChats?.(selectedThreads.map((thread) => thread.id));\n        clearSelection();\n        return;\n      }\n      if (clicked.value !== \"delete\") return;\n"
+        ],
+        [
+          "    const group =\n      to === undefined ||\n",
+          "    const group =\n      // dummyPlane: a card's group is changed on the canvas.\n      (window as { __dpBridge?: { hasCard?: (id: string) => boolean } }).__dpBridge?.hasCard?.(thread.id) ||\n      to === undefined ||\n"
+        ],
+        [
+          "      ...settledThreads,\n    ],\n    settledVisibleCount,",
+          "      ...settledThreads,\n      // dummyPlane: and the chats whose card was closed (t3/listed.ts).\n      ...((window as { __dpBridge?: { closedChats?: <T>(threads: readonly T[], hidden: ReadonlySet<string>) => readonly T[] } }).__dpBridge\n        ?.closedChats?.(threads, delegatedUnderParent)\n        .filter((thread) => scopedProjectKeys === null || scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)) ?? []),\n    ],\n    settledVisibleCount,"
         ]
       ]
     },
     "apps/web/src/components/chat/TimelineUserMessageRow.tsx": {
       "upstreamBlob": "271e84671c9a300975af65a7fb211d2d9f26c31d",
-      "why": "who sent a message is read as the app's own feed reads it (src/engine/together/sender.ts, through t3/bridge.ts who()): another agent's message stands at the left with its mark (initial on its tint, as the app draws it), its name and what it is, folded to its first paragraph when long, wrapped, four lines at most, Markdown inside; dummyPlane's own is one quiet line across that opens on its full words, its stop note shown as \"dummyPlane stopped this turn\"; a message only said to be an agent's (imported, no mark) shows dashed, as said; the engine keeps createdBy \"user\" for the app's sends, so creationSource \"mcp\" (never the client's, the gate holds it to \"web\") marks them, and an imported conversation (creationSource \"server\") asks the app what it handed (src/engine/together/handed.ts); a CLI's paste wrapper (<pasted_content>) is not shown; a message read back from a saved session shows the files its text only names as the canvas card does (src/engine/together/attached.ts, read by the app): drawn as upstream draws a message's own, or their names alone where nothing says who wrote the lines",
+      "why": "who sent a message is read as the app's own feed reads it (src/engine/together/sender.ts, through t3/bridge.ts who()): another agent's message stands at the left with its mark (initial on its tint, as the app draws it), its name and what it is, folded to its first paragraph when long, wrapped, four lines at most, Markdown inside; dummyPlane's own is one quiet line across that opens on its full words, its stop note shown as \"dummyPlane stopped this turn\"; a message only said to be an agent's (imported, no mark) shows dashed, as said; the engine keeps createdBy \"user\" for the app's sends, so creationSource \"mcp\" (never the client's, the gate holds it to \"web\") marks them, and an imported conversation (creationSource \"server\") asks the app what it handed (src/engine/together/handed.ts); a CLI's paste wrapper (<pasted_content>) is not shown; a message read back from a saved session shows the files its text only names as the canvas card does (src/engine/together/attached.ts, read by the app): drawn as upstream draws a message's own, or their names alone where nothing says who wrote the lines. A message sent into the work under way says 'Sent now' (the card's Send now), not 'Steer'",
       "edits": [
         [
           "import { memo, use, useState, type ReactNode } from \"react\";",
@@ -4340,6 +4348,10 @@
         [
           "          folded && expanded && \"w-full\",\n        )}\n        data-user-message-bubble=\"\"",
           "          folded && expanded && \"w-full\",\n        )}\n        hidden={dpNamed !== undefined && resolvedContext.text.trim() === \"\"}\n        data-user-message-bubble=\"\""
+        ],
+        [
+          ": gt({ context: \"noun, a message that steers the running turn\" })`Steer`}",
+          ": gt({ context: \"a message handed to the agent while it worked\" })`Sent now`}"
         ]
       ]
     },
@@ -4528,6 +4540,14 @@
         [
           "// The fields thread rows show. Provider status pushes refresh `checkedAt`,",
           "/** dummyPlane: what the agent of a row is on, as the app says it now (t3/bridge.ts). */\nfunction DpDoing({ threadId, className }: { threadId: string; className: string }) {\n  const bridge = (window as { __dpBridge?: { subscribe: (listener: () => void) => () => void; version: () => number; doing: (id: string, version?: number) => string | null } }).__dpBridge;\n  const version = useSyncExternalStore(bridge?.subscribe ?? (() => () => {}), bridge?.version ?? (() => 0));\n  const text = bridge?.doing(threadId, version) ?? null;\n  return text ? (\n    <span data-dp-doing title={text} className={className}>\n      {text}\n    </span>\n  ) : null;\n}\n\n// The fields thread rows show. Provider status pushes refresh `checkedAt`,"
+        ],
+        [
+          "<ActivityShimmerOverlay className=\"truncate\">{thread.title}</ActivityShimmerOverlay>\n              ) : null}\n            </span>\n",
+          "<ActivityShimmerOverlay className=\"truncate\">{thread.title}</ActivityShimmerOverlay>\n              ) : null}\n            </span>\n            {/* dummyPlane: its card was closed (t3/listed.ts); opening it brings the card back. */}\n            {thread.archivedAt === null && (window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge?.searchNote?.(thread.id) ? (\n              <span className=\"shrink-0 text-xs text-muted-foreground\">\n                {(window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge?.searchNote?.(thread.id)}\n              </span>\n            ) : null}\n"
+        ],
+        [
+          "className: \"text-indigo-600 dark:text-indigo-300\"",
+          "className: \"text-warning-foreground\""
         ]
       ]
     },
@@ -4561,11 +4581,15 @@
     },
     "apps/web/src/components/chat/ComposerControlsBar.tsx": {
       "upstreamBlob": "a155da887a84a539f6b941033a884c82ad24a8e7",
-      "why": "the permissions stand in the composer, or in the picker's footer where the composer leaves them out, never in both at once",
+      "why": "the permissions stand in the composer, or in the picker's footer where the composer leaves them out, never in both at once. What an agent may do unasked always stands beside the model, in a new chat too, where the page left it out while it was the default",
       "edits": [
         [
           "        <ComposerPickerFooter\n",
           "        <ComposerPickerFooter\n          showPermissions={!showModeBlock}\n"
+        ],
+        [
+          "matchesDefault: accessMatchesDefault || props.permissionsShownInStrip,",
+          "// dummyPlane: always in sight, the default too.\n    matchesDefault: props.permissionsShownInStrip || (accessMatchesDefault && !(window as { __dpBridge?: unknown }).__dpBridge),"
         ]
       ]
     },
@@ -5283,17 +5307,21 @@
     },
     "apps/web/src/components/files/FilePreviewPanel.tsx": {
       "upstreamBlob": "2316af1462f25fd5f13500cae310ca6a41568cb4",
-      "why": "no 'Open file in preview browser' while dummyPlane's own browser is on: the file's page is on the app's own port, which that browser never opens (the panel draws the file itself)",
+      "why": "no 'Open file in preview browser' while dummyPlane's own browser is on: the file's page is on the app's own port, which that browser never opens (the panel draws the file itself). The file panel says where a file is changed: it is read here, always, and the page's words promised that writing comes back",
       "edits": [
         [
           "    previewAvailable &&\n    isBrowserPreviewFile(previewPath);\n",
           "    previewAvailable &&\n    !(window as { __dpBridge?: { browserNative?: () => boolean } }).__dpBridge?.browserNative?.() &&\n    isBrowserPreviewFile(previewPath);\n"
+        ],
+        [
+          "<T>Read-only connection. Unsaved edits are kept until write access returns.</T>",
+          "<T>Files are read here. Change them in dummyPlane’s Code tab.</T>"
         ]
       ]
     },
     "apps/web/src/components/RightPanelTabs.tsx": {
       "upstreamBlob": "744e97ac72f8688abd8ef722cc3d0537bf0892ff",
-      "why": "'Open a surface' lists what works: no Device (the gate refuses every device call), in the empty panel and in the + menu, so its letter does nothing either; Browser and Terminal say truly why they are off (ChatRightPanel.tsx override)",
+      "why": "'Open a surface' lists what works: no Device (the gate refuses every device call), in the empty panel and in the + menu, so its letter does nothing either; Browser and Terminal say truly why they are off (ChatRightPanel.tsx override). A panel that took the chat's place in a small window starts with 'Back to chat'",
       "edits": [
         [
           "    {\n      label: msg(\"Device\"),\n      description: msg(\"Watch an iOS Simulator or Android Emulator.\"),\n      icon: Smartphone,\n      shortcut: \"M\",\n      available: props.deviceAvailable,\n      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),\n      onClick: props.onAddDevice,\n    },\n",
@@ -5330,12 +5358,20 @@
         [
           "  terminal: msg(\"Available when a project is open.\"),\n",
           "  terminal: msg(\"In dummyPlane's window, for a chat with a card.\"),\n"
+        ],
+        [
+          "        <div ref={attachTabStrip} className=\"flex h-full min-w-0 flex-1 items-center gap-1\">",
+          "        {props.dpBack ? (\n          <Button size=\"sm\" variant=\"ghost\" className=\"shrink-0\" data-dp-back onClick={props.dpBack}>\n            <ChevronLeft className=\"size-4\" />\n            <T>Back to chat</T>\n          </Button>\n        ) : null}\n        <div ref={attachTabStrip} className=\"flex h-full min-w-0 flex-1 items-center gap-1\">"
+        ],
+        [
+          "  maximized?: boolean;",
+          "  maximized?: boolean;\n  /** dummyPlane: closes a panel that took the chat's place (ChatView.tsx). */\n  dpBack?: (() => void) | undefined;"
         ]
       ]
     },
     "apps/web/src/components/ChatView.tsx": {
       "upstreamBlob": "43b91ff6ec8c655dbd9440e3e9714e9b5930aa67",
-      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts)",
+      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts). No 'Run in terminal' on a command in a reply: it opens a terminal of the engine's, which the gate refuses (the terminals here are dummyPlane's own, where the person pastes it). In a small window (the page under 980 wide, as beside dummyPlane's rail and the list) an open right panel takes the chat's place whole, with a button back to the chat, where it lay over half of the chat, its field and Send; a phone keeps the sheet",
       "edits": [
         [
           "  const sideChatsOffered =\n    !embedded &&\n",
@@ -5364,6 +5400,26 @@
         [
           "    if (input.runtimeMode !== serverThread.runtimeMode) {\n      result = mapAtomCommandResult(\n        await setThreadRuntimeMode({\n          environmentId,\n          input: {\n            threadId: input.threadId,\n            runtimeMode: input.runtimeMode,\n            createdAt: input.createdAt,\n          },\n        }),\n        () => undefined,\n      );\n      if (result._tag === \"Failure\") {\n        return result;\n      }\n    }\n\n    if (input.interactionMode !== serverThread.interactionMode) {\n      result = mapAtomCommandResult(\n        await setThreadInteractionMode({\n          environmentId,\n          input: {\n            threadId: input.threadId,\n            interactionMode: input.interactionMode,\n            createdAt: input.createdAt,\n          },\n        }),\n        () => undefined,\n      );\n    }\n    return result;\n",
           "    return result;\n"
+        ],
+        [
+          "{...(activeProject && !runsOutsideHostCheckout\n                    ? { onRunShellCommand:",
+          "{...(activeProject && !runsOutsideHostCheckout && !(window as { __dpBridge?: unknown }).__dpBridge\n                    ? { onRunShellCommand:"
+        ],
+        [
+          "  const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;\n",
+          "  // dummyPlane: too narrow for both, the panel takes the chat's place whole, as when maximized; never half over it.\n  const dpWholePanel =\n    prefersPlanSidebarSheet && !isMobileViewport && !embedded && (window as { __dpBridge?: unknown }).__dpBridge !== undefined;\n  const shouldUsePlanSidebarSheet =\n    prefersPlanSidebarSheet && rightPanelState.maximized !== true && !dpWholePanel;\n"
+        ],
+        [
+          "    !embedded && canMaximizeRightPanel && rightPanelState.maximized === true;",
+          "    !embedded && canMaximizeRightPanel && (rightPanelState.maximized === true || dpWholePanel);"
+        ],
+        [
+          "settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded",
+          "settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !dpWholePanel && !embedded"
+        ],
+        [
+          "          sheet={shouldUsePlanSidebarSheet}\n",
+          "          sheet={shouldUsePlanSidebarSheet}\n          dpBack={dpWholePanel && rightPanelOpen ? toggleRightPanelStable : undefined}\n"
         ]
       ]
     },
@@ -5383,7 +5439,7 @@
     },
     "apps/web/src/hooks/useThreadActions.ts": {
       "upstreamBlob": "8a9fdbb92ed99473a02b950b8323b7b1ac604b26",
-      "why": "a delete is one step: no detach before it (it stopped the run of a chat whose delete was then refused); the engine's own delete cancels the run and ends the session",
+      "why": "a delete is one step: no detach before it (it stopped the run of a chat whose delete was then refused); the engine's own delete cancels the run and ends the session. No 'Turn into project', which the gate refuses; settling a chat that waits for the person says so in plain words, where the engine answered with the chat's long id",
       "edits": [
         [
           "    if (thread.runtime !== null) {\n      await stopThreadSession({\n        environmentId: threadRef.environmentId,\n        input: { threadId: threadRef.threadId },\n      });\n    }\n",
@@ -5392,6 +5448,18 @@
         [
           "  const stopThreadSession = useOrchestrationCommand(threadEnvironment.stopSession);\n",
           ""
+        ],
+        [
+          "export function canTurnThreadIntoProject(threadRef: ScopedThreadRef): boolean {\n",
+          "export function canTurnThreadIntoProject(threadRef: ScopedThreadRef): boolean {\n  // dummyPlane: the gate refuses it, a chat's project is its card's.\n  if ((window as { __dpBridge?: unknown }).__dpBridge) return false;\n"
+        ],
+        [
+          "function topOfPinnedRunOrderKey(): string | undefined {",
+          "/** dummyPlane: the engine refuses it too, in words that name the chat by its id. */\nclass ThreadSettleBlockedError extends Schema.TaggedError<ThreadSettleBlockedError>()(\"ThreadSettleBlockedError\", {\n  environmentId: EnvironmentId,\n  threadId: ThreadId,\n}) {\n  override get message(): string {\n    return m(msg(\"This chat is waiting for you. Answer it before you settle it.\"));\n  }\n}\n\nfunction topOfPinnedRunOrderKey(): string | undefined {"
+        ],
+        [
+          "    const nowIso = new Date().toISOString();\n    const wokeAt = resolved ? threadWokeAt(resolved.thread, { now: nowIso }) : null;\n    const undoPlan = ThreadUndo.planThreadUndo(\"settle\", resolved?.thread);",
+          "    if (resolved && (resolved.thread.hasPendingApprovals || resolved.thread.hasPendingUserInput)) {\n      return AsyncResult.failure(\n        Cause.fail(new ThreadSettleBlockedError({ environmentId: target.environmentId, threadId: target.threadId })),\n      );\n    }\n    const nowIso = new Date().toISOString();\n    const wokeAt = resolved ? threadWokeAt(resolved.thread, { now: nowIso }) : null;\n    const undoPlan = ThreadUndo.planThreadUndo(\"settle\", resolved?.thread);"
         ]
       ]
     },
@@ -5601,21 +5669,41 @@
     },
     "apps/web/src/components/Sidebar.logic.ts": {
       "upstreamBlob": "53b0697d65047101a803ffcdf9b4984e85b30818",
-      "why": "search says Failed as the list and the card do, seen or not (t3/needsYou.ts)",
+      "why": "search says Failed as the list and the card do, seen or not (t3/needsYou.ts) amber, not violet, for a chat that waits for an answer: one colour for every wait, as on the card",
       "edits": [
         [
           "  if (hasUnseenRunFailure(thread)) {\n",
           "  // dummyPlane: seen or not (t3/needsYou.ts).\n  if (hasUnseenRunFailure(thread) || (window as { __dpBridge?: { stillFailed: (row: object) => boolean } }).__dpBridge?.stillFailed(thread)) {\n"
+        ],
+        [
+          "      colorClass: \"text-indigo-600 dark:text-indigo-300/90\",\n      dotClass: \"bg-indigo-500 dark:bg-indigo-300/90\",",
+          "      colorClass: \"text-amber-600 dark:text-amber-300/90\",\n      dotClass: \"bg-amber-500 dark:bg-amber-300/90\","
         ]
       ]
     },
     "apps/web/src/components/chat/ComposerPrimaryActions.tsx": {
       "upstreamBlob": "fe9f81e67c42ea83a275640bbd4e078b800c3fb3",
-      "why": "the Stop mark in the ground's colour in the dark theme, whose red is pale: white was 2.68:1 on it",
+      "why": "the Stop mark in the ground's colour in the dark theme, whose red is pale: white was 2.68:1 on it Stop stays while one types to an agent at work: Send comes beside it and never in its place. Send, Stop and the answers have the app's corners, not round ends",
       "edits": [
         [
           "bg-destructive/90 text-white shadow-xs",
           "bg-destructive/90 text-white dark:text-background shadow-xs"
+        ],
+        [
+          "      {action}\n      {stopPhase === \"pending\" ||",
+          "      {action}\n      {/* dummyPlane: Stop keeps its place at the edge while words are typed, Send stands before it. */}\n      {canInterrupt || stopPhase === \"pending\" ||"
+        ],
+        [
+          "whitespace-nowrap rounded-full bg-message-action",
+          "whitespace-nowrap rounded-lg bg-message-action"
+        ],
+        [
+          "justify-center rounded-full bg-destructive/90",
+          "justify-center rounded-lg bg-destructive/90"
+        ],
+        [
+          "overflow-hidden rounded-full shadow-xs",
+          "overflow-hidden rounded-lg shadow-xs"
         ]
       ]
     },
@@ -5682,6 +5770,60 @@
         [
           "  return projection.thread.deletedAt !== null || projection.thread.archivedAt !== null\n    ? \"missing\"\n",
           "  return projection.thread.deletedAt !== null\n    ? \"missing\"\n"
+        ]
+      ]
+    },
+    "packages/client-runtime/src/state/pendingUserInput.ts": {
+      "upstreamBlob": "b1d0de07f208c7edbe57f5cc0cf9717c5aae6915",
+      "why": "a question where several may be picked is not answered by picking none: Submit took it as 'none of these' and sent the other answers alone, unsaid. Skip lets a question go, and words of one's own say none of them; as on the canvas card (src/chat/QuestionCard.tsx)",
+      "edits": [
+        [
+          "(fallback ?? (question.required ? null : []))",
+          "(fallback ?? (question.required === false ? [] : null))"
+        ]
+      ]
+    },
+    "apps/web/src/state/threadWorkspace.ts": {
+      "upstreamBlob": "809f1580d760df1ed0005ad507982d16f355bc46",
+      "why": "no 'Move to project…' anywhere, in the menus, the search or by a drop on a project: the gate refuses threads.moveWorkspace, as a chat's folder is its card's",
+      "edits": [
+        [
+          "export const canMoveThreadWorkspaceAtom = Atom.family((environmentId: EnvironmentId) =>\n  Atom.make(\n    (get) =>\n",
+          "export const canMoveThreadWorkspaceAtom = Atom.family((environmentId: EnvironmentId) =>\n  Atom.make(\n    (get) =>\n      // dummyPlane: a chat's folder is its card's, and the gate refuses the move.\n      !(window as { __dpBridge?: unknown }).__dpBridge &&\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ChatOverlayHosts.tsx": {
+      "upstreamBlob": "ab0d90e5368e5479fda5ddd069b7166ada52d20e",
+      "why": "where files cannot be put back (a chat that works in the project's own folder), 'Edit from here' has no 'Revert files too' and does not speak of it",
+      "edits": [
+        [
+          "            ) : (\n              <T>\n                Rewind chat to before this message. Your prompt and attachments return to the\n                composer. “Revert files too” also undoes your own edits.",
+          "            ) : fileRestore === null ? (\n              <T>\n                Rewind chat to before this message. Your prompt and attachments return to the\n                composer. The files stay as they are.\n              </T>\n            ) : (\n              <T>\n                Rewind chat to before this message. Your prompt and attachments return to the\n                composer. “Revert files too” also undoes your own edits."
+        ],
+        [
+          "          <Button\n            variant=\"destructive-outline\"\n            disabled={fileRestore === null}\n            onClick={() => confirm(true)}\n          >",
+          "          <Button\n            variant=\"destructive-outline\"\n            className={fileRestore === null ? \"hidden\" : undefined}\n            disabled={fileRestore === null}\n            onClick={() => confirm(true)}\n          >"
+        ]
+      ]
+    },
+    "apps/web/src/components/sidebar/SidebarThreadGroup.tsx": {
+      "upstreamBlob": "2e6b6582fb8c1a201f2dad3e2c6b48ed3d947b35",
+      "why": "a group of chats with cards has no 'Rename group' nor 'Ungroup': it is the canvas's group, changed there, and the gate refuses both here",
+      "edits": [
+        [
+          "          <MenuSeparator />\n          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"rename\")}>\n            <PencilIcon />\n            <T>Rename group</T>\n          </MenuItem>\n          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"dissolve\")}>\n            <UngroupIcon />\n            <T>Ungroup threads</T>\n          </MenuItem>\n",
+          "          {members.some((member) => (window as { __dpBridge?: { hasCard?: (id: string) => boolean } }).__dpBridge?.hasCard?.(member.id)) ? null : (\n            <>\n              <MenuSeparator />\n              <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"rename\")}>\n                <PencilIcon />\n                <T>Rename group</T>\n              </MenuItem>\n              <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"dissolve\")}>\n                <UngroupIcon />\n                <T>Ungroup threads</T>\n              </MenuItem>\n            </>\n          )}\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/TimelinePendingApprovalRow.tsx": {
+      "upstreamBlob": "efe25941349162f897034e4c19ad6229ae108b6c",
+      "why": "what waits for the person is said in amber, as on the card",
+      "edits": [
+        [
+          "className=\"min-w-0 text-sm font-medium text-foreground wrap-anywhere\"",
+          "className=\"min-w-0 text-sm font-medium text-warning-foreground wrap-anywhere\""
         ]
       ]
     }

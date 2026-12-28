@@ -51,7 +51,9 @@ export function holdRoom(win: Window & typeof globalThis, around: HTMLElement): 
       const at = controls.getBoundingClientRect();
       return (sheet ? widthIn(around) : right - at.left) + GAP;
     };
-    const wanted = fitOf(takes, row.clientWidth, sheet ? 0 : panel ? GAP + widthIn(panel.querySelector("[data-right-panel-tab-list] .w-max")) : TITLE_ROOM);
+    // "Back to chat" stands before the tabs where the panel took the chat's place (ChatView.tsx patch).
+    const back = panel?.querySelector("[data-dp-back]")?.getBoundingClientRect().width ?? 0;
+    const wanted = fitOf(takes, row.clientWidth - (back && back + GAP), sheet ? 0 : panel ? GAP + widthIn(panel.querySelector("[data-right-panel-tab-list] .w-max")) : TITLE_ROOM);
     // Under the panel's tabs only: the chat's name has no line below it to give, nor the line itself another.
     const step = panel && !sheet ? wanted : Math.min(wanted, MARKS);
     const room = Math.ceil(takes(step));

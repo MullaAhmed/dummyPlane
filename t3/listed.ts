@@ -34,6 +34,13 @@ class OffCanvas extends Set<string> {
   override has(key: string): boolean {
     return super.has(key) || !isListed(this.listed, threadOfKey(key));
   }
+  onCanvas(threadId: string): boolean {
+    return isListed(this.listed, threadId);
+  }
+  /** The threads the page itself hides. */
+  tasks(): ReadonlySet<string> {
+    return new Set([...this].map(threadOfKey));
+  }
   // The page asks `size > 0` before it asks `has`.
   override get size(): number {
     return Math.max(1, super.size);
@@ -43,6 +50,28 @@ class OffCanvas extends Set<string> {
 /** The set the page's lists hide, for `delegated` (the page's own) and what the app said is on the canvas; the page's own while it said nothing. */
 export function offCanvas(delegated: ReadonlySet<string>, listed: Listed | null): ReadonlySet<string> {
   return listed ? new OffCanvas(delegated, listed) : delegated;
+}
+
+/** What the page knows of a thread that `closedChats` asks. */
+interface AnyThread {
+  id: string;
+  archivedAt?: unknown;
+  lineage?: { relationshipToParent?: string | null };
+}
+
+/**
+ * The chats whose card the canvas closed, for the page's search: its list leaves them out, and with it its search did, so
+ * that a closed chat could only be found from the canvas. `hidden` is what `offCanvas` gave: a task the page itself shows
+ * under its parent stays there. Neither the engine's own sub-agents, nor an archived chat, nor a terminal's session that
+ * was read in (`import:`, which has no chat to go back to).
+ */
+export function closedChats<T extends AnyThread>(threads: readonly T[], hidden: ReadonlySet<string>): readonly T[] {
+  if (!(hidden instanceof OffCanvas)) return [];
+  const tasks = hidden.tasks();
+  return threads.filter(
+    ({ id, archivedAt, lineage }) =>
+      !archivedAt && lineage?.relationshipToParent !== "subagent" && !id.startsWith("import:") && !hidden.onCanvas(id) && !tasks.has(id),
+  );
 }
 
 export const sameListed = (a: Listed | null, b: Listed) =>

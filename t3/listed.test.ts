@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
+import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 
 const key = (threadId: string) => `env\u0000${threadId}`;
 const listed: Listed = { threads: new Set(["boss", "quill"]), sessions: new Set(["s-1"]), parents: new Map([["quill", "boss"]]) };
@@ -31,6 +31,21 @@ describe("the client's lists show the canvas's agents alone", () => {
     expect(sameListed(listed, { threads: new Set(["boss"]), sessions: new Set(["s-1"]), parents })).toBe(false);
     expect(sameListed(listed, { threads: new Set(["quill", "boss"]), sessions: new Set(["s-1"]), parents: new Map() })).toBe(false);
     expect(sameListed(null, listed)).toBe(false);
+  });
+
+  it("finds a chat whose card was closed, and nothing else the lists leave out", () => {
+    const hidden = offCanvas(new Set([key("task")]), listed);
+    const threads = [
+      { id: "boss" },
+      { id: "closed" },
+      { id: "task" },
+      { id: "put-away", archivedAt: "2026-12-01" },
+      { id: "engines-own", lineage: { relationshipToParent: "subagent" } },
+      { id: "import:claudeAgent:s-2" },
+    ];
+    expect(closedChats(threads, hidden).map(({ id }) => id)).toEqual(["closed"]);
+    // The page alone, or before the app said what is on the canvas: its search as it was.
+    expect(closedChats(threads, new Set())).toEqual([]);
   });
 
   it("counts as 'N more' only the threads with a card the list has not loaded", () => {

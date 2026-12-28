@@ -3,6 +3,9 @@ import { useStore } from "zustand";
 import { nextWaiting, useWaitingAgents } from "@/agents/waitingAgents";
 import { useMessages } from "@/i18n";
 import { cutWhole } from "@/lib/cut";
+import { useActivities } from "@/store/agentActivity";
+import { useNodes } from "@/store/nodes";
+import { useWorkspaces } from "@/store/workspaces";
 import { shellMessages } from "@/shell/messages";
 import { answerAgent, showOnCanvas } from "../chatViewStore";
 import { chatMessages } from "../messages";
@@ -10,6 +13,7 @@ import { boardsAround, notesAround, stepsAround, useAround } from "../side/aroun
 import { useEditName } from "../side/editName";
 import { chatSideMessages } from "../side/messages";
 import type { Side } from "../side/sideStore";
+import { blockedAgents } from "./needs";
 import { clientTiedStore, onAroundPress, tellClient } from "./bridge";
 
 /** What an agent asks, on its button's hint: it wrote the text, of any length. */
@@ -29,7 +33,12 @@ export function AroundInPage({ nodeId, threadId, side }: { nodeId: string | null
   const notes = useAround(notesAround, nodeId);
   const boards = useAround(boardsAround, nodeId);
   const edit = useEditName(nodeId);
-  const waiting = useWaitingAgents();
+  const asking = useWaitingAgents();
+  const workspaces = useWorkspaces((s) => s.workspaces);
+  const activities = useActivities();
+  const nodes = useNodes((s) => s.nodes);
+  // One that reported blocked needs the person too, as the canvas counts it.
+  const waiting = [...asking, ...blockedAgents(workspaces.map((w) => w.id), nodes, activities)];
   const tied = useStore(clientTiedStore, (s) => s.tied);
   const others = waiting.filter((agent) => agent.id !== nodeId).length;
   const next = others > 0 ? nextWaiting(waiting, nodeId) : undefined;

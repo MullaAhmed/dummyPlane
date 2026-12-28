@@ -143,6 +143,17 @@ describe("a question the agent asks", () => {
     expect(actions.answerQuestion).toHaveBeenCalledWith("q1", { where: ["page", "home"] });
   });
 
+  it("is not answered by picking none where several may be picked", async () => {
+    const two = { ...question(), questions: [...question().questions, { ...question().questions[0], id: "ways", multiSelect: true }] };
+    const actions = await body({ questions: [two] });
+    await click(all<HTMLInputElement>('input[type="radio"]')[0]);
+    await click(button("Next"));
+    expect(button("Answer").disabled).toBe(true);
+    await click(all<HTMLInputElement>('input[type="checkbox"]')[0]);
+    await click(button("Answer"));
+    expect(actions.answerQuestion).toHaveBeenCalledExactlyOnceWith("q1", { where: "page", ways: ["page"] });
+  });
+
   it("asks several one at a time, each whole, with the way back, and answers them together", async () => {
     const two = { ...question(), questions: [...question().questions, { ...question().questions[0], id: "when", header: "When", question: "And when?" }] };
     const actions = await body({ questions: [two] });
