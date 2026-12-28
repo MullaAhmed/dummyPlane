@@ -4241,7 +4241,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts)",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts). Dragging a chat with a card orders the list and never changes its group, which the gate refuses",
       "edits": [
         [
           "{ grouped: !!thread.group }",
@@ -4282,6 +4282,10 @@
         [
           "      if (clicked.value !== \"delete\") return;\n",
           "      if (clicked.value === \"dp-close\") {\n        (window as { __dpBridge?: { closeChats?: (threadIds: readonly string[]) => void } }).__dpBridge?.closeChats?.(selectedThreads.map((thread) => thread.id));\n        clearSelection();\n        return;\n      }\n      if (clicked.value !== \"delete\") return;\n"
+        ],
+        [
+          "    const group =\n      to === undefined ||\n",
+          "    const group =\n      // dummyPlane: a card's group is changed on the canvas.\n      (window as { __dpBridge?: { hasCard?: (id: string) => boolean } }).__dpBridge?.hasCard?.(thread.id) ||\n      to === undefined ||\n"
         ]
       ]
     },
@@ -5211,11 +5215,15 @@
     },
     "apps/web/src/components/files/FilePreviewPanel.tsx": {
       "upstreamBlob": "2316af1462f25fd5f13500cae310ca6a41568cb4",
-      "why": "no 'Open file in preview browser' while dummyPlane's own browser is on: the file's page is on the app's own port, which that browser never opens (the panel draws the file itself)",
+      "why": "no 'Open file in preview browser' while dummyPlane's own browser is on: the file's page is on the app's own port, which that browser never opens (the panel draws the file itself). The file panel says where a file is changed: it is read here, always, and the page's words promised that writing comes back",
       "edits": [
         [
           "    previewAvailable &&\n    isBrowserPreviewFile(previewPath);\n",
           "    previewAvailable &&\n    !(window as { __dpBridge?: { browserNative?: () => boolean } }).__dpBridge?.browserNative?.() &&\n    isBrowserPreviewFile(previewPath);\n"
+        ],
+        [
+          "<T>Read-only connection. Unsaved edits are kept until write access returns.</T>",
+          "<T>Files are read here. Change them in dummyPlane’s Code tab.</T>"
         ]
       ]
     },
@@ -5263,7 +5271,7 @@
     },
     "apps/web/src/components/ChatView.tsx": {
       "upstreamBlob": "43b91ff6ec8c655dbd9440e3e9714e9b5930aa67",
-      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts)",
+      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts). No 'Run in terminal' on a command in a reply: it opens a terminal of the engine's, which the gate refuses (the terminals here are dummyPlane's own, where the person pastes it)",
       "edits": [
         [
           "  const sideChatsOffered =\n    !embedded &&\n",
@@ -5292,6 +5300,10 @@
         [
           "    if (input.runtimeMode !== serverThread.runtimeMode) {\n      result = mapAtomCommandResult(\n        await setThreadRuntimeMode({\n          environmentId,\n          input: {\n            threadId: input.threadId,\n            runtimeMode: input.runtimeMode,\n            createdAt: input.createdAt,\n          },\n        }),\n        () => undefined,\n      );\n      if (result._tag === \"Failure\") {\n        return result;\n      }\n    }\n\n    if (input.interactionMode !== serverThread.interactionMode) {\n      result = mapAtomCommandResult(\n        await setThreadInteractionMode({\n          environmentId,\n          input: {\n            threadId: input.threadId,\n            interactionMode: input.interactionMode,\n            createdAt: input.createdAt,\n          },\n        }),\n        () => undefined,\n      );\n    }\n    return result;\n",
           "    return result;\n"
+        ],
+        [
+          "{...(activeProject && !runsOutsideHostCheckout\n                    ? { onRunShellCommand:",
+          "{...(activeProject && !runsOutsideHostCheckout && !(window as { __dpBridge?: unknown }).__dpBridge\n                    ? { onRunShellCommand:"
         ]
       ]
     },
@@ -5311,7 +5323,7 @@
     },
     "apps/web/src/hooks/useThreadActions.ts": {
       "upstreamBlob": "8a9fdbb92ed99473a02b950b8323b7b1ac604b26",
-      "why": "a delete is one step: no detach before it (it stopped the run of a chat whose delete was then refused); the engine's own delete cancels the run and ends the session",
+      "why": "a delete is one step: no detach before it (it stopped the run of a chat whose delete was then refused); the engine's own delete cancels the run and ends the session. No 'Turn into project', which the gate refuses; settling a chat that waits for the person says so in plain words, where the engine answered with the chat's long id",
       "edits": [
         [
           "    if (thread.runtime !== null) {\n      await stopThreadSession({\n        environmentId: threadRef.environmentId,\n        input: { threadId: threadRef.threadId },\n      });\n    }\n",
@@ -5320,6 +5332,18 @@
         [
           "  const stopThreadSession = useOrchestrationCommand(threadEnvironment.stopSession);\n",
           ""
+        ],
+        [
+          "export function canTurnThreadIntoProject(threadRef: ScopedThreadRef): boolean {\n",
+          "export function canTurnThreadIntoProject(threadRef: ScopedThreadRef): boolean {\n  // dummyPlane: the gate refuses it, a chat's project is its card's.\n  if ((window as { __dpBridge?: unknown }).__dpBridge) return false;\n"
+        ],
+        [
+          "function topOfPinnedRunOrderKey(): string | undefined {",
+          "/** dummyPlane: the engine refuses it too, in words that name the chat by its id. */\nclass ThreadSettleBlockedError extends Schema.TaggedError<ThreadSettleBlockedError>()(\"ThreadSettleBlockedError\", {\n  environmentId: EnvironmentId,\n  threadId: ThreadId,\n}) {\n  override get message(): string {\n    return m(msg(\"This chat is waiting for you. Answer it before you settle it.\"));\n  }\n}\n\nfunction topOfPinnedRunOrderKey(): string | undefined {"
+        ],
+        [
+          "    const nowIso = new Date().toISOString();\n    const wokeAt = resolved ? threadWokeAt(resolved.thread, { now: nowIso }) : null;\n    const undoPlan = ThreadUndo.planThreadUndo(\"settle\", resolved?.thread);",
+          "    if (resolved && (resolved.thread.hasPendingApprovals || resolved.thread.hasPendingUserInput)) {\n      return AsyncResult.failure(\n        Cause.fail(new ThreadSettleBlockedError({ environmentId: target.environmentId, threadId: target.threadId })),\n      );\n    }\n    const nowIso = new Date().toISOString();\n    const wokeAt = resolved ? threadWokeAt(resolved.thread, { now: nowIso }) : null;\n    const undoPlan = ThreadUndo.planThreadUndo(\"settle\", resolved?.thread);"
         ]
       ]
     },
@@ -5490,6 +5514,40 @@
         [
           "(fallback ?? (question.required ? null : []))",
           "(fallback ?? (question.required === false ? [] : null))"
+        ]
+      ]
+    },
+    "apps/web/src/state/threadWorkspace.ts": {
+      "upstreamBlob": "809f1580d760df1ed0005ad507982d16f355bc46",
+      "why": "no 'Move to project…' anywhere, in the menus, the search or by a drop on a project: the gate refuses threads.moveWorkspace, as a chat's folder is its card's",
+      "edits": [
+        [
+          "export const canMoveThreadWorkspaceAtom = Atom.family((environmentId: EnvironmentId) =>\n  Atom.make(\n    (get) =>\n",
+          "export const canMoveThreadWorkspaceAtom = Atom.family((environmentId: EnvironmentId) =>\n  Atom.make(\n    (get) =>\n      // dummyPlane: a chat's folder is its card's, and the gate refuses the move.\n      !(window as { __dpBridge?: unknown }).__dpBridge &&\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ChatOverlayHosts.tsx": {
+      "upstreamBlob": "ab0d90e5368e5479fda5ddd069b7166ada52d20e",
+      "why": "where files cannot be put back (a chat that works in the project's own folder), 'Edit from here' has no 'Revert files too' and does not speak of it",
+      "edits": [
+        [
+          "            ) : (\n              <T>\n                Rewind chat to before this message. Your prompt and attachments return to the\n                composer. “Revert files too” also undoes your own edits.",
+          "            ) : fileRestore === null ? (\n              <T>\n                Rewind chat to before this message. Your prompt and attachments return to the\n                composer. The files stay as they are.\n              </T>\n            ) : (\n              <T>\n                Rewind chat to before this message. Your prompt and attachments return to the\n                composer. “Revert files too” also undoes your own edits."
+        ],
+        [
+          "          <Button\n            variant=\"destructive-outline\"\n            disabled={fileRestore === null}\n            onClick={() => confirm(true)}\n          >",
+          "          <Button\n            variant=\"destructive-outline\"\n            className={fileRestore === null ? \"hidden\" : undefined}\n            disabled={fileRestore === null}\n            onClick={() => confirm(true)}\n          >"
+        ]
+      ]
+    },
+    "apps/web/src/components/sidebar/SidebarThreadGroup.tsx": {
+      "upstreamBlob": "2e6b6582fb8c1a201f2dad3e2c6b48ed3d947b35",
+      "why": "a group of chats with cards has no 'Rename group' nor 'Ungroup': it is the canvas's group, changed there, and the gate refuses both here",
+      "edits": [
+        [
+          "          <MenuSeparator />\n          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"rename\")}>\n            <PencilIcon />\n            <T>Rename group</T>\n          </MenuItem>\n          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"dissolve\")}>\n            <UngroupIcon />\n            <T>Ungroup threads</T>\n          </MenuItem>\n",
+          "          {members.some((member) => (window as { __dpBridge?: { hasCard?: (id: string) => boolean } }).__dpBridge?.hasCard?.(member.id)) ? null : (\n            <>\n              <MenuSeparator />\n              <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"rename\")}>\n                <PencilIcon />\n                <T>Rename group</T>\n              </MenuItem>\n              <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"dissolve\")}>\n                <UngroupIcon />\n                <T>Ungroup threads</T>\n              </MenuItem>\n            </>\n          )}\n"
         ]
       ]
     }
