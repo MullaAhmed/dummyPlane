@@ -10,6 +10,7 @@ import { groupHolding } from "@/agents/groupHolding";
 import { canvasStore } from "@/canvas/canvasStore";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { radialMessages } from "./messages";
 import { fleetTypesPending, lookForFleetTypes } from "@/fleetTypes/choice";
 import { agentPetals, arrangePetals, fleetPetals, groupAgentPetals, linkFleetPetals, lookForAgents, waitingForAgents } from "./petals";
@@ -82,6 +83,7 @@ function agentNameOf(id: string): string {
   const name = id.startsWith(LAUNCH_PREFIX) ? AGENTS[id.slice(LAUNCH_PREFIX.length) as keyof typeof AGENTS].label : AGENTS.custom.label;
   return name.split(" ")[0];
 }
+const isChat = (ctx: CommandContext) => (ctx.terminalId ? terminalOf(nodesStore.getState().nodes[ctx.terminalId])?.engine !== undefined : false);
 const resumes = (ctx: CommandContext) => COMMANDS.find((c) => c.id === "terminal.resume")?.available(ctx) ?? false;
 /**
  * Two terminals or more are selected: "Group" takes the place of "Paste" in the selection ring;
@@ -183,7 +185,8 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     { command: "terminal.review", short: "review", icon: ICONS.review },
     { command: "terminal.paste", short: "paste", icon: ICONS.paste },
     { command: "terminal.rename", short: "rename", icon: ICONS.rename },
-    { command: "terminal.relaunch", short: "restart", icon: ICONS.restart },
+    // A chat's restart is a command of its own (its process is the engine's), as in its ⋯ menu. A saved ring knows the place by the terminal's.
+    { key: "terminal.relaunch", command: (ctx) => (isChat(ctx) ? "chat.restart" : "terminal.relaunch"), short: "restart", icon: ICONS.restart },
     { command: "terminal.close", short: "close", icon: ICONS.close, danger: true },
     // Duplicate is in More, "⋯", the palette and Ctrl+D: its place is the quick note's (src/nodes/note).
     { command: "terminal.note", short: "note", icon: ICONS.note },
