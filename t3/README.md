@@ -110,6 +110,8 @@ repository:
   browser, `root`: a project or an editor only at a folder of dummyPlane's own, `src/engine/clientRoots.ts`)
   and its answer is checked again (`gate::check_answered`: its fields, never full access, always a `dp-*` kit, no
   engine-made worktree).
+- dummyPlane's shortcuts win in the app's window (`keys.ts`, `keybindings.ts` patch): the page names one of a fixed list
+  (`src/commands/pageShortcuts.ts`), the app presses it, and no action of the page's shows those keys. Not in a paired browser.
 - Upstream's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle (`PanelLayoutControls.tsx` and `useChatTerminalActions.ts` patches, `dock.ts`) opens dummyPlane's own terminal
   dock under the page.
 - The right panel's "Open a surface" menu lists what works (`ChatRightPanel.tsx` override, `RightPanelTabs.tsx` and `ChatView.tsx`

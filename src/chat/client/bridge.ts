@@ -20,6 +20,7 @@ import { setSplit, splitStore } from "@/lib/split";
 import { errorWords } from "../plainError";
 import { onFile, takeFile } from "./files";
 import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
+import { pressFromPage } from "./pageKeys";
 import { keepSetting } from "./pageSettings";
 import { currentPalette, currentTheme, themeStore } from "@/app/theme";
 import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
@@ -70,7 +71,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -437,6 +438,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.who !== undefined) tellClient(handedMessage(message.who));
     if (message.draft !== undefined) drafts.took(message.draft);
     if (message.newDrafts !== undefined) drafts.newDrafts(message.newDrafts);
+    if (message.shortcut !== undefined) pressFromPage(message.shortcut, iframe);
     if (message.outputs !== undefined) outputs.asked(message.outputs);
     if (message.output !== undefined) outputs.pressed(message.output);
     const place = PLACES.find((one) => one === message.settings);
