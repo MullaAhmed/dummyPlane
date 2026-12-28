@@ -1,12 +1,12 @@
 import { useFullAutoLines, withFullAutoLines } from "@/agents/fullAutoLines";
-import { useDeferredValue, useMemo, useRef } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { notePastedBlock } from "@/agents/typedWords";
 import { approvalText } from "@/engine/approvalText";
 import { chatModeOf, stricter, threadModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
-import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, showStep, steerWithQueued } from "@/engine/chatCommands";
+import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, settleEffort, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { clearErrors, discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat, wholeChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
@@ -90,6 +90,10 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const threadMode = useStore(shellStore, () => threadModeOf(nodeId) ?? payload.engine?.mode ?? chatModeOf(nodeId));
   const modes = modesShown(threadMode, payload.engine?.next);
   const refusal = useRefusal(nodeId);
+  const unsettled = payload.engine !== undefined && !payload.engine.effort;
+  useEffect(() => {
+    if (unsettled) void settleEffort(nodeId);
+  }, [nodeId, unsettled]);
   // After the letter itself is drawn: in a long chat, every message of the person's is drawn again for the first one.
   const writes = useDeferredValue(draft.trim() !== "" || files.length > 0);
   const facts = useMemo(() => {

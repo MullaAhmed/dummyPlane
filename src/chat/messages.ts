@@ -203,9 +203,6 @@ export const chatMessages = defineMessages({
     modelHint: "For its next turns",
     effort: "Effort",
     effortHint: "How hard it thinks, for its next turns",
-    /** No level of its own: its button then says "Effort" alone. */
-    effortOwn: "Default",
-    effortOwnHint: "Your settings, else the model's own",
     reconnecting: "Reconnecting… what you write is kept",
     /** The engine did not start: the reason stands above, with its Try again. */
     kept: "What you write is kept",

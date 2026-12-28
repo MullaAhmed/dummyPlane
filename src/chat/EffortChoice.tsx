@@ -1,57 +1,54 @@
 import { memo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { effortLevelsShown } from "@/agents/modelEfforts";
+import { DEFAULT_EFFORT, effortLevelsShown } from "@/agents/modelEfforts";
+import { EffortSlider } from "@/canvas/EffortSlider";
 import { canvasMessages } from "@/canvas/messages";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import type { EffortLevel } from "@/mission/router";
 import { chatMessages } from "./messages";
 
-/** The menu's first line: no level of the chat's own. */
-const OWN = "own";
-
 /**
- * How hard the chat's next turns think, beside its model: the levels of the Edit panel's slider, which sets the same
- * thing. With none chosen the button says "Effort", never "Auto", which is a permission's name (`./ModeChoice`).
+ * How hard the chat's next turns think, beside its model: the button says the level, always one, and opens the Edit
+ * panel's slider, which sets the same thing. A chat with none yet is given one as it is shown (`settleEffort`); until
+ * then the engine's default stands here.
  */
-export const EffortChoice = memo(function EffortChoice({ model, effort, setEffort }: { model: string; effort?: EffortLevel; setEffort: (effort: EffortLevel | undefined) => void }) {
+export const EffortChoice = memo(function EffortChoice({ model, effort = DEFAULT_EFFORT, setEffort }: { model: string; effort?: EffortLevel; setEffort: (effort: EffortLevel) => void }) {
   const t = useMessages(chatMessages).field;
   const names = useMessages(canvasMessages).selection.efforts;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  // On the canvas no key of a chat climbs past it, the menu's own opening keys included: they are heard here.
+  // On the canvas no key of a chat climbs past it, its opening keys included: they are heard here.
   useNativeKeyDown(trigger, (event) => {
     if (event.key !== "Enter" && event.key !== " " && event.key !== "ArrowDown") return;
     event.preventDefault();
     setOpen(true);
   });
-  const levels = effortLevelsShown(null, model, false);
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <Button ref={trigger} type="button" size="xs" variant="ghost" data-chat-effort={effort ?? OWN} aria-label={`${t.effort}: ${effort ? names[effort] : t.effortOwn}`} className="min-w-0 shrink text-dp-text-2">
-          <span className="truncate">{effort ? names[effort] : t.effort}</span>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button ref={trigger} type="button" size="xs" variant="ghost" data-chat-effort={effort} aria-label={`${t.effort}: ${names[effort]}`} className="min-w-0 shrink text-dp-text-2">
+          <span className="truncate">{names[effort]}</span>
           <ChevronDown aria-hidden />
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="min-w-52">
-        <DropdownMenuLabel>{t.effortHint}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={effort ?? OWN} onValueChange={(picked) => setEffort(levels.find((level) => level === picked))}>
-          <DropdownMenuRadioItem value={OWN} className="items-start">
-            <span className="flex min-w-0 flex-col gap-0.5">
-              {t.effortOwn}
-              <span className="text-xs leading-4 text-dp-text-2">{t.effortOwnHint}</span>
-            </span>
-          </DropdownMenuRadioItem>
-          {levels.map((level) => (
-            <DropdownMenuRadioItem key={level} value={level}>
-              {names[level]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        side="top"
+        sideOffset={6}
+        aria-label={t.effort}
+        className="flex w-72 flex-col gap-1.5"
+        // The thumb first: the arrows move it at once.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[role=slider]")?.focus();
+        }}
+      >
+        <p className="text-xs leading-4 text-dp-text-2">{t.effortHint}</p>
+        <EffortSlider settled levels={effortLevelsShown(null, model, false)} value={effort} onChange={(level) => level && setEffort(level)} />
+      </PopoverContent>
+    </Popover>
   );
 });

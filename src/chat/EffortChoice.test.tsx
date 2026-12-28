@@ -13,7 +13,7 @@ let root: Root;
 let host: HTMLDivElement;
 let actions: ReturnType<typeof actionsOf>;
 const trigger = () => host.querySelector<HTMLElement>("[data-chat-effort]")!;
-const rows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+const thumb = () => document.querySelector<HTMLElement>("[role=slider]")!;
 const draw = (extra: Partial<ChatShown> = {}, modeInFoot = false) => act(async () => root.render(<ChatBody shown={shownOf(extra)} actions={actions} modeInFoot={modeInFoot} />));
 const open = () => act(async () => void trigger().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
 
@@ -34,20 +34,24 @@ it("stands beside the model and names the level chosen", async () => {
   expect(trigger().previousElementSibling?.getAttribute("aria-label")).toMatch(/^Model: /);
 });
 
-it("says Effort with none chosen, never Auto, a permission's name", async () => {
+it("says a level with none chosen yet, the engine's own, never the bare word", async () => {
   await draw();
-  expect(trigger().textContent).toBe("Effort");
-  await open();
-  expect(rows().map((row) => row.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false", "false"]);
+  expect(trigger().textContent).toBe("High");
 });
 
-it("sets the level picked, and the first line gives it back to the settings", async () => {
+it("opens a slider of the five levels, on the one in force, with no stop that names none", async () => {
   await draw({ effort: "high" });
   await open();
-  await act(async () => rows()[5].click());
+  expect(["aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"].map((name) => thumb().getAttribute(name))).toEqual(["1", "5", "3", "High"]);
+  expect(document.activeElement).toBe(thumb());
+});
+
+it("sets the level the slider is moved to", async () => {
+  await draw({ effort: "high" });
   await open();
-  await act(async () => rows()[0].click());
-  expect(actions.setEffort.mock.calls).toEqual([["max"], [undefined]]);
+  await act(async () => void thumb().dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })));
+  await act(async () => void thumb().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })));
+  expect(actions.setEffort.mock.calls).toEqual([["max"], ["medium"]]);
 });
 
 it("leaves the permissions out of the field where the card's foot has them", async () => {

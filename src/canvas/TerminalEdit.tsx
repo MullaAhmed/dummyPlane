@@ -7,7 +7,6 @@ import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -26,7 +25,7 @@ import type { ModelChoice } from "@/ipc/agentModels";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
 import { MODEL_CHOICES, modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
-import { effortLevelsShown, levelsOf, ownAgentsOff } from "@/agents/modelEfforts";
+import { DEFAULT_EFFORT, effortLevelsShown, levelsOf, ownAgentsOff, settingsEffort } from "@/agents/modelEfforts";
 import { useSubagentSettings } from "@/app/subagentSettings";
 import { permissionHelpFor } from "./permissionHelp";
 import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes/terminal/folder";
@@ -64,6 +63,7 @@ import { useFolderMove, useLaunchRestartPending, useStartedLaunch, type FolderMo
 import { useAgentModels, type ModelsRead } from "./useAgentModels";
 import { chatMessages } from "@/chat/messages";
 import { modesShown } from "@/chat/useChatShown";
+import { EffortSlider } from "./EffortSlider";
 import { setChatEffort, setChatModel } from "@/engine/chatCommands";
 import { chatModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
@@ -491,8 +491,8 @@ function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayloa
           onChange={(model) => void setChatModel(nodeId, model).then(failed(t.chatModelFailed))}
         />
       </Row>
-      <Row label={t.effort} note={!effort && <span data-effort-own="unknown">{t.effortAutoHint}</span>}>
-        <EffortSlider key={nodeId} levels={levels} value={effort} onChange={(level) => void setChatEffort(nodeId, level).then(failed(t.chatModelFailed))} />
+      <Row label={t.effort}>
+        <EffortSlider key={nodeId} settled levels={levels} value={effort} own={DEFAULT_EFFORT} onChange={(level) => void setChatEffort(nodeId, level).then(failed(t.chatModelFailed))} />
       </Row>
       <Row label={t.permission} htmlFor={ids.mode} note={nextMode ? m.then(m.names[mode], m.names[nextMode]) : m.does[mode].join(". ")}>
         <Choice
@@ -792,32 +792,6 @@ const effortName = (efforts: Record<EffortLevel, string>, level: string) => {
   return known ? efforts[known] : level;
 };
 
-/** A Claude model id's version, to tell the newer of two of one family: `claude-fable-5-2` is 5 then 2. */
-const versionOf = (model: string): [number, number] => {
-  const id = /-(\d+)-(\d+)$/.exec(model);
-  return id ? [Number(id[1]), Number(id[2])] : [0, 0];
-};
-
-/** A model as Claude's settings name it, as the id its own settings are kept under: an id as it is, an alias ("opus", "opus[1m]") as its family's newest model. */
-function settingsModelId(name: string): string {
-  const bare = name.replace(/\[[^\]]*\]$/, "");
-  if (bare.startsWith("claude-")) return bare;
-  const family = MODEL_CHOICES.map((choice) => choice.model).filter((model) => model.startsWith(`claude-${bare.toLowerCase()}-`));
-  const newest = family.reduce<string | undefined>((best, model) => {
-    if (!best) return model;
-    const [a, b] = [versionOf(best), versionOf(model)];
-    return b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]) ? model : best;
-  }, undefined);
-  return newest ?? bare;
-}
-
-/** The level Claude's settings give a session on `model` (none named: the model they give): that model's own, else the one for every model. */
-function settingsEffort(defaults: ClaudeLaunchDefaults | undefined, model: string | undefined): EffortLevel | undefined {
-  const name = model ?? defaults?.model;
-  const own = name ? (defaults?.modelEfforts?.[name] ?? defaults?.modelEfforts?.[settingsModelId(name)]) : undefined;
-  return readEffort(own ?? defaults?.effort);
-}
-
 /** The level in force where the terminal names none, and where it comes from: its preset, what its session reports, or its CLI's settings. */
 interface OwnEffort {
   level: EffortLevel;
@@ -834,75 +808,6 @@ function ownEffortOf(session: TerminalPayload, preset: AgentPreset | undefined, 
   if (reported && !pending) return { level: reported, from: "running" };
   const settings = session.agent === "claude" ? settingsEffort(defaults, session.model ?? preset?.model ?? undefined) : undefined;
   return settings ? { level: settings, from: "settings" } : undefined;
-}
-
-/**
- * The effort slider's track, drawn here rather than in the shared slider: a 2 px line in the field's hairline, the part
- * up to the thumb in the second ink, and each stop a short tick across the line, where the shared slider cuts its 4 px
- * track into blocks that read as broken.
- */
-const EFFORT_TRACK = cn(
-  "[&_[data-slot=slider-track]]:h-0.5 [&_[data-slot=slider-track]]:overflow-visible [&_[data-slot=slider-track]]:bg-dp-line-strong",
-  "[&_[data-slot=slider-range]]:bg-dp-text-2",
-  "[&_[data-slot=slider-notch]]:-top-0.5 [&_[data-slot=slider-notch]]:h-1.5 [&_[data-slot=slider-notch]]:w-px [&_[data-slot=slider-notch]]:bg-dp-text-3",
-);
-
-/**
- * The effort, on a slider of `levels`, lightest first, after a first stop that names none (Auto: no flag, the level
- * is the CLI's). The thumb rests on the level chosen here, filled; with none chosen, on the level in force (`own`),
- * hollow, and on Auto only when that level cannot be told. Dropped on Auto, a chosen level is handed back: the thumb
- * goes to the level in force. It follows a drag at once; the level is stored when the drag or the key ends, once.
- */
-function EffortSlider({ levels, value, own, fromPreset = false, onChange }: { levels: readonly EffortLevel[]; value: EffortLevel | undefined; own?: EffortLevel; fromPreset?: boolean; onChange: (effort: EffortLevel | undefined) => void }) {
-  const t = useMessages(canvasMessages).selection;
-  const stopOf = (level: EffortLevel | undefined) => (level ? levels.indexOf(level) + 1 : 0);
-  const rest = stopOf(value) || stopOf(own);
-  // Where a drag has the thumb, until it ends. Radix says nothing at the end of a drag that comes back to the stop it
-  // left, so the pointer's release ends it too, and so does any change of where the thumb rests (an undo, another
-  // model, a new report): the thumb never stays where a drag left it.
-  const [moving, setMoving] = useState<number | null>(null);
-  const [seen, setSeen] = useState(rest);
-  if (seen !== rest) {
-    setSeen(rest);
-    setMoving(null);
-  }
-  const endDrag = () => queueMicrotask(() => setMoving(null));
-  const shown = moving ?? rest;
-  const levelAt = (stop: number): EffortLevel | undefined => (stop > 0 ? levels[stop - 1] : undefined);
-  const nameAt = (stop: number) => {
-    const level = levelAt(stop);
-    // The first stop gives no level of its own: the preset's, when it names one.
-    return level ? t.efforts[level] : fromPreset ? t.effortPreset : t.effortAuto;
-  };
-  return (
-    <div className="flex h-7 min-w-0 items-center gap-3">
-      <Slider
-        min={0}
-        max={levels.length}
-        step={1}
-        notched
-        value={[shown]}
-        thumbLabel={t.effort}
-        valueText={nameAt(shown)}
-        data-effort-set={value ? "here" : "own"}
-        thumbClassName={cn("size-3.5", value && "border-dp-text bg-dp-text")}
-        onValueChange={([stop]) => setMoving(stop)}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onValueCommit={([stop]) => {
-          // Radix reports a key's step after committing it: the drag is over once both have been heard.
-          endDrag();
-          const next = levelAt(stop);
-          if (next !== value) onChange(next);
-        }}
-        className={cn("min-w-0 flex-1", EFFORT_TRACK)}
-      />
-      {/* A slot as wide as the longest level ("Extra high"), so the track never moves as the name changes. */}
-      <span data-effort aria-hidden className="w-18 shrink-0 truncate text-(length:--text-ui) text-dp-text">
-        {nameAt(shown)}
-      </span>
-    </div>
-  );
 }
 
 /** One of the panel's selects: its options by value and label. */

@@ -4,6 +4,7 @@ import { command, pickedEarly, ready, turnReady } from "./chatSession";
 import { chatOf } from "./chatStore";
 import { openStep } from "./chatView";
 import { modelSelection } from "./engine";
+import { launchEffort } from "./launchChat";
 import { activeRun } from "./reducer";
 import type { SentFile } from "./sentMessages";
 import type { StepDetail } from "./toolResult";
@@ -53,6 +54,23 @@ export async function setChatEffort(nodeId: string, effort: string | undefined):
   const engine = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
   if (!engine) return false;
   return chooseSelection(nodeId, engine, { effort });
+}
+
+/** The chats being given a level, or that the engine refused one: asked once, never in a loop. */
+const settling = new Set<string>();
+
+/**
+ * Gives a chat that has no effort of its own the one it is to run at (`launchEffort`), so that what its card shows is what
+ * the engine is told: a chat of before, or a sub-agent opened with none.
+ */
+export async function settleEffort(nodeId: string): Promise<void> {
+  const session = sessionOf(nodesStore.getState().nodes[nodeId]);
+  if (!session?.engine || session.engine.effort || settling.has(nodeId)) return;
+  settling.add(nodeId);
+  const effort = await launchEffort(session.cwd, session.engine.model, session.accountId);
+  // Picked meanwhile: the person's stands.
+  const now = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
+  if (now && !now.effort) await setChatEffort(nodeId, effort);
 }
 
 /** Its model and effort, on the node at once, and in the engine once it has the thread; put back when it refuses. */

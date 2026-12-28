@@ -57,8 +57,8 @@ export interface TextScheme {
   soft: Tint;
   /** How far text-2 and text-3 step from the ink toward the canvas: the palette's own steps. */
   quiet: readonly [number, number];
-  /** The radial dial's tints, and the terminal's body it may open over. */
-  dial: { wedge: Tint; off: Tint; hub: Tint };
+  /** The radial dial's glass: what its filter makes of a colour (each channel, 0 to 1, times `gain` and no more than 1, then `scale` times that plus `lift`, then saturated), the tint over that; then its fills' tints, and the terminal's body it may open over. */
+  dial: { lens: readonly [gain: number, scale: number, lift: number, saturation: number]; disc: Tint; wedge: Tint; off: Tint; hub: Tint };
   terminal: string;
 }
 
@@ -69,7 +69,7 @@ export const TEXT_SCHEMES: Record<ThemeChoice, TextScheme> = {
     hover: ["#173F32", 0.06],
     soft: ["#173F32", 0.12],
     quiet: [0.12, 0.25],
-    dial: { wedge: ["#FFFDF8", 0.84], off: ["#F2EBDB", 0.94], hub: ["#F2EBDB", 0.78] },
+    dial: { lens: [1, 0.5, 0.5, 1.8], disc: ["#FFFDF8", 0.1], wedge: ["#FFFFFF", 0.4], off: ["#F4EEE0", 0.84], hub: ["#F2EBDB", 0.55] },
     terminal: "#0F2921",
   },
   expressive: {
@@ -78,10 +78,20 @@ export const TEXT_SCHEMES: Record<ThemeChoice, TextScheme> = {
     hover: ["#F4F4F1", 0.06],
     soft: ["#F4F4F1", 0.12],
     quiet: [0.19, 0.31],
-    dial: { wedge: ["#40424B", 0.8], off: ["#282930", 0.76], hub: ["#16171C", 0.78] },
+    dial: { lens: [1.6, 0.37, 0, 1.8], disc: ["#0E0E11", 0.06], wedge: ["#E4E8FF", 0.1], off: ["#FFFFFF", 0.03], hub: ["#0E0E11", 0.4] },
     terminal: "#0B0B0E",
   },
 };
+
+/** What the dial's fills lie on over `ground`: its glass (`--dp-dial-glass`, the blur aside) under its tint. */
+export function dialGround(ground: string, { lens: [gain, scale, lift, saturation], disc }: Pick<TextScheme["dial"], "lens" | "disc">): string {
+  const clip = (tone: number) => Math.min(1, Math.max(0, tone));
+  const [r, g, b] = [1, 3, 5].map((at) => clip(clip((parseInt(ground.slice(at, at + 2), 16) / 255) * gain) * scale + lift));
+  // CSS's saturate(): each channel's distance from the colour's grey, by the filter's own weights.
+  const grey = 0.213 * r + 0.715 * g + 0.072 * b;
+  const seen = [r, g, b].map((tone) => Math.round(clip(grey + saturation * (tone - grey)) * 255));
+  return blend(`#${seen.map((tone) => tone.toString(16).padStart(2, "0")).join("")}`, ...disc);
+}
 
 /** What a chosen text colour writes on <html>; with none chosen they are the tokens' own (tokens.css, glass.ts). */
 export const TEXT_VARS = ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-dial-text", "--dp-dial-text-2", "--dp-dial-text-3"] as const;
@@ -113,8 +123,8 @@ export function appInk(palette: ThemeChoice, chosen: string, { grounds: panes, o
   const text3 = fitInk(third, way, readsOn(rest)).color;
 
   const under = [...grounds, terminal];
-  const lit = (behind: readonly string[]) => behind.flatMap((ground) => [over(ground, dial.wedge), over(ground, dial.hub)]);
-  const off = under.map((ground) => over(ground, dial.off));
+  const lit = (behind: readonly string[]) => behind.map((ground) => dialGround(ground, dial)).flatMap((ground) => [over(ground, dial.wedge), over(ground, dial.hub)]);
+  const off = under.map((ground) => over(dialGround(ground, dial), dial.off));
   return {
     ...ink,
     vars: {

@@ -187,9 +187,11 @@ const SHADOW_PAD = 6;
 /**
  * The petals and the hub under their fills: the glass's tint (--dp-dial-disc), and the shadow they cast (--dp-dial-shadow). A layer beside the glass, never a filter above it (it would
  * stop the blur), and drawn outside their outlines only: under a translucent petal, a shadow would darken the glass.
+ * Then the light on each petal, a pane of its own: a sheen from its top, gone by its middle, and a bright upper edge.
  */
 function DialShape({ places, count }: { places: readonly number[]; count: number }) {
-  const id = `dp-dial-shadow-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const key = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const [id, sheen, rim] = [`dp-dial-shadow-${key}`, `dp-dial-sheen-${key}`, `dp-dial-rim-${key}`];
   const size = 2 * (DIAL_RADIUS + SHADOW_PAD);
   return (
     <svg
@@ -208,6 +210,18 @@ function DialShape({ places, count }: { places: readonly number[]; count: number
       </filter>
       <path filter={`url(#${id})`} fillRule="evenodd" d={dialPath(places, count)} />
       <path data-radial-tint fillRule="evenodd" d={dialPath(places, count)} className="fill-(--dp-dial-disc)" />
+      <linearGradient id={sheen} x1="0.3" y1="0" x2="0.5" y2="0.55">
+        <stop offset="0" style={{ stopColor: "var(--dp-dial-sheen)" }} />
+        <stop offset="1" style={{ stopColor: "var(--dp-dial-sheen)", stopOpacity: 0 }} />
+      </linearGradient>
+      <linearGradient id={rim} x1="0.2" y1="0" x2="0.6" y2="1">
+        <stop offset="0" style={{ stopColor: "var(--dp-dial-rim)" }} />
+        <stop offset="0.5" style={{ stopColor: "var(--dp-dial-rim)", stopOpacity: 0 }} />
+        <stop offset="1" style={{ stopColor: "var(--dp-dial-rim)", stopOpacity: 0.3 }} />
+      </linearGradient>
+      {places.map((place) => (
+        <path key={place} data-radial-light fillRule="evenodd" d={wedgePath(place, count)} fill={`url(#${sheen})`} stroke={`url(#${rim})`} strokeWidth={2} />
+      ))}
     </svg>
   );
 }

@@ -183,10 +183,18 @@ describe("design tokens", () => {
       const t = cssBlock(tokens, PALETTE_SELECTORS[palette]);
       for (const name of SURFACES) expect(t[name], `${palette} ${name}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
     }
-    // The blurs, both the user's choice, shared by every palette: the radial dial's glass, and the glass chrome's (its
-    // panes, its nodes and its groups). Nothing else blurs, and nothing is a transparency fallback.
+    // The blurs, both the user's choice: the radial dial's glass, and the glass chrome's (its panes, its nodes and its
+    // groups). Nothing else blurs, and nothing is a transparency fallback. The chrome's is shared by every palette. The
+    // dial's is each palette's own: after the blur it also draws the tones behind it toward that palette's ground, lighter
+    // in calm and darker in expressive, which is what lets the tints over it stay thin.
     const shared = cssBlock(tokens, ":root");
-    expect(shared["--dp-dial-glass"]).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
+    for (const palette of Object.keys(PALETTE_SELECTORS) as PaletteId[]) {
+      const glass = cssBlock(tokens, PALETTE_SELECTORS[palette])["--dp-dial-glass"];
+      expect(glass, palette).toMatch(/^blur\(\d+px\)( contrast\([\d.]+\)| brightness\([\d.]+\))? brightness\([\d.]+\) saturate\([\d.]+\)$/);
+      const brightness = Number(/brightness\(([\d.]+)\) saturate/.exec(glass)![1]);
+      if (palette === "calm") expect(brightness).toBeGreaterThan(1);
+      else expect(brightness).toBeLessThan(1);
+    }
     for (const name of ["--dp-glass-blur", "--dp-glass-blur-node"]) expect(shared[name], name).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
     const blurs = /--dp-(dial-glass|glass-blur|glass-blur-node|glass-group-blur): [^;]*;/g;
     const code = tokens.replace(/\/\*[\s\S]*?\*\//g, "");

@@ -3,7 +3,7 @@ import { accountsStore } from "@/accounts/store";
 import type { AgentPreset } from "@/agentPresets/types";
 import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { TerminalPayload } from "@/nodes/types";
-import { asChat, CHAT_MODEL, launchAccount, launchesChat, launchModel, onOtherAccount } from "./launchChat";
+import { asChat, asLaunchedChat, CHAT_MODEL, launchAccount, launchEffort, launchesChat, launchModel, onOtherAccount } from "./launchChat";
 
 vi.mock("@/ipc/claudeExtensions", () => ({ claudeLaunchDefaults: vi.fn() }));
 
@@ -87,5 +87,23 @@ describe("launchModel", () => {
     expect(await launchModel("C:/example-project")).toBe(CHAT_MODEL);
     vi.mocked(claudeLaunchDefaults).mockRejectedValueOnce(new Error("no folder"));
     expect(await launchModel("C:/example-project")).toBe(CHAT_MODEL);
+  });
+});
+
+describe("launchEffort", () => {
+  it("takes the level the settings give the model, then the one for every model, then the engine's own", async () => {
+    vi.mocked(claudeLaunchDefaults).mockResolvedValue({ effort: "low", modelEfforts: { "claude-opus-5-6": "xhigh" } });
+    expect(await launchEffort("C:/a", "claude-opus-5-6")).toBe("xhigh");
+    expect(await launchEffort("C:/a", "claude-sonnet-5-6")).toBe("low");
+    vi.mocked(claudeLaunchDefaults).mockResolvedValue({});
+    expect(await launchEffort("C:/a", "claude-opus-5-6")).toBe("high");
+    vi.mocked(claudeLaunchDefaults).mockRejectedValue(new Error("no folder"));
+    expect(await launchEffort("C:/a", "claude-opus-5-6")).toBe("high");
+  });
+
+  it("is written on every chat the person starts, a preset's or a copy's own first", async () => {
+    vi.mocked(claudeLaunchDefaults).mockResolvedValue({ effort: "max" });
+    expect((await asLaunchedChat(terminal())).engine?.effort).toBe("max");
+    expect((await asLaunchedChat(terminal({ effort: "low" }))).engine?.effort).toBe("low");
   });
 });
