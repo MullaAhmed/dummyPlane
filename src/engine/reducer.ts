@@ -38,6 +38,8 @@ export interface ChatMessage {
    * dummyPlane handed (`./together/handed.ts`) before it calls it anyone's.
    */
   origin?: "unknown";
+  /** What a sub-agent of the agent's own (its CLI's) answered, which the engine hands it back as a message: whose it is. */
+  result?: { name: string; ok: boolean };
   /** When the person or another agent wrote it, as the engine keeps it (ISO): the time under it in the feed. Not kept on a reply: it comes after its first words, and would make a still row new (`./stillChat.ts`). */
   createdAt?: string;
   /**

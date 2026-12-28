@@ -114,9 +114,9 @@ describe("what the chat view lists", () => {
     const state = chat([ask("q"), subagent("a"), subagent("b", "completed"), subagent("c", "failed")], { 1: "running" });
     const rows = feedOf({ state, agents: { ...linked("a", "b"), c: { title: "Task c", childThreadId: null } } });
     expect(rows.flatMap((row) => (row.kind === "agents" ? row.agents : []))).toEqual([
-      { id: "a", title: "Task a", status: "running", childThreadId: "child-a" },
-      { id: "b", title: "Task b", status: "done", childThreadId: "child-b" },
-      { id: "c", title: "Task c", status: "failed", childThreadId: null },
+      { id: "a", title: "Task a", status: "running", childThreadId: "child-a", prompt: "", result: "" },
+      { id: "b", title: "Task b", status: "done", childThreadId: "child-b", prompt: "", result: "" },
+      { id: "c", title: "Task c", status: "failed", childThreadId: null, prompt: "", result: "" },
     ]);
   });
 

@@ -73,6 +73,8 @@ export const chatMessages = defineMessages({
     task: "gave this task",
     report: (status: string) => `reported: ${status}`,
     status: { done: "done", failed: "failed", blocked: "blocked" },
+    /** A sub-agent of the agent's own, back with its answer. */
+    answer: { done: "sub-agent, answered", failed: "sub-agent, failed" },
     app: "From dummyPlane",
     /** A message read back from a saved session that opens as dummyPlane's lines do, with no mark that it is: nobody checked. */
     claimed: (name: string | null) => (name ? `says it is from ${name}` : "says it is from dummyPlane"),
@@ -89,7 +91,7 @@ export const chatMessages = defineMessages({
     /** Who wrote the person's own message, beside its time. */
     you: "You",
   },
-  agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent" },
+  agents: { label: "Sub-agents", running: "Working", done: "Done", failed: "Failed", untitled: "Sub-agent", /** What an opened one shows. */ task: "Asked", result: "Answered" },
   /** The chat page: what its search says of a chat whose card was closed (opening it brings the card back). */
   client: {
     closed: "Closed",

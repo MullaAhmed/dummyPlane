@@ -20,7 +20,7 @@ describe("what the chat's list is made from", () => {
     expect(ids(state)).toEqual(["helper", "todo"]);
     const input = feedInput(state);
     expect(input.state).toBe(state);
-    expect(input.agents).toEqual({ helper: { title: "Read the tests", childThreadId: "child-1" } });
+    expect(input.agents).toEqual({ helper: { title: "Read the tests", childThreadId: "child-1", prompt: "Read the tests\nthen say which fail", result: "" } });
     expect(input.plans).toEqual({ todo: [{ text: "Read", status: "running" }] });
   });
 

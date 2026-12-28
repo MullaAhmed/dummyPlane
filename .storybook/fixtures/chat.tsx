@@ -66,9 +66,9 @@ export const EVERYTHING: FeedRow[] = [
     id: "g1",
     run: 1,
     agents: [
-      { id: "g1a", title: "List every place that opens the sign-in page", status: "done", childThreadId: "c1" },
-      { id: "g1b", title: "Write the tests of the error states", status: "running", childThreadId: "c2" },
-      { id: "g1c", title: "Check the contrast of the error text", status: "failed", childThreadId: "c3" },
+      { id: "g1a", title: "List every place that opens the sign-in page", status: "done", childThreadId: "c1", prompt: "Read what is there, then say what you found.", result: "All read: **two** things to change." },
+      { id: "g1b", title: "Write the tests of the error states", status: "running", childThreadId: "c2", prompt: "Read what is there, then say what you found.", result: "" },
+      { id: "g1c", title: "Check the contrast of the error text", status: "failed", childThreadId: "c3", prompt: "Read what is there, then say what you found.", result: "All read: **two** things to change." },
     ],
   },
   request("r1", "command", "pnpm add zod"),

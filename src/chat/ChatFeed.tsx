@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, memo, useContext, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { Check, ChevronRight, Info, ShieldQuestion, SquareTerminal, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
@@ -315,15 +315,56 @@ function AgentsRow({ agents }: { agents: readonly FeedAgent[] }) {
   return (
     <ul aria-label={t.label} data-chat-agents="" className="flex flex-col divide-y divide-dp-line rounded-lg border border-dp-line">
       {agents.map((agent) => (
-        <li key={agent.id} className="flex min-h-9 min-w-0 items-center gap-2 px-3 py-1.5 text-(length:--text-ui)">
-          <StatusDot state={AGENT_DOT[agent.status]} />
-          <span title={agent.title} className="min-w-0 truncate text-dp-text">
-            {agent.title || t.untitled}
-          </span>
-          <span className={cn("ml-auto shrink-0 text-xs", agent.status === "failed" ? "text-dp-danger" : "text-dp-text-2")}>{t[agent.status]}</span>
-        </li>
+        <AgentRow key={agent.id} agent={agent} />
       ))}
     </ul>
+  );
+}
+
+/** One of the agent's own sub-agents: opened in place, what it was asked and what it answered. */
+function AgentRow({ agent }: { agent: FeedAgent }) {
+  const t = useMessages(chatMessages).agents;
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const has = agent.prompt !== "" || agent.result !== "";
+  const line = (
+    <>
+      <StatusDot state={AGENT_DOT[agent.status]} />
+      <span title={agent.title} className="min-w-0 truncate text-dp-text">
+        {agent.title || t.untitled}
+      </span>
+      <span className={cn("ml-auto shrink-0 text-xs", agent.status === "failed" ? "text-dp-danger" : "text-dp-text-2")}>{t[agent.status]}</span>
+    </>
+  );
+  if (!has) return <li className="flex min-h-9 min-w-0 items-center gap-2 px-3 py-1.5 text-(length:--text-ui)">{line}</li>;
+  return (
+    <li className="min-w-0 text-(length:--text-ui)">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-9 w-full min-w-0 items-center gap-2 rounded-lg px-3 py-1.5 text-left transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset"
+      >
+        {line}
+        <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-dp-text-3 transition-[rotate] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-90")} />
+      </button>
+      {open && (
+        <dl id={id} className="max-h-96 overflow-y-auto px-3 pt-0.5 pb-3">
+          {([["task", agent.prompt], ["result", agent.result]] as const).map(
+            ([part, words]) =>
+              words && (
+                <div key={part} className="mt-1.5 min-w-0">
+                  <dt className="text-xs text-dp-text-2">{t[part]}</dt>
+                  <dd className="mt-0.5">
+                    <Markdown text={words} reading className="leading-5 text-dp-text select-text" />
+                  </dd>
+                </div>
+              ),
+          )}
+        </dl>
+      )}
+    </li>
   );
 }
 

@@ -31,12 +31,17 @@ export interface FeedAgent {
   title: string;
   status: "running" | "done" | "failed";
   childThreadId: string | null;
+  /** What it was asked, and what it answered: "" until there is one. */
+  prompt: string;
+  result: string;
 }
 
 export interface FeedInput {
   state: ChatState;
-  /** Entries of type "subagent": `title` and `childThreadId` of the turn item (`turn-item.updated`). The status is the entry's. */
-  agents?: Readonly<Record<string, { title: string; childThreadId: string | null }>>;
+  /** Entries of type "subagent": these of the turn item (`turn-item.updated`). The status is the entry's. */
+  agents?: Readonly<Record<string, { title: string; childThreadId: string | null; prompt?: string; result?: string }>>;
+  /** Messages that are a sub-agent's answer handed back to the agent, by message id: whose, and whether it did its work. */
+  results?: Readonly<Record<string, NonNullable<ChatMessage["result"]>>>;
   /** Entries of type "todo_list": the `steps` of the turn item (`turn-item.updated`), or of its plan (`plan.updated`). */
   plans?: Readonly<Record<string, readonly { text: string; status: "pending" | "running" | "completed" }[]>>;
   /** The plans the agent proposed, by entry: null for a call whose plan has an entry of its own, and is no step either. */
@@ -63,6 +68,16 @@ function asStep(entry: ChatTool): ChatTool {
   const step = { ...entry, title: COMMAND_STANDS[entry.status] ?? "Running command" };
   made.set(entry, step);
   return step;
+}
+
+/** The messages marked here as a sub-agent's answer: the same object while nothing changed, so its row is kept. */
+const answered = new WeakMap<ChatMessage, ChatMessage>();
+
+function withResult(entry: ChatMessage, result: ChatMessage["result"]): ChatMessage {
+  if (!result) return entry;
+  let marked = answered.get(entry);
+  if (marked?.result?.name !== result.name || marked.result.ok !== result.ok) answered.set(entry, (marked = { ...entry, result }));
+  return marked;
 }
 
 /** From the first step's start to the last one's end, or to the end of the reply that closes them. */
@@ -98,7 +113,7 @@ function same(old: FeedRow, row: FeedRow): boolean {
     case "work":
       return old.kind === "work" && old.run === row.run && old.live === row.live && old.files === row.files && old.ms === row.ms && alike(old.steps, row.steps, (a, b) => a === b);
     case "agents":
-      return old.kind === "agents" && old.run === row.run && alike(old.agents, row.agents, (a, b) => a.id === b.id && a.title === b.title && a.status === b.status && a.childThreadId === b.childThreadId);
+      return old.kind === "agents" && old.run === row.run && alike(old.agents, row.agents, (a, b) => a.id === b.id && a.title === b.title && a.status === b.status && a.childThreadId === b.childThreadId && a.prompt === b.prompt && a.result === b.result);
     case "plan":
       return old.kind === "plan" && alike(old.steps, row.steps, (a, b) => a.title === b.title && a.state === b.state);
     case "proposal":
@@ -110,7 +125,7 @@ function same(old: FeedRow, row: FeedRow): boolean {
 
 /** `previous`: the rows of the last call. A row nothing changed in is that same object. */
 export function feedOf(input: FeedInput, previous: readonly FeedRow[] = []): FeedRow[] {
-  const { state, agents = {}, plans = {}, proposals = {}, times = {}, changes = {} } = input;
+  const { state, agents = {}, results = {}, plans = {}, proposals = {}, times = {}, changes = {} } = input;
   const runs = new Map(Object.values(state.runs).map((run) => [run.ordinal, run]));
   let newest = 0;
   for (const run of runs.values()) if (run.begun && run.ordinal > newest) newest = run.ordinal;
@@ -155,7 +170,7 @@ export function feedOf(input: FeedInput, previous: readonly FeedRow[] = []): Fee
         if (reply && !entry.text.trim()) continue;
         // Every word the agent said stays in view, a finished run's too: only its steps fold.
         close(reply ? entry : undefined);
-        push({ kind: "message", id: entry.id, entry });
+        push({ kind: "message", id: entry.id, entry: withResult(entry, results[entry.id]) });
         quiet = !reply;
       } else if (entry.kind === "notice") {
         close();
@@ -182,7 +197,7 @@ export function feedOf(input: FeedInput, previous: readonly FeedRow[] = []): Fee
       } else if (entry.type === "subagent") {
         if (steps.length > 0) close();
         const agent = agents[entry.id];
-        group.push({ id: entry.id, title: agent?.title || entry.title || "Sub-agent", status: AGENT_STANDS[entry.status] ?? "running", childThreadId: agent?.childThreadId ?? null });
+        group.push({ id: entry.id, title: agent?.title || entry.title || "Sub-agent", status: AGENT_STANDS[entry.status] ?? "running", childThreadId: agent?.childThreadId ?? null, prompt: agent?.prompt ?? "", result: agent?.result ?? "" });
         quiet = false;
       } else {
         if (group.length > 0) close();

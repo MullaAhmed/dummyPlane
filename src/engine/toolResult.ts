@@ -154,6 +154,18 @@ function fileRead(input: Rec | undefined, output: unknown): StepDetail | null {
   return lines.length === 0 ? null : { kind: "file", path, startLine: first > 1 || bounded ? first : null, lines };
 }
 
+/**
+ * What Claude's own searches answer (Glob, Grep): the names of the files, or the lines found, each after its file's name.
+ * Null for any other answer: a tool of someone's may have a `filenames` of its own.
+ */
+function searchAnswer(output: unknown): StepDetail | null {
+  const answer = rec(output);
+  if (!answer || !Array.isArray(answer.filenames) || num(answer.numFiles) === undefined) return null;
+  if (str(answer.content)?.trim()) return { kind: "text", text: answer.content as string };
+  const files = answer.filenames.filter((name): name is string => typeof name === "string");
+  return { kind: "matches", files: files.map((path) => ({ path, matches: [] })) };
+}
+
 function matchesOf(results: unknown): StepDetail | null {
   const files = new Map<string, { line: number | null; column: number | null; text: string }[]>();
   for (const each of list(results)) {
@@ -196,5 +208,5 @@ export function detailOf(step: { type: string; input?: unknown; output?: unknown
   const app = rec(output);
   const inner = app && "t3McpApp" in app && "result" in app ? app.result : output;
   const value = inner === output ? output : (rec(inner)?.structuredContent ?? rec(inner)?.content ?? inner);
-  return fileRead(rec(input), value) ?? textDetail(value);
+  return fileRead(rec(input), value) ?? searchAnswer(value) ?? textDetail(value);
 }
