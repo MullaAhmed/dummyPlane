@@ -5237,7 +5237,7 @@
     },
     "apps/web/src/components/RightPanelTabs.tsx": {
       "upstreamBlob": "744e97ac72f8688abd8ef722cc3d0537bf0892ff",
-      "why": "'Open a surface' lists what works: no Device (the gate refuses every device call), in the empty panel and in the + menu, so its letter does nothing either; Browser and Terminal say truly why they are off (ChatRightPanel.tsx override)",
+      "why": "'Open a surface' lists what works: no Device (the gate refuses every device call), in the empty panel and in the + menu, so its letter does nothing either; Browser and Terminal say truly why they are off (ChatRightPanel.tsx override). A panel that took the chat's place in a small window starts with 'Back to chat'",
       "edits": [
         [
           "    {\n      label: msg(\"Device\"),\n      description: msg(\"Watch an iOS Simulator or Android Emulator.\"),\n      icon: Smartphone,\n      shortcut: \"M\",\n      available: props.deviceAvailable,\n      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),\n      onClick: props.onAddDevice,\n    },\n",
@@ -5274,12 +5274,20 @@
         [
           "  terminal: msg(\"Available when a project is open.\"),\n",
           "  terminal: msg(\"In dummyPlane's window, for a chat with a card.\"),\n"
+        ],
+        [
+          "        <div ref={attachTabStrip} className=\"flex h-full min-w-0 flex-1 items-center gap-1\">",
+          "        {props.dpBack ? (\n          <Button size=\"sm\" variant=\"ghost\" className=\"shrink-0\" data-dp-back onClick={props.dpBack}>\n            <ChevronLeft className=\"size-4\" />\n            <T>Back to chat</T>\n          </Button>\n        ) : null}\n        <div ref={attachTabStrip} className=\"flex h-full min-w-0 flex-1 items-center gap-1\">"
+        ],
+        [
+          "  maximized?: boolean;",
+          "  maximized?: boolean;\n  /** dummyPlane: closes a panel that took the chat's place (ChatView.tsx). */\n  dpBack?: (() => void) | undefined;"
         ]
       ]
     },
     "apps/web/src/components/ChatView.tsx": {
       "upstreamBlob": "43b91ff6ec8c655dbd9440e3e9714e9b5930aa67",
-      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts). No 'Run in terminal' on a command in a reply: it opens a terminal of the engine's, which the gate refuses (the terminals here are dummyPlane's own, where the person pastes it)",
+      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts). No 'Run in terminal' on a command in a reply: it opens a terminal of the engine's, which the gate refuses (the terminals here are dummyPlane's own, where the person pastes it). In a small window (the page under 980 wide, as beside dummyPlane's rail and the list) an open right panel takes the chat's place whole, with a button back to the chat, where it lay over half of the chat, its field and Send; a phone keeps the sheet",
       "edits": [
         [
           "  const sideChatsOffered =\n    !embedded &&\n",
@@ -5312,6 +5320,22 @@
         [
           "{...(activeProject && !runsOutsideHostCheckout\n                    ? { onRunShellCommand:",
           "{...(activeProject && !runsOutsideHostCheckout && !(window as { __dpBridge?: unknown }).__dpBridge\n                    ? { onRunShellCommand:"
+        ],
+        [
+          "  const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;\n",
+          "  // dummyPlane: too narrow for both, the panel takes the chat's place whole, as when maximized; never half over it.\n  const dpWholePanel =\n    prefersPlanSidebarSheet && !isMobileViewport && !embedded && (window as { __dpBridge?: unknown }).__dpBridge !== undefined;\n  const shouldUsePlanSidebarSheet =\n    prefersPlanSidebarSheet && rightPanelState.maximized !== true && !dpWholePanel;\n"
+        ],
+        [
+          "    !embedded && canMaximizeRightPanel && rightPanelState.maximized === true;",
+          "    !embedded && canMaximizeRightPanel && (rightPanelState.maximized === true || dpWholePanel);"
+        ],
+        [
+          "settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded",
+          "settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !dpWholePanel && !embedded"
+        ],
+        [
+          "          sheet={shouldUsePlanSidebarSheet}\n",
+          "          sheet={shouldUsePlanSidebarSheet}\n          dpBack={dpWholePanel && rightPanelOpen ? toggleRightPanelStable : undefined}\n"
         ]
       ]
     },

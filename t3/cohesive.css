@@ -125,6 +125,14 @@ html[data-dp-line] [data-right-panel-tabbar].pr-28 {
   right: 0;
 }
 
+/*
+ * A panel that took the chat's place in a small window (ChatView.tsx patch) has "Back to chat", and nothing to maximize. Hidden,
+ * not taken out: ./headerRoom.ts reads from that toggle that the panel is open.
+ */
+html:has([data-dp-back]) [data-workspace-titlebar-controls] > span[aria-hidden="false"] {
+  display: none;
+}
+
 .dp-around:is([data-dp-fit="1"], [data-dp-fit="2"], [data-dp-fit="3"], [data-dp-fit="4"]) .dp-around-word,
 .dp-around:is([data-dp-fit="2"], [data-dp-fit="3"], [data-dp-fit="4"]) :is(.dp-around-step b, .dp-around-failed),
 .dp-around:is([data-dp-fit="3"], [data-dp-fit="4"]) .dp-around-waiting span:not(.dp-around-dot) {
