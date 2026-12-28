@@ -69,9 +69,12 @@ describe("the app's text in a chosen colour", () => {
       for (const [name, tint] of Object.entries({ "--dp-hover": scheme.hover, "--dp-accent-soft": scheme.soft, "--dp-dial-disc": scheme.dial.disc, "--dp-dial-wedge": scheme.dial.wedge, "--dp-dial-wedge-off": scheme.dial.off, "--dp-dial-hub": scheme.dial.hub })) {
         expect(t[name], `${palette} ${name}`).toBe(rgba(tint));
       }
-      // The dial's glass, as its filter works a tone out: its contrast, then its brightness.
-      const part = (name: string) => Number(new RegExp(`${name}\\(([\\d.]+)\\)`).exec(t["--dp-dial-glass"])?.[1] ?? 1);
-      expect(scheme.dial.lens).toEqual([part("contrast") * part("brightness"), ((1 - part("contrast")) / 2) * part("brightness")]);
+      // The dial's glass, as its filter works a colour out: its gain (expressive's), its contrast, its brightness, then its saturation.
+      const parts = (name: string) => [...t["--dp-dial-glass"].matchAll(new RegExp(`${name}\\(([\\d.]+)\\)`, "g"))].map((found) => Number(found[1]));
+      const part = (name: string) => parts(name).at(-1) ?? 1;
+      expect(t["--dp-dial-glass"]).toMatch(/^blur\(\d+px\)( contrast\([\d.]+\)| brightness\([\d.]+\))? brightness\([\d.]+\) saturate\([\d.]+\)$/);
+      const lens = [parts("brightness").length > 1 ? parts("brightness")[0] : 1, part("contrast") * part("brightness"), ((1 - part("contrast")) / 2) * part("brightness"), part("saturate")];
+      for (const [i, value] of lens.entries()) expect(scheme.dial.lens[i]).toBeCloseTo(value, 3);
       // The palette's own quieter roles, by the same steps: within a shade of what tokens.css writes.
       for (const [i, role] of ["--dp-text-2", "--dp-text-3"].entries()) expect(contrast(blend(t["--dp-text"], t["--dp-canvas"], scheme.quiet[i]), t[role]), `${palette} ${role}`).toBeLessThan(1.06);
     }

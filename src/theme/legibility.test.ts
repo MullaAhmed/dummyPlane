@@ -73,8 +73,8 @@ it("writes on the radial dial's glass at 4.5:1 over what may lie behind it, and 
       expect(contrast(t["--dp-text-3"], off), `${palette} text-3 on a greyed wedge over the ${ground}`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t["--dp-text-2"], over(off, t["--dp-accent-soft"])), `${palette} text-2 on a pointed greyed wedge over the ${ground}`).toBeGreaterThanOrEqual(4.5);
     }
-    // Over anything else, black, white or a block of the ink itself: the names, in the ink, on the wedges and the hub.
-    for (const [ground, raw] of Object.entries({ black: "#000000", white: "#ffffff", ink: t["--dp-text"] })) {
+    // Over anything else, black, white, a block of the ink itself, or a picture's purest colours, which the filter makes stronger still: the names, in the ink, on the wedges and the hub.
+    for (const [ground, raw] of Object.entries({ black: "#000000", white: "#ffffff", ink: t["--dp-text"], red: "#ff0000", green: "#00ff00", blue: "#0000ff", yellow: "#ffff00", cyan: "#00ffff", magenta: "#ff00ff" })) {
       const hex = glass(raw);
       for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t["--dp-text"], over(hex, t[bg])), `${palette} the ink on ${bg} over ${ground}`).toBeGreaterThanOrEqual(4.5);
       // And it is glass: the thin tint leaves half or more of what the filter lets through.

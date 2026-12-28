@@ -176,13 +176,14 @@
      under them, a greyed wedge the quieter step, each a translucent tint over the disc of glass (--dp-dial-glass under
      --dp-dial-disc) and edged with the ink at a low alpha; round the disc, the float shadow's colour. A greyed wedge is nearly
      opaque here: its text-3 must hold 4.5:1 over calm's dark terminals too. legibility.test.ts measures the ink on
-     each tint over the canvas, a surface, a card, a terminal and its head, black, white and the ink. */
+     each tint over the canvas, a surface, a card, a terminal and its head, black, white, the ink and the purest colours. */
   /* The dial's glass: what lies behind it, blurred, its colours kept strong, and its tones drawn toward the ground's side
-     (lighter here, darker in expressive), so that the tints over it stay thin and the words still read over anything. */
-  --dp-dial-glass: blur(18px) saturate(1.9) contrast(0.5) brightness(1.5);
-  --dp-dial-disc: rgba(255,253,248,0.2);
-  --dp-dial-wedge: rgba(255,253,248,0.5);
-  --dp-dial-wedge-off: rgba(242,235,219,0.86);
+     (lighter here, darker in expressive), so that the tints over it stay thin and the words still read over anything. The
+     saturation comes last: before the tones are drawn in, it would clip a strong colour, and turn cream to yellow. */
+  --dp-dial-glass: blur(18px) contrast(0.3333) brightness(1.5) saturate(1.8);
+  --dp-dial-disc: rgba(255,253,248,0.1);
+  --dp-dial-wedge: rgba(255,255,255,0.4);
+  --dp-dial-wedge-off: rgba(244,238,224,0.84);
   --dp-dial-hub: rgba(242,235,219,0.55);
   --dp-dial-edge: rgba(23,63,50,0.2);
   /* The light on each pane of it: along its upper edge, and a sheen that is gone before its words. */
@@ -276,16 +277,17 @@
   /* Dark: depth is surface steps and hairlines, no shadow. */
   --dp-shadow: 0 0 #0000;
   --dp-float-shadow: 0 0 #0000;
-  /* The radial dial, glass: the wedges two steps over the canvas, the hub and a greyed wedge one, each a translucent
-     tint over the blur; no shadow. */
-  --dp-dial-glass: blur(18px) saturate(1.9) brightness(0.55);
-  --dp-dial-disc: rgba(14,14,17,0.22);
-  --dp-dial-wedge: rgba(84,87,99,0.34);
-  --dp-dial-wedge-off: rgba(30,31,37,0.42);
-  --dp-dial-hub: rgba(16,17,21,0.42);
+  /* The radial dial, glass: a wedge is a thin veil of light over the blur, a greyed one a fainter veil, the hub a darker
+     tint; no shadow. The filter brightens first, which stops at white, then darkens: a picture's middle tones glow
+     through, and its brightest are held down enough for the words. */
+  --dp-dial-glass: blur(18px) brightness(1.6) brightness(0.37) saturate(1.8);
+  --dp-dial-disc: rgba(14,14,17,0.06);
+  --dp-dial-wedge: rgba(228,232,255,0.1);
+  --dp-dial-wedge-off: rgba(255,255,255,0.03);
+  --dp-dial-hub: rgba(14,14,17,0.4);
   --dp-dial-edge: rgba(244,244,241,0.18);
   --dp-dial-rim: rgba(255,255,255,0.6);
-  --dp-dial-sheen: rgba(255,255,255,0.14);
+  --dp-dial-sheen: rgba(255,255,255,0.2);
   --dp-dial-shadow: transparent;
   --dp-draw: #F4F4F1;
   /* Dialog and sheet veil (the former hard-coded rgb(0 0 0 / .25)). */
