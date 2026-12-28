@@ -4035,7 +4035,7 @@
     },
     "apps/web/src/components/chat/ChatTerminalDrawers.tsx": {
       "upstreamBlob": "847db6feb763eaafce1d0f9cddb2a3ee690f4e47",
-      "why": "no engine terminal (a shell as the person in any folder, review F4): the drawer opens dummyPlane's own terminal dock under the page"
+      "why": "no engine terminal (a shell as the person in any folder, review F4): nothing of a drawer is drawn: its toggle opens dummyPlane's own terminal dock under the page"
     },
     "apps/web/src/components/chat/ComposerPendingApprovalActions.tsx": {
       "upstreamBlob": "ee9be17ecc45b0dc7e1c01518c09aca9238bf8d4",
@@ -4527,6 +4527,20 @@
         ]
       ]
     },
+    "apps/web/src/components/chat/useChatTerminalActions.ts": {
+      "upstreamBlob": "bd8f30408ac6b40063907c50f6a8cb2bbf7c0cfd",
+      "why": "the terminal toggle and its shortcut open dummyPlane's own dock: upstream's return early without a terminal scope, which this page's session has none of, so they did nothing",
+      "edits": [
+        [
+          "  const toggleTerminalVisibility = () => {\n    if (!activeThreadRef) return;\n",
+          "  const toggleTerminalVisibility = () => {\n    if (!activeThreadRef) return;\n    // dummyPlane: the app's dock under the page, its one state (t3/dock.ts).\n    const dpBridge = (window as { __dpBridge?: { toggleDock: (threadId: string) => void } }).__dpBridge;\n    if (dpBridge) return void dpBridge.toggleDock(activeThreadRef.threadId);\n"
+        ],
+        [
+          "    \"terminal.toggle\": () => {\n",
+          "    \"terminal.toggle\": () => {\n      if (\"__dpBridge\" in window) return void toggleTerminalVisibility();\n"
+        ]
+      ]
+    },
     "apps/web/src/components/chat/PanelLayoutControls.tsx": {
       "upstreamBlob": "75c51d6a429da5852c67cd42f608e9f8ddeae718",
       "why": "dummyPlane's own controls stand in upstream's header, before its panel toggles and drawn as they are (where the agent's work stands, its notes, its boards, its card, another agent that waits): the app draws no bar of its own over the page",
@@ -4546,6 +4560,10 @@
         [
           "<div className=\"pointer-events-auto flex h-full items-center\">{props.children}</div>",
           "<DpAround />\n      <div className=\"pointer-events-auto flex h-full items-center\">{props.children}</div>"
+        ],
+        [
+          "  const gt = useGT();\n  const ownerDocument = useOwnerWindow().document;\n",
+          "  const gt = useGT();\n  const ownerDocument = useOwnerWindow().document;\n  // dummyPlane: the toggle shows the app's dock under the page, not upstream's drawer (t3/dock.ts).\n  const dpBridge = (window as { __dpBridge?: { subscribe: (listener: () => void) => () => void; dockState: () => string } }).__dpBridge;\n  const dpDock = useSyncExternalStore(dpBridge?.subscribe ?? dpNoBridge, () => dpBridge?.dockState() ?? \"off\");\n  terminalOpen = dpDock === \"open\";\n  terminalAvailable = terminalAvailable && dpDock !== \"off\";\n"
         ]
       ]
     },

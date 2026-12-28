@@ -292,7 +292,10 @@ export function tellClient(message: object) {
   frame?.window.postMessage(message, frame.origin);
 }
 
-/** The client's terminal drawer opens dummyPlane's own dock under the page: the engine's terminal is not served. */
+/** Whether the dock under the page is open: the page's toggle shows what this says, whoever opened or closed it. */
+const dockMessage = () => ({ dp: "dock", open: dockStore.getState().open }) as const;
+
+/** The page's terminal toggle opens dummyPlane's own dock under the page: the engine's terminal is not served. */
 function followDrawer({ threadId, open }: { threadId: string | null; open: boolean }) {
   if (open === dockStore.getState().open) return;
   if (!open) return dockStore.setState({ open: false });
@@ -365,6 +368,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(wordsMessage());
       tellClient(copyMessage());
       tellClient(agentsMessage());
+      tellClient(dockMessage());
       tellClient(browserMessage());
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
       late = setTimeout(() => clientTiedStore.setState({ tied: frame !== null }), DRAWN_LATEST);
@@ -418,6 +422,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && sendAgents()),
     canvasAgentsStore.subscribe(sendAgents),
     agentActivityStore.subscribe(sendAgents),
+    dockStore.subscribe((state, before) => state.open !== before.open && tellClient(dockMessage())),
     fullAutoLinesStore.subscribe(sendAgents),
     onAsks(sendAgents),
     themeStore.subscribe(() => requestAnimationFrame(() => tellClient(themeMessage()))),
