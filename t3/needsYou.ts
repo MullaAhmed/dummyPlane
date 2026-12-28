@@ -23,13 +23,13 @@ const NEEDS = new Set(["approval", "input", "request", "failed"]);
 export const needsYou = (status: string): boolean => NEEDS.has(status);
 
 /**
- * The threads that wait for the person by the app's word alone: a question of the Library or the setup, a sign-in, a question the
+ * The threads that wait for the person by the app's word alone: a question of the Library or the setup, a sign-in, a report that it is blocked, a question the
  * last reply ends on. The engine knows nothing of these, and the card says Waiting. The same list while it says the same.
  */
 export function waitsHeard() {
   let last: readonly string[] = [];
-  return (agents: Iterable<{ threadId: string; waiting?: string; asks?: unknown }>): readonly string[] => {
-    const next = [...agents].filter((agent) => agent.waiting !== undefined || agent.asks !== undefined).map((agent) => agent.threadId).sort();
+  return (agents: Iterable<{ threadId: string; waiting?: string; asks?: unknown; blocked?: unknown }>): readonly string[] => {
+    const next = [...agents].filter((agent) => agent.waiting !== undefined || agent.asks !== undefined || agent.blocked !== undefined).map((agent) => agent.threadId).sort();
     if (next.length !== last.length || next.some((id, i) => id !== last[i])) last = next;
     return last;
   };
