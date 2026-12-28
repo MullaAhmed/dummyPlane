@@ -1,6 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { forwardWheel } from "@/agents/linkOverlay";
-import { sceneOf } from "@/agents/placement";
+import { clientOf, sceneOf } from "@/agents/placement";
 import { canvasStore } from "./canvasStore";
 import { handToCanvas } from "./handToCanvas";
 import { isGrown } from "./grownOnTop";
@@ -34,6 +34,17 @@ export function overOf(drawn: readonly ExcalidrawElement[], hidden: ReadonlySet<
     if (under.length > 0) over[top.id] = under.map((e) => e.id);
   });
   return over;
+}
+
+/** Whether a node drawn over `nodeId` lies on `box`, in window px; a point is a box of no size. */
+export function hasNodeOver(nodeId: string, box: { left: number; top: number; width: number; height: number }): boolean {
+  const { over, nodeRects, view } = canvasStore.getState();
+  return Object.keys(over).some((id) => {
+    const rect = over[id].includes(nodeId) ? nodeRects[id] : undefined;
+    if (!rect) return false;
+    const { x, y } = clientOf(rect, view);
+    return x < box.left + box.width && box.left < x + rect.width * view.zoom && y < box.top + box.height && box.top < y + rect.height * view.zoom;
+  });
 }
 
 /** For the canvas's life. Returns what stops it. */

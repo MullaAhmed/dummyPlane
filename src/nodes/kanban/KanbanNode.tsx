@@ -817,7 +817,7 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
           </h3>
         ) : (
           <Hint label={t.doubleClickRename} side="bottom">
-            <h3 className="truncate text-(length:--text-ui) font-medium text-dp-text" onDoubleClick={() => acts.renameStart(column.id)}>
+            <h3 data-renames="" className="truncate text-(length:--text-ui) font-medium text-dp-text" onDoubleClick={() => acts.renameStart(column.id)}>
               {column.title}
             </h3>
           </Hint>
