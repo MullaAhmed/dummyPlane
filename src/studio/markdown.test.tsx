@@ -33,6 +33,60 @@ describe("renderMarkdown", () => {
     expect(out).toMatch(/<ol[^>]*><li>one<\/li><li>two<\/li><\/ol>/);
   });
 
+  it("goes on counting over a blank line, code or a paragraph between the steps", () => {
+    const items = (out: string) => [...out.matchAll(/<ol( start="\d+")?[^>]*>/g)].map(([, start]) => start ?? "");
+    expect(items(html("1. one\n\n2. two\n\n3. three"))).toEqual([""]);
+    expect(html("1. one\n\n2. two").match(/<li>/g)).toHaveLength(2);
+    // Code under a step, at its words' margin, is the step's.
+    const inside = html("1. one\n\n   ```sh\n   npm test\n\n     -v\n   ```\n\n2. two");
+    expect(items(inside)).toEqual([""]);
+    expect(inside).toContain("npm test\n\n  -v</code>");
+    expect(inside.match(/<li>/g)).toHaveLength(2);
+    // Code at the page's margin cuts the list in two: the second half keeps its numbers.
+    expect(items(html("1. one\n```\nx\n```\n2. two\n3. three"))).toEqual(["", ' start="2"']);
+    expect(items(html("1. one\n\nA word.\n\n2. two"))).toEqual(["", ' start="2"']);
+  });
+
+  it("draws a list inside a list", () => {
+    expect(html("- a\n  - b\n    - c\n- d")).toMatch(/<li>a<div[^>]*><ul[^>]*><li>b<div[^>]*><ul[^>]*><li>c<\/li><\/ul><\/div><\/li><\/ul><\/div><\/li><li>d<\/li>/);
+    expect(html("1. a\n   - b\n2. c")).toMatch(/<ol[^>]*><li>a<div[^>]*><ul[^>]*><li>b<\/li><\/ul><\/div><\/li><li>c<\/li><\/ol>/);
+    // Two marks at one margin are two lists; a line under an item's words goes on with them.
+    expect(html("- a\n1. b")).toMatch(/<\/ul><ol/);
+    expect(html("- a\nmore\n- b")).toContain("<li>a more</li><li>b</li>");
+  });
+
+  it("draws a task's box, done or not", () => {
+    const out = html("- [x] done\n- [ ] open\n- [link](https://x.dev)");
+    expect(out).toMatch(/aria-label="Done:"[^>]*>.*done/);
+    expect(out).toMatch(/aria-label="To do:"[^>]*>.*open/);
+    expect(out).not.toContain("[ ]");
+    expect(out).toContain('href="https://x.dev"');
+    expect(out).not.toContain("<input");
+  });
+
+  it("strikes words, draws bold and italic at once, and keeps a mark behind a backslash", () => {
+    expect(html("~~old~~ a ~ b")).toContain("<del>old</del> a ~ b");
+    expect(html("***both***")).toMatch(/<strong[^>]*><em>both<\/em><\/strong>/);
+    expect(html("\\*not it\\* \\_x\\_")).toContain("*not it* _x_");
+    expect(html("``a `b` c``")).toMatch(/<code[^>]*>a `b` c<\/code>/);
+    // Inside code a backslash is a backslash: a Windows path keeps its own.
+    expect(html("`D:\\_x\\.git`")).toContain("D:\\_x\\.git");
+  });
+
+  it("breaks a line where the text asks for it", () => {
+    expect(html("one  \ntwo\\\nthree\nfour")).toContain("<p>one<br/>two<br/>three four</p>");
+  });
+
+  it("reads a text made to be deep, or never closed, at once", () => {
+    const start = performance.now();
+    html(">".repeat(5_000) + " x");
+    html(Array.from({ length: 3_000 }, (_, i) => `${" ".repeat(i)}- x`).join("\n"));
+    html("*".repeat(20_000));
+    html("~~a".repeat(5_000));
+    html("- a\n\n\n".repeat(5_000));
+    expect(performance.now() - start).toBeLessThan(3_000);
+  });
+
   it("renders fenced code blocks verbatim", () => {
     const out = html("```ts\nconst a = **b**;\n<b>x</b>\n```");
     expect(out).toContain("<pre");

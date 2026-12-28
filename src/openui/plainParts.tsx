@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { Hint } from "@/shell/buttons";
 import { LINK_CLASS, renderMarkdown, type MarkdownOptions } from "@/studio/markdown";
+import { Diagram } from "./Diagram";
 import { httpUrl, openLink } from "./actions";
 
 /**
@@ -14,6 +15,7 @@ export const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visi
 
 /** Markdown's links, through the opener, http(s) only; any other link reads as its label. */
 const MARKDOWN: MarkdownOptions = {
+  fence: (code, language, closed, key) => (closed && language.toLowerCase() === "mermaid" ? <Diagram key={key} source={code} /> : undefined),
   link: (href, label, key) =>
     httpUrl(href) ? (
       <Hint key={key} label={<span className="break-all">{href}</span>}>

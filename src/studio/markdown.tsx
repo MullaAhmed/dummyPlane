@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
+import { Square, SquareCheck } from "lucide-react";
 import { openUrl } from "@/host";
 import { routeThreadLink } from "@/links/route";
 import { messages } from "@/i18n";
@@ -28,11 +29,31 @@ const FENCE = /^\s*```\s*([\w+#.-]*)[^`]*$/;
 const HEADING = /^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
 const HR = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
-const UL = /^\s*[-*+]\s+(.*)$/;
-const OL = /^\s*\d+[.)]\s+(.*)$/;
+/** A list's item: how far in it stands, its mark, the gap after it, its words. */
+const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(\S.*)$/;
+/** An item that is a task: done or not. */
+const TASK = /^\[([ xX])\]\s+(?=\S)/;
 const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
-const INLINE =
-  /`([^`]+)`|!\[([^\]]*)\]\(([^)\s]*)\)|\[([^\]]+)\]\(([^)\s]*)\)|\*\*(.+?)\*\*|(?<!\w)__(.+?)__(?!\w)|\*([^*\s][^*]*?)\*|\b_([^_\s][^_]*?)_\b/g;
+/** What stands inside a line, the first that fits at each place: a mark behind a backslash is that mark, and nothing else. */
+const INLINE = new RegExp(
+  [
+    /\\(?<escaped>[!-/:-@[-`{-~])/,
+    /``(?<code2>(?:[^`]|`(?!`))+)``/,
+    /`(?<code>[^`]+)`/,
+    /!\[(?<image>[^\]]*)\]\((?:[^)\s]*)\)/,
+    /\[(?<label>[^\]]+)\]\((?<href>[^)\s]*)\)/,
+    /\*\*\*(?<both>[^*\s](?:.*?[^*\s])?)\*\*\*/,
+    /\*\*(?<bold>.+?)\*\*/,
+    /(?<!\w)__(?<bold2>.+?)__(?!\w)/,
+    /\*(?<em>[^*\s][^*]*?)\*/,
+    /\b_(?<em2>[^_\s][^_]*?)_\b/,
+    /~~(?<struck>[^~\s](?:[^~]*[^~\s])?)~~/,
+    /(?<br>\n)/,
+  ]
+    .map((one) => one.source)
+    .join("|"),
+  "g",
+);
 
 /** A link in running text: the accent's ink, underlined, with the shared focus ring. */
 export const LINK_CLASS =
@@ -118,11 +139,13 @@ export type LinkRenderer = (href: string, label: ReactNode[], key: number) => Re
 
 /**
  * How Markdown is drawn: the studio preview's relative links (`from`,
- * `openFile`: `MarkdownLinks`), generated text's own links (`link`), and
+ * `openFile`: `MarkdownLinks`), generated text's own links (`link`) and code (`fence`), and
  * classes merged over the block's own (`className`, a smaller size).
  */
 export interface MarkdownOptions extends Partial<MarkdownLinks> {
   link?: LinkRenderer;
+  /** Draws a fenced block, whole (`closed`) or still being written; undefined leaves it plain. */
+  fence?: (code: string, language: string, closed: boolean, key: number) => ReactNode | undefined;
   className?: string;
 }
 
@@ -136,20 +159,25 @@ export function renderInline(text: string, options: MarkdownOptions = {}): React
   let key = 0;
   for (const m of text.matchAll(INLINE)) {
     const start = m.index ?? 0;
+    const is = m.groups!;
     if (start > last) out.push(text.slice(last, start));
     last = start + m[0].length;
     const k = key++;
-    if (m[1] !== undefined) {
+    const code = is.code ?? is.code2;
+    const bold = is.bold ?? is.bold2;
+    if (is.escaped !== undefined) {
+      out.push(is.escaped);
+    } else if (code !== undefined) {
       out.push(
         <code key={k} className="rounded-sm bg-dp-field px-1 font-mono text-xs">
-          {m[1]}
+          {is.code2 === undefined ? code : code.trim()}
         </code>,
       );
-    } else if (m[2] !== undefined) {
-      out.push(<span key={k} className="text-dp-text-3">[{m[2] || messages(studioMessages).markdownImage}]</span>);
-    } else if (m[4] !== undefined) {
-      const href = safeHref(m[5]);
-      const label = renderInline(m[4], options);
+    } else if (is.image !== undefined) {
+      out.push(<span key={k} className="text-dp-text-3">[{is.image || messages(studioMessages).markdownImage}]</span>);
+    } else if (is.label !== undefined) {
+      const href = safeHref(is.href);
+      const label = renderInline(is.label, options);
       const custom = href !== null && options.link ? options.link(href, label, k) : undefined;
       const action = href === null ? null : linkAction(href, linksOf(options));
       if (custom !== undefined) out.push(custom ?? <span key={k}>{label}</span>);
@@ -160,10 +188,16 @@ export function renderInline(text: string, options: MarkdownOptions = {}): React
             {label}
           </a>,
         );
-    } else if (m[6] !== undefined || m[7] !== undefined) {
-      out.push(<strong key={k} className="font-semibold">{renderInline(m[6] ?? m[7], options)}</strong>);
+    } else if (is.both !== undefined) {
+      out.push(<strong key={k} className="font-semibold"><em>{renderInline(is.both, options)}</em></strong>);
+    } else if (bold !== undefined) {
+      out.push(<strong key={k} className="font-semibold">{renderInline(bold, options)}</strong>);
+    } else if (is.struck !== undefined) {
+      out.push(<del key={k}>{renderInline(is.struck, options)}</del>);
+    } else if (is.br !== undefined) {
+      out.push(<br key={k} />);
     } else {
-      out.push(<em key={k}>{renderInline(m[8] ?? m[9], options)}</em>);
+      out.push(<em key={k}>{renderInline(is.em ?? is.em2, options)}</em>);
     }
   }
   if (last < text.length) out.push(text.slice(last));
@@ -179,18 +213,111 @@ function splitRow(line: string): string[] {
 function startsBlock(line: string, next: string | undefined): boolean {
   return (
     FENCE.test(line) || HEADING.test(line) || HR.test(line) || QUOTE.test(line) ||
-    UL.test(line) || OL.test(line) || (line.includes("|") && next !== undefined && TABLE_SEP.test(next))
+    ITEM.test(line) || (line.includes("|") && next !== undefined && TABLE_SEP.test(next))
   );
 }
 
+/** Lists and quotes in one another stop being read at this depth: the rest is words. No text asks for more by accident. */
+const MAX_DEPTH = 12;
+
+/** One block of a text. `words`: it is a paragraph, and these are its words alone, for an item that is only that. */
+interface Drawn {
+  node: ReactNode;
+  words?: ReactNode[];
+}
+
+const indentOf = (line: string) => line.length - line.trimStart().length;
+const isOrdered = (mark: string) => mark.length > 1;
+
+interface List {
+  ordered: boolean;
+  /** The number its first item has: a list cut in two by a paragraph or by code goes on where it was. */
+  start: number;
+  items: string[][];
+  /** The line after it. */
+  end: number;
+}
+
 /**
- * Renders a Markdown string as React nodes; `options.from` and `openFile` make its
- * relative links open in the studio, `options.link` draws its links, `className` sizes it.
+ * The list that begins at line `from`, each item with the lines that are its own, moved back to its margin: what stands
+ * under its words (another list, code, a second paragraph), blank lines between them included.
  */
-export function renderMarkdown(source: string, options: MarkdownOptions = {}): ReactNode {
-  // A byte order mark comes in front of the first line of a file saved by Notepad or PowerShell.
-  const lines = source.replace(/^﻿/, "").replace(/\r\n?/g, "\n").split("\n");
-  const blocks: ReactNode[] = [];
+function readList(lines: readonly string[], from: number): List {
+  const [, lead, mark] = ITEM.exec(lines[from])!;
+  const margin = lead.length;
+  const list: List = { ordered: isOrdered(mark), start: Number.parseInt(mark, 10) || 0, items: [], end: from };
+  let item: string[] = [];
+  /** Where the words of the item under way begin. */
+  let inner = 0;
+  let fenced = false;
+  let blanks = 0;
+  let i = from;
+  for (; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) {
+      blanks++;
+      continue;
+    }
+    const indent = indentOf(line);
+    const next = ITEM.exec(line);
+    // An item's code may hold anything, at any margin: it ends at its closing fence alone.
+    const own = item.length > 0 && (fenced || indent >= Math.min(inner, margin + 2));
+    if (!own) {
+      if (next && isOrdered(next[2]) === list.ordered && !HR.test(line)) {
+        item = [next[4]];
+        list.items.push(item);
+        // Words set far from their mark are code in it, not a margin of their own.
+        inner = indent + next[2].length + (next[3].length > 4 ? 1 : next[3].length);
+        fenced = FENCE.test(next[4]);
+        blanks = 0;
+        list.end = i + 1;
+        continue;
+      }
+      // A line under an item's words, at the list's own margin, goes on with them; after a blank line, or as a block, it is no part of the list.
+      if (blanks > 0 || startsBlock(line, lines[i + 1])) break;
+    }
+    for (; blanks > 0; blanks--) item.push("");
+    item.push(line.slice(Math.min(indent, inner)));
+    if (fenced ? /^\s*```\s*$/.test(line) : FENCE.test(line)) fenced = !fenced;
+    list.end = i + 1;
+  }
+  return list;
+}
+
+/** One item: its words on its mark's line, then what else it holds. */
+function drawItem(lines: readonly string[], key: number, options: MarkdownOptions, depth: number): ReactNode {
+  const task = TASK.exec(lines[0]);
+  const [first, ...more] = drawBlocks(task ? [lines[0].slice(task[0].length), ...lines.slice(1)] : lines, options, depth);
+  const rest = first?.words ? more : first ? [first, ...more] : [];
+  const under = rest.length > 0 && <div className="mt-1 flex flex-col gap-2">{rest.map(({ node }) => node)}</div>;
+  if (!task) return <li key={key}>{first?.words}{under}</li>;
+  const done = task[1] !== " ";
+  const t = messages(studioMessages);
+  const Box = done ? SquareCheck : Square;
+  return (
+    <li key={key} className="relative list-none">
+      <Box role="img" aria-label={done ? t.taskDone : t.taskOpen} className="absolute top-[0.2em] -left-5 size-3.5 text-dp-text-2" />
+      {first?.words}
+      {under}
+    </li>
+  );
+}
+
+function drawList({ ordered, start, items }: List, key: number, options: MarkdownOptions, depth: number): ReactNode {
+  const children = items.map((item, n) => drawItem(item, n, options, depth + 1));
+  return ordered ? (
+    <ol key={key} start={start === 1 ? undefined : start} className="list-decimal pl-5">{children}</ol>
+  ) : (
+    <ul key={key} className="list-disc pl-5">{children}</ul>
+  );
+}
+
+/** A paragraph's lines in one, a break kept where the text asks for it: two spaces or a backslash at a line's end. */
+const joined = (lines: readonly string[]) => lines.map((line, i) => (i === lines.length - 1 ? line : /(?: {2}|\\)$/.test(line) ? `${line.replace(/(?: +|\\)$/, "")}\n` : `${line} `)).join("");
+
+function drawBlocks(lines: readonly string[], options: MarkdownOptions, depth: number): Drawn[] {
+  const blocks: Drawn[] = [];
+  const add = (node: ReactNode) => blocks.push({ node });
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -202,9 +329,10 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): R
       const code: string[] = [];
       i++;
       while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) code.push(lines[i++]);
+      const closed = i < lines.length;
       i++;
-      blocks.push(
-        <pre key={key} className="overflow-x-auto rounded-md border border-dp-line bg-dp-field p-2">
+      add(
+        options.fence?.(code.join("\n"), m[1], closed, key) ?? <pre key={key} className="overflow-x-auto rounded-md border border-dp-line bg-dp-field p-2">
           <code className="font-mono text-xs" data-lang={m[1] || undefined}>
             {code.join("\n")}
           </code>
@@ -213,44 +341,32 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): R
     } else if ((m = HEADING.exec(line))) {
       const level = m[1].length;
       const Tag = `h${level}` as "h1";
-      blocks.push(<Tag key={key} className={`text-dp-text ${HEADING_CLASSES[level - 1]}`}>{renderInline(m[2], options)}</Tag>);
+      add(<Tag key={key} className={`text-dp-text ${HEADING_CLASSES[level - 1]}`}>{renderInline(m[2], options)}</Tag>);
       i++;
     } else if (HR.test(line)) {
-      blocks.push(<hr key={key} className="border-dp-line" />);
+      add(<hr key={key} className="border-dp-line" />);
       i++;
-    } else if (QUOTE.test(line)) {
+    } else if (depth < MAX_DEPTH && QUOTE.test(line)) {
       const inner: string[] = [];
       while (i < lines.length && (m = QUOTE.exec(lines[i]))) {
         inner.push(m[1]);
         i++;
       }
-      blocks.push(
+      add(
         <blockquote key={key} className="border-l-2 border-dp-line pl-3 text-dp-text-2">
-          {renderMarkdown(inner.join("\n"), options)}
+          <div className={cn("flex flex-col gap-2 text-sm text-dp-text", options.className)}>{drawBlocks(inner, options, depth + 1).map(({ node }) => node)}</div>
         </blockquote>,
       );
-    } else if (UL.test(line) || OL.test(line)) {
-      const ordered = OL.test(line);
-      const re = ordered ? OL : UL;
-      const items: string[] = [];
-      while (i < lines.length && (m = re.exec(lines[i]))) {
-        items.push(m[1]);
-        i++;
-      }
-      const children = items.map((item, n) => <li key={n}>{renderInline(item, options)}</li>);
-      blocks.push(
-        ordered ? (
-          <ol key={key} className="list-decimal pl-5">{children}</ol>
-        ) : (
-          <ul key={key} className="list-disc pl-5">{children}</ul>
-        ),
-      );
+    } else if (depth < MAX_DEPTH && ITEM.test(line)) {
+      const list = readList(lines, i);
+      i = list.end;
+      add(drawList(list, key, options, depth));
     } else if (line.includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])) {
       const head = splitRow(line);
       const rows: string[][] = [];
       i += 2;
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(splitRow(lines[i++]));
-      blocks.push(
+      add(
         <div key={key} className="overflow-x-auto">
           {/* Its text is the size of the words around it, whatever that is; wider than its place, it scrolls. */}
           <table className="w-full border-collapse">
@@ -269,8 +385,19 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): R
       const para: string[] = [line];
       i++;
       while (i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1])) para.push(lines[i++]);
-      blocks.push(<p key={key}>{renderInline(para.join(" "), options)}</p>);
+      const words = renderInline(joined(para), options);
+      blocks.push({ node: <p key={key}>{words}</p>, words });
     }
   }
-  return <div className={cn("flex flex-col gap-2 text-sm text-dp-text", options.className)}>{blocks}</div>;
+  return blocks;
+}
+
+/**
+ * Renders a Markdown string as React nodes; `options.from` and `openFile` make its
+ * relative links open in the studio, `options.link` draws its links, `className` sizes it.
+ */
+export function renderMarkdown(source: string, options: MarkdownOptions = {}): ReactNode {
+  // A byte order mark comes in front of the first line of a file saved by Notepad or PowerShell.
+  const lines = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
+  return <div className={cn("flex flex-col gap-2 text-sm text-dp-text", options.className)}>{drawBlocks(lines, options, 0).map(({ node }) => node)}</div>;
 }

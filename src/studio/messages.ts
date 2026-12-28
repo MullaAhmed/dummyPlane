@@ -83,4 +83,7 @@ export const studioMessages = defineMessages({
   saveLabel: "Save",
   // What the Markdown preview shows for an image without alt text.
   markdownImage: "image",
+  // A task of a Markdown list: its box, for a screen reader.
+  taskDone: "Done:",
+  taskOpen: "To do:",
 });
