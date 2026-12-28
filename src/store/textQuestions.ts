@@ -8,7 +8,9 @@ export interface TextQuestion {
   part: string;
   /** Since when it waits, in ms. */
   since: number;
-  /** The reply it ends: the same one is not asked again once the person put it aside. */
+  /** No question of its words: the plan it proposed is ready, which only the person takes (`@/chat/PlanReadyCard`). */
+  plan?: true;
+  /** The reply it ends (the plan): the same one is not asked again once the person put it aside. */
   key: string;
 }
 

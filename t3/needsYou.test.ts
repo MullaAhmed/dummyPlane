@@ -22,9 +22,9 @@ describe("a row says what the chat's card says", () => {
 
   it("counts what the app alone knows to wait, and answers the same list while it says the same", () => {
     const waits = waitsHeard();
-    const agents = [{ threadId: "b", waiting: "Approve the setup" }, { threadId: "a", asks: { key: "k" } }, { threadId: "c" }, { threadId: "d", blocked: { title: "Blocked" } }];
+    const agents = [{ threadId: "b", waiting: "Approve the setup" }, { threadId: "a", asks: { key: "k" } }, { threadId: "c" }, { threadId: "d", blocked: { title: "Blocked" } }, { threadId: "e", plan: true as const }];
     const first = waits(agents);
-    expect(first).toEqual(["a", "b", "d"]);
+    expect(first).toEqual(["a", "b", "d", "e"]);
     expect(waits([...agents].reverse())).toBe(first);
     expect(waits([{ threadId: "c" }])).toEqual([]);
   });

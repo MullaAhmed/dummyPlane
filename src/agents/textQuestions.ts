@@ -1,3 +1,6 @@
+import { chatMessages } from "@/chat/messages";
+import { standingPlan } from "@/engine/chatView";
+import { messages } from "@/i18n";
 import { chatPhase, type ChatState } from "@/engine/reducer";
 import { memberOf } from "@/mission/store";
 import { isManagerRecord, nodesStore } from "@/store/nodes";
@@ -23,9 +26,17 @@ const read = new Map<string, string>();
 
 /**
  * What the chat's last turn ended on, once it is over: a reply, after which the person wrote nothing. A turn that failed
- * or was cut off asks nothing: that is the news.
+ * or was cut off asks nothing: that is the news. A plan it proposed waits before any question of its words, and in any
+ * chat, a sub-agent's too: only the person can press its yes.
  */
 export function reflectQuestion(nodeId: string, chat: ChatState) {
+  const plan = chatPhase(chat) === "idle" ? standingPlan(chat) : undefined;
+  if (plan !== undefined) {
+    if (read.get(nodeId) === plan || !nodesStore.getState().nodes[nodeId]) return;
+    read.set(nodeId, plan);
+    const title = messages(chatMessages).proposal.title;
+    return setTextQuestion(nodeId, { question: title, part: title, since: Date.now(), key: plan, plan: true });
+  }
   const last = chatPhase(chat) === "idle" ? chat.entries.findLast((entry) => entry.kind === "message") : undefined;
   if (last?.kind !== "message" || last.role !== "assistant" || last.streaming) {
     if (read.delete(nodeId)) setTextQuestion(nodeId, null);

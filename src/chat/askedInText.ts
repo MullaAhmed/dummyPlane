@@ -15,7 +15,7 @@ export interface AskedInText {
 
 /** The one rule of both views (the canvas card and the Chat view's client, `./client/asks.ts`). */
 export const askedInText = (ask: TextQuestion | undefined, autonomous: boolean, phase: ChatPhase): AskedInText | undefined =>
-  ask && !autonomous && phase === "idle" ? { part: ask.part, yesOrNo: isYesOrNo(ask.question, ask.part) } : undefined;
+  ask && !ask.plan && !autonomous && phase === "idle" ? { part: ask.part, yesOrNo: isYesOrNo(ask.question, ask.part) } : undefined;
 
 /** What the chat asks of the person in its last reply; undefined while it works, or when the Decider answers for them. */
 export function useAskedInText(nodeId: string, phase: ChatPhase): AskedInText | undefined {

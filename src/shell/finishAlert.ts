@@ -19,6 +19,7 @@ import { messages } from "@/i18n";
 import { deciderTakesTurn } from "@/autonomy/dispatch";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { deciderWaitsStore } from "@/store/deciderWaits";
+import { textQuestionsStore } from "@/store/textQuestions";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { isManagerRecord, nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
@@ -213,6 +214,12 @@ function settle(nodeId: string) {
     if (held || turn.told === undefined) void alert(nodeId, "interrupted", messages(shellMessages).finishAlert.cut[stop ?? "nobody"], { held }).catch(warn);
     return;
   }
+  // Its plan is ready: a wait, told as it began (`./waitingAlert`), whatever its last words ask.
+  const planned = textQuestionsStore.getState().asks[nodeId]?.plan === true;
+  if (planned && !deciderWaitsStore.getState().autonomous[nodeId]) {
+    turns.delete(nodeId);
+    return;
+  }
   // A turn that ends on a question to the person calls them back, however short and even while its sub-agents work.
   // An autonomous agent's is the Decider's first (`deciderTakesTurn` below), told only if it goes back to them.
   if (turn.told === undefined && !deciderWaitsStore.getState().autonomous[nodeId] && askIfAsked(nodeId)) {
@@ -226,7 +233,7 @@ function settle(nodeId: string) {
   turns.delete(nodeId);
   // A question the Decider answers for the user (`@/autonomy/dispatch`): told only if it goes back to them (`installFinishAlerts`).
   if (deciderTakesTurn(nodeId)) return;
-  if (turn.told === undefined && turn.worked >= MIN_WORK_MS) void alert(nodeId, "finished", "").catch(warn);
+  if (!planned && turn.told === undefined && turn.worked >= MIN_WORK_MS) void alert(nodeId, "finished", "").catch(warn);
 }
 
 function changed(nodeId: string, before: AgentActivity | undefined, now: AgentActivity) {

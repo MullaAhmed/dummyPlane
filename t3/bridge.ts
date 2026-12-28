@@ -89,6 +89,8 @@ type Agent = {
   asks?: Ask;
   /** What it reported it is blocked on, in its card's words (src/chat/client/needs.ts). */
   blocked?: Blocked;
+  /** Its plan is ready, which the person takes or changes. */
+  plan?: true;
   /** Full auto's quiet lines (`./fullAuto.ts`): from the app alone. */
   fullAuto?: FullAutoLine[];
   /** What it is on, in its card's words (its step under way, else its task): the third line of its row in the list. */

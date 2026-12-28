@@ -57,6 +57,7 @@ import { doingOf } from "../list/doing";
 import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
+import { textQuestionsStore } from "@/store/textQuestions";
 import { backendStore } from "@/engine/browser/backend";
 import { judge } from "@/engine/clientGate";
 import { requestCloseChats } from "../closeCards";
@@ -178,6 +179,8 @@ export function agentsMessage() {
         ...(mode ? { mode } : {}),
         // The question its last reply ends on, as the card asks it.
         ...(asks ? { asks } : {}),
+        // Its plan is ready, which the person takes or changes: the page shows the plan itself.
+        ...(textQuestionsStore.getState().asks[nodeId]?.plan ? { plan: true as const } : {}),
         // What it reported it is blocked on, as its card says it.
         ...(blocked ? { blocked } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.

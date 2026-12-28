@@ -16,6 +16,7 @@ import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { asksThePerson } from "@/agents/textQuestions";
+import { setTextQuestion } from "@/store/textQuestions";
 import { askAnswered, askIfAsked, forgetAsks, lastWords } from "./askedAlert";
 import { installFinishAlerts, MIN_WORK_MS, SETTLE_MS } from "./finishAlert";
 
@@ -114,6 +115,16 @@ describe("a top agent's turn that ends on a question", () => {
     // No finish after it: the turn was this question.
     await vi.advanceTimersByTimeAsync(60_000);
     expect(shown()).toHaveLength(1);
+  });
+
+  it("says nothing of its own where its plan is ready: that wait tells it, whatever its last words ask", async () => {
+    screens.text.batman = screen("Have a look. Want me to go ahead?");
+    at("batman", "working", 1_000);
+    setTextQuestion("batman", { question: "Its plan is ready", part: "Its plan is ready", since: 1, key: "plan-1", plan: true });
+    at("batman", "idle", 1_000 + LONG);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(shown()).toEqual([]);
+    setTextQuestion("batman", null);
   });
 
   it("keeps the question in the panel, as a question, unread", async () => {
