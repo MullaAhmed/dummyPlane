@@ -11,6 +11,7 @@ import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { StatusDot, type DotState } from "@/nodes/terminal/StatusDot";
 import type { StepState } from "@/nodes/steps";
+import { CopyButton } from "@/openui/CopyButton";
 import { Markdown } from "@/openui/plainParts";
 import { HintedButton } from "@/shell/buttons";
 import type { Block } from "./blocks";
@@ -179,7 +180,14 @@ function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
   const words = useContext(Words);
   const live = useMemo(() => (entry.streaming ? { subscribe: words.subscribe, text: () => words.of(entry.id) ?? entry.text } : { subscribe: NO_WORDS.subscribe, text: () => entry.text }), [words, entry]);
   const text = useSyncExternalStore(live.subscribe, live.text);
-  return <Markdown text={text} reading className={cn("leading-5 text-dp-text select-text", REPLY)} />;
+  const t = useMessages(chatMessages).copy;
+  return (
+    <div className="group/reply relative min-w-0">
+      <Markdown text={text} reading className={cn("leading-5 text-dp-text select-text", REPLY)} />
+      {/* Laid at the end of its last line, half in the gap under it: no reply is taller for it. */}
+      {!entry.streaming && <CopyButton text={text} label={t.reply} className="absolute right-0 -bottom-1.5 opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100" />}
+    </div>
+  );
 }
 
 function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
@@ -353,10 +361,13 @@ function PlanRow({ row }: { row: Of<"plan"> }) {
 
 /** The plan the agent proposes, whole, set apart from its words: what the person says yes to must be there to read. */
 function ProposalRow({ markdown }: { markdown: string }) {
-  const t = useMessages(chatMessages).proposal;
+  const { proposal: t, copy } = useMessages(chatMessages);
   return (
     <section aria-label={t.label} data-chat-proposal="" className="min-w-0 rounded-lg border border-dp-line px-3 py-2">
-      <p className="text-xs text-dp-text-2">{t.label}</p>
+      <p className="flex items-center justify-between gap-2 text-xs text-dp-text-2">
+        {t.label}
+        <CopyButton text={markdown} label={copy.plan} className="-my-1 -mr-1 bg-transparent" />
+      </p>
       <Markdown text={markdown} reading className={cn("mt-1.5 leading-5 text-dp-text select-text", REPLY)} />
     </section>
   );

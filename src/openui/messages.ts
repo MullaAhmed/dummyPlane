@@ -14,6 +14,7 @@ export const openuiMessages = defineMessages({
   diagram: (source: string) => `Diagram: ${source}`,
   copied: "Copied",
   copyCode: "Copy code",
+  copyFailed: "Could not copy",
   sortBy: (column: string) => (column ? `Sort by ${column}` : "Sort by this column"),
   allRows: (count: number) => `Show all ${count.toLocaleString("en-US")} rows`,
   fewerRows: "Show fewer rows",

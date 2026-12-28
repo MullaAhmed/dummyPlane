@@ -20,7 +20,7 @@ async function reply(text: string) {
   const rows: FeedRow[] = [{ kind: "message", id: "m", entry: { kind: "message", id: "m", role: "assistant", text, streaming: false, run: 1, at: 1 } }];
   await act(async () => root.render(<ChatBody shown={shownOf({ rows, folder: "C:/code/shop" })} actions={{ ...actionsOf(), openFile }} />));
 }
-const links = () => [...host.querySelectorAll<HTMLButtonElement>('[role="log"] button')];
+const links = () => [...host.querySelectorAll<HTMLButtonElement>('[role="log"] button:not([data-copy])')];
 const press = async (words: string) => act(async () => links().find((one) => one.textContent === words)!.click());
 
 afterEach(async () => {

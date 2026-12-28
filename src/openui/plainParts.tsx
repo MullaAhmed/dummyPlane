@@ -1,10 +1,13 @@
 import { createContext, useContext } from "react";
+import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Hint } from "@/shell/buttons";
 import { LINK_CLASS, renderMarkdown, type MarkdownOptions } from "@/studio/markdown";
+import { CopyButton } from "./CopyButton";
 import { Diagram } from "./Diagram";
 import { fileInCode, fileOfLink } from "./fileNames";
 import { httpUrl, openLink } from "./actions";
+import { openuiMessages } from "./messages";
 
 /**
  * What text that is not OpenUI Lang is drawn with, and the raw source of a program that did not draw: `Markdown` and `Source`, on the
@@ -15,9 +18,24 @@ import { httpUrl, openLink } from "./actions";
 /** The house focus ring, on every control generated output draws. */
 export const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70";
 
+/** A block of code, with what copies it: in sight under the pointer and on the keyboard, out of the way of its first line's end. */
+function CodeBlock({ code, language }: { code: string; language: string }) {
+  const t = useMessages(openuiMessages);
+  return (
+    <div className="group/code relative min-w-0">
+      <pre className="overflow-x-auto rounded-md border border-dp-line bg-dp-field p-2">
+        <code className="font-mono text-xs" data-lang={language || undefined}>
+          {code}
+        </code>
+      </pre>
+      <CopyButton text={code} label={t.copyCode} className="absolute top-1 right-1 opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100" />
+    </div>
+  );
+}
+
 /** Markdown's links, through the opener, http(s) only; any other link reads as its label. */
 const WEB: MarkdownOptions = {
-  fence: (code, language, closed, key) => (closed && language.toLowerCase() === "mermaid" ? <Diagram key={key} source={code} /> : undefined),
+  fence: (code, language, closed, key) => (closed && language.toLowerCase() === "mermaid" ? <Diagram key={key} source={code} /> : <CodeBlock key={key} code={code} language={language} />),
   link: (href, label, key) =>
     httpUrl(href) ? (
       <Hint key={key} label={<span className="break-all">{href}</span>}>

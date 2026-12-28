@@ -98,6 +98,8 @@ export const chatMessages = defineMessages({
     signIn: { title: "Sign in from the terminal", next: "Press Terminal on this card, then type /mcp" },
     usageNotSaved: "Your answer on usage was not saved",
   },
+  /** Under a reply, and over a plan. */
+  copy: { reply: "Copy reply", plan: "Copy plan" },
   changed: (files: number) => `${plural(files, "file", "files")} changed`,
   plan: { label: "Plan", progress: (done: number, all: number) => `${done} of ${all}`, todo: "to do", doing: "under way", done: "done" },
   /** The plan the agent proposes in Plan only: over it, then the card that takes the person's answer (`PlanReadyCard`). */
