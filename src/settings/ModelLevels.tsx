@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { useMessages } from "@/i18n";
 import { agentModels, type ModelChoice } from "@/ipc/agentModels";
 import { cn } from "@/lib/utils";
-import { effectiveRung, ladderDefault, LADDER_CLIS, LEVEL_KEYS, MODEL_CHOICES, modelLabel, type LadderCli, type Level } from "@/mission/router";
+import { effectiveRung, ladderDefault, LADDER_CLIS, LEVEL_KEYS, modelLabel, type LadderCli, type Level } from "@/mission/router";
+import { claudeChoices, claudeLists, useProxyModels, type ProxyList } from "@/modelProxy/models";
 import { shellMessages } from "@/shell/messages";
 import { useActiveFolder } from "@/store/workspaceFolder";
 import { SETTING_HINT } from "./parts";
@@ -32,7 +33,9 @@ type Lists = Partial<Record<LadderCli, readonly ModelChoice[]>>;
  * Each read is kept for the launch and the router (`@/agents/modelEfforts` noteModels).
  */
 function useModelLists(agents: readonly LadderCli[], cwd: string): Lists {
-  const key = `${agents.join(",")}\n${cwd}`;
+  // Read again once the model proxy changed: Codex's list is the proxy's then.
+  const revision = useProxyModels((state) => state.revision);
+  const key = `${agents.join(",")}\n${cwd}\n${revision}`;
   const [read, setRead] = useState<{ key: string; lists: Lists }>({ key: "", lists: {} });
   useEffect(() => {
     const [names, folder] = key.split("\n");
@@ -86,7 +89,7 @@ export function ModelLevels() {
 
 /**
  * The rows of one ladder, edited in place. At each row's right, one list of every installed tool's models: Claude's
- * four, another tool's own where it lists them (its default first), and a tool that lists none by its default, its model
+ * four (the ones the person's model proxy lists, while it is on), another tool's own where it lists them (its default first), and a tool that lists none by its default, its model
  * typed in a field under the list. A level may so open another tool. A choice whose tool is no longer installed, or
  * whose model its tool no longer lists, stays in the list, marked, while the router falls back (`@/mission/router`
  * routeLevel). A typed model its command line would refuse is not kept, and says so as the Notes page's bad name does:
@@ -170,8 +173,9 @@ function Rung({ ladder, level, offered, installed, lists, describedBy, onRefused
   const target = rung.agent;
   const model = rung.model ?? ladderDefault(target, level);
   // A choice's words: a listed model by its list's label, Claude's by its own, else its name; none, the tool's default.
-  const shown = model === undefined ? t.ownDefault(AGENTS[target].label) : (lists[target]?.find((choice) => choice.id === model)?.label ?? modelLabel(model));
   const typed = target !== "claude" && !lists[target];
+  const claude = useProxyModels((state) => state.list);
+  const shown = model === undefined ? t.ownDefault(AGENTS[target].label) : toolsLabel(target, model, lists[target]?.find((choice) => choice.id === model)?.label ?? modelLabel(model), claude, t);
   const name = t.levels[level].toLowerCase();
   return (
     <span className="flex w-48 shrink-0 flex-col gap-1">
@@ -188,7 +192,7 @@ function Rung({ ladder, level, offered, installed, lists, describedBy, onRefused
         <SelectContent>
           {offered.map((agent) => (
             <SelectGroup key={agent} data-agent={agent}>
-              {choicesOf(agent, agent === target ? model : undefined, lists[agent], t).map((choice) => (
+              {choicesOf(agent, agent === target ? model : undefined, lists[agent], claude, t).map((choice) => (
                 <SelectItem key={choice.value} value={choice.value}>
                   {installed(agent) ? choice.label : t.notInstalled(choice.label, AGENTS[agent].label)}
                 </SelectItem>
@@ -202,19 +206,29 @@ function Rung({ ladder, level, offered, installed, lists, describedBy, onRefused
   );
 }
 
+type Words = (typeof shellMessages)["modelLevels"];
+
+/** `label`, with its tool where Claude's list has the same model (the person's proxy serves both): the two would read alike. */
+const toolsLabel = (agent: LadderCli, model: string, label: string, claude: ProxyList, t: Words): string =>
+  agent !== "claude" && claude.state === "ready" && claude.names.includes(model) ? t.onTool(label, AGENTS[agent].label) : label;
+
 /**
- * The choices of one tool in a level's list: Claude's four models; another tool's default then its listed models; one
+ * The choices of one tool in a level's list: Claude's (`claudeChoices`), a model it cannot be started on now saying why; another tool's default then its listed models; one
  * that lists none, a single choice (its model then typed in the field), named by what is typed. `held`: the model the
  * level holds on that tool, kept as a choice when it is no longer offered, so the list never shows blank.
  */
-function choicesOf(agent: LadderCli, held: string | undefined, listed: readonly ModelChoice[] | undefined, t: (typeof shellMessages)["modelLevels"]): { value: string; label: string }[] {
+function choicesOf(agent: LadderCli, held: string | undefined, listed: readonly ModelChoice[] | undefined, claude: ProxyList, t: Words): { value: string; label: string }[] {
   if (agent === "claude") {
-    const known = MODEL_CHOICES.map((choice) => ({ value: valueOf(agent, choice.model), label: choice.modelLabel }));
-    return held && !MODEL_CHOICES.some((choice) => choice.model === held) ? [...known, { value: valueOf(agent, held), label: modelLabel(held) }] : known;
+    const offered = claudeChoices(claude);
+    const known = offered.map((choice) => ({ value: valueOf(agent, choice.model), label: choice.modelLabel }));
+    if (!held || offered.some((choice) => choice.model === held)) return known;
+    const name = modelLabel(held);
+    const label = claudeLists(held, claude) !== false ? name : claude.state === "ready" ? t.notOnProxy(name) : t.needsProxy(name);
+    return [...known, { value: valueOf(agent, held), label }];
   }
   const own = t.ownDefault(AGENTS[agent].label);
   if (!listed) return [{ value: valueOf(agent, held), label: held ?? own }];
-  const choices = [{ value: valueOf(agent, undefined), label: own }, ...listed.map((choice) => ({ value: valueOf(agent, choice.id), label: choice.label }))];
+  const choices = [{ value: valueOf(agent, undefined), label: own }, ...listed.map((choice) => ({ value: valueOf(agent, choice.id), label: toolsLabel(agent, choice.id, choice.label, claude, t) }))];
   return held && !listed.some((choice) => choice.id === held) ? [...choices, { value: valueOf(agent, held), label: t.unlisted(held) }] : choices;
 }
 

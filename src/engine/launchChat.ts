@@ -10,6 +10,7 @@ import { findLoadedPreset } from "@/agentPresets/store";
 import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { LEVELS } from "@/mission/router";
+import { startable } from "@/modelProxy/startModel";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
 
 /** The model a chat starts on when nothing names one: no preset's, none in the person's Claude settings. */
@@ -51,13 +52,13 @@ export const accountsKnown = (): Promise<void> => loadAccounts().catch(() => und
 
 /**
  * The model a chat the person starts in `cwd` runs on: the `model` of their Claude settings, as a terminal took it with
- * no `--model`, else CHAT_MODEL.
+ * no `--model`, else CHAT_MODEL. On the person's model proxy, one it has (`startable`).
  */
 export async function launchModel(cwd: string): Promise<string> {
   try {
-    return (await claudeLaunchDefaults(cwd)).model ?? CHAT_MODEL;
+    return startable((await claudeLaunchDefaults(cwd)).model ?? CHAT_MODEL);
   } catch {
-    return CHAT_MODEL;
+    return startable(CHAT_MODEL);
   }
 }
 

@@ -466,7 +466,12 @@ async fn run(app: &AppHandle, call: Call) -> Answered {
         Call::ListOllamaModels {} => of(pty::list_ollama_models().await),
         Call::NpmAvailable {} => of(pty::npm_available().await),
         Call::AgentModels { agent, cwd } => {
-            of(agents::agent_models(agent, known()?.open(&cwd)?).await)
+            // Claude's list is the model proxy's: no folder is read for it.
+            let cwd = match agent {
+                Agent::Claude => String::new(),
+                _ => known()?.open(&cwd)?,
+            };
+            of(agents::agent_models(app.clone(), agent, cwd).await)
         }
         Call::ClaudeExtensions {
             cwd,

@@ -63,10 +63,11 @@ export type Ladders = Partial<Record<LadderCli, Partial<Record<Level, Rung>>>>;
 
 /**
  * A model name or alias any CLI is started with (`--model`, `-m`): what Rust's `checked_model` lets into a command
- * line, 64 characters at most, a letter or digit first, then letters, digits and `-._[]`. spawn_agent checks a model
- * named with it, so one the launch would refuse is refused up front.
+ * line, 128 characters at most, a letter or digit first, then letters, digits and `-._[]`, and what a gateway's names
+ * hold (`team/kimi-k3:free`, `claude-sonnet-4-5@20250929`). spawn_agent checks a model named with it, so one the launch
+ * would refuse is refused up front.
  */
-export const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._[\]-]{0,63}$/;
+export const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._[\]/:@-]{0,127}$/;
 /** A Claude model or alias (opus, claude-sonnet-5-6…): never passed to another CLI. */
 export const CLAUDE_MODEL_NAME = /^(claude|haiku|sonnet|opus|fable)/i;
 
@@ -79,11 +80,14 @@ export function readCliModel(raw: unknown): string | undefined {
   return MODEL_ID.test(model) && !CLAUDE_MODEL_NAME.test(model) ? model : undefined;
 }
 
-/** A model for `agent`, trimmed: a Claude name for Claude, never one for another CLI (`readCliModel`); undefined otherwise. */
+/**
+ * A model for `agent`, trimmed: never a Claude name for another CLI (`readCliModel`); undefined when no command line takes
+ * it. Claude Code runs any maker's through the person's model proxy: whether it can now is `routeLevel`'s `listed` to say.
+ */
 export function readModelFor(agent: LadderCli, raw: unknown): string | undefined {
   if (agent !== "claude") return readCliModel(raw);
   const model = typeof raw === "string" ? raw.trim() : "";
-  return MODEL_ID.test(model) && CLAUDE_MODEL_NAME.test(model) ? model : undefined;
+  return MODEL_ID.test(model) ? model : undefined;
 }
 
 const isLadder = (cli: AgentId): cli is LadderCli => (LADDER_CLIS as readonly string[]).includes(cli);

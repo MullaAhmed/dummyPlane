@@ -15,7 +15,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useMessages } from "@/i18n";
 import type { Permission } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
-import { MODEL_CHOICES, MODEL_ID, modelLabel, type EffortLevel } from "@/mission/router";
+import { MODEL_ID, type EffortLevel } from "@/mission/router";
+import { useClaudeChoices } from "@/modelProxy/models";
 import { permissionHelpFor } from "@/canvas/permissionHelp";
 import { KIT_COLUMN, KIT_DETAIL, KIT_LINE_FIELD, KIT_NAME_FIELD, KIT_SCROLL, KitHead } from "@/libraryPage/kitParts";
 import { DetailPart, PROSE, Rows, SETTING_HINT, ToggleRow } from "@/settings/parts";
@@ -397,8 +398,8 @@ function ModelControl({ id, describedBy, preset, listed, onChange, wide = false 
   const { agent, model } = preset;
   const none = routedAgents().includes(agent) ? g.routerDecides : g.cliOwnModel(AGENTS[agent].label);
   const width = wide ? "w-full" : CONTROL;
+  const choices = useClaudeChoices(model);
   if (agent === "claude") {
-    const choices = !model || MODEL_CHOICES.some((m) => m.model === model) ? MODEL_CHOICES : [{ model, modelLabel: modelLabel(model) }, ...MODEL_CHOICES];
     return (
       <Choice
         id={id}

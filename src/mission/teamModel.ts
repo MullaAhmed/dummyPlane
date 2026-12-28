@@ -1,4 +1,5 @@
 import { modelRouterStore } from "@/app/modelRouterSetting";
+import { claudeListed } from "@/modelProxy/models";
 import { FLEET_CAPABLE } from "@/fleet/capable";
 import { fleetAgent } from "@/fleet/fleetAgent";
 import type { AgentId } from "@/ipc/pty";
@@ -58,9 +59,10 @@ export function teamModel(fleetId: string, mission: Mission, task: { level?: Lev
  * their CLI (the Fleet's worktrees, kit and presets are that CLI's). A rung that sends the level to another agent falls
  * back to `cli`'s default for it, and `fell` says so. Whether `cli` still lists the model is not read here, unlike
  * spawn_agent's, which reads the list first: from a list kept for a while, the panel and the go-ahead could disagree.
+ * Claude's is the exception: one list for the whole app (`@/modelProxy/models`).
  */
 export function teamRoute(cli: AgentId, level: Level): Routed {
-  return routeLevel(cli, level, modelRouterStore.getState().levels, { fixed: true });
+  return routeLevel(cli, level, modelRouterStore.getState().levels, { fixed: true, listed: claudeListed });
 }
 
 /**

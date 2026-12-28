@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::agents::codex_guard;
 use crate::agents::{self as catalog, AgentInfo, claude_settings, transcripts};
 use crate::commands::agents;
+use crate::commands::model_proxy::levels_now;
 use crate::db::{Db, scrollback};
 use crate::error::{AppError, AppResult};
 use crate::pty::session::OutputSink;
@@ -384,7 +385,7 @@ pub async fn pty_spawn(
         .state::<crate::agents::model_proxy::ModelProxy>()
         .grant(&node_id, spec.agent)
     {
-        Ok(proxy) => proxy,
+        Ok(proxy) => proxy.map(|grant| grant.on_levels(levels_now(&app))),
         Err(cause) => {
             agents::ended(&app, &node_id);
             log::warn!("agent {node_id} not started: {cause}");

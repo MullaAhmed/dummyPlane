@@ -15,6 +15,7 @@ import { personMayStart } from "@/agents/personStart";
 import { viewportCenter } from "@/agents/placement";
 import { addTerminal, placeTerminal } from "@/agents/terminals";
 import { modelRouterStore } from "@/app/modelRouterSetting";
+import { claudeListed } from "@/modelProxy/models";
 import { arrive } from "@/canvas/arrive";
 import { canvasStore } from "@/canvas/canvasStore";
 import { confirmAction } from "@/components/confirm";
@@ -131,7 +132,7 @@ export async function startHarnessReview(projectId: string): Promise<void> {
     const options = { agent, cwd: workspaceFolder(workspaceId), shell: agentsStore.getState().shells[0] ?? "default", title: t.agentTitle, command: "" };
     const terminal = await withDefaultPreset(newTerminalPayload(options, name), projectId);
     // Level high, on the agent it opens on: a preset that names a model keeps its own (it wins at launch).
-    const model = routeLevel(agent, "eleve", modelRouterStore.getState().levels, { fixed: true }).model;
+    const model = routeLevel(agent, "eleve", modelRouterStore.getState().levels, { fixed: true, listed: claudeListed }).model;
     if (model && !terminal.presetId) terminal.model = model;
     // On Claude it is a chat, as every agent the person starts (`@/engine/launchChat`): the routed model is its model.
     if (agent === "claude") await accountsKnown();

@@ -12,6 +12,7 @@ import { notify } from "@/mission/events";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
 import { stricter } from "../chatMode";
 import { sendChatLine } from "../chatSession";
+import { startable } from "@/modelProxy/startModel";
 import { CHAT_MODEL } from "../placeChat";
 
 /** A preset's permission as a chat's mode: nothing a chat is given goes as far as full access. */
@@ -28,7 +29,7 @@ export function chatChild(payload: TerminalPayload, own: ChatMode, model: string
   delete payload.sessionId;
   delete payload.permission;
   delete payload.model;
-  payload.engine = { threadId: crypto.randomUUID(), model: model || CHAT_MODEL, mode, ...(preset?.effort ? { effort: preset.effort } : {}) };
+  payload.engine = { threadId: crypto.randomUUID(), model: model || startable(CHAT_MODEL), mode, ...(preset?.effort ? { effort: preset.effort } : {}) };
   return { mode, ...(asked && asked !== mode ? { lowered: asked } : {}) };
 }
 

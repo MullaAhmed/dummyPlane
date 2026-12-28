@@ -11,6 +11,7 @@ import { AGENT_IDS } from "@/ipc/pty";
 import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { modelRouterStore } from "@/app/modelRouterSetting";
+import { proxyModelsStore } from "@/modelProxy/models";
 import { readLadders } from "@/mission/router";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { DEFAULT_GROUND_SETTINGS, groundStore } from "@/app/ground";
@@ -545,6 +546,37 @@ describe("Models by level, inline under the model router", () => {
     }
   });
 
+  it("on a model proxy, offers its models, says which tool runs one that two can, and which it does not have", async () => {
+    const PROXY = ["claude-sonnet-5-6", "gpt-6-sol"];
+    mockIPC((cmd, args) => {
+      if (cmd === "set_setting") saved.push(args as { key: string; value: unknown });
+      if (cmd === "list_agents") return agentsFound;
+      if (cmd === "agent_models") return [{ id: "gpt-6-sol", label: "GPT-6-Sol", efforts: [], defaultEffort: null }];
+      return cmd === "get_setting" ? null : cmd === "list_shells" ? [] : undefined;
+    });
+    projectsStore.setState({ projects: [{ id: "p1", name: "Repo", path: "D:/repo", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }], activeId: "p1" });
+    try {
+      await show("agents");
+      await act(async () => agentsStore.setState({ agents: AGENT_IDS.map((id) => ({ id, available: id === "claude" || id === "codex" })) as never, loaded: true }));
+      await act(async () => proxyModelsStore.setState({ list: { state: "ready", names: PROXY } }));
+      const pick = () => document.querySelector<HTMLElement>('[data-model-levels] [data-level="faible"] [role="combobox"]')!;
+      const open = async () => {
+        await act(async () => void pick().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+        return [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      };
+      await vi.waitFor(async () => expect((await open()).map((option) => option.textContent)).toEqual(["Sonnet 5.6", "gpt-6-sol", "Haiku 5.5, not on your proxy", "Codex's default", "GPT-6-Sol on Codex"]));
+      await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')][1].click());
+      expect(modelRouterStore.getState().levels.claude?.faible).toEqual({ agent: "claude", model: "gpt-6-sol" });
+      expect(pick().textContent).toBe("gpt-6-sol");
+      // The proxy off again: the level says why it no longer opens on it.
+      await act(async () => proxyModelsStore.setState({ list: { state: "off" } }));
+      expect((await open()).map((option) => option.textContent)).toContain("gpt-6-sol, needs your proxy");
+    } finally {
+      projectsStore.setState({ projects: [], activeId: null });
+      proxyModelsStore.setState(proxyModelsStore.getInitialState());
+    }
+  });
+
   it("states the rule of a model name only once a field broke it", async () => {
     await show("agents");
     await codexOwn();
@@ -576,7 +608,7 @@ describe("Models by level, inline under the model router", () => {
     expect([...rows().querySelectorAll("[role='alert']")].map((line) => line.textContent)).toEqual([
       "Could not keep Codex's model for the medium level",
     ]);
-    expect(rows().textContent).toContain("Not a model name: letters, digits and - . _ [ ], 64 at most");
+    expect(rows().textContent).toContain("Not a model name: letters, digits and - . _ / : @ [ ], 128 at most");
     expect(modelRouterStore.getState().levels.codex?.moyen).toEqual(own);
     await typeAndLeave(field("moyen"), "gpt-mid");
     expect(field("moyen").hasAttribute("aria-invalid")).toBe(false);

@@ -2,6 +2,9 @@ import { toastError } from "@/lib/errorToast";
 import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { getSetting, keepSettingAside, setSetting } from "@/ipc/db";
+import { modelProxyLevels } from "@/ipc/modelProxy";
+import { claudeLists, proxyModelsStore } from "@/modelProxy/models";
+import { modelProxyStore } from "@/modelProxy/store";
 import { LEVEL_KEYS, readLadders, readModelFor, withRung, writtenLadders, type Ladders, type LadderCli, type Level, type MappedCli, type Rung } from "@/mission/router";
 import { appMessages } from "./messages";
 
@@ -72,16 +75,18 @@ export async function setModelRouterOn(on: boolean) {
 async function saveLadders(levels: Ladders) {
   modelRouterStore.setState({ levels });
   await saved(LEVELS_KEY, writtenLadders(levels));
+  if (modelProxyStore.getState().proxy?.on) void modelProxyLevels().catch((error: unknown) => console.warn(`the model proxy does not follow the levels: ${message(error)}`));
 }
 
 /**
  * The rung of `level` on `ladder`: the agent the level sends work to and its model (none: that agent's default). None,
- * or a rung that only says Claude's default, clears it. A model the agent's command line would refuse is not kept: false,
- * and nothing changes.
+ * or a rung that only says Claude's default, clears it. A model the agent's command line would refuse is not kept, nor
+ * another maker's for Claude while no model proxy has it: false, and nothing changes.
  */
 export async function setRung(ladder: LadderCli, level: Level, rung: Rung | undefined): Promise<boolean> {
   const model = rung?.model === undefined ? undefined : readModelFor(rung.agent, rung.model);
   if (rung?.model !== undefined && rung.model.trim() !== "" && !model) return false;
+  if (rung?.agent === "claude" && model && proxyModelsStore.getState().list.state === "off" && claudeLists(model) === false) return false;
   await saveLadders(withRung(modelRouterStore.getState().levels, ladder, level, rung && { agent: rung.agent, ...(model ? { model } : {}) }));
   return true;
 }
