@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { nodesStore } from "@/store/nodes";
+import { workspacesStore } from "@/store/workspaces";
 import { sideStore, useSide } from "../side/sideStore";
 import { readSource } from "@/theme/cssBlocks";
 
@@ -71,4 +72,14 @@ it("is drawn by the page's header only where the app sends it, so a browser from
   expect(patch).toContain("if (!bridge || !around) return null;");
   // The bridge takes a press by its name: one it does not list is dropped.
   expect(readSource("chat/client/bridge.ts")).toMatch(/const AROUND[^;]*"edit"/);
+});
+
+it("leads to an agent that reported it is blocked, as to one that asks", async () => {
+  workspacesStore.setState({ workspaces: [{ id: "w1", kind: "canvas", name: "w1" } as never] });
+  await act(async () => nodesStore.getState().update("robin", { lastReport: { status: "blocked", summary: "Which key do I use?" } }));
+  await draw("quill", "quill");
+  expect(last()).toMatchObject({ waiting: { label: "Robin is blocked", hint: "Which key do I use?" } });
+  // On its own chat, its card over the field says it.
+  await draw("robin", "robin");
+  expect(last()).not.toHaveProperty("waiting");
 });

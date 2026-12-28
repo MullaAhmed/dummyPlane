@@ -8,6 +8,7 @@ import { fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { themeStore } from "@/app/theme";
 import { answerAsk, onAsks } from "@/chat/client/asks";
 import { onModes, pickMode } from "@/chat/client/modes";
+import { hearThread } from "@/chat/client/needs";
 import { agentsMessage, bringBack, goBack, handedMessage, maySend, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
 import { backendStore } from "@/engine/browser/backend";
 import { keepOpenProject } from "@/engine/openProject";
@@ -51,7 +52,8 @@ export function answerPage(page: number, message: unknown): void {
   if (typeof asked.route === "string") {
     const threadId = threadOf(asked.route);
     notePageThread(page, threadId);
-    if (threadId && !nodeOfThread(threadId)) void bringBack(threadId, false);
+    if (threadId && nodeOfThread(threadId)) hearThread(threadId);
+    else if (threadId) void bringBack(threadId, false).then(() => hearThread(threadId));
   }
 }
 
