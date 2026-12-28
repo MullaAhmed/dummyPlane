@@ -5482,6 +5482,16 @@
           "  dark: READABLE_DARK_THEME_NAME,"
         ]
       ]
+    },
+    "packages/client-runtime/src/state/pendingUserInput.ts": {
+      "upstreamBlob": "b1d0de07f208c7edbe57f5cc0cf9717c5aae6915",
+      "why": "a question where several may be picked is not answered by picking none: Submit took it as 'none of these' and sent the other answers alone, unsaid. Skip lets a question go, and words of one's own say none of them; as on the canvas card (src/chat/QuestionCard.tsx)",
+      "edits": [
+        [
+          "(fallback ?? (question.required ? null : []))",
+          "(fallback ?? (question.required === false ? [] : null))"
+        ]
+      ]
     }
   }
 }
