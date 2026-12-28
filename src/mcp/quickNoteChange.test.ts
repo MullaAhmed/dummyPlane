@@ -7,7 +7,7 @@ import { agentChanged } from "@/agents/agentChanges";
 import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { agentNoteOf, seedAgentNote } from "@/nodes/note/agentNote";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { quickNoteTool } from "./agentTools";
 
@@ -104,5 +104,18 @@ describe("quick_note after the note seeded from the first prompt", () => {
     expect(told()).toMatchObject({ text: { who: "Batman", what: "Quick note", did: "updated it" } });
     expect(await told().undo?.()).toEqual({ done: true });
     expect(noteText(noteId())).toBe("Fix login redirect");
+  });
+});
+
+describe("quick_note names the chat", () => {
+  const title = () => terminalOf(nodesStore.getState().nodes.batman)?.title;
+  it("with its first line, which the seed from the prompt never does", async () => {
+    nodesStore.getState().update("batman", { title: "Claude · code" });
+    await seedAgentNote("batman", "Why is the login slow");
+    expect(title()).toBe("Claude · code");
+    await quickNoteTool("batman", { text: "Fix login redirect\nRead the auth code" });
+    expect(title()).toBe("Fix login redirect");
+    await quickNoteTool("batman", { text: "Run the tests" });
+    expect(title()).toBe("Fix login redirect");
   });
 });

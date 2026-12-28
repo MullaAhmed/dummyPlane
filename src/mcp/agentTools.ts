@@ -20,6 +20,7 @@ import { isFleetClosed, memberOf, missionOf, missionRunner, unsentMemberOf, upda
 import { EXTRA_ARGS, listExtras, missingExtras, REQUIRED_EXTRA_KINDS, spawnAgent } from "@/agents/spawn";
 import { choosePreset, presetLines, type RepoPresets } from "@/agents/spawnPreset";
 import { followChildReport } from "@/agents/carriedSteps";
+import { titleFromNote } from "@/agents/workLine";
 import { markReported, MAX_SPAWN_DEPTH, spawnedByOf } from "@/agents/spawnFamily";
 import { routerLevels, WORK_KINDS } from "@/agents/spawnModel";
 import { onAgentReported } from "@/nodes/terminal/minimize";
@@ -176,6 +177,7 @@ export async function quickNoteTool(nodeId: string, args: Record<string, unknown
   const seeded = takeSeed(nodeId, found?.before);
   const written = await writeAgentNote(nodeId, check.text);
   if (!written) return refused(n.noCanvas);
+  titleFromNote(nodeId, check.text);
   const created = written === "created" || seeded;
   told(nodeId, created, check.text, found?.before);
   return said(created ? n.created : n.updated);

@@ -91,6 +91,11 @@ export interface TerminalPayload {
    */
   staleTitle?: true;
   /**
+   * The title the app made from the person's first message, which the agent's first quick note may still replace
+   * (`@/agents/workLine`); "" once that note has come. Absent: no title was made.
+   */
+  autoTitle?: string;
+  /**
    * A Manager: a sub-agent opened with spawn_agent's role "manager", or an agent the user switched to it in its Edit
    * tab. An ordinary agent with all its tools, which runs its work through others; it never sleeps. No mission's
    * Manager (`role`).
@@ -665,6 +670,7 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (forCards.length > 0) payload.forCards = forCards;
   if (typeof r.task === "string" && r.task.trim()) payload.task = cutWhole(r.task, MAX_STORED_TASK);
   if (r.staleTitle === true) payload.staleTitle = true;
+  if (typeof r.autoTitle === "string") payload.autoTitle = r.autoTitle;
   if (r.coordinator === true) payload.coordinator = true;
   if (r.coordinatorOff === true) payload.coordinatorOff = true;
   if (r.fromShell === true && payload.agent !== "shell") payload.fromShell = true;
