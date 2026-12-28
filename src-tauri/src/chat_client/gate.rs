@@ -352,6 +352,46 @@ fn resolved(path: &str) -> Option<String> {
     (!dotted && !plain.is_empty()).then(|| plain.to_string())
 }
 
+/// The file a reveal shows, when the path names it plainly: on a drive of this PC (no share, no device, no stream),
+/// no `.`, `..` or empty part, no link on the way, and the very file the disk finds there. The engine is sent the
+/// path as written, so one the disk reads as another is refused. None for a folder or for what is not there.
+fn file_to_show(path: &str) -> Option<String> {
+    let bytes = path.as_bytes();
+    let (root, rest) = if cfg!(windows) {
+        let drive = bytes.len() > 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && matches!(bytes[2], b'/' | b'\\');
+        drive.then(|| path.split_at(3))?
+    } else {
+        path.starts_with('/').then(|| path.split_at(1))?
+    };
+    let separator = |c: char| c == '/' || (cfg!(windows) && c == '\\');
+    let mut at = std::path::PathBuf::from(root);
+    for part in rest.split(separator) {
+        if part.is_empty() || part == "." || part == ".." || (cfg!(windows) && part.contains(':')) {
+            return None;
+        }
+        at.push(part);
+        // Before the disk follows it: a link may lead to another machine's share, which only asking would reach.
+        if std::fs::symlink_metadata(&at).ok()?.is_symlink() {
+            return None;
+        }
+    }
+    let found = std::fs::canonicalize(path).ok()?;
+    if !found.is_file() {
+        return None;
+    }
+    let found = found.to_string_lossy();
+    let found = found.trim_start_matches(r"\\?\");
+    let same = if cfg!(windows) {
+        found.to_lowercase() == path.replace('/', "\\").to_lowercase()
+    } else {
+        found == path
+    };
+    same.then(|| found.to_string())
+}
+
 /// A path named from a project's root with no way out of it: not absolute, no drive, no `..`, `.` or empty part, no
 /// stream (`:`), no short name (`~`).
 fn inside_relative(path: &str) -> bool {
@@ -363,14 +403,15 @@ fn inside_relative(path: &str) -> bool {
 }
 
 /// What becomes of a paired browser's request: refused what the PC alone changes (`pairedRefuse`), as it would outlast the
-/// pairing; judged as the window's page's (`decide`) for the rest.
+/// pairing, and showing a file in this PC's file manager; judged as the window's page's (`decide`) for the rest.
 pub fn decide_paired(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
     let refuse = &table().paired_refuse;
     let sets = |name: &String| {
         tag == "server.updateSettings"
             && (payload.get("patch")).is_some_and(|patch| patch.get(name).is_some())
     };
-    if refuse.rpc.iter().any(|one| one == tag) || refuse.patch.iter().any(sets) {
+    let shows = tag == "shell.openInEditor" && payload.get("reveal").is_some();
+    if shows || refuse.rpc.iter().any(|one| one == tag) || refuse.patch.iter().any(sets) {
         return Decision::Refuse(words("paired"));
     }
     decide(tag, payload, chats)
@@ -504,6 +545,14 @@ pub fn decide(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
             let Some(target) = text(payload, "cwd") else {
                 return Decision::Refuse(words("outside"));
             };
+            // "Show in File Explorer" for one file (`reveal`): the file manager selects it in its folder, and nothing
+            // opens or runs it (t3 0.1.16 `externalLauncher.launchEditor`). No other editor takes the field.
+            if let Some(reveal) = payload.get("reveal") {
+                if reveal != &Value::Bool(true) || text(payload, "editor") != Some("file-manager") {
+                    return Decision::Refuse(words("fields"));
+                }
+                return root_ask(tag, file_to_show(target));
+            }
             // The file manager opens what it is given: a program would run. Only a folder.
             if text(payload, "editor") == Some("file-manager") && !Path::new(target).is_dir() {
                 return Decision::Refuse(words("outside"));
@@ -1303,6 +1352,115 @@ mod tests {
             decide("shell.openInEditor", &editor, &NONE),
             Decision::Refuse(words("outside"))
         );
+    }
+
+    #[test]
+    fn a_file_is_shown_from_the_window_alone_and_nothing_else_is_let_through() {
+        let base = std::env::temp_dir().join(format!("dp-reveal-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("chat").join("docs")).unwrap();
+        std::fs::create_dir_all(base.join("outside")).unwrap();
+        std::fs::write(base.join("chat/docs/a b.md"), "x").unwrap();
+        std::fs::write(base.join("outside/secret.txt"), "x").unwrap();
+        let base_text = std::fs::canonicalize(&base)
+            .unwrap()
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .replace('\\', "/");
+        let file = format!("{base_text}/chat/docs/a b.md");
+        let sent = |cwd: &str, editor: &str, reveal: Value| json!({ "cwd": cwd, "editor": editor, "position": {}, "reveal": reveal });
+        let show = |cwd: &str| {
+            decide(
+                "shell.openInEditor",
+                &sent(cwd, "file-manager", json!(true)),
+                &NONE,
+            )
+        };
+
+        // The app is asked where the file is: inside a folder of its own or not.
+        let Decision::Ask(Ask {
+            about: "root",
+            path: Some(asked),
+            ..
+        }) = show(&file)
+        else {
+            panic!("{:?}", show(&file));
+        };
+        assert!(
+            asked.replace('\\', "/").eq_ignore_ascii_case(&file),
+            "{asked}"
+        );
+
+        // Every paired browser, whatever it sends with the field.
+        for reveal in [json!(true), json!(false), json!(null)] {
+            assert_eq!(
+                decide_paired(
+                    "shell.openInEditor",
+                    &sent(&file, "file-manager", reveal),
+                    &NONE
+                ),
+                Decision::Refuse(words("paired"))
+            );
+        }
+        // No other editor, and no other value.
+        for editor in ["vscode", "cursor", "zed", ""] {
+            assert!(
+                refused(&decide(
+                    "shell.openInEditor",
+                    &sent(&file, editor, json!(true)),
+                    &NONE
+                )),
+                "{editor}"
+            );
+        }
+        for reveal in [json!(false), json!(null), json!("true"), json!(1)] {
+            assert!(
+                refused(&decide(
+                    "shell.openInEditor",
+                    &sent(&file, "file-manager", reveal.clone()),
+                    &NONE
+                )),
+                "{reveal}"
+            );
+        }
+        // Not a file that is there, or not named plainly.
+        let mut bad = vec![
+            format!("{base_text}/chat/docs"),
+            format!("{base_text}/chat/none.md"),
+            format!("{base_text}/chat/../outside/secret.txt"),
+            format!("{base_text}/chat/./docs/a b.md"),
+            format!("{base_text}/chat//docs/a b.md"),
+            format!("{file}/"),
+            "docs/a b.md".to_string(),
+            "~/a.md".to_string(),
+            r"\\server\share\a.md".to_string(),
+            "//server/share/a.md".to_string(),
+        ];
+        // A link out of the chat's folder: a junction on Windows, which takes no right to make.
+        let link = base.join("chat").join("out");
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&link)
+                .arg(base.join("outside"))
+                .output()
+                .unwrap();
+            assert!(made.status.success());
+            bad.extend([
+                format!(r"\\?\{}", file.replace('/', "\\")),
+                format!(r"\\.\{}", file.replace('/', "\\")),
+                format!("{file}:stream"),
+                format!("{file}::$DATA"),
+                format!("{file}."),
+                format!("{base_text}/chat/docs/NUL"),
+            ]);
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(base.join("outside"), &link).unwrap();
+        bad.push(format!("{base_text}/chat/out/secret.txt"));
+        let let_through: Vec<&String> = bad.iter().filter(|path| !refused(&show(path))).collect();
+        std::fs::remove_dir_all(&base).unwrap();
+        assert!(let_through.is_empty(), "{let_through:?}");
     }
 
     #[test]
