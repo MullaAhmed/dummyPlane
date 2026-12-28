@@ -57,9 +57,21 @@ describe("the removal guard (Annuler never ends a running agent unasked)", () =>
     const freed = (e: ExcalidrawElement, side: "startBinding" | "endBinding") => ({ ...e, [side]: null, version: e.version + 1 }) as unknown as ExcalidrawElement;
     const verdict = check([gone(batman), robin, chef, freed(link, "startBinding"), freed(spawn, "endBinding"), unrelated], ["batman"]);
     expect(ids(verdict.restore)).toEqual(["batman", "link", "spawn"]);
-    expect(verdict.restore.find((e) => e.id === "link")).toBe(link);
-    expect(verdict.restore.find((e) => e.id === "spawn")).toBe(spawn);
+    expect(verdict.restore.find((e) => e.id === "link")).toEqual(link);
+    expect(verdict.restore.find((e) => e.id === "spawn")).toEqual(spawn);
     expect(verdict.ask).toEqual({ agents: ["batman"], remove: ["batman"] });
+  });
+
+  it("puts back the arrows Excalidraw freed in place, in the elements it had handed out before", () => {
+    running.add("batman");
+    const batman = element("batman", { boundElements: [{ id: "talk", type: "arrow" }] });
+    const robin = element("robin", { boundElements: [{ id: "talk", type: "arrow" }] });
+    const talk = element("talk", { type: "arrow", startBinding: { elementId: "batman" }, endBinding: { elementId: "robin" } });
+    const check = createRemovalGuard(isRunning, []);
+    check([batman, robin, talk], []);
+    Object.assign(talk, { startBinding: null, version: 2 });
+    const verdict = check([gone(batman), robin, talk], ["batman"]);
+    expect(verdict.restore.find((e) => e.id === "talk")).toMatchObject({ startBinding: { elementId: "batman" }, endBinding: { elementId: "robin" } });
   });
 
   it("puts back an arrow the same removal deleted, and leaves one it did not touch", () => {

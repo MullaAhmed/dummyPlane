@@ -466,6 +466,17 @@ describe("rejoinableWires", () => {
     expect(rejoinableWires(loosened(agents, link.id, "endBinding"))).toEqual([{ wireId: link.id, fromId: lone.id, toId: peer.id }]);
   });
 
+  it("mends a talk wire as one, and a wire both ends of which lost their binding", () => {
+    const talking = withTalkWire([fleet, lone], lone.id, fleet.id);
+    const talk = talking[talking.length - 1];
+    const mended = { wireId: talk.id, fromId: lone.id, toId: fleet.id, talk: true };
+    expect(rejoinableWires(loosened(talking, talk.id, "startBinding"))).toEqual([mended]);
+    expect(rejoinableWires(loosened(loosened(talking, talk.id, "startBinding"), talk.id, "endBinding"))).toEqual([mended]);
+    // Pulled off one node by hand: that node lists it no more, and it goes.
+    const pulledOff = loosened(talking, talk.id, "startBinding").map((e) => (e.id === lone.id ? ({ ...e, boundElements: [] } as ExcalidrawElement) : e));
+    expect(rejoinableWires(pulledOff)).toEqual([]);
+  });
+
   it("leaves a wire the user pulled off a node (no longer listed there), one whose node is gone, and spawn wires", () => {
     const linked = withBoardLink([fleet, board], fleet.id, board.id);
     const wire = linked[linked.length - 1];
