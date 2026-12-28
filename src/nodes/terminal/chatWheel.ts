@@ -8,13 +8,14 @@ import { sameGesture, startsSideways, type WheelSample } from "./terminalWheel";
  * conversation scrolls natively and only Excalidraw is kept from it. Who takes the wheel is decided once per gesture; a
  * conversation with nothing to scroll leaves it to the canvas.
  *
- * Over what asks for an answer or waits its turn (`data-chat-asks`), the long part under the pointer scrolls instead: a
- * question's choices, a command, the reason of one.
+ * Over what asks for an answer or waits its turn (`data-chat-asks`), and over the message field (`data-takes-files`), the
+ * long part under the pointer scrolls instead: a question's choices, a command, the reason of one, a long draft. So does
+ * the field's list of commands (`data-chat-commands`), which lies over the conversation.
  */
 export function keepChatWheel(root: HTMLElement, scroller: () => HTMLElement | null, canvas: HTMLElement): () => void {
   let last: WheelSample | undefined;
   let owned = false;
-  /** What the gesture began over, above the field: read once per gesture, as measuring is not free. */
+  /** What the gesture began over, in or above the field: read once per gesture, as measuring is not free. */
   let parts: HTMLElement[] = [];
   const onWheel = (event: WheelEvent) => {
     if (event.defaultPrevented) return;
@@ -23,7 +24,7 @@ export function keepChatWheel(root: HTMLElement, scroller: () => HTMLElement | n
     const box = scroller();
     if (modifier || !sameGesture(last, sample)) {
       const mine = !modifier && !startsSideways(event.deltaX, event.deltaY) && inView(root) && !coveredByCard(root) && over(root, event);
-      parts = mine ? askedPartsAt(root, event) : [];
+      parts = mine ? partsAt(root, event) : [];
       owned = mine && (parts.length > 0 || (box !== null && box.scrollHeight > box.clientHeight));
     }
     last = sample;
@@ -48,13 +49,14 @@ export function keepChatWheel(root: HTMLElement, scroller: () => HTMLElement | n
 }
 
 /**
- * What scrolls under the pointer over the chat's field, the innermost first: found by its box, as an inactive node takes
- * no pointer. Empty when nothing there is longer than its place.
+ * What scrolls under the pointer in the chat's field or over it, the innermost first: found by its box, as an inactive
+ * node takes no pointer. Empty when nothing there is longer than its place.
  */
-function askedPartsAt(root: HTMLElement, event: WheelEvent): HTMLElement[] {
-  const asks = root.querySelector<HTMLElement>("[data-chat-asks]");
-  if (!asks || !holds(asks, event)) return [];
-  return [asks, ...asks.querySelectorAll<HTMLElement>("*")]
+function partsAt(root: HTMLElement, event: WheelEvent): HTMLElement[] {
+  // The list first: it opens out of the field's box, over the two others.
+  const place = ["[data-chat-commands]", "[data-chat-asks]", "[data-takes-files]"].map((one) => root.querySelector<HTMLElement>(one)).find((one) => one && holds(one, event));
+  if (!place) return [];
+  return [place, ...place.querySelectorAll<HTMLElement>("*")]
     .filter((one) => one.scrollHeight > one.clientHeight + 1 && holds(one, event) && /auto|scroll/.test(getComputedStyle(one).overflowY))
     .reverse();
 }
