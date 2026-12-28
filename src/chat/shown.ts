@@ -2,6 +2,7 @@ import type { Attachment } from "@/engine/attachments";
 import type { FeedRow } from "@/engine/feed";
 import type { ChatLink } from "@/engine/chatStore";
 import type { ChatCommand } from "@/engine/commandList";
+import type { ProjectFile } from "@/engine/projectFiles";
 import type { ChatPhase, QueuedMessage } from "@/engine/reducer";
 import type { Question } from "@/engine/requests";
 import type { SecretAnswer, SecretRequest } from "@/engine/secretRequest";
@@ -111,6 +112,8 @@ export interface ChatActions {
   pasted: (text: string) => void;
   /** The commands and skills a message may start with; absent where none are offered. Rejects when they cannot be read. */
   commands?: () => Promise<readonly ChatCommand[]>;
+  /** The files of the chat's folder that fit what is typed after an `@`. The same. */
+  findFiles?: (query: string) => Promise<readonly ProjectFile[]>;
   retryFile: (id: string) => void;
   removeFile: (id: string) => void;
   stop: () => void;

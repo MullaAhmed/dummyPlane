@@ -11,6 +11,7 @@ import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { clearErrors, discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat, wholeChat } from "@/engine/chatSession";
 import { chatOf, chatStore, useChatDraft, useChatFiles, useChatLink } from "@/engine/chatStore";
 import { chatCommands } from "@/engine/commandList";
+import { findFiles } from "@/engine/projectFiles";
 import { rewindable, stepFailed, waitingOn } from "@/engine/chatView";
 import { turnsOf } from "@/engine/code/changes";
 import { chatPhase, emptyChat, pendingApprovals, queuedMessages, type ChatState } from "@/engine/reducer";
@@ -141,6 +142,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       attach: (files) => files.forEach((file) => attachFile(nodeId, file)),
       pasted: (text) => notePastedBlock(nodeId, text),
       commands: () => chatCommands(nodeId),
+      findFiles: (query) => findFiles(nodeId, query),
       retryFile: (id) => retryFile(nodeId, id),
       removeFile: (id) => {
         forgetImageUrl(id);

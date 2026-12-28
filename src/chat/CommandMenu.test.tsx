@@ -3,6 +3,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChatCommand } from "@/engine/commandList";
+import type { ProjectFile } from "@/engine/projectFiles";
 import { ChatBody } from "./ChatBody";
 import { actionsOf, shownOf } from "./testShape";
 
@@ -20,10 +21,12 @@ let root: Root;
 let host: HTMLDivElement;
 let load: ReturnType<typeof vi.fn<() => Promise<readonly ChatCommand[]>>>;
 const actions = actionsOf();
+const findFiles = vi.fn<(query: string) => Promise<readonly ProjectFile[]>>();
+const FILES: ProjectFile[] = [{ path: "src/auth/guard.ts", folder: false }, { path: "src/auth", folder: true }];
 
 function Chat({ online = true }: { online?: boolean }) {
   const [draft, setDraft] = useState("");
-  return <ChatBody shown={shownOf({ draft, link: { state: online ? "ready" : "reconnecting" } })} actions={{ ...actions, setDraft, commands: load }} />;
+  return <ChatBody shown={shownOf({ draft, link: { state: online ? "ready" : "reconnecting" } })} actions={{ ...actions, setDraft, commands: load, findFiles }} />;
 }
 
 const field = () => host.querySelector("textarea")!;
@@ -41,6 +44,7 @@ const press = (key: string, more: KeyboardEventInit = {}) => act(async () => voi
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  findFiles.mockResolvedValue(FILES);
   load = vi.fn(() => Promise.resolve(COMMANDS));
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -137,4 +141,49 @@ it("offers nothing while the engine is out of reach", async () => {
   await type("/");
   expect(menu()).toBeNull();
   expect(load).not.toHaveBeenCalled();
+});
+
+const searched = () => act(async () => void (await new Promise((done) => setTimeout(done, 150))));
+
+it("offers the chat's files after an @ anywhere, and names the one picked as the Chat view does", async () => {
+  await type("Look at @gua and tell", 12);
+  await searched();
+  expect(findFiles).toHaveBeenCalledExactlyOnceWith("gua");
+  expect(rows().map((row) => row.textContent)).toEqual(["guard.tssrc/auth", "authsrcFolder"]);
+  await press("Enter");
+  expect(field().value).toBe("Look at [guard.ts](src/auth/guard.ts) and tell");
+  expect(menu()).toBeNull();
+  expect(actions.send).not.toHaveBeenCalled();
+});
+
+it("picks none of the files found for the letters before, and closes when nothing fits", async () => {
+  await type("@g");
+  await searched();
+  await type("@gx");
+  await press("Enter");
+  expect(field().value).toBe("@gx");
+  expect(actions.send).not.toHaveBeenCalled();
+  findFiles.mockResolvedValue([]);
+  await type("@gxy");
+  await searched();
+  expect(menu()).toBeNull();
+  await press("Enter");
+  expect(actions.send).toHaveBeenCalledTimes(1);
+});
+
+it("says that the files could not be searched", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  findFiles.mockRejectedValue(new Error("no"));
+  await type("@");
+  await searched();
+  expect(menu()!.textContent).toContain("could not be searched");
+});
+
+it("offers the skills alone after a $ anywhere, and none for an amount of money", async () => {
+  await type("Then $rev");
+  expect(names()).toEqual(["$review", "$code-review"]);
+  await press("Tab");
+  expect(field().value).toBe("Then $review ");
+  await type("It costs $20");
+  expect(menu()).toBeNull();
 });

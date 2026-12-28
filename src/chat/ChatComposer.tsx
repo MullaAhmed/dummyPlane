@@ -39,7 +39,7 @@ function fitField(field: HTMLTextAreaElement) {
 }
 
 type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "effort" | "mode" | "nextMode" | "threadMode"> &
-  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "stop" | "setModel" | "setEffort" | "setMode" | "leave"> & {
+  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "findFiles" | "stop" | "setModel" | "setEffort" | "setMode" | "leave"> & {
     /** Its permissions are picked in the card's foot instead. */
     modeInFoot?: boolean;
     /** No field, no files and no Send: the model, its effort and the permissions alone (`ChatBody`'s `fieldFolded`). */
@@ -72,7 +72,7 @@ export function ChatComposer(props: Props) {
   const waitsFor = "waitsFor" in sent && !(starting && sent.waitsFor === "uploading") ? f[sent.waitsFor] : null;
   const ready = (online || starting) && waitsFor === null && (draft.trim() !== "" || files.length > 0);
 
-  const commands = useCommandMenu(fieldRef, draft, setDraft, online ? props.commands : undefined);
+  const commands = useCommandMenu(fieldRef, draft, setDraft, online ? { commands: props.commands, files: props.findFiles } : {});
   const images = files.filter((file) => file.image).length;
   const addRefs = useRefs(fieldRef, images, setDraft);
   const attachHere = (added: readonly File[]) => {
@@ -232,7 +232,10 @@ const ModelChoice = memo(function ModelChoice({ model, setModel }: { model: stri
     setOpen(true);
   });
   const label = modelLabel(model);
-  const choices = useClaudeChoices(model);
+  const offered = useClaudeChoices(model);
+  // The one it had when the card opened stays on the list once another is picked: there is a way back to it.
+  const [had] = useState(model);
+  const choices = !had || offered.some((choice) => choice.model === had) ? offered : [{ model: had, modelLabel: modelLabel(had) }, ...offered];
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>

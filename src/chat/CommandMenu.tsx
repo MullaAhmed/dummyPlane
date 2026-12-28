@@ -1,7 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Loader2 } from "lucide-react";
 import { matching, type ChatCommand } from "@/engine/commandList";
-import { triggerAt } from "@/engine/composerTrigger";
+import { triggerAt, type Trigger } from "@/engine/composerTrigger";
+import { fileLink, nameOfPath, type ProjectFile } from "@/engine/projectFiles";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { chatMessages } from "./messages";
@@ -10,7 +11,27 @@ import { chatMessages } from "./messages";
 const TALLEST_PX = 260;
 const LOWEST_PX = 72;
 
-type Read = { state: "none" | "loading" | "failed" } | { state: "ready"; commands: readonly ChatCommand[] };
+/** What the engine is asked for the list. Rejects when it cannot be. */
+export interface MenuSources {
+  /** The chat's commands and skills. */
+  commands?: () => Promise<readonly ChatCommand[]>;
+  /** The files of its folder that fit what is typed. */
+  files?: (query: string) => Promise<readonly ProjectFile[]>;
+}
+
+type Read<T> = { state: "none" | "loading" | "failed" } | { state: "ready"; found: readonly T[]; query?: string };
+
+/** One line of the list: what it is, what is said of it, and what picking it writes. */
+interface Row {
+  key: string;
+  name: string;
+  detail?: string;
+  tag?: string;
+  writes: string;
+}
+
+/** Typed on, the files are searched after this pause (the Chat view's own). */
+const PAUSE_MS = 120;
 
 interface CommandMenu {
   /** Drawn first inside the field's box: it opens upwards from there. */
@@ -29,60 +50,93 @@ interface CommandMenu {
 }
 
 /**
- * The commands and skills offered over a chat's field once its message starts with `/`: a command runs only from there.
+ * What is offered over a chat's field for the word at the cursor, as in the Chat view: the commands and skills once a
+ * message starts with `/` (a command runs only from there), the skills after a `$` and the files after an `@`, anywhere.
  * The keys are the command bar's (`@/agents/CommandInput`): arrows, Enter or Tab to pick, Escape closes the list alone.
- * A name typed whole is sent by Enter, as any message.
+ * A command or a skill typed whole is sent by Enter, as any message.
  */
-export function useCommandMenu(fieldRef: RefObject<HTMLTextAreaElement | null>, draft: string, setDraft: (text: string) => void, load?: () => Promise<readonly ChatCommand[]>): CommandMenu {
+export function useCommandMenu(fieldRef: RefObject<HTMLTextAreaElement | null>, draft: string, setDraft: (text: string) => void, { commands: load, files: find }: MenuSources): CommandMenu {
   const t = useMessages(chatMessages).commands;
-  const [caret, setCaret] = useState(0);
+  const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [focused, setFocused] = useState(false);
   const [closed, setClosed] = useState(false);
   const [active, setActive] = useState(0);
-  const [read, setRead] = useState<Read>({ state: "none" });
+  const [commands, setCommands] = useState<Read<ChatCommand>>({ state: "none" });
+  const [files, setFiles] = useState<Read<ProjectFile>>({ state: "none" });
   const listId = useId();
 
-  const begins = load !== undefined && draft.startsWith("/");
-  const trigger = begins ? triggerAt(draft, Math.min(caret, draft.length)) : null;
-  const query = trigger?.kind === "command" && trigger.from === 0 ? trigger.query : null;
-  const wanted = query !== null && focused && !closed;
-  const shown = wanted && read.state === "ready" ? matching(query, read.commands) : [];
+  const kind = trigger?.kind;
+  const query = trigger?.query ?? "";
+  const wanted = trigger !== null && focused && !closed;
+  const read = kind === "file" ? files : commands;
+  const shown = useMemo((): Row[] => {
+    if (kind === "file") return files.state === "ready" ? files.found.map(({ path, folder }) => ({ key: path, name: nameOfPath(path), detail: path.slice(0, Math.max(0, path.lastIndexOf("/"))), ...(folder ? { tag: t.folder } : {}), writes: fileLink(path) })) : [];
+    if (!kind || commands.state !== "ready") return [];
+    const sign = kind === "skill" ? "$" : "/";
+    return matching(query, kind === "skill" ? commands.found.filter((one) => one.skill) : commands.found).map(({ name, description, skill }) => ({ key: name, name: sign + name, detail: description, ...(skill && kind === "command" ? { tag: t.skill } : {}), writes: sign + name }));
+  }, [kind, query, commands, files, t]);
   const row = Math.min(active, Math.max(0, shown.length - 1));
   const open = wanted && (read.state !== "ready" || shown.length > 0);
 
   const look = () => {
-    // Read only where it matters: a letter of any other message draws the field once.
-    if (fieldRef.current?.value.startsWith("/")) setCaret(fieldRef.current.selectionStart);
+    const field = fieldRef.current;
+    const found = field && triggerAt(field.value, field.selectionStart);
+    const offered = found && (found.kind === "file" ? find : load && (found.kind === "skill" || found.from === 0)) ? found : null;
+    // The same word: a letter of any other message draws the field once.
+    setTrigger((was) => (was && offered && was.kind === offered.kind && was.query === offered.query && was.from === offered.from ? was : offered));
   };
-  useLayoutEffect(look, [draft, fieldRef]);
-  useEffect(() => setActive(0), [query]);
+  const offers = `${load !== undefined} ${find !== undefined}`;
+  useLayoutEffect(look, [draft, fieldRef, offers]);
+  useEffect(() => setActive(0), [kind, query]);
   // Closed by Escape until the word is left.
-  useEffect(() => {
-    if (query === null) setClosed(false);
-  }, [query]);
+  const at = trigger?.from;
+  useEffect(() => setClosed(false), [kind, at]);
 
   // Read each time it opens (a skill may have been switched since), the last list shown meanwhile.
+  const lists = wanted && kind !== "file";
   useEffect(() => {
-    if (!wanted || !load) return;
+    if (!lists || !load) return;
     let live = true;
-    setRead((was) => (was.state === "ready" ? was : { state: "loading" }));
+    setCommands((was) => (was.state === "ready" ? was : { state: "loading" }));
     load().then(
-      (commands) => live && setRead({ state: "ready", commands }),
+      (found) => live && setCommands({ state: "ready", found }),
       (error: unknown) => {
         console.warn("the chat's commands not read", error);
-        if (live) setRead((was) => (was.state === "ready" ? was : { state: "failed" }));
+        if (live) setCommands((was) => (was.state === "ready" ? was : { state: "failed" }));
       },
     );
     return () => {
       live = false;
     };
-  }, [wanted, load]);
+  }, [lists, load]);
 
-  const pick = ({ name }: ChatCommand) => {
-    const rest = draft.slice(trigger?.to ?? 0);
-    const at = name.length + 2;
-    setDraft(`/${name} ${rest.replace(/^ /, "")}`);
-    setCaret(at);
+  // The files found for the letters before stay until those for these come.
+  const searches = wanted && kind === "file";
+  useEffect(() => {
+    if (!searches || !find) return setFiles((was) => (was.state === "none" ? was : { state: "none" }));
+    let live = true;
+    setFiles((was) => (was.state === "ready" ? was : { state: "loading" }));
+    const timer = setTimeout(() => {
+      find(query).then(
+        (found) => live && setFiles({ state: "ready", found, query }),
+        (error: unknown) => {
+          console.warn("the chat's files not searched", error);
+          if (live) setFiles({ state: "failed" });
+        },
+      );
+    }, PAUSE_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [searches, query, find]);
+  const stale = kind === "file" && files.state === "ready" && files.query !== query;
+
+  const pick = ({ writes }: Row) => {
+    // What is listed was found for other letters: the right ones are on their way.
+    if (!trigger || stale) return;
+    const at = trigger.from + writes.length + 1;
+    setDraft(`${draft.slice(0, trigger.from)}${writes} ${draft.slice(trigger.to).replace(/^ /, "")}`);
     requestAnimationFrame(() => fieldRef.current?.setSelectionRange(at, at));
   };
 
@@ -100,7 +154,7 @@ export function useCommandMenu(fieldRef: RefObject<HTMLTextAreaElement | null>, 
       return true;
     }
     const plain = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
-    const whole = shown[row].name.toLowerCase() === query?.toLowerCase();
+    const whole = kind !== "file" && shown[row].name.slice(1).toLowerCase() === query.toLowerCase();
     if (plain && (event.key === "Tab" || (event.key === "Enter" && !whole))) {
       event.preventDefault();
       pick(shown[row]);
@@ -112,7 +166,7 @@ export function useCommandMenu(fieldRef: RefObject<HTMLTextAreaElement | null>, 
   return {
     onKey,
     field: {
-      ...(load ? { "aria-autocomplete": "list" as const } : {}),
+      ...(load || find ? { "aria-autocomplete": "list" as const } : {}),
       "aria-controls": open && shown.length > 0 ? listId : undefined,
       "aria-activedescendant": open && shown.length > 0 ? `${listId}-${row}` : undefined,
       onSelect: look,
@@ -125,15 +179,15 @@ export function useCommandMenu(fieldRef: RefObject<HTMLTextAreaElement | null>, 
     menu: open && (
       <Menu>
         {shown.length > 0 ? (
-          <Rows id={listId} label={t.label} skill={t.skill} commands={shown} row={row} point={setActive} pick={pick} />
+          <Rows id={listId} label={kind === "file" ? t.files : kind === "skill" ? t.skills : t.label} rows={shown} row={row} point={setActive} pick={pick} />
         ) : (
           <p role="status" className="flex items-center gap-2 px-2 py-1.5 text-xs text-dp-text-2">
             {read.state === "failed" ? (
-              t.failed
+              kind === "file" ? t.filesFailed : t.failed
             ) : (
               <>
                 <Loader2 aria-hidden className="size-3.5 shrink-0 dp-turning" />
-                {t.loading}
+                {kind === "file" ? t.searching : t.loading}
               </>
             )}
           </p>
@@ -173,7 +227,7 @@ function Menu({ children }: { children: ReactNode }) {
   );
 }
 
-function Rows({ id, label, skill, commands, row, point, pick }: { id: string; label: string; skill: string; commands: readonly ChatCommand[]; row: number; point: (row: number) => void; pick: (command: ChatCommand) => void }) {
+function Rows({ id, label, rows, row, point, pick }: { id: string; label: string; rows: readonly Row[]; row: number; point: (row: number) => void; pick: (row: Row) => void }) {
   const list = useRef<HTMLUListElement>(null);
   // The highlighted row is kept in sight by its own box alone: `scrollIntoView` would move the canvas too.
   useLayoutEffect(() => {
@@ -182,26 +236,26 @@ function Rows({ id, label, skill, commands, row, point, pick }: { id: string; la
     if (!box || !item) return;
     if (item.offsetTop < box.scrollTop) box.scrollTop = row === 0 ? 0 : item.offsetTop;
     else if (item.offsetTop + item.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = item.offsetTop + item.offsetHeight - box.clientHeight + 4;
-  }, [row, commands]);
+  }, [row, rows]);
   return (
     <ul ref={list} id={id} role="listbox" aria-label={label}>
-      {commands.map((command, i) => (
+      {rows.map((one, i) => (
         <li
-          key={command.name}
+          key={one.key}
           id={`${id}-${i}`}
           role="option"
           aria-selected={i === row}
           onMouseDown={(event) => {
             // The field keeps the keyboard.
             event.preventDefault();
-            pick(command);
+            pick(one);
           }}
           onMouseMove={() => i !== row && point(i)}
           className={cn("flex min-h-7 cursor-pointer items-baseline gap-2 rounded-md px-2 py-1 text-(length:--text-ui) leading-5", i === row ? "bg-dp-hover text-dp-text" : "text-dp-text-2")}
         >
-          <span className="max-w-[60%] shrink-0 truncate font-mono text-dp-text">/{command.name}</span>
-          <span className="min-w-0 flex-1 truncate text-xs">{command.description}</span>
-          {command.skill && <span className="shrink-0 text-xs text-dp-text-3">{skill}</span>}
+          <span className="max-w-[60%] shrink-0 truncate font-mono text-dp-text">{one.name}</span>
+          <span className="min-w-0 flex-1 truncate text-xs">{one.detail}</span>
+          {one.tag && <span className="shrink-0 text-xs text-dp-text-3">{one.tag}</span>}
         </li>
       ))}
     </ul>
