@@ -3,6 +3,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FeedRow } from "@/engine/feed";
+import { cancelEdit } from "@/engine/queuedEdits";
 import type { ChatTool, QueuedMessage } from "@/engine/reducer";
 import type { StepDetail } from "@/engine/toolResult";
 import { MODEL_CHOICES } from "@/mission/router";
@@ -38,6 +39,8 @@ async function body(extra: Partial<ChatShown> = {}) {
 
 afterEach(async () => {
   await act(async () => root?.unmount());
+  // A change under way outlives its card.
+  ["r1", "r2"].forEach(cancelEdit);
   root = undefined;
   document.body.replaceChildren();
 });

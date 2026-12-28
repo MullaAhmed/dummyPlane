@@ -5053,6 +5053,16 @@
         ]
       ]
     },
+    "apps/web/src/components/chat/queuedMessageEdit.ts": {
+      "upstreamBlob": "44425589e5e31221e55b75cd763cd7ae201a3880",
+      "why": "a change to a waiting message that the agent took up goes after the field's words when there are some, as on the canvas card: upstream drops it",
+      "edits": [
+        [
+          "  } else {\n    discardQueuedEditDraft(input.editTarget);\n  }\n  return recovery;\n",
+          "  } else if (\n    recovery === \"discarded\" &&\n    recoveredDraft &&\n    composerDraftHasUserContent(recoveredDraft) &&\n    (draft?.prompt !== input.originalText || recoveredDraft.images.length > 0 || recoveredDraft.files.length > 0)\n  ) {\n    // dummyPlane: the field has words already, and those typed into the change are never lost: they go after them.\n    const field = store.getComposerDraft(input.threadTarget);\n    store.setPrompt(input.threadTarget, [field?.prompt ?? \"\", recoveredDraft.prompt].filter((text) => text.trim()).join(\"\\n\\n\"));\n    store.addImages(input.threadTarget, [...recoveredDraft.images], { allowDuplicates: true });\n    store.addFiles(input.threadTarget, [...recoveredDraft.files], { allowDuplicates: true });\n    store.setTerminalContexts(input.threadTarget, [...(field?.terminalContexts ?? []), ...recoveredDraft.terminalContexts]);\n    store.setPreviewAnnotations(input.threadTarget, [...(field?.previewAnnotations ?? []), ...recoveredDraft.previewAnnotations]);\n    store.setReviewComments(input.threadTarget, [...(field?.reviewComments ?? []), ...recoveredDraft.reviewComments]);\n    store.setThreadContexts(input.threadTarget, [...(field?.threadContexts ?? []), ...recoveredDraft.threadContexts]);\n    store.setEnvironmentContexts(input.threadTarget, [...(field?.environmentContexts ?? []), ...recoveredDraft.environmentContexts]);\n    store.clearComposerContent(input.editTarget);\n    store.clearDraftThread(input.editTarget);\n    return \"kept\";\n  } else {\n    discardQueuedEditDraft(input.editTarget);\n  }\n  return recovery;\n"
+        ]
+      ]
+    },
     "apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx": {
       "upstreamBlob": "abcff6b4d82ef17b754fc1881ccd40f2153ba09b",
       "why": "Skip in a word, as on the canvas card: it lets go of all the agent asked at once. And its choices, each of which answers, wait until the question can have been read (src/lib/answerHold.ts)",
