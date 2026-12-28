@@ -4241,7 +4241,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts). Dragging a chat with a card orders the list and never changes its group, which the gate refuses",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts). Dragging a chat with a card orders the list and never changes its group, which the gate refuses. The search finds a chat whose card was closed too, marked 'Closed' as in the command search (t3/listed.ts); opening it brings the card back",
       "edits": [
         [
           "{ grouped: !!thread.group }",
@@ -4286,6 +4286,10 @@
         [
           "    const group =\n      to === undefined ||\n",
           "    const group =\n      // dummyPlane: a card's group is changed on the canvas.\n      (window as { __dpBridge?: { hasCard?: (id: string) => boolean } }).__dpBridge?.hasCard?.(thread.id) ||\n      to === undefined ||\n"
+        ],
+        [
+          "      ...settledThreads,\n    ],\n    settledVisibleCount,",
+          "      ...settledThreads,\n      // dummyPlane: and the chats whose card was closed (t3/listed.ts).\n      ...((window as { __dpBridge?: { closedChats?: <T>(threads: readonly T[], hidden: ReadonlySet<string>) => readonly T[] } }).__dpBridge\n        ?.closedChats?.(threads, delegatedUnderParent)\n        .filter((thread) => scopedProjectKeys === null || scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)) ?? []),\n    ],\n    settledVisibleCount,"
         ]
       ]
     },
@@ -4467,7 +4471,7 @@
     },
     "apps/web/src/components/sidebar/SidebarThreadRow.tsx": {
       "upstreamBlob": "7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477",
-      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name",
+      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name. A found chat whose card was closed says 'Closed' in its row",
       "edits": [
         [
           "variant === \"outline\" && (token.id === \"pullRequest\" || token.id === \"agents\");",
@@ -4484,6 +4488,10 @@
         [
           "// The fields thread rows show. Provider status pushes refresh `checkedAt`,",
           "/** dummyPlane: what the agent of a row is on, as the app says it now (t3/bridge.ts). */\nfunction DpDoing({ threadId, className }: { threadId: string; className: string }) {\n  const bridge = (window as { __dpBridge?: { subscribe: (listener: () => void) => () => void; version: () => number; doing: (id: string, version?: number) => string | null } }).__dpBridge;\n  const version = useSyncExternalStore(bridge?.subscribe ?? (() => () => {}), bridge?.version ?? (() => 0));\n  const text = bridge?.doing(threadId, version) ?? null;\n  return text ? (\n    <span data-dp-doing title={text} className={className}>\n      {text}\n    </span>\n  ) : null;\n}\n\n// The fields thread rows show. Provider status pushes refresh `checkedAt`,"
+        ],
+        [
+          "<ActivityShimmerOverlay className=\"truncate\">{thread.title}</ActivityShimmerOverlay>\n              ) : null}\n            </span>\n",
+          "<ActivityShimmerOverlay className=\"truncate\">{thread.title}</ActivityShimmerOverlay>\n              ) : null}\n            </span>\n            {/* dummyPlane: its card was closed (t3/listed.ts); opening it brings the card back. */}\n            {thread.archivedAt === null && (window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge?.searchNote?.(thread.id) ? (\n              <span className=\"shrink-0 text-xs text-muted-foreground\">\n                {(window as { __dpBridge?: { searchNote?: (id: string) => string | null } }).__dpBridge?.searchNote?.(thread.id)}\n              </span>\n            ) : null}\n"
         ]
       ]
     },

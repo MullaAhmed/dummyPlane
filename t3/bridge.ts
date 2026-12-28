@@ -17,7 +17,7 @@ import "./cohesive.css";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";
 import { familyUnder, inFamilyOrder } from "./families";
-import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
+import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
@@ -483,6 +483,8 @@ const bridge = {
    * card the canvas closed (opening it brings the card back, src/chat/client/bridge.ts), else nothing.
    */
   searchNote: (threadId: string): string | null => (listed && !isListed(listed, threadId) ? closedWord : null),
+  /** The chats whose card the canvas closed, which the sidebar's search finds too (`./listed.ts`). */
+  closedChats: <T extends { id: string }>(threads: readonly T[], hidden: ReadonlySet<string>): readonly T[] => closedChats(threads, hidden),
   /** The page's "N more" older settled threads, counting only those with a card (`./listed.ts`). */
   unloadedCount: (loaded: readonly { id: string }[], theirs: number) => (listed ? unloadedListed(listed, loaded, theirs) : theirs),
   /** The Active rows with each family of agents in the order of its tree (`./families.ts`). */
