@@ -87,6 +87,7 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
       case "terminal.duplicate":
         return <CommandItem id={key} ctx={ctx} run={onDuplicate} />;
       case "terminal.note":
+      case "chat.find":
         return <CommandItem id={key} ctx={ctx} before={keepFocusAfterMenu} />;
       case "terminal.restart":
         if (chat) {

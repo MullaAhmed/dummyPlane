@@ -39,8 +39,8 @@ function Row({ agent, children }: { agent: WaitingAgent; children: ReactNode }) 
  * Who has a question the canvas does not show: at the bottom left, for as long as an agent waits out of sight. One voice
  * for a wait (`@/agents/waitVoice`): a question that stands whole on the canvas, its answers with it, is not said again
  * here; one folded, covered, seen from afar, cut by the window's edge or on another tab is. On the Settings, Memory and Code
- * pages, and while a work window (z-20, the layer above) or an open Edit panel lies over this corner, the bell says it
- * instead. It stands in
+ * pages, while a work window (z-20, the layer above) or an open Edit panel lies over this corner, and where it would itself lie
+ * over the card of an agent it names or over any answers on the canvas, the bell says it instead. It stands in
  * the corner's stack (`layout.ts`): above the git chip and the loops pill. Below 1,340 px the centred command bar reaches
  * its column: there it also rises 8 px above the command band (`--dp-bottom-band`, ProjectView). The top of the canvas
  * stays to the bars, the bottom right to the toasts; 70 px from the edge clears the tool rail in a short window.
@@ -56,6 +56,8 @@ export function WaitingNotice({ away = false }: { away?: boolean }) {
   const hidden = agents.slice(MAX_ROWS);
   return (
     <div aria-live="polite">
+      {/* Where it would stand, there or not: what is under it is read from here (`useNoticeLiesOver`). */}
+      {!away && <div aria-hidden data-notice-place="" style={PLACE} className="pointer-events-none invisible absolute bottom-(--dp-notice-bottom) h-0 w-[260px] max-[1340px]:bottom-(--dp-notice-bottom-narrow)" />}
       {!away && agents.length > 0 && (
         <section
           data-waiting-notice

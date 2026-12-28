@@ -101,6 +101,38 @@ const onCanvas = (nodeId: string) => nodeOf(nodeId) !== null;
 /** Those of `ids` whose question the canvas shows whole, read again as things move. One that just came counts as shown until it had time to be drawn. */
 export const useAsksInSight = (ids: readonly string[]): readonly string[] => useRead(ids, seenOf, onCanvas);
 
+/** The most the notice takes: its padding, then a row of one agent (its name, two lines of its question, its tab). */
+const NOTICE_PAD = 8;
+const NOTICE_ROW = 76;
+
+/**
+ * Whether the notice, with the `said` in it, would lie over what it must leave in sight: the card of an agent it speaks
+ * of, or any answers on the canvas, those of `waiting` and of the Fleets among them. Read from its place, which stays
+ * on the page (`data-notice-place`, WaitingNotice), and from the most it may take, so the answer is the same whether it is up or not.
+ */
+function noticeLiesOver(said: readonly string[], waiting: readonly string[]): boolean {
+  const place = document.querySelector("[data-notice-place]")?.getBoundingClientRect();
+  if (!place || place.width === 0 || said.length === 0) return false;
+  const top = place.bottom - NOTICE_PAD - NOTICE_ROW * Math.min(said.length, 4);
+  const kept = [...said.map(nodeOf), ...waiting.map(askOf), ...document.querySelectorAll("[data-node-id] [data-ask], [data-mission-foot]")];
+  return kept.some((element) => {
+    if (!element?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && box.left < place.right && box.right > place.left && box.top < place.bottom && box.bottom > top;
+  });
+}
+
+/** `noticeLiesOver`, read again as things move. */
+export function useNoticeLiesOver(said: readonly string[], waiting: readonly string[]): boolean {
+  const [lies, setLies] = useState(false);
+  const ids = `${said.join(" ")}|${waiting.join(" ")}`;
+  const look = () => setLies(noticeLiesOver(said, waiting));
+  useLayoutEffect(look, [ids]);
+  const speaks = said.length > 0;
+  useEffect(() => (speaks ? repeatWhileSeen(look, EVERY_MS, { first: "later" }) : undefined), [ids, speaks]);
+  return lies && speaks;
+}
+
 const coveredOf = (wanted: readonly string[]) => wanted.filter(footCovered);
 const never = () => false;
 

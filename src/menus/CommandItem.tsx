@@ -42,7 +42,7 @@ export function CommandItem({ id, ctx, run, before }: { id: string; ctx: Command
           </span>
         )}
       </span>
-      {command.shortcut && <DropdownMenuShortcut>{command.shortcut}</DropdownMenuShortcut>}
+      {(command.shortcut ?? command.keys) && <DropdownMenuShortcut>{command.shortcut ?? command.keys}</DropdownMenuShortcut>}
     </>
   );
   // A switch (Remote Control of a group) is a checked row: its tick says where it stands.

@@ -150,6 +150,52 @@ describe("one voice on screen", () => {
     expect([notice(), bell()]).toEqual([["Batman is waiting for you"], null]);
   });
 
+  describe("gives way to the bell where the notice would lie", () => {
+    const BELL = "Notifications, 1 agent is waiting for you";
+    const at = (selector: string, box: DOMRect) => {
+      const element = document.querySelector<HTMLElement>(selector)!;
+      element.getBoundingClientRect = () => box;
+      element.checkVisibility = () => true;
+    };
+    /** Its foot 100 px over the window's, at the left of the canvas. */
+    const standing = () => at("[data-notice-place]", rect(70, 860, 260, 0));
+    const pass = () => act(async () => vi.advanceTimersByTimeAsync(800));
+
+    it("over the card of the agent it speaks of, whose question is out of sight, and comes back once that card is away", async () => {
+      card("a", rect(80, 900, 400, 120));
+      await render();
+      standing();
+      at('[data-node-id="a"]', rect(60, 700, 480, 400));
+      await pass();
+      expect([notice(), bell()]).toEqual([[], BELL]);
+      expect(host.querySelector("[aria-live] .sr-only")?.textContent).toBe("Batman is waiting for you");
+      at('[data-node-id="a"]', rect(600, 700, 480, 400));
+      await pass();
+      expect([notice(), bell()]).toEqual([["Batman is waiting for you"], null]);
+    });
+
+    it("over another card's answers, which stay in sight and are not said twice", async () => {
+      card("a", rect(80, 760, 400, 80));
+      await act(async () => agentActivityStore.setState({ activities: { a: { activity: "waiting", since: 1 }, b: { activity: "waiting", since: 2 } } } as never));
+      await render();
+      standing();
+      at('[data-node-id="a"]', rect(60, 500, 480, 400));
+      await pass();
+      expect([notice(), bell()]).toEqual([[], BELL]);
+      expect(host.querySelector("[aria-live] .sr-only")?.textContent).toBe("Robin is waiting for you");
+    });
+
+    it("not over a card that asks nothing, nor beside one that does", async () => {
+      card("a", rect(600, 760, 400, 80));
+      card("c").remove();
+      await act(async () => agentActivityStore.setState({ activities: { b: { activity: "waiting", since: 2 } } } as never));
+      await render();
+      standing();
+      await pass();
+      expect([notice(), bell()]).toEqual([["Robin is waiting for you"], null]);
+    });
+  });
+
   it("lists one the notice itself lies over, while another keeps the notice up; alone, its card speaks", async () => {
     card("a");
     await act(async () => agentActivityStore.setState({ activities: { a: { activity: "waiting", since: 1 }, b: { activity: "waiting", since: 2 } } } as never));

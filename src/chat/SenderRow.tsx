@@ -1,9 +1,10 @@
-import { createContext, useContext, useId, useState } from "react";
+import { createContext, useContext, useEffect, useId, useState } from "react";
 import { ChevronDown, Info } from "lucide-react";
 import { agentMark, type AgentMark as Mark, type Sender } from "@/engine/together/sender";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/openui/plainParts";
+import { useSought } from "./find/sought";
 import { chatMessages } from "./messages";
 
 /** Longer than this, an agent's message folds to its first line: agents write each other long reports. */
@@ -61,14 +62,24 @@ export function AgentMark({ name }: { name: string | null }) {
   );
 }
 
+/** Folded, until find goes to the words of `id` (`./find`); what it opened stays open. */
+function useFold(id: string) {
+  const [open, setOpen] = useState(false);
+  const sought = useSought([id]);
+  useEffect(() => {
+    if (sought) setOpen(true);
+  }, [sought]);
+  return [open, setOpen] as const;
+}
+
 /**
  * dummyPlane's own words: one small quiet line across the feed, as the page draws its notices. `short`, when given, is the
  * line written for the person ("dummyPlane stopped this turn"), the full words to the agent behind it; else the line is
  * the words' start. What does not fit opens on a press.
  */
-export function NoticeRow({ text, short }: { text: string; short?: string }) {
+export function NoticeRow({ id: find, text, short }: { id: string; text: string; short?: string }) {
   const t = useMessages(chatMessages).sender;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFold(find);
   const id = useId();
   const line = short ?? firstLine(text);
   const more = short !== undefined || line !== text.trim();
@@ -88,13 +99,13 @@ export function NoticeRow({ text, short }: { text: string; short?: string }) {
           <Info aria-hidden className="size-3 shrink-0" />
           {/* A line written for the person names dummyPlane itself ("dummyPlane stopped this turn"). */}
           {short === undefined && <span className="shrink-0 font-medium">dummyPlane</span>}
-          <span className={cn("min-w-0 select-text", short !== undefined && "font-medium", open ? "whitespace-normal" : "truncate")}>{short === undefined ? `· ${line}` : line}</span>
+          <span data-find={more ? undefined : find} className={cn("min-w-0 select-text", short !== undefined && "font-medium", open ? "whitespace-normal" : "truncate")}>{short === undefined ? `· ${line}` : line}</span>
           {more && <ChevronDown aria-hidden className={cn("size-3 shrink-0 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-180")} />}
         </button>
         <span aria-hidden className="h-px min-w-3 flex-1 bg-dp-line" />
       </div>
       {open && (
-        <p id={id} className="mx-auto max-w-[85%] text-xs leading-4 break-words whitespace-pre-wrap text-dp-text-2 select-text">
+        <p id={id} data-find={find} className="mx-auto max-w-[85%] text-xs leading-4 break-words whitespace-pre-wrap text-dp-text-2 select-text">
           {text}
         </p>
       )}
@@ -106,13 +117,13 @@ export function NoticeRow({ text, short }: { text: string; short?: string }) {
  * A message the person did not write. Another agent's stands at the left, its mark and name above an outlined bubble,
  * folded to one line when long; dummyPlane's own is a quiet line across. Neither stands where the person's words do.
  */
-export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
+export function SenderRow({ id: find, sender, at }: { id: string; sender: Sender; at?: string }) {
   const t = useMessages(chatMessages).sender;
   const { untitled } = useMessages(chatMessages).agents;
   const words = useSenderWords();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFold(find);
   const id = useId();
-  if (sender.from === "app") return <NoticeRow text={sender.text} />;
+  if (sender.from === "app") return <NoticeRow id={find} text={sender.text} />;
   const claimed = sender.from === "claimed";
   const name = claimed ? null : sender.name || untitled;
   const long = isLong(sender.text);
@@ -132,7 +143,9 @@ export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
         </header>
         <div className={cn("mt-1 w-fit max-w-full rounded-2xl rounded-tl-md border bg-dp-surface text-(length:--text-ui) leading-5 text-dp-text", claimed ? "border-dashed border-dp-line-strong" : "border-dp-line", open && "w-full")}>
           {!long ? (
-            <Markdown text={sender.text} reading className="px-3 py-2 text-dp-text select-text" />
+            <div data-find={find}>
+              <Markdown text={sender.text} reading className="px-3 py-2 text-dp-text select-text" />
+            </div>
           ) : (
             <>
               <button
@@ -147,7 +160,7 @@ export function SenderRow({ sender, at }: { sender: Sender; at?: string }) {
                 <ChevronDown aria-hidden className={cn("mb-[3px] size-3.5 shrink-0 text-dp-text-3 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-180")} />
               </button>
               {open && (
-                <div id={id} className="max-h-96 overflow-y-auto border-t border-dp-line px-3 pt-2 pb-3">
+                <div id={id} data-find={find} className="max-h-96 overflow-y-auto border-t border-dp-line px-3 pt-2 pb-3">
                   <Markdown text={sender.text} reading className="text-dp-text select-text" />
                 </div>
               )}

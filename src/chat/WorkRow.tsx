@@ -1,4 +1,4 @@
-import { memo, useContext, useEffect, useId, useRef, useState } from "react";
+import { memo, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronRight, FilePen, FileText, Globe, Loader2, Search, SquareTerminal, Wrench, type LucideIcon } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import type { FeedRow } from "@/engine/feed";
@@ -7,6 +7,7 @@ import type { StepDetail } from "@/engine/toolResult";
 import { useMessages } from "@/i18n";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useSought } from "./find/sought";
 import { chatMessages } from "./messages";
 import type { ChatActions } from "./shown";
 import { StepDetailView } from "./StepDetailView";
@@ -29,6 +30,10 @@ export const WorkRow = memo(function WorkRow({ row, waits = false, failed, openS
   const t = useMessages(chatMessages).work;
   const [open, setOpen] = useState(false);
   const listId = useId();
+  const sought = useSought(useMemo(() => row.steps.map((step) => step.id), [row.steps]));
+  useEffect(() => {
+    if (sought) setOpen(true);
+  }, [sought]);
   if (row.steps.length === 0) {
     return row.live && !waits ? (
       <div data-work="thinking">
@@ -66,7 +71,7 @@ export const WorkRow = memo(function WorkRow({ row, waits = false, failed, openS
       {shown.length > 0 && (
         <ul id={listId} aria-label={t.label} className={cn("flex min-w-0 flex-col", open && "ml-2 border-l border-dp-line pl-2")}>
           {shown.map((step) => (
-            <StepRow key={step.id} step={step} failed={bad.has(step.id)} openStep={openStep} onOpen={() => setOpen(true)} />
+            <StepRow key={step.id} step={step} failed={bad.has(step.id)} sought={sought?.id === step.id} openStep={openStep} onOpen={() => setOpen(true)} />
           ))}
         </ul>
       )}
@@ -89,7 +94,8 @@ function Thinking() {
 type Opened = { state: "shut" } | { state: "reading" } | { state: "open"; detail: StepDetail | null } | { state: "unreadable" };
 
 /** One step: its icon, what it did, to what; opened, what there is to see in it, read when it is asked for. */
-export function StepRow({ step, failed, openStep, onOpen }: { step: ChatTool; failed: boolean; openStep: ChatActions["openStep"]; onOpen?: () => void }) {
+/** `sought`: find stands at it, and its line is shown whole. */
+export function StepRow({ step, failed, sought = false, openStep, onOpen }: { step: ChatTool; failed: boolean; sought?: boolean; openStep: ChatActions["openStep"]; onOpen?: () => void }) {
   const t = useMessages(chatMessages).step;
   const [opened, setOpened] = useState<Opened>({ state: "shut" });
   // The answer of an earlier opening, or of a row that left, is not drawn.
@@ -117,8 +123,10 @@ export function StepRow({ step, failed, openStep, onOpen }: { step: ChatTool; fa
     <li data-chat-tool={step.type} data-failed={failed || undefined} className="min-w-0">
       <button type="button" aria-expanded={opened.state !== "shut"} title={step.fileName ?? step.input} onClick={toggle} className={cn(ROW, PRESSED)}>
         {runs ? <Loader2 aria-hidden className="size-3.5 shrink-0 dp-turning" /> : <Icon aria-hidden className="size-3.5 shrink-0 text-dp-text-3" />}
-        {words.verb && <span className="shrink-0">{words.verb}</span>}
-        <span className={cn("min-w-0 truncate", words.code ? "font-mono text-dp-text" : "text-dp-text-2")}>{words.target}</span>
+        <span data-find={step.id} className="flex min-w-0 items-center gap-2">
+          {words.verb && <span className="shrink-0">{words.verb}</span>}{" "}
+          <span className={cn("min-w-0", sought ? "py-1 break-words" : "truncate", words.code ? "font-mono text-dp-text" : "text-dp-text-2")}>{words.target}</span>
+        </span>
         {failed && <span className="ml-auto shrink-0 text-dp-danger">{t.failed}</span>}
         {!failed && stepStopped(step) && <span className="ml-auto shrink-0 text-dp-text-3">{t.stopped}</span>}
       </button>

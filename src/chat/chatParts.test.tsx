@@ -87,7 +87,7 @@ describe("the agent's steps", () => {
     expect(lines()).toHaveLength(0);
     await click(fold);
     expect(fold.getAttribute("aria-expanded")).toBe("true");
-    expect(lines()).toEqual(["Ranecho 1", "Ranecho 2"]);
+    expect(lines()).toEqual(["Ran echo 1", "Ran echo 2"]);
     await click(fold);
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     expect(lines()).toHaveLength(0);
@@ -103,7 +103,7 @@ describe("the agent's steps", () => {
     const { show } = await body({ rows: [work([...six, running], true)], phase: "running", stepFailed: (id) => id === "s2" });
     const fold = () => find<HTMLButtonElement>('[data-work="live"] > button')!;
     expect(fold().textContent).toBe("Ran 6 commands1 failed");
-    expect(lines()).toEqual(["Runningecho 7"]);
+    expect(lines()).toEqual(["Running echo 7"]);
     await show({ rows: [work([...six, command("s7", "echo 7")], true)] });
     expect(fold().textContent).toContain("Ran 7 commands");
     expect(lines()).toHaveLength(0);

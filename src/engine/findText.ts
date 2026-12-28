@@ -4,15 +4,19 @@
  */
 
 /**
- * Find in a chat: where the words asked for stand in its entries, read as they are shown rather than as they are
+ * Find in a chat: where the words asked for stand in its texts, read as they are shown rather than as they are
  * written, and the steps from one match to the next. The search runs on every key press: the Markdown is read with one
  * pass of each kind, no pattern going over the same text again and again.
  */
-import type { ChatEntry } from "./reducer";
+/** A text of the chat, as it is shown and `asSearched`, by the id it is drawn under (`src/chat/find`). */
+export interface FindPart {
+  id: string;
+  text: string;
+}
 
 export interface FindMatch {
-  entryId: string;
-  /** Which match of that entry's text, from 0. */
+  id: string;
+  /** Which match of that text, from 0. */
   occurrence: number;
 }
 
@@ -89,11 +93,12 @@ function inline(text: string): string {
   return unmarked(bare.replace(LINK, "$1")).replace(/\u0000(\d+)\u0000/g, (_, index) => held[Number(index)] ?? "");
 }
 
-/** A reply's Markdown as the words on screen: a paragraph's lines run on, blocks stand apart, code is as written. */
-function shown(markdown: string): string {
+/** A reply's Markdown as the words on screen: a paragraph's lines run on, code is as written, and blocks stand apart (`\0`), so no match runs from one into the next. */
+export function asShown(markdown: string): string {
   const blocks: string[] = [];
   let paragraph: string[] = [];
   let fence = "";
+  let code: string[] = [];
   const flush = () => {
     if (paragraph.length > 0) blocks.push(inline(paragraph.join(" ")));
     paragraph = [];
@@ -101,8 +106,11 @@ function shown(markdown: string): string {
   for (const line of markdown.split("\n")) {
     const mark = FENCE.exec(line)?.[1];
     if (fence) {
-      if (mark?.startsWith(fence) && line.trim() === mark) fence = "";
-      else blocks.push(line);
+      if (mark?.startsWith(fence) && line.trim() === mark) {
+        blocks.push(code.join("\n"));
+        fence = "";
+        code = [];
+      } else code.push(line);
     } else if (mark) {
       flush();
       fence = mark;
@@ -114,35 +122,31 @@ function shown(markdown: string): string {
     }
   }
   flush();
-  return blocks.join("\n");
+  // One still being written has no end yet.
+  if (code.length > 0) blocks.push(code.join("\n"));
+  return blocks.join("\u0000");
 }
 
-/** What an entry reads as in the chat: the person's own words are shown as typed, a tool by its one-line label. */
-function readable(entry: ChatEntry): string {
-  if (entry.kind === "message") return entry.role === "user" ? entry.text : shown(entry.text);
-  if (entry.kind === "notice") return entry.text;
-  if (entry.kind === "request") return "";
-  const file = entry.type === "file_change" ? entry.fileName?.split(/[\\/]/).pop() : undefined;
-  return entry.title || file || entry.toolName || entry.input || "";
+/** `text` as it is compared: small letters, each kind of space the plain one, and as long as it was, so a place in one is a place in the other. */
+export function asSearched(text: string): string {
+  const plain = text.replace(/\s/g, " ");
+  const small = plain.toLowerCase();
+  if (small.length === plain.length) return small;
+  // A few letters have a longer small form (the Turkish İ): those stay as they are.
+  return plain.replace(/./gsu, (letter) => (letter.toLowerCase().length === letter.length ? letter.toLowerCase() : letter));
 }
 
-/**
- * Every match of `query`, case ignored, in the chat's order: in messages (a reply's Markdown marks and link targets left
- * out), in the titles of tool lines and in notices. A blank query matches nothing.
- */
-export function findInChat(entries: readonly ChatEntry[], query: string): FindMatch[] {
-  const wanted = query.toLowerCase();
-  if (!wanted.trim()) return [];
-  const found: FindMatch[] = [];
-  for (const entry of entries) {
-    const text = readable(entry).toLowerCase();
-    let occurrence = 0;
-    for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + wanted.length)) {
-      found.push({ entryId: entry.id, occurrence });
-      occurrence += 1;
-    }
-  }
-  return found;
+/** Where `query` stands in `text`, both `asSearched`; the first `most` of them. A blank query stands nowhere. */
+export function placesOf(text: string, query: string, most = Infinity): number[] {
+  const places: number[] = [];
+  if (!query.trim()) return places;
+  for (let at = text.indexOf(query); at >= 0 && places.length < most; at = text.indexOf(query, at + query.length)) places.push(at);
+  return places;
+}
+
+/** Every match of `query` in the chat's words, both `asSearched`, in the chat's order. */
+export function findInChat(parts: readonly FindPart[], query: string): FindMatch[] {
+  return parts.flatMap(({ id, text }) => placesOf(text, query).map((_, occurrence) => ({ id, occurrence })));
 }
 
 const clamp = (index: number, total: number) => Math.max(0, Math.min(Math.trunc(index) || 0, total - 1));
