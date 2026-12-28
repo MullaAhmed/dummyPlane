@@ -21,7 +21,9 @@ export type FeedRow =
   | { kind: "agents"; id: string; run: number; agents: FeedAgent[] }
   | { kind: "notice"; id: string; entry: ChatNotice }
   | { kind: "request"; id: string; entry: ChatRequestLine }
-  | { kind: "plan"; id: string; steps: { title: string; state: "todo" | "doing" | "done" }[] };
+  | { kind: "plan"; id: string; steps: { title: string; state: "todo" | "doing" | "done" }[] }
+  /** The plan the agent proposes, in Markdown, for the person to say yes to or to change (Plan only). */
+  | { kind: "proposal"; id: string; run: number; markdown: string };
 
 export interface FeedAgent {
   id: string;
@@ -36,6 +38,8 @@ export interface FeedInput {
   agents?: Readonly<Record<string, { title: string; childThreadId: string | null }>>;
   /** Entries of type "todo_list": the `steps` of the turn item (`turn-item.updated`), or of its plan (`plan.updated`). */
   plans?: Readonly<Record<string, readonly { text: string; status: "pending" | "running" | "completed" }[]>>;
+  /** The plans the agent proposed, by entry: null for a call whose plan has an entry of its own, and is no step either. */
+  proposals?: Readonly<Record<string, string | null>>;
   /** `startedAt` and `completedAt` of an entry's turn item (`turn-item.updated`). `ChatEntry.at` is a place, not a time. */
   times?: Readonly<Record<string, { startedAt: string | null; completedAt: string | null }>>;
   /** Entries of type "file_change": the `changes[].path` of the turn item. Without it, the entry's `fileName` is the one file. */
@@ -96,6 +100,8 @@ function same(old: FeedRow, row: FeedRow): boolean {
       return old.kind === "agents" && old.run === row.run && alike(old.agents, row.agents, (a, b) => a.id === b.id && a.title === b.title && a.status === b.status && a.childThreadId === b.childThreadId);
     case "plan":
       return old.kind === "plan" && alike(old.steps, row.steps, (a, b) => a.title === b.title && a.state === b.state);
+    case "proposal":
+      return old.kind === "proposal" && old.run === row.run && old.markdown === row.markdown;
     default:
       return old.kind === row.kind && "entry" in old && old.entry === row.entry;
   }
@@ -103,7 +109,7 @@ function same(old: FeedRow, row: FeedRow): boolean {
 
 /** `previous`: the rows of the last call. A row nothing changed in is that same object. */
 export function feedOf(input: FeedInput, previous: readonly FeedRow[] = []): FeedRow[] {
-  const { state, agents = {}, plans = {}, times = {}, changes = {} } = input;
+  const { state, agents = {}, plans = {}, proposals = {}, times = {}, changes = {} } = input;
   const runs = new Map(Object.values(state.runs).map((run) => [run.ordinal, run]));
   let newest = 0;
   for (const run of runs.values()) if (run.begun && run.ordinal > newest) newest = run.ordinal;
@@ -156,6 +162,12 @@ export function feedOf(input: FeedInput, previous: readonly FeedRow[] = []): Fee
       } else if (entry.kind === "request") {
         close();
         push({ kind: "request", id: entry.id, entry });
+        quiet = false;
+      } else if (proposals[entry.id] !== undefined || entry.type === "proposed_plan") {
+        const markdown = proposals[entry.id];
+        if (!markdown) continue;
+        close();
+        push({ kind: "proposal", id: entry.id, run, markdown });
         quiet = false;
       } else if (entry.type === "todo_list") {
         const plan = plans[entry.id];

@@ -203,7 +203,7 @@ const NOT_A_LINE = new Set(["user_message", "assistant_message", "reasoning", "a
 /** Turn items the engine writes in its own words. */
 const NOTICES = new Set(["system_notice", "run_interrupt_result"]);
 /** Steps that are something even without a word of their own: the view shows what they hold (`./chatView.ts`). */
-const WORDLESS = new Set(["subagent", "todo_list"]);
+const WORDLESS = new Set(["subagent", "todo_list", "proposed_plan"]);
 
 /**
  * A run's ordinal: from its record, else from its id, which the engine writes `run:thread:<id>:ordinal:<n>`. A message

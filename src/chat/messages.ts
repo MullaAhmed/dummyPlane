@@ -100,6 +100,19 @@ export const chatMessages = defineMessages({
   },
   changed: (files: number) => `${plural(files, "file", "files")} changed`,
   plan: { label: "Plan", progress: (done: number, all: number) => `${done} of ${all}`, todo: "to do", doing: "under way", done: "done" },
+  /** The plan the agent proposes in Plan only: over it, then the card that takes the person's answer (`PlanReadyCard`). */
+  proposal: {
+    label: "Proposed plan",
+    title: "Its plan is ready",
+    how: "To change it, write what to change. Going ahead ends Plan only for this chat",
+    howFree: "To change it, write what to change",
+    write: "Change it",
+    go: "Go ahead",
+    goAsks: "Go ahead, ask first",
+    goEdits: "Go ahead, edit files",
+    /** The permission it needs was not taken: nothing was sent. */
+    notYet: "Nothing was sent. Wait a moment, then press again",
+  },
   /** The record of a request, where it was asked. */
   request: {
     command: "Asked to run a command",

@@ -25,6 +25,29 @@ function planSteps(value: unknown): Facts["plans"][string] {
   });
 }
 
+/**
+ * The plans the agent proposed, by turn item. The engine keeps each on an item of its own and refuses the call that wrote
+ * it (Claude's `ExitPlanMode`), which would read as a step that failed: null for that one. A call whose plan the engine
+ * did not take up is the plan itself: it is nowhere else.
+ */
+function proposalsOf(held: ChatState["records"]): Facts["proposals"] {
+  const found: Record<string, string | null> = {};
+  const taken = new Set<string>();
+  const items = Object.entries(held.items);
+  for (const [id, item] of items) {
+    if (item.type !== "proposed_plan") continue;
+    const markdown = text(held.plans[text(item.planId) ?? ""]?.markdown) ?? text(item.markdown);
+    found[id] = markdown;
+    if (markdown) taken.add(`${String(item.runId)} ${markdown.trim()}`);
+  }
+  for (const [id, item] of items) {
+    if (item.toolName !== "ExitPlanMode") continue;
+    const markdown = text((item.input as Raw | null | undefined)?.plan);
+    if (markdown) found[id] = taken.has(`${String(item.runId)} ${markdown.trim()}`) ? null : markdown;
+  }
+  return found;
+}
+
 function read(held: ChatState["records"]): Facts {
   const agents: Record<string, Facts["agents"][string]> = {};
   const plans: Record<string, Facts["plans"][string]> = {};
@@ -40,7 +63,7 @@ function read(held: ChatState["records"]): Facts {
       if (paths.length > 0) changes[id] = paths;
     }
   }
-  return { agents, plans, times, changes };
+  return { agents, plans, proposals: proposalsOf(held), times, changes };
 }
 
 /** Read once for each change of the steps: a reply that streams changes none of them. */

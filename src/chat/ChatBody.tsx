@@ -15,6 +15,7 @@ import { ErrorWords, FailureBox } from "./ErrorWords";
 import { ChatLinkPane, starts, talks } from "./ChatLinkPane";
 import { chatMessages } from "./messages";
 import { plainError } from "./plainError";
+import { PlanReadyCard } from "./PlanReadyCard";
 import { QuestionCard } from "./QuestionCard";
 import { RefusalCard } from "./RefusalCard";
 import { QueueList } from "./QueueList";
@@ -108,7 +109,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
               {/* What cannot reach the engine gives way too, and scrolls: it never lies over what asks. */}
               {!up && said && <div className="min-h-0 overflow-y-auto">{pane}</div>}
               {shown.without && <WithoutLine without={shown.without} className="px-1" />}
-              <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} asks={shown.asks} write={write} actions={actions} />
+              <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} blocked={shown.blocked} plan={shown.plan} mode={shown.mode} asks={shown.asks} write={write} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
             </div>
             <div data-node-chrome="" className={cn(COLUMN, "shrink-0 [@container(max-height:5rem)]:hidden")}>
@@ -152,8 +153,8 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
   );
 }
 
-/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets, then what it reported blocked on, then what its last reply asks. */
-const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocked, asks, write, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets" | "blocked" | "asks"> & Pick<ChatBodyProps, "actions"> & { write: () => void }) {
+/** What waits on the person, one card at a time, the oldest of each kind first: leave to go on, then questions, then secrets, then what it reported blocked on, then the plan it proposed, then what its last reply asks. */
+const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocked, plan, mode, asks, write, actions }: Pick<ChatShown, "refusal" | "approvals" | "questions" | "secrets" | "blocked" | "plan" | "mode" | "asks"> & Pick<ChatBodyProps, "actions"> & { write: () => void }) {
   const more = approvals.length + questions.length + secrets.length - 1;
   // First: nothing else can be asked of a chat that does not run.
   if (refusal) return <RefusalCard refusal={refusal} goOnWithout={actions.goOnWithout} tryAgain={actions.tryPicksAgain} />;
@@ -161,6 +162,7 @@ const Asks = memo(function Asks({ refusal, approvals, questions, secrets, blocke
   if (questions[0]) return <QuestionCard key={questions[0].requestId} ask={questions[0]} more={more} answer={actions.answerQuestion} dismiss={actions.dismissQuestion} />;
   if (secrets[0]) return <SecretCard key={secrets[0].id} request={secrets[0]} more={more} send={actions.sendSecret} />;
   if (blocked) return <BlockedCard blocked={blocked} write={write} />;
+  if (plan && actions.goAhead) return <PlanReadyCard key={plan} plan={plan} mode={mode} write={write} goAhead={actions.goAhead} />;
   if (asks) return <AskedInTextCard key={asks.part} asked={asks} write={write} say={actions.say} putAside={actions.putAside} />;
   return null;
 });

@@ -67,6 +67,8 @@ export interface ChatShown {
   blocked?: BlockedReport;
   /** Its last reply ends on a question to the person, asked in its text: a message answers it. */
   asks?: AskedInText;
+  /** The plan it proposed stands: nothing was said since, and it rests until the person answers it. The row's id. */
+  plan?: string;
   outcomeOf: (requestId: string) => RequestOutcome;
   stepFailed: (stepId: string) => boolean;
   /** The chat can go back to before this message of the person's, now. */
@@ -128,6 +130,11 @@ export interface ChatActions {
   say?: (words: string) => Promise<boolean>;
   /** The question its last reply ends on needs no answer: it is asked no more. */
   putAside?: () => void;
+  /**
+   * Says yes to the plan it proposed, in `mode` from now on: the person's own change of its permissions, then the
+   * message. False when either did not go through: nothing is sent in a mode that was not taken.
+   */
+  goAhead?: (mode: ChatMode) => Promise<boolean>;
   /** Rejects when the engine did not take it. */
   sendSecret: (requestId: string, answer: SecretAnswer) => Promise<void>;
   /** Takes the chat back to before a message, whose words return to the field. The files stay as they are. */

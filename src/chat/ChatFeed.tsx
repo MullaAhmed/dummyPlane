@@ -56,6 +56,8 @@ function heightOf(row: FeedRow): number {
       return 36 * row.agents.length;
     case "plan":
       return 36 + 24 * row.steps.length;
+    case "proposal":
+      return 40 + Math.round(row.markdown.length * 0.5);
     case "request":
       return 28;
     case "notice":
@@ -116,6 +118,7 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
   if (row.kind === "message") return row.entry.role === "assistant" ? <ReplyRow entry={row.entry} /> : <MessageRow row={row} goBack={goBack} />;
   if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
   if (row.kind === "plan") return <PlanRow row={row} />;
+  if (row.kind === "proposal") return <ProposalRow markdown={row.markdown} />;
   if (row.entry.type === VISIT_NOTICE) return <VisitRow text={row.entry.text} />;
   // dummyPlane's own line about a step (Full auto let it through): its quiet line, never the agent's words.
   if (row.entry.type === "full-auto") return <NoticeRow text={row.entry.text} />;
@@ -344,6 +347,17 @@ function PlanRow({ row }: { row: Of<"plan"> }) {
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/** The plan the agent proposes, whole, set apart from its words: what the person says yes to must be there to read. */
+function ProposalRow({ markdown }: { markdown: string }) {
+  const t = useMessages(chatMessages).proposal;
+  return (
+    <section aria-label={t.label} data-chat-proposal="" className="min-w-0 rounded-lg border border-dp-line px-3 py-2">
+      <p className="text-xs text-dp-text-2">{t.label}</p>
+      <Markdown text={markdown} reading className={cn("mt-1.5 leading-5 text-dp-text select-text", REPLY)} />
     </section>
   );
 }
