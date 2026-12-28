@@ -1,5 +1,6 @@
 
 import { createStore, useStore } from "zustand";
+import { knownNode } from "@/agents/canvasAgents";
 import type { OpenAgent } from "@/agents/waitingAgents";
 import { canvasStore } from "@/canvas/canvasStore";
 import { isEnginePayload } from "@/engine/nodes";
@@ -116,7 +117,7 @@ export function useChatOnScreen(): { open: boolean; nodeId: string | null } {
 
 /** Back to the canvas the chat's card is on, at the card. */
 export function showOnCanvas(nodeId: string) {
-  const record = nodesStore.getState().nodes[nodeId];
+  const record = knownNode(nodeId);
   if (!record) return;
   closeChatView();
   void goToPlane({ projectId: projectIdOf(record.workspaceId) ?? screenProjectId(), workspaceId: record.workspaceId, nodeId }, nodeNameOf(record));

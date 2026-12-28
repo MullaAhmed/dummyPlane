@@ -48,7 +48,7 @@ import { terminalOfImport } from "@/engine/terminalImports";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { chatViewStore, followChat, showOnCanvas } from "../chatViewStore";
-import { canvasAgentsStore, knownNodes } from "@/agents/canvasAgents";
+import { canvasAgentsStore, knownNode, knownNodes } from "@/agents/canvasAgents";
 import { centerOf, readCardsOf } from "@/engine/cardsAnywhere";
 import { everyWorkspace, workspacesBeside } from "@/store/places";
 import { screenTabId } from "@/store/screen";
@@ -56,6 +56,8 @@ import { chatChanges } from "@/engine/manage/live";
 import { placeCard } from "@/engine/archivedCards";
 import { cardsOfChats } from "../list/canvasChats";
 import { doingOf } from "../list/doing";
+import { otherAgents } from "../list/otherAgents";
+import { terminalStatusStore } from "@/store/terminalStatus";
 import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
@@ -223,7 +225,9 @@ export function agentsMessage() {
   const listed = Object.keys(cards).filter((threadId) => !unlaunched.has(threadId));
   // Who spawned whom: each family lists as its tree in its group (t3/families.ts).
   const parents = Object.fromEntries(Object.entries(cards).flatMap(([threadId, card]) => (card.parent ? [[threadId, card.parent]] : [])));
-  return { dp: "agents", agents: [...agents, ...aside], terminals, listed, parents } as const;
+  // What is no chat: the terminal agents and the Fleets, listed under the chats' own rules (t3/agentRows.ts).
+  const others = otherAgents(nodes, isClosed, everyWorkspace(), terminalStatusStore.getState().statuses, activities);
+  return { dp: "agents", agents: [...agents, ...aside], terminals, listed, parents, others, otherWords: messages(chatMessages).otherAgents } as const;
 }
 
 /** A chat in terminal view goes back to chat view from the client's slot, as from the own Chat view's banner. */
@@ -465,7 +469,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.mode !== undefined) void pickMode(message.mode, false).then((answer) => answer && tellClient(answer));
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (typeof message.canvas === "string") {
-      const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas);
+      // A thread, or the node of an agent that has none (`others`).
+      const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas) ?? (knownNode(message.canvas) ? message.canvas : undefined);
       if (nodeId) showOnCanvas(nodeId);
     }
   };
@@ -486,6 +491,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     canvasAgentsStore.subscribe(sendAgents),
     agentActivityStore.subscribe(sendAgents),
     onAsked(sendAsked),
+    terminalStatusStore.subscribe(sendAgents),
     dockStore.subscribe((state, before) => state.open !== before.open && tellClient(dockMessage())),
     fullAutoLinesStore.subscribe(sendAgents),
     onAsks(sendAgents),

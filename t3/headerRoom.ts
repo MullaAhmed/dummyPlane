@@ -53,9 +53,17 @@ export function holdRoom(win: Window & typeof globalThis, around: HTMLElement): 
     };
     // "Back to chat" stands before the tabs where the panel took the chat's place (ChatView.tsx patch).
     const back = panel?.querySelector("[data-dp-back]")?.getBoundingClientRect().width ?? 0;
-    const wanted = fitOf(takes, row.clientWidth - (back && back + GAP), sheet ? 0 : panel ? GAP + widthIn(panel.querySelector("[data-right-panel-tab-list] .w-max")) : TITLE_ROOM);
+    const has = row.clientWidth - (back && back + GAP);
+    const need = sheet ? 0 : panel ? GAP + widthIn(panel.querySelector("[data-right-panel-tab-list] .w-max")) : TITLE_ROOM;
+    delete around.dataset.dpCanvas;
+    const wanted = fitOf(takes, has, need);
     // Under the panel's tabs only: the chat's name has no line below it to give, nor the line itself another.
     const step = panel && !sheet ? wanted : Math.min(wanted, MARKS);
+    // The card's button has its word only where every other word stands with it: it never costs another one.
+    if (step === 0) {
+      around.dataset.dpCanvas = "";
+      if (has - takes(0) < need) delete around.dataset.dpCanvas;
+    }
     const room = Math.ceil(takes(step));
     root.toggleAttribute("data-dp-line", step === LINE);
     if (sheet) root.style.removeProperty("--dp-room");

@@ -139,6 +139,11 @@ html:has([data-dp-back]) [data-workspace-titlebar-controls] > span[aria-hidden="
   display: none;
 }
 
+/* Show on canvas says its word only where there is room for it too (./headerRoom.ts). */
+.dp-around:not([data-dp-canvas]) .dp-around-canvas-word {
+  display: none;
+}
+
 .dp-around[data-dp-fit="1"] .dp-around-step {
   max-width: 12rem;
 }

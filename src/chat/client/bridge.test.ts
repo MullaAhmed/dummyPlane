@@ -357,3 +357,14 @@ describe("one draft for a chat's card and its page (./drafts.ts)", () => {
     chatStore.getState().drop("n-draft");
   });
 });
+
+describe("an agent that is no chat, in what the page is told", () => {
+  it("is told by the app, with its name, mark and state", () => {
+    workspacesStore.setState({ projectId: "p", activeId: "w", workspaces: [{ id: "w", kind: "canvas", name: "w" } as unknown as Workspace] });
+    nodesStore.setState({ nodes: { r: { workspaceId: "w", kind: "terminal", payload: { title: "", name: "Rogue", agent: "codex", cwd: "C:/api", shell: "default", command: "" } } as unknown as NodeRecord } });
+    const said = agentsMessage();
+    expect(said.others.map((one) => one.name)).toEqual(["Rogue"]);
+    expect(said.otherWords.title).toBe("On the canvas");
+    nodesStore.setState({ nodes: {} });
+  });
+});
