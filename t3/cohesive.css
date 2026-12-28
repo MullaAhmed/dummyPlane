@@ -154,3 +154,27 @@ html[data-theme-id="dummyplane"] body {
   cursor: default;
   opacity: 0.5;
 }
+
+/*
+ * The message field's edge, 3:1 as every field of the app's: the page draws it as a hairline of its toolbars, 1.2:1 here. The
+ * app's own edge is worked out for a field in a card; on the page's darker ground it takes a little more of the ink.
+ */
+html[data-theme-id="dummyplane"] [data-slot="composer-shell"] {
+  --chat-composer-contrast-outline: color-mix(in srgb, var(--app-theme-input) 92%, var(--foreground));
+}
+
+/* Where a new chat works, under its field: words to choose by, in full. Faded, they were 4.2:1 in the light theme. */
+html[data-theme-id="dummyplane"] [class~="group/composer-context"] button:not(:hover, [data-pressed]) {
+  color: var(--muted-foreground);
+}
+
+/*
+ * The page's green and red are fitted to a white page. On the light theme's cream, drawn toward the ink until they read: Done in
+ * the list, how many lines changed, and the numbers of a diff's changed lines.
+ */
+html[data-theme-id="dummyplane"]:not(.dark) {
+  --success-foreground: color-mix(in srgb, var(--color-emerald-700) 60%, var(--foreground));
+  --diff-addition-foreground: color-mix(in srgb, var(--color-emerald-700) 60%, var(--foreground));
+  --diffs-fg-number-addition-override: color-mix(in srgb, var(--diff-addition) 40%, var(--foreground));
+  --diffs-fg-number-deletion-override: color-mix(in srgb, var(--diff-deletion) 60%, var(--foreground));
+}

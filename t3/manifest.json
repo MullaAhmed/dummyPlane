@@ -4282,6 +4282,10 @@
         [
           "      if (clicked.value !== \"delete\") return;\n",
           "      if (clicked.value === \"dp-close\") {\n        (window as { __dpBridge?: { closeChats?: (threadIds: readonly string[]) => void } }).__dpBridge?.closeChats?.(selectedThreads.map((thread) => thread.id));\n        clearSelection();\n        return;\n      }\n      if (clicked.value !== \"delete\") return;\n"
+        ],
+        [
+          "px-2 py-6 text-center text-xs text-muted-foreground/60",
+          "px-2 py-6 text-center text-xs text-muted-foreground"
         ]
       ]
     },
@@ -4750,6 +4754,10 @@
         [
           "            : gt`This connection can view keybindings but cannot change them.`}\n",
           "            : changedHere()\n              ? gt`This connection can view keybindings but cannot change them.`\n              : \"Shortcuts are changed on the PC, in dummyPlane.\"}\n"
+        ],
+        [
+          "<span className=\"text-xs leading-none text-muted-foreground/70\">\n        {gt({ context: \"heading for keybinding conditions\" })",
+          "<span className=\"text-xs leading-none text-muted-foreground\">\n        {gt({ context: \"heading for keybinding conditions\" })"
         ]
       ]
     },
@@ -4914,6 +4922,14 @@
         [
           "              <MenuRadioItem disabled={envModeLocked} value=\"worktree\" closeOnClick>\n                <span className=\"flex min-w-0 items-center gap-1.5\">\n                  <FolderGit2Icon className=\"size-3\" />\n                  <span className=\"min-w-0 truncate\">{resolveEnvModeLabel(\"worktree\", m)}</span>\n                </span>\n              </MenuRadioItem>\n",
           ""
+        ],
+        [
+          "px-1.75 font-normal text-foreground/70 text-sm sm:h-6 sm:text-xs dark:text-muted-foreground",
+          "px-1.75 font-normal text-muted-foreground text-sm sm:h-6 sm:text-xs"
+        ],
+        [
+          "\"gap-1 text-xs font-normal text-foreground/70 dark:text-muted-foreground\"",
+          "\"gap-1 text-xs font-normal text-muted-foreground\""
         ]
       ]
     },
@@ -4928,6 +4944,10 @@
         [
           "          <SelectItem value=\"worktree\">\n            <span className=\"inline-flex items-center gap-1.5\">\n              <FolderGit2Icon className=\"size-3\" />\n              {resolveEnvModeLabel(\"worktree\", m)}\n            </span>\n          </SelectItem>\n",
           ""
+        ],
+        [
+          "px-1.75 font-normal text-muted-foreground/70 text-sm",
+          "px-1.75 font-normal text-muted-foreground text-sm"
         ]
       ]
     },
@@ -5088,6 +5108,14 @@
         [
           "        data-pending-user-input-toggle={isCollapsed ? \"collapsed\" : \"expanded\"}\n",
           "        data-pending-user-input-toggle={isCollapsed ? \"collapsed\" : \"expanded\"}\n        data-answer-instant=\"\"\n"
+        ],
+        [
+          "\"text-foreground/70 hover:bg-muted/30\"",
+          "\"text-foreground hover:bg-muted/30\""
+        ],
+        [
+          "className=\"text-secondary-label text-2xs\"",
+          "className=\"text-secondary-label text-xs\""
         ]
       ]
     },
@@ -5480,6 +5508,54 @@
         [
           "  dark: \"pierre-dark\",",
           "  dark: READABLE_DARK_THEME_NAME,"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ComposerPrimaryActions.tsx": {
+      "upstreamBlob": "fe9f81e67c42ea83a275640bbd4e078b800c3fb3",
+      "why": "the Stop mark in the ground's colour in the dark theme, whose red is pale: white was 2.68:1 on it",
+      "edits": [
+        [
+          "bg-destructive/90 text-white shadow-xs",
+          "bg-destructive/90 text-white dark:text-background shadow-xs"
+        ]
+      ]
+    },
+    "apps/web/src/components/diffs/StyledDiffCodeView.tsx": {
+      "upstreamBlob": "48ed223b40b9d66c4a629bd943049220e219a874",
+      "why": "the words between a diff's parts at 4.5:1 on the light theme's cream",
+      "edits": [
+        [
+          "[data-separator-content] {\n  color: color-mix(in srgb, var(--code-foreground) 50%",
+          "[data-separator-content] {\n  color: color-mix(in srgb, var(--code-foreground) 80%"
+        ],
+        [
+          "[data-expand-button] {\n  color: color-mix(in srgb, var(--code-foreground) 50%",
+          "[data-expand-button] {\n  color: color-mix(in srgb, var(--code-foreground) 80%"
+        ]
+      ]
+    },
+    "apps/web/src/components/ProjectMonogram.tsx": {
+      "upstreamBlob": "3fe69b8b16d1d189c968a275332fa9909d4e0627",
+      "why": "a project's initials in the ink on their tint: its amber on the light theme's cream was 1.9:1",
+      "edits": [
+        [
+          "fill=\"currentColor\"",
+          "fill=\"var(--foreground)\""
+        ],
+        [
+          "fontSize=\"8.25\"",
+          "fontSize=\"9\""
+        ]
+      ]
+    },
+    "apps/web/src/components/BranchToolbarEnvironmentSelector.tsx": {
+      "upstreamBlob": "bec457359a5b56896be1c6f06a5bc40eb92e87b3",
+      "why": "where a new chat works, written in full: faded, it was under 4.5:1 in the light theme",
+      "edits": [
+        [
+          "px-1.75 font-normal text-muted-foreground/70 text-sm",
+          "px-1.75 font-normal text-muted-foreground text-sm"
         ]
       ]
     }
