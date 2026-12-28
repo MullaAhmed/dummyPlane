@@ -26,7 +26,7 @@ import { useClaudeChoices } from "@/modelProxy/models";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
 import { modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
-import { effortLevelsShown, engineEffort, levelsOf, ownAgentsOff, settingsEffort, takesEffort } from "@/agents/modelEfforts";
+import { effortLevelsShown, engineEffort, levelsOf, ownAgentsOff, settingsEffort, fitEffort, takesEffort } from "@/agents/modelEfforts";
 import { useSubagentSettings } from "@/app/subagentSettings";
 import { permissionHelpFor } from "./permissionHelp";
 import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes/terminal/folder";
@@ -487,7 +487,7 @@ function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayloa
   if (!engine) return null;
   const { mode, nextMode } = modesShown(threadMode, engine.next);
   const levels = effortLevelsShown(null, engine.model, false);
-  const effort = levels.find((level) => level === engine.effort);
+  const effort = levels.find((level) => level === (engine.effort && fitEffort(engine.model, engine.effort)));
   const failed = (text: string) => (done: boolean) => void (done || toastError(text));
   return (
     <>

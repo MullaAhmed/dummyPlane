@@ -76,7 +76,7 @@ export async function settleEffort(nodeId: string): Promise<void> {
   const effort = await launchEffort(session.cwd, session.engine.model, session.accountId);
   // Picked meanwhile: the person's stands.
   const now = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
-  const refused = now && !now.effort && !(await setChatEffort(nodeId, effort));
+  const refused = effort && now && !now.effort && !(await setChatEffort(nodeId, effort));
   // Refused by an engine it can talk to. Anything else may be asked again: a chat can lose its level (back from its terminal view).
   if (!refused || !ready(nodeId)) settling.delete(nodeId);
 }

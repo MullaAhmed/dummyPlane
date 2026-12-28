@@ -1,13 +1,14 @@
 import { memo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { effortLevelsShown, engineEffort } from "@/agents/modelEfforts";
+import { effortLevelsShown, engineEffort, fitEffort } from "@/agents/modelEfforts";
 import { EffortSlider } from "@/canvas/EffortSlider";
 import { canvasMessages } from "@/canvas/messages";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
-import type { EffortLevel } from "@/mission/router";
+import { useProxyModels } from "@/modelProxy/models";
+import { readEffort, type EffortLevel } from "@/mission/router";
 import { chatMessages } from "./messages";
 
 /**
@@ -16,7 +17,9 @@ import { chatMessages } from "./messages";
  * then the engine's default stands here.
  */
 export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, setEffort }: { model: string; effort?: EffortLevel; setEffort: (effort: EffortLevel) => void }) {
-  const effort = chosen ?? engineEffort(model);
+  // Read again with the proxy's list, which says the levels of its models.
+  useProxyModels((state) => state.list);
+  const effort = readEffort(fitEffort(model, chosen ?? engineEffort(model))) ?? engineEffort(model);
   const t = useMessages(chatMessages).field;
   const names = useMessages(canvasMessages).selection.efforts;
   const [open, setOpen] = useState(false);

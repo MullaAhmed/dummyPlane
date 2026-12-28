@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TerminalPayload } from "@/nodes/types";
+import { proxyModelsStore } from "@/modelProxy/models";
 import { nodesStore, terminalOf, updateSession } from "@/store/nodes";
 import { pickedEarly } from "./chatSession";
 import { shellStore } from "./roster";
@@ -37,6 +38,17 @@ it("does not undo a pick made here with the thread as it stood", () => {
   updateSession("n1", { engine: { ...node(), effort: "low" } });
   says("claude-opus-5-6", "high", { title: "Renamed" });
   expect(node().effort).toBe("low");
+});
+
+it("keeps a level the model was only held below, and drops one a model picked in the page came without", () => {
+  proxyModelsStore.setState({ list: { state: "ready", names: ["gpt-6.1-sol"], levels: { "gpt-6.1-sol": ["low", "medium", "high"] } } });
+  updateSession("n1", { engine: { ...node(), model: "gpt-6.1-sol", effort: "max" } });
+  says("gpt-6.1-sol", "high");
+  expect(node().effort).toBe("max");
+  says("claude-sonnet-5-6");
+  expect(node()).toMatchObject({ model: "claude-sonnet-5-6" });
+  expect(node().effort).toBeUndefined();
+  proxyModelsStore.setState({ list: { state: "unread" } });
 });
 
 it("leaves a pick the engine has not heard yet, and a level the thread does not name", () => {

@@ -2,7 +2,11 @@ import { isWindows } from "@/lib/platform";
 import { logInfo } from "@/app/log";
 import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles, type KitShape } from "@/ipc/engine";
 import { typeBlockFor } from "@/mission/fleetGrants";
-import { othersOnProxy, proxyModelsRead } from "@/modelProxy/models";
+import { othersOnProxy, proxyLevels, proxyModelsRead } from "@/modelProxy/models";
+import { fitEffort } from "@/agents/modelEfforts";
+import { canvasMessages } from "@/canvas/messages";
+import { messages } from "@/i18n";
+import type { EffortLevel } from "@/mission/router";
 import { keepWentWithout } from "@/nodes/wentWithout";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { connectEngine } from "./client";
@@ -33,12 +37,23 @@ export const DEFAULT_INSTANCE = "claudeAgent";
  */
 export const TEXT_MODEL = "claude-haiku-5-5";
 
-/** A chat's model as the engine takes it: on the Claude of its kit, with its effort when it has one. */
-export const modelSelection = (model: string, instanceId: string = DEFAULT_INSTANCE, effort?: string) => ({
-  instanceId,
-  model,
-  ...(effort ? { options: [{ id: "effort", value: effort }] } : {}),
-});
+/** A chat's model as the engine takes it: on the Claude of its kit, with the effort it comes to there (`fitEffort`). */
+export const modelSelection = (model: string, instanceId: string = DEFAULT_INSTANCE, effort?: string) => {
+  const held = effort ? fitEffort(model, effort) : undefined;
+  return { instanceId, model, ...(held ? { options: [{ id: "effort", value: held }] } : {}) };
+};
+
+/**
+ * A model of the proxy's as the engine is told of it: another maker's with the levels it takes, without which the Chat
+ * view's page offers no effort for it.
+ */
+function customModel(model: string) {
+  const levels = proxyLevels(model);
+  if (!levels?.length) return model;
+  const usual = fitEffort(model, "high");
+  const options = levels.map((level) => ({ id: level, label: messages(canvasMessages).selection.efforts[level as EffortLevel] ?? level, ...(level === usual ? { isDefault: true } : {}) }));
+  return { slug: model, capabilities: { optionDescriptors: [{ id: "effort", label: messages(canvasMessages).selection.effort, type: "select", options }] } };
+}
 
 /** The engine started, connected and set up for dummyPlane's chats. */
 export function ensureEngine(): Promise<EngineConnection> {
@@ -146,11 +161,11 @@ interface Registration {
    * The person's model proxy's models, for the engine's own picker (the Chat view's). As they were when the kit was first
    * registered: another list alone does not register it again, which would close its chats.
    */
-  models?: string[];
+  models?: ReturnType<typeof customModel>[];
 }
 
 const registrationOf = (kit: KitFiles): Registration => {
-  const models = othersOnProxy();
+  const models = othersOnProxy().map(customModel);
   return { launchArgs: kitArgs(kit), ...(kit.home ? { home: kit.home } : {}), ...(models.length ? { models } : {}) };
 };
 

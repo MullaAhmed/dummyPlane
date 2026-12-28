@@ -1963,7 +1963,17 @@ pub async fn agent_models(
     let listed = app.state::<ModelProxy>().models_for(agent).await;
     if agent == Agent::Claude {
         let names = listed.map_err(AppError::InvalidInput)?.unwrap_or_default();
-        return Ok(models::on_proxy(&names, Vec::new()));
+        // Another maker's model with the levels the proxy honours for it, which its picker and slider offer.
+        let levels = app.state::<ModelProxy>().levels_of(&names);
+        let known = levels
+            .into_iter()
+            .map(|(name, efforts)| models::ModelChoice {
+                id: name.clone(),
+                label: name,
+                efforts,
+                default_effort: None,
+            });
+        return Ok(models::on_proxy(&names, known.collect()));
     }
     let catalog = tauri::async_runtime::spawn_blocking(move || {
         let codex = which_locate("codex")

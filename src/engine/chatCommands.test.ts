@@ -158,7 +158,7 @@ describe("the model of a chat", () => {
     expect(call.mock.calls).toHaveLength(before);
     expect(model()).toBe("claude-haiku-4-5");
     await sendChat("n1", "Hello");
-    expect(call).toHaveBeenLastCalledWith("orchestration.launchThread", expect.objectContaining({ modelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5", effort: "medium" } }));
+    expect(call).toHaveBeenLastCalledWith("orchestration.launchThread", expect.objectContaining({ modelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5" } }));
   });
 
   it("goes back on the node when the engine refused it", async () => {
