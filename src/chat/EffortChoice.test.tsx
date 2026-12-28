@@ -59,6 +59,16 @@ it("shows no effort for a model that takes none", async () => {
   expect(trigger()).toBeNull();
 });
 
+it("lets no key of the open slider reach the canvas, which would close the agent on Backspace", async () => {
+  await draw({ effort: "high" });
+  await open();
+  const heard = vi.fn();
+  document.addEventListener("keydown", heard);
+  for (const key of ["Backspace", "Delete", "ArrowLeft", "a"]) await act(async () => void thumb().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  document.removeEventListener("keydown", heard);
+  expect(heard).not.toHaveBeenCalled();
+});
+
 it("leaves the permissions out of the field where the card's foot has them", async () => {
   await draw({}, true);
   expect(host.querySelector("[data-chat-mode]")).toBeNull();
