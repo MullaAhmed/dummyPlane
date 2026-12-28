@@ -101,6 +101,6 @@ describe("dummyPlane's shortcuts with the keyboard in the Chat view's page", () 
     if (!existsSync(file)) return;
     const applied = applyEdits(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), patch.edits);
     expect(applied.ok).toBe(true);
-    expect(applied.code).toContain("__dpBridge?.takes");
+    expect(applied.code).toContain("dpBridge?.takes?.(one)");
   });
 });
