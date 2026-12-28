@@ -19,9 +19,15 @@ describe("the empty views", () => {
   });
 });
 
+describe("the way to the card", () => {
+  it("has its word, which gives way with the others (headerRoom.ts)", () => {
+    expect(put("chat/PanelLayoutControls.tsx")).toContain('<span className="dp-around-word dp-around-canvas-word">{around.canvas}</span>');
+  });
+});
+
 describe.skipIf(!existsSync(VENDOR))("those patches", () => {
   it("fit the pinned source", () => {
-    for (const file of ["Sidebar.tsx","NoActiveThreadState.tsx"]) {
+    for (const file of ["Sidebar.tsx","NoActiveThreadState.tsx","chat/PanelLayoutControls.tsx"]) {
       expect(applyEdits(readFileSync(resolve(VENDOR, COMPONENTS + file), "utf8"), patches[COMPONENTS + file]!.edits).ok, file).toBe(true);
     }
   });
