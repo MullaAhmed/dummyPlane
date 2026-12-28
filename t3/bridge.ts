@@ -26,6 +26,7 @@ import { connectRemote, inAppWindow, isRemote } from "./remote";
 import { offerWholeApp } from "./wholeApp";
 import { watchSlot } from "./panelSlot";
 import { holdRoom } from "./headerRoom";
+import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
@@ -128,6 +129,7 @@ let parentOrigin: string | null = null;
 const agents = new Map<string, Agent>();
 const terminals = new Map<string, Terminal>();
 const listeners = new Set<() => void>();
+const waits = waitsHeard();
 let words: Words = { message: "sent a message", task: "gave this task", report: "reported: {status}", status: {}, app: "From dummyPlane", claimed: "says it is from {name}", claimedApp: "says it is from dummyPlane", unchecked: "", stopped: "dummyPlane stopped this turn", more: "Show what it says", open: "Open", fold: "Fold", files: "Attached files", line: "{name}" };
 /** What dummyPlane handed of a message's words, by message id, as the app answered (`handedMessage`, src/chat/client/bridge.ts). */
 const marks = new Map<string, Handed | null>();
@@ -433,6 +435,11 @@ const bridge = {
     return () => listeners.delete(listener);
   },
   version: () => version,
+  /** Which chats need the person, as their cards say (`./needsYou.ts`): read by the list, its groups, search and the archive. */
+  waits: () => waits(agents.values()),
+  rowStatus,
+  stillFailed,
+  needsYou,
   /** What a row of the list says its agent is on: null for a thread with no card, or an agent with nothing said. */
   doing(threadId: string, _version?: number): string | null {
     return agents.get(threadId)?.doing ?? null;
