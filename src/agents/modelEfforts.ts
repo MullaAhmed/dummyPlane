@@ -1,7 +1,8 @@
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { agentModels, type ModelChoice } from "@/ipc/agentModels";
+import type { ClaudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId } from "@/ipc/pty";
-import { ANY_EFFORT_LEVELS, EFFORT_LEVELS, readEffort, type EffortLevel } from "@/mission/router";
+import { ANY_EFFORT_LEVELS, EFFORT_LEVELS, MODEL_CHOICES, readEffort, type EffortLevel } from "@/mission/router";
 import { errorText } from "@/lib/format";
 import type { TerminalPayload } from "@/nodes/types";
 import { can } from "./capabilities";
@@ -109,4 +110,33 @@ export function effortTaken(payload: TerminalPayload): EffortLevel | undefined {
   if (!listsModels(agent)) return effort;
   const read = modelsSeen(agent, payload.cwd);
   return read === undefined || effortLevelsShown(read, payload.model, !ownAgentsOff(payload)).includes(effort) ? effort : undefined;
+}
+
+/** The level a chat runs at when neither it nor the person's settings name one: the engine's own default. */
+export const DEFAULT_EFFORT: EffortLevel = "high";
+
+/** A Claude model id's version, to tell the newer of two of one family: `claude-fable-5-2` is 5 then 2. */
+const versionOf = (model: string): [number, number] => {
+  const id = /-(\d+)-(\d+)$/.exec(model);
+  return id ? [Number(id[1]), Number(id[2])] : [0, 0];
+};
+
+/** A model as Claude's settings name it, as the id its own settings are kept under: an id as it is, an alias ("opus", "opus[1m]") as its family's newest model. */
+function settingsModelId(name: string): string {
+  const bare = name.replace(/\[[^\]]*\]$/, "");
+  if (bare.startsWith("claude-")) return bare;
+  const family = MODEL_CHOICES.map((choice) => choice.model).filter((model) => model.startsWith(`claude-${bare.toLowerCase()}-`));
+  const newest = family.reduce<string | undefined>((best, model) => {
+    if (!best) return model;
+    const [a, b] = [versionOf(best), versionOf(model)];
+    return b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]) ? model : best;
+  }, undefined);
+  return newest ?? bare;
+}
+
+/** The level Claude's settings give a session on `model` (none named: the model they give): that model's own, else the one for every model. */
+export function settingsEffort(defaults: ClaudeLaunchDefaults | undefined, model: string | undefined): EffortLevel | undefined {
+  const name = model ?? defaults?.model;
+  const own = name ? (defaults?.modelEfforts?.[name] ?? defaults?.modelEfforts?.[settingsModelId(name)]) : undefined;
+  return readEffort(own ?? defaults?.effort);
 }

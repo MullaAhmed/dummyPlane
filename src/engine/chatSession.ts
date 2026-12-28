@@ -16,7 +16,7 @@ import { dropFiles, filesToHold, filesToSend, filesUp, forgetFiles, giveBackFile
 import { waitingOn } from "./chatView";
 import { modeSettings } from "./chatMode";
 import { chatKit, ensureKit, ensureProject, forgetKit, modelSelection, standIn, turnKit } from "./engine";
-import { launchAccount } from "./launchChat";
+import { launchAccount, launchEffort } from "./launchChat";
 import { chatChoices, kitShapeOf, refusalIn, setRefusal } from "./together/choices";
 import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
@@ -748,20 +748,23 @@ async function launch(live: Live, message: Outgoing, how: How, asks: boolean): P
       logStage(session.nodeId, "first message's kit", sent);
       // As its card says now, not when the message was sent: writing the kit takes seconds, and a mode picked meanwhile is the
       // one it starts in. One picked from here on is its next (`./chatModePicker.ts`).
-      const mode = sessionOf(nodesStore.getState().nodes[session.nodeId])?.engine?.mode ?? payload?.engine?.mode;
+      const chosen = sessionOf(nodesStore.getState().nodes[session.nodeId])?.engine ?? payload?.engine;
+      const mode = chosen?.mode;
+      // Never left out: the engine would run its own default, and the card show another (`launchEffort`).
+      const effort = chosen?.effort ?? (await launchEffort(session.cwd, modelOf(session), payload?.accountId));
       await connection.call("orchestration.launchThread", {
         commandId: message.commandId,
         threadId: session.threadId,
         projectId,
         // The chat's one name is its agent's, its card's (`@/chat/chatNames` follows a rename).
         title: payload?.name?.trim() || payload?.title?.trim() || titleOf(message.text) || message.files?.[0]?.name || "",
-        modelSelection: modelSelection(modelOf(session), instance, payload?.engine?.effort),
+        modelSelection: modelSelection(modelOf(session), instance, effort),
         ...modeSettings(mode),
         workspaceStrategy: session.worktree ? { type: "existing_worktree", worktreePath: session.worktree.path, branch: session.worktree.branch } : { type: "root" },
         initialMessage: { messageId: message.messageId, text: message.text, attachments: message.files ?? [] },
       });
       const engine = sessionOf(nodesStore.getState().nodes[session.nodeId])?.engine;
-      if (engine) updateSession(session.nodeId, { engine: { ...engine, instance } });
+      if (engine) updateSession(session.nodeId, { engine: { ...engine, effort: engine.effort ?? effort, instance } });
       setRefusal(session.nodeId, null);
     })
     .catch((error: unknown) => {

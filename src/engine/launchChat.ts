@@ -7,9 +7,10 @@
 import { accountsStore, loadAccounts } from "@/accounts/store";
 import type { AgentPreset } from "@/agentPresets/types";
 import { findLoadedPreset } from "@/agentPresets/store";
+import { DEFAULT_EFFORT, settingsEffort } from "@/agents/modelEfforts";
 import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId, Permission } from "@/ipc/pty";
-import { LEVELS } from "@/mission/router";
+import { LEVELS, type EffortLevel } from "@/mission/router";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
 
 /** The model a chat starts on when nothing names one: no preset's, none in the person's Claude settings. */
@@ -62,6 +63,21 @@ export async function launchModel(cwd: string): Promise<string> {
 }
 
 /**
+ * The effort a chat on `model` runs at when nothing names one: the level the person's Claude settings give that model, in
+ * its account's folder, else DEFAULT_EFFORT. Always said to the engine: told none, it takes its own default and never
+ * reads those settings (t3 0.1.16, `claudeModelOptions.ts`).
+ */
+export async function launchEffort(cwd: string, model: string, accountId?: string): Promise<EffortLevel> {
+  try {
+    const configDir = accountId ? accountsStore.getState().profiles.find((profile) => profile.id === accountId)?.configDir : undefined;
+    const level = settingsEffort(await claudeLaunchDefaults(cwd, configDir), model);
+    return level && level !== "ultra" ? level : DEFAULT_EFFORT;
+  } catch {
+    return DEFAULT_EFFORT;
+  }
+}
+
+/**
  * `payload`, a Claude terminal's, made a new chat: its own thread, its preset's model, effort and permission (as a
  * mode), else `model` and auto, as the person's terminals start. Its CLI's own session id and model go: the thread is
  * the conversation, `engine.model` what it runs on. Its preset stays: its kit applies it (`engine/engine.ts`).
@@ -80,8 +96,10 @@ export function asChat(payload: TerminalPayload, model: string, preset?: AgentPr
   return chat;
 }
 
-/** `asChat` for a launch of the person's: the preset the payload names (`withDefaultPreset` set it), the model of their settings. */
+/** `asChat` for a launch of the person's: the preset the payload names (`withDefaultPreset` set it), the model and the effort of their settings. */
 export async function asLaunchedChat(payload: TerminalPayload): Promise<TerminalPayload> {
   const preset = payload.presetId ? findLoadedPreset(payload.presetId) : undefined;
-  return asChat(payload, preset?.model || (await launchModel(payload.cwd)), preset);
+  const chat = asChat(payload, preset?.model || (await launchModel(payload.cwd)), preset);
+  const engine = chat.engine!;
+  return engine.effort ? chat : { ...chat, engine: { ...engine, effort: await launchEffort(chat.cwd, engine.model, chat.accountId) } };
 }
