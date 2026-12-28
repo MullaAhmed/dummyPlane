@@ -23,6 +23,7 @@ import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
 import { keepStrayFiles } from "./strayFiles";
 import { connectRemote, inAppWindow, isRemote } from "./remote";
+import { holdScheme } from "./scheme";
 import { offerWholeApp } from "./wholeApp";
 import { watchSlot } from "./panelSlot";
 import { holdRoom } from "./headerRoom";
@@ -221,6 +222,9 @@ watchSelectCopy(window, { enabled: () => copyOn, inScope: () => true, write: asy
 /** The page's column widths, seeded from the address and told to the app as they are saved (`./columns.ts`): the page's storage is new at every start. */
 keepColumns(window, tell);
 
+/** Light or dark, as the page's own code asks it: the app's, never the system's (`./scheme.ts`). */
+const sayScheme = holdScheme(window);
+
 function navigate(path: string) {
   if (location.pathname === path) return;
   history.pushState(history.state, "", path);
@@ -253,6 +257,8 @@ function take(message: FromApp) {
   if (message.dp === "open" && typeof message.path === "string" && message.path.startsWith("/")) navigate(message.path);
   if (message.dp === "theme") {
     theme = { scheme: message.scheme === "dark" ? "dark" : "light", vars: Object.fromEntries(Object.entries(message.vars).filter(([name, value]) => name.startsWith("--") && typeof value === "string")) };
+    // The page lays its own colours again when it hears of a change: the app's go over them after.
+    sayScheme(theme.scheme);
     holdTheme();
     if (message.look && typeof message.look.palette === "string") outputs.look({ ...message.look, scheme: theme.scheme });
   }

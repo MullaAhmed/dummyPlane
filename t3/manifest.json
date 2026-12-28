@@ -5430,6 +5430,58 @@
           "<span className=\"min-h-8 text-muted-foreground text-xs leading-4\" style={shown.nowIcon ? { minHeight: \"5rem\" } : undefined}>"
         ]
       ]
+    },
+    "apps/web/src/lib/readableSyntaxTheme.ts": {
+      "upstreamBlob": "22d1eb7896a84c7c33bc0874b4ba4d9222285824",
+      "why": "code reads at 4.5:1 on dummyPlane's grounds: the light colours are fitted to the calm theme's cream, darker than upstream's white, and the dark ones, which upstream leaves faint, are lightened (t3/readableCode.ts)",
+      "edits": [
+        [
+          "import { getResolvedOrResolveTheme, registerCustomTheme, type DiffsTheme } from \"@pierre/diffs\";\n",
+          "import { getResolvedOrResolveTheme, registerCustomTheme, type DiffsTheme } from \"@pierre/diffs\";\n// @ts-expect-error resolved by t3/vite.config.ts: t3/readableCode.ts.\nimport { readableOnDarkCode } from \"dp:code\";\n"
+        ],
+        [
+          "export const READABLE_LIGHT_THEME_NAME = \"t3-light\";\n",
+          "export const READABLE_LIGHT_THEME_NAME = \"t3-light\";\n/** dummyPlane: pierre-dark with every syntax color lightened until it reads on every dark code surface. */\nexport const READABLE_DARK_THEME_NAME = \"t3-dark\";\n"
+        ],
+        [
+          "const DARKEST_SURFACE_LUMINANCE = 0.69;",
+          "// dummyPlane: on the calm theme's cream that word stands on #e5c0ad, luminance 0.573.\nconst DARKEST_SURFACE_LUMINANCE = 0.56;"
+        ],
+        [
+          "function withReadableSyntax(theme: ZedTheme): ZedTheme {",
+          "function withReadableSyntax(\n  theme: ZedTheme,\n  name = READABLE_LIGHT_THEME_NAME,\n  readable: (color: string) => string = readableSyntaxColor,\n): ZedTheme {"
+        ],
+        [
+          "        ? readableSyntaxColor(style)\n",
+          "        ? readable(style)\n"
+        ],
+        [
+          "{ ...style, color: readableSyntaxColor(style.color) }",
+          "{ ...style, color: readable(style.color) }"
+        ],
+        [
+          "return { ...theme, name: READABLE_LIGHT_THEME_NAME, style",
+          "return { ...theme, name, style"
+        ],
+        [
+          "// Themes resolve on the main thread and reach the diff workers already resolved.\n",
+          "// Themes resolve on the main thread and reach the diff workers already resolved.\nregisterCustomTheme(\n  READABLE_DARK_THEME_NAME,\n  async () => {\n    const base = await getResolvedOrResolveTheme(\"pierre-dark\", \"highlights\");\n    if (!base.zed) throw new Error(\"pierre-dark has no Highlights palette\");\n    return withReadableSyntax(base.zed, READABLE_DARK_THEME_NAME, readableOnDarkCode);\n  },\n  \"zed\",\n);\n"
+        ]
+      ]
+    },
+    "apps/web/src/lib/diffRendering.ts": {
+      "upstreamBlob": "7350e3414b3b1facac71bbd080de000928fb1247",
+      "why": "dark code is drawn in the readable colours of readableSyntaxTheme.ts, as light code is",
+      "edits": [
+        [
+          "import { READABLE_LIGHT_THEME_NAME } from \"./readableSyntaxTheme\";",
+          "import { READABLE_DARK_THEME_NAME, READABLE_LIGHT_THEME_NAME } from \"./readableSyntaxTheme\";"
+        ],
+        [
+          "  dark: \"pierre-dark\",",
+          "  dark: READABLE_DARK_THEME_NAME,"
+        ]
+      ]
     }
   }
 }

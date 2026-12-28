@@ -80,6 +80,8 @@ describe("the colours of the chat page", () => {
         const canvas = solid(role("canvas")!, "#000000");
         // Every role the page has is given, so none keeps the page's own theme.
         expect(Object.keys(colours).filter((k) => k.startsWith("--app-theme-")).length).toBeGreaterThanOrEqual(52);
+        // An opened file lays its ground several times over itself: opaque, it is the same however often.
+        expect(solid(role("code-background")!, "#000000")).toBe(solid(role("code-background")!, "#ffffff"));
         for (const [ink, bg] of PAIRS) {
           const ground = solid(role(bg)!, canvas);
           expect(contrast(solid(role(ink)!, ground), ground), `${ink} on ${bg}`).toBeGreaterThanOrEqual(4.5);

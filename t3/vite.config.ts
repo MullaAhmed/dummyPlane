@@ -110,6 +110,8 @@ function bridgePlugin(): Plugin {
       // The browser's sleep rule, the app's own (src/engine/browser/sleepRule.ts): the client's tabs sleep by it too.
       // When a press answers what asks, the app's own rule (src/lib/answerHold.ts): the page's requests are held by it too.
       if (source === "dp:answers") return path.join(root, "src", "lib", "answerHold.ts");
+      // The dark code colours that read on our grounds.
+      if (source === "dp:code") return path.join(root, "t3", "readableCode.ts");
       if (source === "dp:sleep") return path.join(root, "src", "engine", "browser", "sleepRule.ts");
       return null;
     },
