@@ -78,6 +78,16 @@ describe("leave the agent asks for", () => {
     expect(actions.answer).toHaveBeenCalledExactlyOnceWith("a1", "accept");
   });
 
+  it("lists the folders the guard asks about, its words before and after them as sentences", async () => {
+    const reason = "It asks before a delete: this one removes 2 paths, where others work:\n- D:/work/a\n- D:/work/b, its history\nThe user approves it only if that is meant to go.";
+    await body({ approvals: [{ ...approval, reason, guarded: true }] });
+    expect(all("[data-approval-reason] > *").map((each) => each.tagName)).toEqual(["P", "UL", "P"]);
+    expect(all("[data-approval-reason] li").map((each) => each.textContent)).toEqual(["D:/work/a", "D:/work/b, its history"]);
+    // An agent's own reason is not the guard's: it draws no list of its own.
+    await act(async () => root!.render(<ChatBody shown={shownOf({ approvals: [{ ...approval, reason }] })} actions={actionsOf()} />));
+    expect(all("[data-approval-reason] li")).toEqual([]);
+  });
+
   it("makes No the easy answer too when the request's end is nowhere to read, and says so", async () => {
     await body({ approvals: [{ ...approval, endMissing: true }] });
     expect(all("[data-ask] button").map((each) => [each.textContent, each.getAttribute("data-variant")])).toEqual([["Allow", "outline"], ["Deny", "default"]]);

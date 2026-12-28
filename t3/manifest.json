@@ -5965,11 +5965,19 @@
     },
     "apps/web/src/components/chat/TimelinePendingApprovalRow.tsx": {
       "upstreamBlob": "efe25941349162f897034e4c19ad6229ae108b6c",
-      "why": "what waits for the person is said in amber, as on the card",
+      "why": "what waits for the person is said in amber, as on the card, and dummyPlane's guard's reason without its mark, its folders one a line",
       "edits": [
         [
           "className=\"min-w-0 text-sm font-medium text-foreground wrap-anywhere\"",
           "className=\"min-w-0 text-sm font-medium text-warning-foreground wrap-anywhere\""
+        ],
+        [
+          "import { ComposerPendingApprovalActions } from \"./ComposerPendingApprovalActions\";",
+          "import { ComposerPendingApprovalActions, readableReason } from \"./ComposerPendingApprovalActions\";"
+        ],
+        [
+          "<p className=\"text-muted-foreground select-text wrap-anywhere\">{approval.reason}</p>",
+          "<p className=\"text-muted-foreground select-text whitespace-pre-line wrap-anywhere\">{readableReason(approval.reason)}</p>"
         ]
       ]
     },

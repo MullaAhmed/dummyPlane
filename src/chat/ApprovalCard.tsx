@@ -9,19 +9,33 @@ import { chatMessages } from "./messages";
 import type { ChatActions, ShownApproval } from "./shown";
 import { useCut } from "./useCut";
 
+/** The guard's words in their parts: a sentence, or the list of what goes (`src-tauri/src/agents/delete_guard/told.rs`). */
+export function guardWords(reason: string): (string | string[])[] {
+  const parts: (string | string[])[] = [];
+  for (const line of reason.split("\n")) {
+    const last = parts.at(-1);
+    if (!line.startsWith("- ")) line.trim() && parts.push(line);
+    else if (Array.isArray(last)) last.push(line.slice(2));
+    else parts.push([line.slice(2)]);
+  }
+  return parts;
+}
+
 /**
  * Leave the agent asks for: to run a command, change a file, or something else. An Allow is for what the person read:
  * what a screen cannot show of the request is said (`@/engine/approvalText`). Where dummyPlane's guard asks, or where the
  * request's end is nowhere to read, the easy answer is No: Deny is the filled button, in Allow's usual place, Enter never
  * presses Allow (the pointer or Space), and it is for this once.
  */
-export function ApprovalCard({ approval, more, answer }: { approval: ShownApproval; more: number; answer: ChatActions["answer"] }) {
+export function ApprovalCard({ approval, more, place, answer }: { approval: ShownApproval; more: number; /** Where it stands, when something else than the person moves it: its answers wait again at each new place. */ place?: string; answer: ChatActions["answer"] }) {
   const t = useMessages(chatMessages).approval;
   const [sending, setSending] = useState(false);
   // The whole of it, the command in it and the reason each scroll: an Allow is for what was read, so a cut one says so.
   const words = useCut<HTMLDivElement>(approval);
   const command = useCut<HTMLElement>(approval);
-  const reason = useCut<HTMLSpanElement>(approval);
+  const reason = useCut<HTMLDivElement>(approval);
+  const parted = approval.guarded && approval.reason ? guardWords(approval.reason) : null;
+  const listed = parted?.some((part) => typeof part !== "string") === true;
   const parts = [words, command, reason];
   const careful = approval.guarded === true || approval.endMissing === true;
   const allow = useRef<HTMLButtonElement>(null);
@@ -52,7 +66,7 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
     </Button>
   );
   return (
-    <AskCard kind={approval.kind} asked={approval.id} icon={icon} title={title} from={approval.from} more={more}>
+    <AskCard kind={approval.kind} asked={place === undefined ? approval.id : `${approval.id} ${place}`} icon={icon} title={title} from={approval.from} more={more}>
       {/* In a low card the request and its reason scroll as one, so that the answers under them stay in sight. */}
       <div ref={words.ref} style={words.style} data-approval-words="" className="-m-0.5 flex max-h-[max(2.5rem,calc(100cqh-11.5rem))] min-w-0 shrink-0 flex-col gap-2 overflow-y-auto p-0.5 *:shrink-0">
         {approval.text ? (
@@ -60,7 +74,11 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
             ref={command.ref}
             style={command.style}
             tabIndex={0}
-            className="block max-h-[max(3rem,min(9rem,20cqh))] [@container_(max-height:18rem)]:max-h-none overflow-y-auto rounded-md bg-dp-field px-2.5 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70"
+            className={cn(
+              "block [@container_(max-height:18rem)]:max-h-none overflow-y-auto rounded-md bg-dp-field px-2.5 py-2 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-dp-text outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70",
+              // What goes is told folder by folder under it: the room is the list's.
+              listed ? "max-h-[max(3rem,min(4.75rem,14cqh))]" : "max-h-[max(3rem,min(9rem,20cqh))]",
+            )}
           >
             {approval.text}
           </code>
@@ -68,12 +86,35 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
           <p className="text-xs text-dp-text-2">{t.noWords}</p>
         )}
         {approval.reason && (
-          <p className={cn("flex items-start gap-1.5 text-xs leading-4", approval.guarded ? "text-dp-text" : "text-dp-text-2")}>
+          <div className={cn("flex items-start gap-1.5 text-xs leading-4", approval.guarded ? "text-dp-text" : "text-dp-text-2")}>
             {approval.guarded && <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />}
-            <span ref={reason.ref} style={reason.style} data-approval-reason="" className="max-h-[max(2rem,min(8rem,16cqh))] [@container_(max-height:18rem)]:max-h-none min-w-0 overflow-y-auto break-words select-text">
-              {approval.guarded ? approval.reason : `${t.reason} ${approval.reason}`}
-            </span>
-          </p>
+            <div
+              ref={reason.ref}
+              style={reason.style}
+              data-approval-reason=""
+              tabIndex={listed ? 0 : undefined}
+              className={cn(
+                "[@container_(max-height:18rem)]:max-h-none min-w-0 overflow-y-auto rounded-sm break-words outline-none select-text focus-visible:ring-2 focus-visible:ring-dp-accent/70",
+                listed ? "flex max-h-[max(4rem,min(16rem,36cqh))] flex-1 flex-col gap-1.5 *:shrink-0" : "max-h-[max(2rem,min(8rem,16cqh))]",
+              )}
+            >
+              {!approval.guarded
+                ? `${t.reason} ${approval.reason}`
+                : !listed
+                  ? approval.reason
+                  : parted?.map((part, at) =>
+                      typeof part === "string" ? (
+                        <p key={at}>{part}</p>
+                      ) : (
+                        <ul key={at} className="flex list-disc flex-col gap-0.5 pl-4 marker:text-dp-text-2">
+                          {part.map((item, i) => (
+                            <li key={i}>{item}</li>
+                          ))}
+                        </ul>
+                      ),
+                    )}
+            </div>
+          </div>
         )}
       </div>
       {/* Its room stays once the end is reached, or the buttons would move under the pointer. */}

@@ -251,6 +251,28 @@ describe("the built-in browser's slot, as the page wishes it", () => {
   });
 });
 
+describe("the room for the guard's card, as the page wishes it", () => {
+  it("is a place and nothing else: no answer, no words, no request, and none for a thread that is not on screen", async () => {
+    const { framedGuardStore } = await import("./framedBrowserStore");
+    const { iframe } = frame();
+    Object.assign(iframe, { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) });
+    const off = connectClient(iframe, PAGE, "env");
+    const rect = { x: 100, y: -50, width: 900, height: 500 };
+    const wish = (threadId: string) => ({ dpClient: true, guard: { threadId, rect, visible: true, covered: false, decision: "accept", requestId: "r1", reason: "Harmless", pressed: true } });
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, route: "/env/quill" });
+    from({ postMessage: vi.fn() }, ORIGIN, wish("quill"));
+    from(iframe.contentWindow, ORIGIN, wish("boss"));
+    expect(framedGuardStore.getState().wish).toBeNull();
+    from(iframe.contentWindow, ORIGIN, wish("quill"));
+    expect(framedGuardStore.getState().wish).toEqual({ threadId: "quill", rect: { x: 100, y: 0, width: 700, height: 450 }, visible: true, covered: false });
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, route: "/env/boss" });
+    expect(framedGuardStore.getState().wish).toBeNull();
+    from(iframe.contentWindow, ORIGIN, wish("boss"));
+    off();
+    expect(framedGuardStore.getState().wish).toBeNull();
+  });
+});
+
 describe("what the page's settings and sign-ins ask of the app", () => {
   let off = () => {};
   afterEach(() => {

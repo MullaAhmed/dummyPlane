@@ -29,6 +29,9 @@ export interface PanelWish {
 
 export const framedBrowserStore = createStore<{ wish: PanelWish | null }>()(() => ({ wish: null }));
 
+/** The page's room for the card of a question dummyPlane's guard asks (`./FramedGuard.tsx`): a wish as the browser's is, and no more. */
+export const framedGuardStore = createStore<{ wish: PanelWish | null }>()(() => ({ wish: null }));
+
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 const MOST_OVER = 8;
@@ -121,17 +124,16 @@ const same = (a: PanelWish | null, b: PanelWish | null) =>
     a.rect.width === b.rect.width &&
     a.rect.height === b.rect.height);
 
-const show = (wish: PanelWish | null) => {
-  if (!same(framedBrowserStore.getState().wish, wish)) framedBrowserStore.setState({ wish });
-};
-
 /**
- * Sets the store from the page's messages, through a gate of its own: a bad wish shows nothing, and in a flood the place
+ * Sets `store` from the page's messages, through a gate of its own: a bad wish shows nothing, and in a flood the place
  * stays where it was. The page says a place once, so the last wish of a flood is kept and taken when the quiet is over,
  * read again as things are then.
  * `look` gives the frame's size and the thread it shows.
  */
-export function createWishTaker(look: () => { frame: { width: number; height: number }; onScreen: string | undefined }) {
+export function createWishTaker(look: () => { frame: { width: number; height: number }; onScreen: string | undefined }, store = framedBrowserStore) {
+  const show = (wish: PanelWish | null) => {
+    if (!same(store.getState().wish, wish)) store.setState({ wish });
+  };
   const gate = createWishGate();
   let last: unknown;
   let quiet: ReturnType<typeof setTimeout> | undefined;

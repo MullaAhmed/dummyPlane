@@ -75,10 +75,10 @@ import { notePlace } from "./place";
 import { sayStarts } from "./starts";
 import { fetchFile } from "@/engine/chatFiles";
 import { draftsFor } from "./drafts";
-import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
+import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -374,10 +374,13 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   window.addEventListener("pointerup", onRelease, true);
   // The built-in browser over the page's right panel (`./framedBrowserStore.ts`): the thread the frame shows, and the page's wishes.
   let onScreen: string | undefined;
-  const wishes = createWishTaker(() => {
+  const look = () => {
     const { width, height } = iframe.getBoundingClientRect();
     return { frame: { width, height }, onScreen };
-  });
+  };
+  const wishes = createWishTaker(look);
+  // And its room for the guard's card: where, and nothing of what is asked or pressed (`./FramedGuard.tsx`).
+  const guardWishes = createWishTaker(look, framedGuardStore);
   let late: ReturnType<typeof setTimeout> | undefined;
   // The outputs its threads show (`./outputs.ts`).
   const outputs = outputsFor(tellClient, nodeOnPage);
@@ -428,11 +431,13 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     // The page's shell is in the page, in the app's colours: a frame later it is what the person sees.
     if (message.drawn === true && frame) requestAnimationFrame(() => clientTiedStore.setState({ tied: frame !== null }));
     if (message.browser !== undefined) wishes.take(message.browser);
+    if (message.guard !== undefined) guardWishes.take(message.guard);
     if (message.changesGone === true) sayChangesGone();
     if (typeof message.route === "string") {
       notePlace(message.route);
       onScreen = threadOfPath(message.route, environmentId);
       if (framedBrowserStore.getState().wish?.threadId !== onScreen) framedBrowserStore.setState({ wish: null });
+      if (framedGuardStore.getState().wish?.threadId !== onScreen) framedGuardStore.setState({ wish: null });
       const nodeId = (() => {
         const thread = threadOfPath(message.route, environmentId);
         return thread ? nodeOfThread(thread) : undefined;
@@ -510,8 +515,10 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     clearTimeout(late);
     clientTiedStore.setState({ tied: false });
     wishes.stop();
+    guardWishes.stop();
     outputs.stop();
     framedBrowserStore.setState({ wish: null });
+    framedGuardStore.setState({ wish: null });
     pageThreadStore.setState({ threadId: undefined });
   };
 }

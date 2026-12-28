@@ -34,6 +34,7 @@ import { keptFolds, keptSidebarHidden, layoutHash, widthsOf } from "./layout";
 import { keptSettings } from "./pageSettings";
 import { placeFor } from "./place";
 import { FramedBrowser } from "./FramedBrowser";
+import { FramedGuard } from "./FramedGuard";
 
 /** The page of the client and the engine's environment id, once known; "off" when no client was built. */
 interface ClientState {
@@ -229,6 +230,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
               )}
               <iframe ref={iframe} title="Chat" src={src} className={`min-h-0 w-full flex-1 border-0 transition-opacity duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none ${tied ? "" : "opacity-0"} ${dragging ? "pointer-events-none" : ""}`} allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" onLoad={() => setPageShown(true)} />
               <FramedBrowser />
+              <FramedGuard />
             </div>
           ) : error !== null ? (
             <InlineProblem title={t.clientFailed.title} next={t.clientFailed.next} error={error} action={{ label: t.link.retry, onClick: retryChatClient, primary: true }} />

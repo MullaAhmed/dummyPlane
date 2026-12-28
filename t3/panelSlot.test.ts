@@ -43,6 +43,17 @@ it("counts menus, dialogs and their backdrops, tooltips, the command menu and to
   expect(coveredAt(document, slot, box)).toBe(false);
 });
 
+it("tells the room of the guard's card as its own, where it is and nothing else", () => {
+  const slot = boxed(document.createElement("div"), 100, 40, 600, 500);
+  document.body.append(slot);
+  const told: Record<string, unknown>[] = [];
+  watchSlot(window, slot, "t-ada", true, (message) => told.push(message), "guard")();
+  expect(told).toEqual([
+    { guard: { threadId: "t-ada", rect: { x: 100, y: 40, width: 600, height: 500 }, visible: true, covered: false } },
+    { guard: { threadId: "t-ada", rect: { x: 0, y: 0, width: 0, height: 0 }, visible: false, covered: false } },
+  ]);
+});
+
 it("tells where the slot is once per change, and hidden at the stop", async () => {
   const slot = boxed(document.createElement("div"), 500, 40, 300, 500);
   document.body.append(slot);

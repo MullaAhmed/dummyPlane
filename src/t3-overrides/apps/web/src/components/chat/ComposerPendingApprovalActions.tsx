@@ -4,8 +4,8 @@
 // it warns of, stay: they say what it covers.
 // Except on a request that is dummyPlane's guard's question (a delete outside the chat's folder, a tool of the engine
 // that writes outside it). That one is answered in dummyPlane's own window alone, where the person sees whose it is:
-// the proxy's gate refuses its answer from here (N6 of the review of f09e28b7). In its place one button opens the
-// chat's card. Which requests are the guard's comes from the app over the bridge (t3/bridge.ts).
+// the proxy's gate refuses its answer from here (N6 of the review of f09e28b7). In its place the app lays its own card
+// (`DpApprovalDock`), and until that shows, or in a browser of the person's, one button opens the chat's card. Which requests are the guard's comes from the app over the bridge (t3/bridge.ts).
 // And an answer counts only for the request that could be read (`dp:answers`, src/lib/answerHold.ts): once one is answered, the
 // next stands in its place at once, and the second click of a double click approved it unread.
 import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps } from "react";
@@ -36,6 +36,9 @@ export const asOnCard = (theirs: readonly Option[] | undefined): readonly Option
     : theirs
         .filter((one) => one.decision !== "cancel" || !theirs.some((other) => other.decision === "decline"))
         .map((one) => (one.warning || (one.decision !== "accept" && one.decision !== "decline") ? one : { ...one, label: one.decision === "accept" ? "Allow" : "Deny" }));
+
+/** A reason as it is read: without the mark dummyPlane's guard begins its own with, which is for the app. */
+export const readableReason = (reason: string): string => reason.replace(/^\[dummyPlane-guard(:[^\]]*)?\]\s*/, "");
 
 const none = () => () => undefined;
 const zero = () => 0;

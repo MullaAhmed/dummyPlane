@@ -143,6 +143,7 @@ type FromApp =
   | { dp: "notSent"; threadId: string; key: string; why: string }
   | { dp: "handed"; marks: Record<string, Handed | null>; files?: Record<string, FromSaved> }
   | { dp: "browser"; native: boolean; onPc?: boolean; opened?: string }
+  | { dp: "guardCard"; threadId: string; height: number; shown: boolean }
   | { dp: "copySelect"; on: boolean; word?: string }
   | { dp: "draft"; threadId: string; environmentId: string }
   | { dp: "newDrafts"; environmentId: string; drafts: unknown };
@@ -186,6 +187,8 @@ let browserOnPc = false;
 /** What the gate says once the app's browser took what the page asked to open. */
 let browserTook: string | null = null;
 const browserListeners = new Set<() => void>();
+/** The app's card of its guard's question over the page: how tall it is, and whether it shows. */
+let guardCard: { threadId: string; height: number; shown: boolean } | null = null;
 /** The agents that are no chat (`./agentRows.ts`), and where the list draws them, with what its search seeks. */
 let others: OtherRow[] = [];
 let otherWords: OtherWords = { title: "", elsewhere: "" };
@@ -383,6 +386,11 @@ function take(message: FromApp) {
       browserOnPc = onPc;
       for (const heard of browserListeners) heard();
     }
+  }
+  if (message.dp === "guardCard" && inWindow && typeof message.threadId === "string" && Number.isFinite(message.height)) {
+    guardCard = message.height > 0 ? { threadId: message.threadId, height: message.height, shown: message.shown === true } : null;
+    version += 1;
+    for (const listener of listeners) listener();
   }
   if (message.dp === "copySelect") {
     copyOn = message.on === true;
@@ -716,6 +724,9 @@ const bridge = {
     for (const agent of agents.values()) if (agent.guarded?.includes(requestId)) return agent.threadId;
     return undefined;
   },
+  /** The room the app may lay its card of that question over, in its own window alone: a browser of the person's has no such card. */
+  watchGuardSlot: inWindow ? (slot: HTMLElement, threadId: string) => watchSlot(window, slot, threadId, true, tell, "guard") : undefined,
+  guardCard: (threadId: string) => (guardCard?.threadId === threadId ? guardCard : null),
 };
 const dock = pageDock({ here: (threadId) => bridge.terminalHere(threadId), tell: (threadId, open) => bridge.terminal(threadId, open) });
 (window as unknown as { __dpBridge: typeof bridge }).__dpBridge = bridge;

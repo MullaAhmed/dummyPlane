@@ -2,6 +2,7 @@
 // (src/t3-overrides) renders an empty box in place of the page's browser, and this tells the app where it is, whether it is
 // shown and whether something of the page's lies over it. The app checks each of these wishes and lays its own browser there
 // (src/chat/client/framedBrowserStore.ts). The page never reaches the browser itself.
+// The room for the card of a question dummyPlane's guard asks is told the same way (`guard`: src/chat/client/FramedGuard.tsx).
 
 /** What of the page's can lie over the panel: menus, popovers, selects, dialogs and their backdrops, tooltips, the command menu, toasts. */
 export const OVER_SLOT = [
@@ -55,7 +56,7 @@ export const LOOK_MS = 100;
  * Tells the app, on each change, where the slot is in the page (CSS pixels of the frame), whether it is shown and
  * whether it is covered. Answers the stop, which tells it hidden.
  */
-export function watchSlot(win: Window, slot: HTMLElement, threadId: string, visible: boolean, tell: Tell): () => void {
+export function watchSlot(win: Window, slot: HTMLElement, threadId: string, visible: boolean, tell: Tell, what: "browser" | "guard" = "browser"): () => void {
   const doc = win.document;
   let said = "";
   const look = () => {
@@ -67,7 +68,7 @@ export function watchSlot(win: Window, slot: HTMLElement, threadId: string, visi
     const text = JSON.stringify(wish);
     if (text === said) return;
     said = text;
-    tell({ browser: wish });
+    tell({ [what]: wish });
   };
   // Many changes in one frame are looked at once, at its end.
   let queued = 0;
@@ -92,6 +93,6 @@ export function watchSlot(win: Window, slot: HTMLElement, threadId: string, visi
     win.clearInterval(timer);
     win.removeEventListener("resize", look);
     doc.removeEventListener("visibilitychange", look);
-    tell({ browser: { threadId, rect: { x: 0, y: 0, width: 0, height: 0 }, visible: false, covered: false } });
+    tell({ [what]: { threadId, rect: { x: 0, y: 0, width: 0, height: 0 }, visible: false, covered: false } });
   };
 }

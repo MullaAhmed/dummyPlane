@@ -18,6 +18,7 @@ const ties = vi.hoisted(() => [] as unknown[][]);
 vi.mock("./bridge", async () => ({ clientTiedStore: (await import("zustand")).createStore(() => ({ tied: false })), onAroundPress: () => () => undefined, pageThreadStore: (await import("zustand")).createStore(() => ({ threadId: undefined })), nodeOnPage: () => null, connectClient: (...args: unknown[]) => (ties.push(args), () => undefined), pathOfThread: () => "/e/t", tellClient: (message: Record<string, unknown>) => void said.push(message) }));
 vi.mock("../Damaged", () => ({ UnlessDamaged: ({ children }: { children: unknown }) => children }));
 vi.mock("./FramedBrowser", () => ({ FramedBrowser: () => <div data-framed-browser="" /> }));
+vi.mock("./FramedGuard", () => ({ FramedGuard: () => null }));
 vi.mock("../terminal/ChatDock", () => ({ ChatDock: () => <section data-chat-dock="" /> }));
 
 const { ChatClientWorkspace, chatClientStore } = await import("./ChatClientWorkspace");

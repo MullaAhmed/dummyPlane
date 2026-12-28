@@ -68,6 +68,9 @@ type Bridge = {
   version: () => number;
   showOnCanvas: (threadId: string) => void;
   backToChat?: (threadId: string) => void;
+  guardedThread?: (requestId: string) => string | undefined;
+  watchGuardSlot?: (slot: HTMLElement, threadId: string) => () => void;
+  guardCard?: (threadId: string) => { height: number; shown: boolean } | null;
   archivedWords?: () => { word: string; takeOut: string; failed: string };
 };
 
@@ -591,18 +594,28 @@ export function DpApprovalDock({ approvals, bottom, onRoom, onWheel }: { approva
       area?.style.removeProperty("--dp-ask-room");
     };
   }, [shown]);
+  // dummyPlane's own guard asks: the app lays its card in this room (src/chat/client/FramedGuard.tsx), and the page's row, whose
+  // Yes would be refused, is out of sight and reach while it is there.
+  const space = useRef<HTMLDivElement>(null);
+  const b = bridge();
+  useSyncExternalStore(b?.subscribe ?? none, b?.version ?? zero);
+  const guarded = first && b?.framed ? b.guardedThread?.(first.requestId) : undefined;
+  useLayoutEffect(() => (guarded !== undefined && space.current ? bridge()?.watchGuardSlot?.(space.current, guarded) : undefined), [guarded]);
+  const laid = guarded === undefined ? null : (b?.guardCard?.(guarded) ?? null);
   if (!first) return null;
   return (
     <div className="chat-composer-lane pointer-events-none absolute inset-x-0 bottom-0 z-10" data-dp-dock="">
       {/* Its ground goes on behind the message field: no words of the conversation show between the two. */}
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) rounded-t-xl bg-background" style={{ paddingBottom: bottom + DOCK_GAP }}>
+      <div className="mx-auto w-full max-w-(--chat-content-max-width) relative rounded-t-xl bg-background" style={{ paddingBottom: bottom + DOCK_GAP }}>
+        <div ref={space} aria-hidden data-dp-guard-room="" className="absolute inset-x-0" style={{ bottom: bottom + DOCK_GAP, height: `calc(100cqh - ${bottom + DOCK_GAP * 2}px)` }} />
         {/* In a window too low for it, it scrolls from its end: the buttons come first. */}
         <div
           ref={dock}
-          style={{ maxHeight: `calc(100cqh - ${bottom + DOCK_GAP * 2}px)` }}
+          // As tall as the app's card, also while a menu puts the page's row in its place: the conversation stays where it is.
+          style={{ maxHeight: `min(${laid ? `${laid.height}px` : "100cqh"}, calc(100cqh - ${bottom + DOCK_GAP * 2}px))` }}
           className="pointer-events-auto flex flex-col-reverse overflow-y-auto rounded-xl *:shrink-0"
         >
-          <div className="*:my-0">
+          <div className={laid?.shown ? "invisible overflow-hidden *:my-0" : "*:my-0"} inert={laid?.shown === true} style={laid ? { minHeight: laid.height, ...(laid.shown ? { height: laid.height } : {}) } : undefined}>
             <TimelinePendingApprovalRow key={first.requestId} approval={first} />
             {others.length > 0 ? <p className="px-3 py-1.5 text-xs text-muted-foreground">{others.length} more after this one</p> : null}
           </div>
