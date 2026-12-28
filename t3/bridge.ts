@@ -23,6 +23,9 @@ import { familyUnder, inFamilyOrder } from "./families";
 import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
 import { keepColumns } from "./columns";
+import { forwardShortcuts } from "./keys";
+import { isTakenFromPage, type PageBinding } from "../src/commands/pageShortcuts";
+import { installPageZoomGuard } from "../src/app/pageZoom";
 import { pageDrafts, type Page } from "./drafts";
 import { holdPress } from "./pressRelease";
 import { keepStrayFiles } from "./strayFiles";
@@ -514,6 +517,8 @@ const bridge = {
   },
   /** Keeps the header's row clear of them, whatever their width (`./headerRoom.ts`). Answers the stop: a ref of theirs. */
   aroundRoom: (at: HTMLElement) => holdRoom(window, at),
+  /** Whether a binding's keys are dummyPlane's here: its action shows no key (the keybindings.ts patch, `./keys.ts`). */
+  takes: (binding: PageBinding) => inWindow && isTakenFromPage(binding, /mac/i.test(navigator.platform)),
   /** A press on one of them: the app opens its panel beside the page, shows the card, or goes to who waits. */
   aroundPress(what: "notes" | "steps" | "board" | "edit" | "canvas" | "waiting") {
     tell({ around: what });
@@ -657,6 +662,11 @@ const bridge = {
 };
 const dock = pageDock({ here: (threadId) => bridge.terminalHere(threadId), tell: (threadId, open) => bridge.terminal(threadId, open) });
 (window as unknown as { __dpBridge: typeof bridge }).__dpBridge = bridge;
+// In the app's window: dummyPlane's shortcuts go to the app, and the window zooms here no more than on the app's own page.
+if (inWindow) {
+  forwardShortcuts(window, { framed: () => parentOrigin !== null, tell: (shortcut) => tell({ shortcut }) });
+  installPageZoomGuard(window);
+}
 if (isRemote(window)) {
   remote = connectRemote(window, (message) => take(message as FromApp), () => {
     said = "";
