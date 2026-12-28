@@ -1,9 +1,11 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { sceneOf } from "@/agents/placement";
+import { isCoveredByCard } from "@/nodes/far/covered";
 import { canvasStore, viewFrom } from "./canvasStore";
 import { releaseEraserLocks } from "./eraserGuard";
-import { findTerminalOrFleetAt } from "./hitTest";
+import { findAnyNodeAt, findTerminalOrFleetAt } from "./hitTest";
+import { activateAsPress, NODE_ID_ATTRIBUTE } from "./liveControls";
 import { nodeKindOf } from "./nodeElement";
 
 /** Two presses this close in time (ms) and in space (window px) are the two clicks of one double-click; the OS default delay is 500 ms. */
@@ -36,6 +38,21 @@ function overMinimizedCard(x: number, y: number): boolean {
     const box = card.getBoundingClientRect();
     return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
   });
+}
+
+/** A name that a double-click renames: a node's, a board column's. Marked by the component, which hears the double-click itself on the active node. */
+const RENAMES = "[data-renames]";
+
+/** The name of `nodeId` drawn at this point of the window, or null. An inactive node's takes no pointer: it is found by its box. */
+function nameAt(nodeId: string, x: number, y: number): Element | null {
+  if (isCoveredByCard(nodeId)) return null;
+  const names = document.querySelectorAll(`.excalidraw [${NODE_ID_ATTRIBUTE}="${CSS.escape(nodeId)}"] ${RENAMES}`);
+  return (
+    [...names].find((name) => {
+      const box = name.getBoundingClientRect();
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    }) ?? null
+  );
 }
 
 /** Exactly this node selected: the selection is replaced, not added to. */
@@ -93,7 +110,9 @@ function undoFirstClick(api: ExcalidrawImperativeAPI, press: Press | null) {
  *
  * A double-click made of two such clicks ends the same way, and Excalidraw does not
  * hear it. With the selection tool a double-click goes on to Excalidraw (it activates
- * the node), the node selected first if it was not. A synthetic double-click (the
+ * the node), the node selected first if it was not; but on a name it renames, as on the
+ * active node: the name hears it, and the node becomes the active one with the view left
+ * where it is, as for a press on one of its controls. A synthetic double-click (the
  * radial menu's text start) is ignored. Returns a function that stops listening.
  */
 export function installDoubleClickSelect(doc: Document = document): () => void {
@@ -173,12 +192,24 @@ export function installDoubleClickSelect(doc: Document = document): () => void {
     // Read-only: nothing can be selected.
     if (view.mode === "reading" || overMinimizedCard(event.clientX, event.clientY)) return;
     const point = sceneOf({ x: event.clientX, y: event.clientY }, view);
+    const active = appState.activeEmbeddable?.state === "active" ? appState.activeEmbeddable.element.id : null;
+    if (view.tool === "selection" && !burst && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {
+      const top = findAnyNodeAt(api.getSceneElements(), point.x, point.y);
+      const name = top && top.id !== active ? nameAt(top.id, event.clientX, event.clientY) : null;
+      if (name) {
+        event.preventDefault();
+        event.stopPropagation();
+        activateAsPress(top!.id);
+        name.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY }));
+        return;
+      }
+    }
     const node = findTerminalOrFleetAt(api.getSceneElements(), point.x, point.y);
     if (!node) return;
 
     if (view.tool === "selection" && !burst) {
       // An active node's own body takes it: a word in xterm, a rename in a header.
-      if (appState.activeEmbeddable?.state === "active" && appState.activeEmbeddable.element.id === node.id) return;
+      if (active === node.id) return;
       if (!view.selectedIds.includes(node.id)) selectOnly(api, node.id);
       return;
     }

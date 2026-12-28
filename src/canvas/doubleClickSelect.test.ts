@@ -5,6 +5,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { canvasStore } from "./canvasStore";
 import { installDoubleClickSelect } from "./doubleClickSelect";
 import { eraserGuard } from "./eraserGuard";
+import { activatedByPress } from "./liveControls";
 import { createNodeElement } from "./nodeElement";
 
 vi.mock("@excalidraw/excalidraw", () => ({
@@ -868,5 +869,71 @@ describe("a single click with a drawing tool", () => {
     settle();
     expect(fake.state.selectedElementIds).toEqual({ [manager.id]: true });
     expect(fake.state.activeTool).toEqual({ type: "selection" });
+  });
+});
+
+describe("on the name of a node that is not the active one", () => {
+  const renamed = vi.fn<(event: Event) => void>();
+  /** The node as it is drawn, its name at (20..120, 10..30) of the window. */
+  function named(node: ExcalidrawElement) {
+    document.querySelector(".excalidraw")!.insertAdjacentHTML("beforeend", `<div data-node-id="${node.id}"><span data-renames>Batman</span></div>`);
+    const name = document.querySelector(`[data-node-id="${node.id}"] [data-renames]`)!;
+    name.getBoundingClientRect = () => new DOMRect(20, 10, 100, 20);
+    name.addEventListener("dblclick", renamed);
+  }
+  beforeEach(() => renamed.mockClear());
+
+  it.each(["terminal", "fleet", "kanban"] as const)("renames a %s at the first double-click: it is active, the view stays, Excalidraw hears nothing", (kind) => {
+    const node = createNodeElement(kind, { x: 300, y: 200 });
+    const at = { ...node, x: 0, y: 0 };
+    const fake = fakeApi([at]);
+    useApi(fake);
+    named(at);
+    const event = mouse("dblclick", 50, 20);
+    canvas.dispatchEvent(event);
+    expect(renamed).toHaveBeenCalledOnce();
+    expect(heard).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(true);
+    expect(fake.updateScene).toHaveBeenCalledExactlyOnceWith({ appState: { activeEmbeddable: { element: at, state: "active" }, selectedElementIds: {}, selectedGroupIds: {} } });
+    expect(activatedByPress(at.id)).toBe(true);
+  });
+
+  it("leaves the rest of the node, and one click on the name, as they were", () => {
+    const node = terminal();
+    const fake = fakeApi([node]);
+    useApi(fake);
+    named(node);
+    click(canvas, 50, 20);
+    expect(fake.updateScene).not.toHaveBeenCalled();
+    canvas.dispatchEvent(mouse("dblclick", 300, 200));
+    expect(renamed).not.toHaveBeenCalled();
+    expect(heard).toHaveBeenCalledOnce();
+    expect(fake.state.selectedElementIds).toEqual({ [node.id]: true });
+  });
+
+  it("renames nothing that is hidden: under another node, or under the card it is from afar", () => {
+    const node = terminal();
+    const top = { ...createNodeElement("output", { x: 0, y: 0 }), x: 0, y: 0 };
+    named(node);
+    useApi(fakeApi([node, top]));
+    canvas.dispatchEvent(mouse("dblclick", 50, 20));
+    useApi(fakeApi([node]));
+    document.querySelector(`[data-node-id="${node.id}"]`)!.insertAdjacentHTML("beforeend", `<div data-far-card="${node.id}"></div>`);
+    canvas.dispatchEvent(mouse("dblclick", 50, 20));
+    expect(renamed).not.toHaveBeenCalled();
+  });
+
+  it("leaves it to the active node itself, to a drawing tool and to a key held", () => {
+    const node = terminal();
+    named(node);
+    useApi(fakeApi([node], "selection", { activeEmbeddable: { element: node, state: "active" } }));
+    canvas.dispatchEvent(mouse("dblclick", 50, 20));
+    useApi(fakeApi([node], "rectangle"));
+    canvas.dispatchEvent(mouse("dblclick", 50, 20));
+    useApi(fakeApi([node]));
+    const held = mouse("dblclick", 50, 20);
+    Object.defineProperty(held, "shiftKey", { value: true });
+    canvas.dispatchEvent(held);
+    expect(renamed).not.toHaveBeenCalled();
   });
 });
