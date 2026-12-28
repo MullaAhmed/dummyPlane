@@ -26,7 +26,7 @@ describe("what the page's settings show here", () => {
   });
 
   it("draws nothing that is then refused", () => {
-    for (const id of ["default-permissions", "default-model", "guest-links", "workflows-beta", "auto-resume-limited-threads", "storage-cleanup"]) expect(settingHidden(id, false)).toBe(true);
+    for (const id of ["default-permissions", "follow-ups", "follow-up-behavior", "default-model", "guest-links", "workflows-beta", "auto-resume-limited-threads", "storage-cleanup"]) expect(settingHidden(id, false)).toBe(true);
   });
 
   it("leaves a browser the notifications the app shows by itself in its window", () => {

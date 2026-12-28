@@ -284,6 +284,11 @@ not drawn: no Run in terminal, Move to project, Turn into project, nor Rename gr
 agent is said over the field, as on its card (`blocked`, `src/chat/client/needs.ts`). With the page under 980 wide an open right
 panel takes the chat's place whole, with "Back to chat"; a phone keeps upstream's sheet.
 
+While an agent works, Enter queues the message and Ctrl+Enter sends it into the work, as on the card: the page's own setting for it
+(`followUpBehavior`) is not read, not drawn (`t3/shown.ts`) and no longer kept by the app. A new chat starts in Auto, or in what its
+project's Default preset allows (`t3/newMode.ts`, `src/engine/startMode.ts`): the page shows it from the start and greys what is looser,
+and the app's gate holds the launch to the same. The proxy tells the app whose page asks (`paired`): a paired browser's chat asks first.
+
 ### What the client still lacks
 
 - Library holds and the setup approval: the gate holds the turn and the app's own dialog asks (over the view); the

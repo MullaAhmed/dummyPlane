@@ -11,6 +11,10 @@ it("keeps the settings it names, and drops every other the page writes beside th
   expect(JSON.parse(readSetting(T3_SETTINGS_KEY, raw)!)).toEqual({ chatWidth: "wide", sendShortcut: "mod-enter" });
 });
 
+it("drops what an earlier version kept for Enter while an agent works: one rule holds in both views", () => {
+  expect(readSettings({ [T3_SETTINGS_KEY]: '{"followUpBehavior":"steer","chatWidth":"wide"}' })).toEqual({ [T3_SETTINGS_KEY]: '{"chatWidth":"wide"}' });
+});
+
 it("keeps nothing secret or written by the person: no draft, history, consent, theme or sign-in", () => {
   for (const key of [
     "t3code:composer-drafts:v1",

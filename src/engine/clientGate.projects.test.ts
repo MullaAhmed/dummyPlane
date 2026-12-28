@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { agentPresetsStore } from "@/agentPresets/store";
 import { canvasAgentsStore } from "@/agents/canvasAgents";
 import { cachedElements, forgetScene } from "@/canvas/sceneCache";
 import type { ChatMode } from "@/nodes/types";
@@ -22,7 +23,7 @@ vi.mock("./sessions", () => ({ connected: async () => ({ call: async () => ({}) 
 vi.mock("./placeChat", () => ({
   placeChatOf: async (workspaceId: string, _: unknown, given: { threadId: string; cwd: string }) => {
     world.placed.push([workspaceId, given.cwd]);
-    await nodesStore.getState().create("new", { workspaceId, kind: "terminal", payload: { title: "", name: "Robin", agent: "claude", cwd: given.cwd, shell: "default", command: "", engine: { threadId: given.threadId, model: "m", mode: "auto" } } });
+    await nodesStore.getState().create("new", { workspaceId, kind: "terminal", payload: { title: "", name: "Robin", agent: "claude", cwd: given.cwd, shell: "default", command: "", engine: { threadId: given.threadId, model: "m", launched: true } } });
     return "new";
   },
 }));
@@ -78,6 +79,8 @@ beforeEach(async () => {
   for (const id of ["a1", "b1", "b2"]) forgetScene(id);
   nodesStore.setState({ nodes: {} });
   canvasAgentsStore.setState({ byProject: {} });
+  const none = { defaultId: null, presets: [] };
+  agentPresetsStore.setState({ byProject: { a: none, b: none }, status: { a: "ready", b: "ready" }, load: async () => none } as never);
   forgetReadProjects();
   projectsStore.setState({ projects: [project("a", "C:/api"), project("b", "C:/web")], activeId: "a", view: "project" });
   workspacesStore.setState({ projectId: null, workspaces: [], held: {}, closed: [], activeId: null, lastCanvasId: null });
@@ -94,7 +97,7 @@ afterEach(clearMocks);
 
 describe("a chat launched from a page, in a project the window does not show", () => {
   it("gets its card on that project's own canvas, the last one used, and the window stays where it is", async () => {
-    const answer = await ask("launch", null, { threadId: "t-new", projectId: "e-b", runtimeMode: "full-access" });
+    const answer = await ask("launch", null, { threadId: "t-new", projectId: "e-b", runtimeMode: "full-access" }, { paired: false });
     expect(world.placed).toEqual([["b2", "C:\\web"]]);
     expect(answer).toMatchObject({ kind: "payload", payload: { threadId: "t-new", title: "Robin", runtimeMode: "auto" } });
     expect(workspacesStore.getState()).toMatchObject({ projectId: "a", activeId: "a1" });
@@ -107,6 +110,38 @@ describe("a chat launched from a page, in a project the window does not show", (
     nodesStore.setState({ nodes: {} });
     const plain = await ask("launch", null, { threadId: "t-two", projectId: "e-b", modelSelection: { model: "claude-opus-5-6", instanceId: "x" } });
     expect(plain).toMatchObject({ payload: { modelSelection: { options: [{ id: "effort", value: "medium" }] } } });
+  });
+
+  it("runs in what was picked in the window's page, on its card too", async () => {
+    for (const [picked, mode] of [["auto", "auto"], ["auto-accept-edits", "edits"], ["approval-required", "asks"]] as const) {
+      nodesStore.setState({ nodes: {} });
+      expect(await ask("launch", null, { projectId: "e-b", runtimeMode: picked }, { paired: false })).toMatchObject({ payload: { runtimeMode: picked } });
+      expect(terminalOf(nodesStore.getState().nodes.new)?.engine?.mode).toBe(mode);
+    }
+    nodesStore.setState({ nodes: {} });
+    expect(await ask("launch", null, { projectId: "e-b", runtimeMode: "auto", interactionMode: "plan" }, { paired: false })).toMatchObject({ payload: { runtimeMode: "approval-required", interactionMode: "plan" } });
+  });
+
+  it("is held to its project's Default preset, and asks where the presets cannot be read", async () => {
+    const start = async (permission: string | null, status = "ready") => {
+      nodesStore.setState({ nodes: {} });
+      const b = { defaultId: "d", presets: [{ id: "d", agent: "claude", permission }] };
+      agentPresetsStore.setState({ byProject: { b }, status: { b: status }, load: async () => b } as never);
+      const answer = (await ask("launch", null, { projectId: "e-b", runtimeMode: "auto" }, { paired: false })) as unknown as { payload: { runtimeMode: string } };
+      return answer.payload.runtimeMode;
+    };
+    expect(await start("ask")).toBe("approval-required");
+    expect(await start("edits")).toBe("auto-accept-edits");
+    expect(await start("work")).toBe("auto");
+    expect(await start(null)).toBe("auto");
+    expect(await start(null, "error")).toBe("approval-required");
+  });
+
+  it("asks first when a paired browser started it, or when nothing says who did", async () => {
+    for (const who of [{ paired: true }, {}]) {
+      nodesStore.setState({ nodes: {} });
+      expect(await ask("launch", null, { projectId: "e-b", runtimeMode: "auto" }, who)).toMatchObject({ payload: { runtimeMode: "approval-required" } });
+    }
   });
 
   it("goes on the canvas on screen when the folder is that project's", async () => {

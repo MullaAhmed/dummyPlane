@@ -91,6 +91,8 @@ pub struct Ask {
     /// For `root`: the folder or file it names, as the disk resolves it (links, case and short names undone).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// From a paired browser: a chat it starts asks first, where the window's page may start one in auto.
+    pub paired: bool,
 }
 
 /// What the proxy knows of the app's chats, for the rules it applies alone.
@@ -403,7 +405,8 @@ fn inside_relative(path: &str) -> bool {
 }
 
 /// What becomes of a paired browser's request: refused what the PC alone changes (`pairedRefuse`), as it would outlast the
-/// pairing, and showing a file in this PC's file manager; judged as the window's page's (`decide`) for the rest.
+/// pairing, and showing a file in this PC's file manager; judged as the window's page's (`decide`) for the rest, the app
+/// told whose it is.
 pub fn decide_paired(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
     let refuse = &table().paired_refuse;
     let sets = |name: &String| {
@@ -414,7 +417,13 @@ pub fn decide_paired(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision 
     if shows || refuse.rpc.iter().any(|one| one == tag) || refuse.patch.iter().any(sets) {
         return Decision::Refuse(words("paired"));
     }
-    decide(tag, payload, chats)
+    match decide(tag, payload, chats) {
+        Decision::Ask(ask) => Decision::Ask(Ask {
+            paired: true,
+            ..ask
+        }),
+        decision => decision,
+    }
 }
 
 /// What becomes of a request of method `tag` with `payload`.
@@ -431,6 +440,7 @@ pub fn decide(tag: &str, payload: &Value, chats: &dyn Chats) -> Decision {
             thread_id: thread.clone(),
             about,
             path: None,
+            paired: false,
         })
     };
     let class = class_of_rpc(tag);
@@ -613,6 +623,7 @@ fn root_ask(tag: &str, path: Option<String>) -> Decision {
         thread_id: None,
         about: "root",
         path: Some(path),
+        paired: false,
     })
 }
 
@@ -1100,6 +1111,28 @@ mod tests {
             &json!({ "command": "script.build.run" }),
             &NONE
         )));
+    }
+
+    #[test]
+    fn the_app_is_told_which_launch_a_paired_browser_sent() {
+        let launch = json!({ "threadId": "t", "projectId": "p", "runtimeMode": "auto", "modelSelection": { "instanceId": "dp-1", "model": "m" }, "workspaceStrategy": { "type": "root" } });
+        let from = |decision| match decision {
+            Decision::Ask(ask) => ask.paired,
+            other => panic!("{other:?}"),
+        };
+        assert!(!from(decide("orchestration.launchThread", &launch, &NONE)));
+        assert!(from(decide_paired(
+            "orchestration.launchThread",
+            &launch,
+            &NONE
+        )));
+        let full = json!({ "threadId": "t", "projectId": "p", "runtimeMode": "full-access", "modelSelection": { "instanceId": "dp-1", "model": "m" }, "workspaceStrategy": { "type": "root" } });
+        for judge in [decide, decide_paired] {
+            assert!(matches!(
+                judge("orchestration.launchThread", &full, &NONE),
+                Decision::Refuse(_)
+            ));
+        }
     }
 
     #[test]

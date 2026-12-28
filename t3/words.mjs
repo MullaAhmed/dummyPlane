@@ -36,7 +36,7 @@ export const PHRASES = [
   ["Steered the active turn", "Sent into the work under way"],
   ["Cut off by a steer", "Cut off by a message sent now"],
   ["or steer the current run", "or send them into the current run"],
-  ["Opposite Queue or Steer Action", "The Other of Queue and Send Now"],
+  ["Opposite Queue or Steer Action", "Send Now, in the Work Under Way"],
   ["Edit from here", "Go back to before this message"],
   ["Rewind chat to before this message", "What came after it leaves the chat"],
   ["Revert and keep changes", "Go back, keep the files"],
@@ -59,8 +59,7 @@ export const CARD_WORDS = new Map([
   ["Resume thread", "Continue"],
   ["Steer message", "Send now"],
   ["Steer", "Send now"],
-  [" to steer", " to send now"],
-  ["-click to steer", "-click to send now"],
+  ["Queue message", "Send next, after this work"],
 ]);
 
 /**

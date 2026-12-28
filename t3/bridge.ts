@@ -40,6 +40,7 @@ import { watchSelectCopy } from "../src/lib/selectCopy";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
 import { positionsKept, tabStorage } from "./place";
+import { heldTo, newModeIn, optionsUpTo } from "./newMode";
 import { asker, chatModeNamed, modeShown, type ModeNow, type ModeShown, type ModeWords } from "./mode";
 import { outputsOf, type Row as TurnRow } from "./outputs";
 import type { OutputLook, OutputState } from "../src/outputPage/shown";
@@ -168,6 +169,8 @@ let closeWord = "Close";
 let archivedWords = { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" };
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
 let modeWords: ModeWords | null = null;
+/** What a new chat of each project starts in (src/chat/client/starts.ts): null until the app said. */
+let starts: Record<string, string> | null = null;
 /** A failed turn said once, in the app's words (`./errors.ts`). */
 const errors = errorsOf(readKind, readSame);
 /** What each thread's picker shows, the same object while the app says the same. */
@@ -341,6 +344,11 @@ function take(message: FromApp) {
   if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
   if (message.dp === "words" && message.errors) errors.words(message.errors);
   if (message.dp === "words" && message.modes) modeWords = message.modes;
+  if (message.dp === "starts" && message.modes && typeof message.modes === "object") {
+    starts = message.modes;
+    version += 1;
+    for (const listener of listeners) listener();
+  }
   if (message.dp === "modeAnswer") modeAsks.answered(message);
   if (message.dp === "notSent" && typeof message.threadId === "string" && typeof message.why === "string") {
     notSent.set(message.threadId, { key: message.key, why: message.why });
@@ -613,6 +621,12 @@ const bridge = {
     if (kept?.said !== said) modesKept.set(threadId, (kept = { said, shown: modeShown(mode, modeWords, !inWindow) }));
     return kept.shown;
   },
+  /** What a new chat of project `project` starts in, and the most it may (`./newMode.ts`). */
+  newMode: (project: string | null) => newModeIn(starts, project, inWindow),
+  heldTo,
+  /** The page's modes for it, those that would not run greyed. */
+  newModeOptions: <T extends { mode: string; disabledReason?: string }>(options: readonly T[], most: string): readonly T[] =>
+    optionsUpTo(options, most, (inWindow ? modeWords?.presetAsks : modeWords?.onPc) ?? "Set on the PC, in dummyPlane"),
   /** A mode picked for it: null once the app did as the card does, else the words that say it was not. */
   async pickMode(threadId: string, name: string): Promise<string | null> {
     const mode = chatModeNamed(name);
