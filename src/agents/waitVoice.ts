@@ -5,7 +5,7 @@
  * - `card`: its question stands whole and uncovered on the canvas, with its answers (`@/shell/askInSight`);
  * - `notice`: the bottom-left notice (`@/shell/WaitingNotice`);
  * - `bell`: the bell of the right rail (`@/notifications/NotificationPanel`), where the notice would stand on a page's
- *   own rows, or under a window;
+ *   own rows, under a window, or over the card it names or any answers;
  * - `chatBar`: the Chat view, in the chat it shows or in its bar (`@/chat/side/SideBar`);
  * - `chip`: the title bar's chip (`@/shell/WaitingElsewhere`).
  */
