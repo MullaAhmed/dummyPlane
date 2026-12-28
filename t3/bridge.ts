@@ -20,6 +20,7 @@ import { familyUnder, inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { keepColumns } from "./columns";
 import { holdPress } from "./pressRelease";
+import { keepStrayFiles } from "./strayFiles";
 import { connectRemote, inAppWindow, isRemote } from "./remote";
 import { offerWholeApp } from "./wholeApp";
 import { watchSlot } from "./panelSlot";
@@ -188,6 +189,7 @@ function tell(message: Record<string, unknown>) {
 
 /** A press that began in the page: the app is told, to end it when it is let go over the app (`./pressRelease.ts`). */
 const press = holdPress(window, tell);
+keepStrayFiles(window);
 
 /**
  * Text selected with the mouse in the page is copied when let go, as in the app (src/lib/selectCopy.ts): written by

@@ -10,6 +10,17 @@ export const canvasMessages = defineMessages(
     loadNext: "Try again, or open another canvas",
     retryLoad: "Try again",
     loading: "Loading…",
+    /** Files dragged over the window or dropped on it (./fileDrop.ts). */
+    drop: {
+      attach: "Attach to the message",
+      noFiles: "Files cannot be dropped here",
+      noFilesNext: "Drop them on an agent's chat, or on the empty canvas",
+      folder: "Folders cannot be dropped, only files",
+      notAdded: (name: string) => `Could not add ${name} to the canvas`,
+      notAddedNext: "The canvas takes pictures and Excalidraw drawings. For an agent to read this file, drop it on its chat",
+      noDrawings: "There is no drawing in it",
+      leftOut: "The drawings were added, not the agents, boards and notes saved with them",
+    },
     /** Over an empty canvas: the two ways to start an agent that exist (the ring of a right-click, the palette's functions). */
     empty: {
       type: "Type a task below to start an agent",

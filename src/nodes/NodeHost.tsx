@@ -4,6 +4,7 @@ import type { NonDeleted, ExcalidrawEmbeddableElement } from "@excalidraw/excali
 import { useCanvas } from "@/canvas/canvasStore";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { keepOutOfTabOrder } from "@/canvas/tabStops";
+import { DropVeil } from "@/components/DropVeil";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CrashNotice } from "@/shell/CrashNotice";
 import { chromeZoom } from "./chromeZoom";
@@ -54,6 +55,7 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
         <NodeOfKind element={element} />
         {covered && <FarCard nodeId={element.id} />}
       </ErrorBoundary>
+      <DropVeil scope={box} />
     </div>
   );
 }, (prev, next) => prev.element.id === next.element.id);

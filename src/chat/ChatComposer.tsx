@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { readyToSend } from "@/engine/attachments";
 import { useMessages } from "@/i18n";
+import { useFileTaker } from "@/lib/fileTaker";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { MODEL_CHOICES, modelLabel } from "@/mission/router";
 import { HintedButton } from "@/shell/buttons";
@@ -55,6 +56,7 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "e
 export function ChatComposer(props: Props) {
   const { name, phase, draft, files, model, effort, mode, nextMode, threadMode, denies, online, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setMode, leave, modeInFoot = false, folded = false } = props;
   const { field: t, files: f } = useMessages(chatMessages);
+  const box = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
   const fieldRef = props.fieldRef ?? own;
@@ -71,6 +73,8 @@ export function ChatComposer(props: Props) {
     addRefs(added.filter(isPicture).length);
     attach(added);
   };
+  // A file dropped anywhere on the chat is attached as a pasted one is (`@/canvas/fileDrop`).
+  useFileTaker(box, { take: attachHere, refuses: online || starting ? null : f.away });
 
   useNativeKeyDown(fieldRef, (event) => {
     if (event.isComposing || commands.onKey(event)) return;
@@ -115,7 +119,7 @@ export function ChatComposer(props: Props) {
   if (folded) return online || starting ? <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-1.5">{choices}</div> : null;
 
   return (
-    <div className="flex min-w-0 flex-col rounded-lg border border-dp-field-edge bg-dp-field transition-[border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:border-dp-field-edge-hover has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
+    <div ref={box} data-takes-files="" className="flex min-w-0 flex-col rounded-lg border border-dp-field-edge bg-dp-field transition-[border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:border-dp-field-edge-hover has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-dp-accent/70">
       {commands.menu}
       <FileChips
         files={files}

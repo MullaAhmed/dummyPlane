@@ -11,6 +11,7 @@ import { installLogging } from "./app/log";
 import { startTheme } from "./app/theme";
 import { keepFramesWhileHidden } from "./app/hiddenFrames";
 import { installPageZoomGuard } from "./app/pageZoom";
+import { installFileDrop } from "./canvas/fileDrop";
 import { trackTerminalFocus } from "./canvas/keyboardFocus";
 import { installShortcuts } from "./commands/dispatch";
 import { installRadial } from "./radial/install";
@@ -30,6 +31,7 @@ installShortcuts(window);
 trackTerminalFocus(document);
 installRadial(window);
 installMinimizing();
+installFileDrop(window);
 installThreadLinks();
 installChatWork();
 

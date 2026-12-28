@@ -253,6 +253,8 @@ export const chatMessages = defineMessages({
     share: (percent: number) => `${percent} %`,
     remove: (name: string) => `Remove ${name}`,
     retry: (name: string) => `Send ${name} again`,
+    /** A file dropped while the engine is away. */
+    away: "The engine cannot be reached: drop the file again once it is back",
     uploading: "Wait for the files to be sent",
     failed: "Remove or send again the file that failed",
     /** A sent picture's button: it opens large. */
