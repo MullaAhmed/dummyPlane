@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,11 @@ function Note({ note: { id }, title, focus }: { note: NoteAround; title: string;
     return record?.kind === "note" ? record.payload.text : "";
   });
   // A note is deleted on the canvas on screen (its undo is the canvas's): one of another canvas, there.
+  const field = useRef<HTMLTextAreaElement>(null);
+  // It is drawn before its id is known to be the one just added: `autoFocus`, read as it is drawn, came too early.
+  useEffect(() => {
+    if (focus) field.current?.focus();
+  }, [focus]);
   const here = useWorkspaces((s) => s.activeId) === nodesStore.getState().nodes[id]?.workspaceId;
   return (
     <li data-chat-note={id} className="flex flex-col rounded-lg border border-dp-line bg-dp-card">
@@ -63,11 +68,11 @@ function Note({ note: { id }, title, focus }: { note: NoteAround; title: string;
         )}
       </span>
       <textarea
+        ref={field}
         aria-label={title}
         placeholder={t.placeholder}
         value={text}
         maxLength={MAX_NOTE_TEXT}
-        autoFocus={focus}
         rows={1}
         spellCheck
         onChange={(event) => nodesStore.getState().update(id, { text: event.target.value })}
