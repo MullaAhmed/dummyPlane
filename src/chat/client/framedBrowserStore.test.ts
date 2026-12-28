@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createWishGate, createWishTaker, framedBrowserStore, readPanelWish, WISHES_A_SECOND } from "./framedBrowserStore";
+import { clipOf, createWishGate, createWishTaker, framedBrowserStore, readPanelWish, WISHES_A_SECOND } from "./framedBrowserStore";
 
 const FRAME = { width: 800, height: 600 };
 const good = { threadId: "t", rect: { x: 10, y: 20, width: 300, height: 400 }, visible: true, covered: false };
@@ -103,5 +103,24 @@ describe("the page's wishes taken", () => {
     framedBrowserStore.setState({ wish: null });
     vi.advanceTimersByTime(5_000);
     expect(shown()).toBeNull();
+  });
+});
+
+describe("what the page draws over the slot", () => {
+  const rect = { x: 100, y: 50, width: 300, height: 200 };
+  const over = [{ x: 90, y: 40, width: 60, height: 60 }];
+
+  it("is read with the wish, and what is no place is dropped", () => {
+    const wish = { threadId: "t", rect, visible: true, covered: true, over: [...over, { x: "1" }, null] };
+    expect(readPanelWish(wish, { width: 800, height: 600 }, "t")).toMatchObject({ over });
+    expect(readPanelWish({ ...wish, over: "all" }, { width: 800, height: 600 }, "t")).not.toHaveProperty("over");
+  });
+
+  it("is cut out of the app's browser, so that a menu there is seen and pressed", () => {
+    expect(clipOf({ rect })).toBeUndefined();
+    expect(clipOf({ rect, over })).toBe('path("M50 0H300V50H50ZM0 50H50V200H0ZM50 50H300V200H50Z")');
+    // Two over one another: still out, and a backdrop over all of it leaves nothing.
+    expect(clipOf({ rect, over: [...over, ...over] })).toBe(clipOf({ rect, over }));
+    expect(clipOf({ rect, over: [{ x: 0, y: 0, width: 900, height: 900 }] })).toBe("inset(50%)");
   });
 });

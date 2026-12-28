@@ -23,11 +23,45 @@ export interface PanelWish {
   visible: boolean;
   /** Something of the page's is over the slot: the picture shows, not the live page. */
   covered: boolean;
+  /** Where, in CSS pixels of the frame: the app's bars and picture leave these places to the page. */
+  over?: PanelRect[];
 }
 
 export const framedBrowserStore = createStore<{ wish: PanelWish | null }>()(() => ({ wish: null }));
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+const MOST_OVER = 8;
+
+/** The places the page says it draws over the slot: those that are places, a few at most. */
+function readOver(raw: unknown): PanelRect[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MOST_OVER).flatMap((one: unknown) => {
+    const { x, y, width, height } = (typeof one === "object" && one !== null ? one : {}) as Record<string, unknown>;
+    return finite(x) && finite(y) && finite(width) && finite(height) && width > 0 && height > 0 ? [{ x, y, width, height }] : [];
+  });
+}
+
+/** The overlay's clip: all of it but where the page draws over it, so that a menu there is seen and pressed. */
+export function clipOf({ rect, over }: Pick<PanelWish, "rect" | "over">): string | undefined {
+  if (!over || over.length === 0) return undefined;
+  const { width, height } = rect;
+  const holes = over.map((at) => {
+    const left = Math.max(0, at.x - rect.x);
+    const top = Math.max(0, at.y - rect.y);
+    const right = Math.min(width, at.x - rect.x + at.width);
+    const bottom = Math.min(height, at.y - rect.y + at.height);
+    return right > left && bottom > top ? [left, top, right, bottom] : null;
+  });
+  // Cells between the holes' edges, each kept or left out whole: holes that lie over one another stay holes.
+  const xs = [...new Set([0, width, ...holes.flatMap((h) => (h ? [h[0], h[2]] : []))])].sort((a, b) => a - b);
+  const ys = [...new Set([0, height, ...holes.flatMap((h) => (h ? [h[1], h[3]] : []))])].sort((a, b) => a - b);
+  let path = "";
+  for (let j = 0; j + 1 < ys.length; j++)
+    for (let i = 0; i + 1 < xs.length; i++)
+      if (!holes.some((h) => h && h[0] <= xs[i] && h[2] >= xs[i + 1] && h[1] <= ys[j] && h[3] >= ys[j + 1])) path += `M${xs[i]} ${ys[j]}H${xs[i + 1]}V${ys[j + 1]}H${xs[i]}Z`;
+  return path === "" ? "inset(50%)" : `path("${path}")`;
+}
 
 /**
  * The page's wish, checked: null when it is not one (the slot is then hidden). `frame` is the frame's size, `onScreen`
@@ -35,7 +69,7 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
  */
 export function readPanelWish(raw: unknown, frame: { width: number; height: number }, onScreen: string | undefined): PanelWish | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { threadId, rect, visible, covered } = raw as Record<string, unknown>;
+  const { threadId, rect, visible, covered, over: rawOver } = raw as Record<string, unknown>;
   if (typeof threadId !== "string" || threadId === "" || threadId !== onScreen) return null;
   if (typeof visible !== "boolean" || typeof covered !== "boolean") return null;
   if (typeof rect !== "object" || rect === null) return null;
@@ -46,7 +80,8 @@ export function readPanelWish(raw: unknown, frame: { width: number; height: numb
   const right = Math.min(frame.width, x + width);
   const bottom = Math.min(frame.height, y + height);
   const clipped = { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
-  return { threadId, rect: clipped, visible: visible && clipped.width > 0 && clipped.height > 0, covered };
+  const over = covered ? readOver(rawOver) : [];
+  return { threadId, rect: clipped, visible: visible && clipped.width > 0 && clipped.height > 0, covered, ...(over.length > 0 ? { over } : {}) };
 }
 
 /** The most wishes a second: a page that moves its panel sends one a frame at most; past it, the place stays as it is for a second. */
@@ -80,6 +115,7 @@ const same = (a: PanelWish | null, b: PanelWish | null) =>
     a.threadId === b.threadId &&
     a.visible === b.visible &&
     a.covered === b.covered &&
+    clipOf(a) === clipOf(b) &&
     a.rect.x === b.rect.x &&
     a.rect.y === b.rect.y &&
     a.rect.width === b.rect.width &&

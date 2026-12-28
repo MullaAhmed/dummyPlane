@@ -7,7 +7,7 @@ import { useStore } from "zustand";
 import { useNativeBackend } from "@/engine/browser/backend";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { ChatBrowser } from "../beside/browser/ChatBrowser";
-import { framedBrowserStore } from "./framedBrowserStore";
+import { clipOf, framedBrowserStore } from "./framedBrowserStore";
 
 export function FramedBrowser() {
   const native = useNativeBackend();
@@ -19,7 +19,7 @@ export function FramedBrowser() {
   if (native !== true || !wish?.visible || !nodeId) return null;
   const { x, y, width, height } = wish.rect;
   return (
-    <div data-framed-browser="" className="absolute flex flex-col overflow-hidden bg-dp-field" style={{ left: x, top: y, width, height }}>
+    <div data-framed-browser="" className="absolute flex flex-col overflow-hidden bg-dp-field" style={{ left: x, top: y, width, height, clipPath: clipOf(wish) }}>
       <ChatBrowser nodeId={nodeId} place="pane" covered={wish.covered} />
     </div>
   );
