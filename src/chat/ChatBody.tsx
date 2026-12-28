@@ -172,7 +172,10 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
   const t = useMessages(chatMessages);
   const own = useRef<HTMLDivElement>(null);
   const box = scrollRef ?? own;
+  /** The reader is at the end, and stays there as more comes. */
   const atBottom = useRef(true);
+  /** Something in the list was pressed: what it opens grows in place, once, and only that. */
+  const pressed = useRef(false);
   const [away, setAway] = useState(false);
   const inner = useRef<HTMLDivElement>(null);
   const blocks = useBlocks(rows);
@@ -181,16 +184,31 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
   // reading further up would find themselves there when it comes back. It is looked at again once it is seen.
   const seen = () => box.current !== null && box.current.checkVisibility?.() !== false;
   const stay = () => {
-    if (box.current && atBottom.current && seen()) box.current.scrollTop = box.current.scrollHeight;
+    if (!box.current || !atBottom.current || pressed.current || !seen()) return;
+    box.current.scrollTop = box.current.scrollHeight;
+    // Where that is, as the browser has it: `onScroll` tells the reader's own way up from it.
+    place.current.top = box.current.scrollTop;
   };
   /** Where the reader is: the first row here, and how far under it they look. Older turns that come above it move neither. */
   const place = useRef({ first: "", top: 0, height: 0 });
-  const look = () => {
+  const look = (scrolled: boolean) => {
     if (!box.current || !seen()) return;
     const { scrollHeight, scrollTop, clientHeight } = box.current;
-    atBottom.current = scrollHeight - scrollTop - clientHeight < NEAR_BOTTOM_PX;
+    const under = scrollHeight - scrollTop - clientHeight;
+    const near = under < NEAR_BOTTOM_PX;
+    if (scrolled) {
+      // Words come between a scroll to the end and the event that tells of it: the end is then far below, and nobody
+      // moved. Only a list that went up was scrolled up, by however little.
+      const wentUp = scrollTop < place.current.top - 1 && under > 1;
+      atBottom.current = !wentUp && (near || atBottom.current);
+      pressed.current = false;
+    } else if (pressed.current) {
+      atBottom.current &&= near;
+      pressed.current = false;
+    }
     place.current = { ...place.current, top: scrollTop, height: scrollHeight };
-    setAway(!atBottom.current);
+    if (scrolled && !near) stay();
+    setAway(!atBottom.current && !near);
     if (more && undrawn === 0 && !atBottom.current && scrollTop < NEAR_TOP_PX) actions.earlier?.();
   };
   const first = rows[0]?.id ?? "";
@@ -213,7 +231,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
     if (!box.current || !inner.current || typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(() => {
       stay();
-      look();
+      look(false);
     });
     watch.observe(box.current);
     watch.observe(inner.current);
@@ -221,8 +239,9 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
   }, [box, listed]);
   const toLatest = () => {
     atBottom.current = true;
+    pressed.current = false;
     setAway(false);
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+    stay();
   };
   return (
     // Its own padding keeps the list from shrinking to nothing: what is left of it is cut here, not drawn over the field.
@@ -234,9 +253,9 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
         aria-live={undrawn > 0 ? "off" : undefined}
         aria-label={t.conversation(name)}
         tabIndex={0}
-        onScroll={look}
+        onScroll={() => look(true)}
         // What a press opens grows under the pointer: the list stays where it is, not at its bottom.
-        onClickCapture={() => (atBottom.current = false)}
+        onClickCapture={() => (pressed.current = true)}
         className={cn("group/log min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset", roomy ? "px-6 py-5" : "px-3 py-3")}
       >
         {!listed ? (
