@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { proxyModelsStore } from "@/modelProxy/models";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -69,6 +70,15 @@ it("lets no key of the open slider reach the canvas, which would close the agent
   for (const key of ["Backspace", "Delete", "ArrowLeft", "a"]) await act(async () => void thumb().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
   document.removeEventListener("keydown", heard);
   expect(heard).not.toHaveBeenCalled();
+});
+
+it("offers a proxy's model the levels it takes, on the one that will run", async () => {
+  proxyModelsStore.setState({ list: { state: "ready", names: ["gpt-6.1-sol"], levels: { "gpt-6.1-sol": ["low", "medium", "high"] } } });
+  await draw({ model: "gpt-6.1-sol", effort: "max" });
+  expect(trigger().textContent).toBe("High");
+  await open();
+  expect(thumb().getAttribute("aria-valuemax")).toBe("3");
+  proxyModelsStore.setState({ list: { state: "unread" } });
 });
 
 it("leaves the permissions out of the field where the card's foot has them", async () => {

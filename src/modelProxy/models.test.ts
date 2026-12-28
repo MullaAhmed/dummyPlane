@@ -16,7 +16,7 @@ vi.mock("@excalidraw/excalidraw", () => ({}));
 
 const [HAIKU, SONNET] = MODEL_CHOICES.map((choice) => choice.model);
 const KIMI = "team/moonshotai/kimi-k3:free";
-const ready = (...names: string[]): ProxyList => ({ state: "ready", names });
+const ready = (...names: string[]): ProxyList => ({ state: "ready", names, levels: Object.fromEntries(names.map((name) => [name, []])) });
 const on = (list: ProxyList) => proxyModelsStore.setState({ list });
 const listed = (...ids: string[]) => ids.map((id) => ({ id, label: id, efforts: [], defaultEffort: null }));
 

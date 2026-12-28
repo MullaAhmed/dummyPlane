@@ -8,7 +8,7 @@ import { useMessages } from "@/i18n";
 import { useFileTaker } from "@/lib/fileTaker";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { modelLabel } from "@/mission/router";
-import { useClaudeChoices } from "@/modelProxy/models";
+import { useClaudeChoices, useProxyModels } from "@/modelProxy/models";
 import { HintedButton } from "@/shell/buttons";
 import { isPicture } from "@/engine/chatFiles";
 import { useCommandMenu } from "./CommandMenu";
@@ -58,6 +58,8 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "e
 export function ChatComposer(props: Props) {
   const { name, phase, draft, files, model, effort, mode, nextMode, threadMode, denies, online, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setMode, leave, modeInFoot = false, folded = false } = props;
   const { field: t, files: f } = useMessages(chatMessages);
+  // Read again with the proxy's list, which says which of its models take an effort.
+  useProxyModels((state) => state.list);
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);

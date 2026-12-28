@@ -2,7 +2,8 @@ import { subagentSettingsStore } from "@/app/subagentSettings";
 import { agentModels, type ModelChoice } from "@/ipc/agentModels";
 import type { ClaudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId } from "@/ipc/pty";
-import { ANY_EFFORT_LEVELS, EFFORT_LEVELS, MODEL_CHOICES, readEffort, type EffortLevel } from "@/mission/router";
+import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, EFFORT_LEVELS, MODEL_CHOICES, readEffort, type EffortLevel } from "@/mission/router";
+import { proxyLevels } from "@/modelProxy/models";
 import { errorText } from "@/lib/format";
 import type { TerminalPayload } from "@/nodes/types";
 import { claudeLists } from "@/modelProxy/models";
@@ -27,7 +28,7 @@ export function levelsOf(models: readonly ModelChoice[], model: string | undefin
  * chosen model's, none while the list is on its way, refused or empty (the row is then a line, or gone).
  */
 export function effortLevelsShown(read: ModelsRead | null, model: string | undefined, withUltra: boolean = true): readonly EffortLevel[] {
-  const levels = read === null ? EFFORT_LEVELS : read.state === "ready" ? levelsOf(read.models, model) : [];
+  const levels = read === null ? (model ? claudeLevels(model) : EFFORT_LEVELS) : read.state === "ready" ? levelsOf(read.models, model) : [];
   return withUltra ? levels : levels.filter((level) => level !== "ultra");
 }
 
@@ -113,13 +114,38 @@ export function effortTaken(payload: TerminalPayload): EffortLevel | undefined {
   const { agent, effort } = payload;
   if (!effort || !can(agent, "effort")) return undefined;
   if (effort === "ultra" && ownAgentsOff(payload)) return undefined;
-  if (!listsModels(agent)) return effort;
+  if (!listsModels(agent)) return agent === "claude" && payload.model ? fitEffort(payload.model, effort) : effort;
   const read = modelsSeen(agent, payload.cwd);
   return read === undefined || effortLevelsShown(read, payload.model, !ownAgentsOff(payload)).includes(effort) ? effort : undefined;
 }
 
-/** Whether a Claude model takes an effort: of those the engine knows, only Haiku 4.5 takes none, and drops what it is sent. */
-export const takesEffort = (model: string): boolean => !/haiku-4/.test(model);
+const CLAUDE_LEVELS: readonly EffortLevel[] = EFFORT_LEVELS;
+
+/**
+ * The levels that hold for `model` on Claude Code: Claude's five, but none for Haiku 4.5, the one model of the engine's
+ * that drops what it is sent, and for another maker's what the person's proxy honours.
+ */
+function claudeLevels(model: string): readonly EffortLevel[] {
+  if (/haiku-4/.test(model)) return [];
+  const stated = proxyLevels(model);
+  return stated ? CLAUDE_LEVELS.filter((level) => stated.includes(level)) : CLAUDE_LEVELS;
+}
+
+export const takesEffort = (model: string): boolean => claudeLevels(model).length > 0;
+
+/**
+ * What `effort` comes to on `model`: itself where the model takes it, else the highest it takes below it (what the proxy
+ * does with one above), else its lowest. Undefined for a model that takes none: none is shown, and none sent.
+ */
+export function fitEffort<T extends string>(model: string, effort: T): T | EffortLevel | undefined {
+  const held = claudeLevels(model);
+  if (held.length === 0) return undefined;
+  const asked = readEffort(effort);
+  // A word that is no level of dummyPlane's (`ultrathink`) is the engine's to read.
+  if (!asked || held.includes(asked)) return effort;
+  const below = held.filter((level) => ANY_EFFORT_LEVELS.indexOf(level) < ANY_EFFORT_LEVELS.indexOf(asked));
+  return below.at(-1) ?? held[0];
+}
 
 /** A Claude model id's version, to tell the newer of two of one family: `claude-fable-5-2` is 5 then 2. */
 const versionOf = (model: string): [number, number] => {
@@ -156,7 +182,9 @@ const DEFAULTS_ABOVE_MEDIUM: Readonly<Record<string, EffortLevel>> = {
  * The level the engine itself runs `model` at when told none: what a chat gets when the person's settings name none, so
  * that saying it changes nobody's cost.
  */
-export const engineEffort = (model: string): EffortLevel => DEFAULTS_ABOVE_MEDIUM[settingsModelId(model)] ?? "medium";
+export const engineEffort = (model: string): EffortLevel =>
+  // Another maker's, through the proxy: told none, Claude Code itself says high.
+  CLAUDE_MODEL_NAME.test(model) ? (DEFAULTS_ABOVE_MEDIUM[settingsModelId(model)] ?? "medium") : (fitEffort(model, "high") ?? "high");
 
 /** The level Claude's settings give a session on `model` (none named: the model they give): that model's own, else the one for every model. */
 export function settingsEffort(defaults: ClaudeLaunchDefaults | undefined, model: string | undefined): EffortLevel | undefined {

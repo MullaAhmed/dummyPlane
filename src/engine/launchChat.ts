@@ -7,7 +7,7 @@
 import { accountsStore, loadAccounts } from "@/accounts/store";
 import type { AgentPreset } from "@/agentPresets/types";
 import { findLoadedPreset } from "@/agentPresets/store";
-import { engineEffort, settingsEffort } from "@/agents/modelEfforts";
+import { engineEffort, settingsEffort, takesEffort } from "@/agents/modelEfforts";
 import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { LEVELS, type EffortLevel } from "@/mission/router";
@@ -68,7 +68,9 @@ export async function launchModel(cwd: string): Promise<string> {
  * its account's folder, else the engine's own for it. Always said to the engine: told none, it takes its own default
  * and never reads those settings (t3 0.1.16, `claudeModelOptions.ts`).
  */
-export async function launchEffort(cwd: string, model: string, accountId?: string): Promise<EffortLevel> {
+export async function launchEffort(cwd: string, model: string, accountId?: string): Promise<EffortLevel | undefined> {
+  // A model that takes none is given none: one kept on its card would be shown again on a model that does.
+  if (!takesEffort(model)) return undefined;
   try {
     const configDir = accountId ? accountsStore.getState().profiles.find((profile) => profile.id === accountId)?.configDir : undefined;
     const level = settingsEffort(await claudeLaunchDefaults(cwd, configDir), model);
@@ -102,5 +104,7 @@ export async function asLaunchedChat(payload: TerminalPayload): Promise<Terminal
   const preset = payload.presetId ? findLoadedPreset(payload.presetId) : undefined;
   const chat = asChat(payload, preset?.model || (await launchModel(payload.cwd)), preset);
   const engine = chat.engine!;
-  return engine.effort ? chat : { ...chat, engine: { ...engine, effort: await launchEffort(chat.cwd, engine.model, chat.accountId) } };
+  if (engine.effort) return chat;
+  const effort = await launchEffort(chat.cwd, engine.model, chat.accountId);
+  return effort ? { ...chat, engine: { ...engine, effort } } : chat;
 }

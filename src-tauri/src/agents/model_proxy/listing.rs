@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
+use std::collections::HashMap;
 
 use super::{ModelProxy, OPENCODE_MODELS, Setup, Speaks, forward};
 use crate::pty::shell::{Agent, checked_model};
@@ -25,7 +26,17 @@ pub(super) struct Kept {
     of: Arc<Setup>,
     at: Instant,
     names: Arc<Vec<String>>,
+    levels: Arc<Levelled>,
 }
+
+/// The effort levels the proxy honours, by model.
+type Levelled = HashMap<String, Vec<String>>;
+
+/// What a proxy takes for a model it says nothing of (CLIProxyAPI's own, for a model given none).
+const UNSAID: [&str; 3] = ["low", "medium", "high"];
+
+/// A list that says the levels carries each model's whole instructions too.
+const TOLD_LIMIT: usize = 16 * 1024 * 1024;
 
 /// Whether a name is one of Claude's, by itself or its alias (`src/mission/router.ts`, CLAUDE_MODEL_NAME).
 fn is_claude(model: &str) -> bool {
@@ -53,16 +64,32 @@ impl ModelProxy {
             Some(names) => names,
             None => {
                 let names = Arc::new(fetched(&setup).await?);
+                let levels = Arc::new(told(&setup).await);
                 *lock(&self.kept) = Some(Kept {
                     of: setup,
                     at: Instant::now(),
                     names: names.clone(),
+                    levels,
                 });
                 names
             }
         };
         let fits = |name: &&String| agent != Agent::Codex || !is_claude(name);
         Ok(Some(names.iter().filter(fits).cloned().collect()))
+    }
+
+    /// The levels of each of `names` that is another maker's than Claude, as the list last read tells them.
+    pub fn levels_of(&self, names: &[String]) -> Vec<(String, Vec<String>)> {
+        let told = lock(&self.kept).as_ref().map(|kept| kept.levels.clone());
+        names
+            .iter()
+            .filter(|name| !is_claude(name))
+            .map(|name| {
+                let levels = told.as_ref().and_then(|told| told.get(name)).cloned();
+                let unsaid = || UNSAID.iter().map(ToString::to_string).collect();
+                (name.clone(), levels.unwrap_or_else(unsaid))
+            })
+            .collect()
     }
 
     /// The list last read of `setup`, however old: a launch does not wait for another.
@@ -134,6 +161,45 @@ async fn asked(setup: &Setup, versioned: bool) -> (String, Option<Vec<String>>) 
     let names = names_in(&body, &setup.key);
     let why = "Your model proxy lists no model dummyPlane can start".to_string();
     (why, (!names.is_empty()).then_some(names))
+}
+
+/// The levels the proxy says it honours, where it says any: CLIProxyAPI does, in the list it answers Codex with.
+/// Nothing from a proxy that does not.
+async fn told(setup: &Setup) -> Levelled {
+    let Ok(client) = forward::client(setup.is_local()) else {
+        return Levelled::new();
+    };
+    let asking = client
+        .get(format!("{}/v1/models?client_version=1.0.0", setup.url))
+        .timeout(PATIENCE);
+    let Ok(mut answer) = forward::with_key(asking, setup, "/v1/models").send().await else {
+        return Levelled::new();
+    };
+    let mut body = Vec::new();
+    while let Ok(Some(chunk)) = answer.chunk().await {
+        body.extend_from_slice(&chunk);
+        if body.len() > TOLD_LIMIT {
+            return Levelled::new();
+        }
+    }
+    levels_in(&body)
+}
+
+fn levels_in(body: &[u8]) -> Levelled {
+    let list: Value = serde_json::from_slice(body).unwrap_or_default();
+    let models = list["models"].as_array();
+    models
+        .into_iter()
+        .flatten()
+        .filter_map(|model| {
+            let levels = model["supported_reasoning_levels"].as_array()?;
+            let words = levels.iter().filter_map(|level| level["effort"].as_str());
+            Some((
+                model["slug"].as_str()?.to_string(),
+                words.map(ToString::to_string).collect(),
+            ))
+        })
+        .collect()
 }
 
 /// The names of a list, either way of talking's: the ones a launch takes, each once, in its order.
@@ -277,6 +343,15 @@ mod tests {
     }
 
     #[test]
+    fn the_levels_are_those_the_proxy_says_and_none_from_a_list_that_says_none() {
+        let told = levels_in(br#"{"models":[{"slug":"gpt","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]},{"slug":"mute","supported_reasoning_levels":[]},{"slug":"other"}]}"#);
+        assert_eq!(told["gpt"], ["low", "high"]);
+        assert!(told["mute"].is_empty());
+        assert!(!told.contains_key("other"));
+        assert!(levels_in(br#"{"data":[{"id":"gpt"}]}"#).is_empty());
+    }
+
+    #[test]
     fn the_real_names_are_read_and_only_those_a_launch_takes() {
         let (url, heard) = stand_in(cliproxy);
         let trial = trial(&url, Speaks::Both, true);
@@ -288,6 +363,13 @@ mod tests {
         assert_eq!(models(&trial, Agent::Claude).unwrap().unwrap(), all);
         assert_eq!(models(&trial, Agent::Codex).unwrap().unwrap(), all[1..]);
         assert!(heard.recv().unwrap().contains(&format!("Bearer {KEY}")));
+        // Then what levels each takes, asked as Codex asks.
+        assert!(heard.recv().unwrap().contains("/v1/models?client_version="));
+        let levels = trial
+            .proxy
+            .levels_of(&["claude-sonnet-5-6".into(), "gpt-6.1-sol".into()]);
+        let usual = vec!["low".to_string(), "medium".into(), "high".into()];
+        assert_eq!(levels, [("gpt-6.1-sol".to_string(), usual)]);
         // Kept: the second look asked nothing.
         assert!(heard.try_recv().is_err());
         trial.proxy.forget_list();

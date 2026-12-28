@@ -11,7 +11,7 @@ import { errorText } from "@/lib/format";
 import { CLAUDE_MODEL_NAME, MODEL_CHOICES, modelLabel } from "@/mission/router";
 
 /** `off`: no proxy, or one that does not serve Claude Code. `error`: it is on, and its list could not be read. */
-export type ProxyList = { state: "unread" } | { state: "off" } | { state: "error"; message: string } | { state: "ready"; names: readonly string[] };
+export type ProxyList = { state: "unread" } | { state: "off" } | { state: "error"; message: string } | { state: "ready"; names: readonly string[]; levels?: Readonly<Record<string, readonly string[]>> };
 
 interface State {
   list: ProxyList;
@@ -38,7 +38,7 @@ export function loadProxyModels(): Promise<void> {
   };
   const read = agentModels("claude", "")
     .then(
-      (models) => settle(Array.isArray(models) && models.length > 0 ? { state: "ready", names: models.map((model) => model.id) } : { state: "off" }),
+      (models) => settle(Array.isArray(models) && models.length > 0 ? { state: "ready", names: models.map((model) => model.id), levels: Object.fromEntries(models.map((model) => [model.id, model.efforts ?? []])) } : { state: "off" }),
       (error: unknown) => settle({ state: "error", message: refusal(error) }),
     )
     .finally(() => {
@@ -63,6 +63,15 @@ let asked = 0;
 function readAgain() {
   if (proxyModelsStore.getState().list.state !== "error" || reading || Date.now() - asked < AGAIN_MS) return;
   void loadProxyModels();
+}
+
+/**
+ * The effort levels the proxy honours for another maker's model, with a `[1m]` after it or not: none of them for one that
+ * takes none. Undefined for Claude's own, which go by what Claude takes, and while the list does not tell.
+ */
+export function proxyLevels(model: string, list: ProxyList = proxyModelsStore.getState().list): readonly string[] | undefined {
+  if (list.state !== "ready" || CLAUDE_MODEL_NAME.test(model)) return undefined;
+  return list.levels?.[model] ?? list.levels?.[model.replace(/\[[^\]]*\]$/, "")];
 }
 
 export interface ClaudeChoice {
