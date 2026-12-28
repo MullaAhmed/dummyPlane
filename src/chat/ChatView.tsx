@@ -1,6 +1,7 @@
 import { useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { SquareDashedMousePointer } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
+import { DropVeil } from "@/components/DropVeil";
 import { SplitHandle } from "@/components/SplitHandle";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
@@ -44,8 +45,9 @@ export function ChatView({ agent, state, folder, worktree, shown, actions, onSho
   const t = useMessages(chatMessages).view;
   const { Icon } = AGENTS[agent];
   const sized = useSplitSize(SIDE_SPLIT);
+  const box = useRef<HTMLElement>(null);
   return (
-    <section data-chat-view="" aria-label={shown.name} className="@container/view flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
+    <section ref={box} data-chat-view="" aria-label={shown.name} className="@container/view relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
       <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-dp-line pr-2 pl-4 has-[>[data-list-toggle]]:pl-2">
         {menu}
         <Icon aria-hidden className="size-4 shrink-0" />
@@ -81,6 +83,7 @@ export function ChatView({ agent, state, folder, worktree, shown, actions, onSho
         {beside && <SideSlot>{beside}</SideSlot>}
       </div>
       {under}
+      <DropVeil scope={box} />
     </section>
   );
 }
