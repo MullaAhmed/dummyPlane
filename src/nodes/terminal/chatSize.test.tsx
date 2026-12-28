@@ -12,7 +12,7 @@ import { liveNodeRects } from "@/canvas/sceneSync";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
-import { CHAT_LEAST, settleChatSize, usableSize, useChatSize, withUsableSize } from "./chatSize";
+import { CHAT_LEAST, TERMINAL_LEAST, settleChatSize, usableSize, useChatSize, withUsableSize } from "./chatSize";
 import { MINIMIZED_HEIGHT, MINIMIZED_WIDTH } from "./minimize";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { NEVER: "NEVER", IMMEDIATELY: "IMMEDIATELY" }, newElementWith: (e: object, more: object) => ({ ...e, ...more }) }));
@@ -121,6 +121,21 @@ describe("an open chat card on the canvas", () => {
     await wait(10);
     expect(boxOf(scene, "a").height).toBe(CHAT_LEAST.height);
     expect(updates.map((u) => u.captureUpdate)).toEqual(["NEVER"]);
+  });
+
+  it("holds a terminal's card at a size of its own, less than a chat's: its header, its foot and a few lines", async () => {
+    nodesStore.getState().update("a", { engine: undefined });
+    show([node("a", { x: 0, y: 0, width: 200, height: 100 })]);
+    await act(async () => root.render(<Card />));
+    await wait(10);
+    expect(boxOf(scene, "a")).toMatchObject(TERMINAL_LEAST);
+    expect(TERMINAL_LEAST.width).toBeLessThan(CHAT_LEAST.width);
+    expect(TERMINAL_LEAST.height).toBeLessThan(CHAT_LEAST.height);
+    // One a person made small, but of use, stays as it is.
+    updates.length = 0;
+    await act(async () => show([node("a", { x: 0, y: 0, ...TERMINAL_LEAST })]));
+    await wait(1000);
+    expect(updates).toEqual([]);
   });
 
   it("dragged too short, is left to the pointer until it is let go", async () => {

@@ -10,6 +10,7 @@ import { useTerminalStatus } from "@/store/terminalStatus";
 import { AgentFoot, hasAgentFoot } from "./AgentFoot";
 import { ArrivalFlash } from "./ArrivalFlash";
 import { BootCard } from "./BootCard";
+import { useChatSize } from "./chatSize";
 import { SwitchCard } from "./SwitchCard";
 import { ChatVeil } from "./ChatVeil";
 import { frameStyle, NODE_FRAME, TERMINAL_BODY } from "./frame";
@@ -60,6 +61,9 @@ function XtermNode({ nodeId }: { nodeId: string }) {
   // Shown under a chat, its one screen is there: mounted here again once it is let go.
   const docked = useIsDocked(nodeId);
   useTerminalHost(nodeId, hostRef, hasPayload && !docked);
+
+  // Minimized or folded it has a card's size, and is left at it.
+  useChatSize(nodeId);
 
   // Expanded again: its grid takes the size back once, a frame later, when the host has it.
   const wasMinimized = useRef(minimized);
