@@ -6,6 +6,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
+import { NODE_ID_ATTRIBUTE } from "@/canvas/liveControls";
+import { hasNodeOver } from "@/canvas/topmost";
 import { createSwap, coveredBy, insideWindow, OVERLAY_SELECTOR, pictureBox, snapRect, wantsLive, ZOOM_EPS, type Swap } from "@/engine/browser/nativeSwap";
 import { nativeModeOf } from "@/engine/browser/native";
 import type { BrowserTab } from "@/engine/browser/tabs";
@@ -90,6 +92,8 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
         onError: (what, error) => logError(what, error),
       },
     );
+    /** Its node on the canvas: another one over it is drawn over the page, wherever the pointer is. */
+    const nodeId = place === "node" ? area.closest(`[${NODE_ID_ATTRIBUTE}]`)?.getAttribute(NODE_ID_ATTRIBUTE) : null;
     let clicked = false;
     let token = 0;
     let moving = false;
@@ -114,7 +118,7 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
         restTimer = setTimeout(settle, REST_MS);
       }
       last = { x: snapped.x, y: snapped.y };
-      const covered = seen && (asks || coveredBy(area));
+      const covered = seen && (asks || (!!nodeId && hasNodeOver(nodeId, box)) || coveredBy(area));
       const live = wantsLive({ chatView: place === "pane", visible: seen, clicked, zoom: scale, covered, moving, inside: insideWindow(box) });
       swap.want({ live, rect: snapped, rest: waits, focus: token });
     };
@@ -138,7 +142,9 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
     const pressed = (event: PointerEvent) => {
       // By where it fell: on the canvas, an inactive node lets the press through to Excalidraw's own canvas.
       const box = area.getBoundingClientRect();
-      const inside = event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom && !(event.target instanceof Element && event.target.closest(OVERLAY_SELECTOR));
+      // Nor is a press on another node that lies over the page there: it, and the words that follow, are that node's.
+      const over = !!nodeId && hasNodeOver(nodeId, { left: event.clientX, top: event.clientY, width: 0, height: 0 });
+      const inside = !over && event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom && !(event.target instanceof Element && event.target.closest(OVERLAY_SELECTOR));
       if (inside === clicked) return;
       clicked = inside;
       if (inside) token += 1;
@@ -149,6 +155,8 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
       const a = state.view;
       const b = before.view;
       if (a.scrollX !== b.scrollX || a.scrollY !== b.scrollY || a.zoom !== b.zoom) move();
+      // A node came over it, or left it.
+      else if (state.over !== before.over || state.nodeRects !== before.nodeRects) evaluate();
     });
     const resizing = new ResizeObserver(evaluate);
     resizing.observe(area);

@@ -166,6 +166,57 @@ describe("the page of a native tab, on the canvas", () => {
     expect(places()).toContain("live 150,150,600,450");
   });
 
+  describe("with another node over it", () => {
+    // Over the page's bottom right corner, between the points looked at: (420, 330) to (480, 380).
+    const cover = (over: Record<string, string[]>) => act(async () => {
+      canvasStore.setState((s) => ({ over, nodeRects: { ...s.nodeRects, card: { x: 420, y: 330, width: 60, height: 50 } } }));
+      await waitMs(150);
+    });
+    const showNode = async () => {
+      await act(async () => root.render(<div data-node-id="web"><NativeView tab={TAB} place="node" visible chat="Quill" project="example-project" /></div>));
+      await act(async () => waitMs(160));
+    };
+    beforeEach(() => canvasStore.setState((s) => ({ view: { ...s.view, scrollX: 0, scrollY: 0, offsetLeft: 0, offsetTop: 0 } })));
+    afterEach(() => canvasStore.setState({ over: {}, nodeRects: {} }));
+
+    it("takes neither a press on that node nor the keyboard", async () => {
+      await showNode();
+      await cover({ card: ["web"] });
+      world.calls = [];
+      await press(450, 350);
+      await act(async () => waitMs(150));
+      expect(world.calls).toEqual([]);
+      // Nor once that node is gone: the person did not click into the page.
+      await cover({});
+      expect(world.calls).toEqual([]);
+    });
+
+    it("gives way to one that comes over it, and comes back when it leaves", async () => {
+      await showNode();
+      await press(300, 250);
+      expect(places()).toContain("live 150,150,600,450");
+      world.calls = [];
+      await cover({ card: ["web"] });
+      expect(world.calls[0]).toEqual(["picture"]);
+      expect(places()).toEqual(["hidden"]);
+      world.calls = [];
+      await cover({});
+      expect(places()).toEqual(["live 150,150,600,450"]);
+    });
+
+    it("stays live over a node that lies under it, or over its header alone", async () => {
+      await showNode();
+      await press(300, 250);
+      world.calls = [];
+      await cover({ web: ["card"] });
+      await act(async () => {
+        canvasStore.setState({ over: { card: ["web"] }, nodeRects: { card: { x: 420, y: 20, width: 60, height: 50 } } });
+        await waitMs(150);
+      });
+      expect(places()).toEqual([]);
+    });
+  });
+
   it("gives way to a menu opened over it", async () => {
     await show({ place: "node" });
     await press(300, 250);
