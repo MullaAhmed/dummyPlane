@@ -4241,7 +4241,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts)",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts)",
       "edits": [
         [
           "{ grouped: !!thread.group }",
@@ -4266,6 +4266,22 @@
         [
           "unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads)",
           "// dummyPlane: only those with a card on the canvas can be shown (t3/listed.ts).\n    unloadedSettledCount: ((window as { __dpBridge?: { unloadedCount?: (loaded: readonly { id: string }[], theirs: number) => number } }).__dpBridge?.unloadedCount ?? ((_: unknown, theirs: number) => theirs))(partition.visibleThreads, olderSettledShelf.unloadedCount(partition.visibleThreads))"
+        ],
+        [
+          "            buildSidebarThreadMenuItems({\n",
+          "            buildSidebarThreadMenuItems({\n              dpThreadId: threadRef.threadId,\n"
+        ],
+        [
+          "        switch (clicked.value) {\n          case \"group\":\n",
+          "        switch (clicked.value) {\n          case \"dp-close\":\n            (window as { __dpBridge?: { closeChats?: (threadIds: readonly string[]) => void } }).__dpBridge?.closeChats?.([threadRef.threadId]);\n            return;\n          case \"group\":\n"
+        ],
+        [
+          "            [\n              {\n                id: \"delete\",\n                label: gt`Delete (${{ count }})`,\n                destructive: true,\n                disabled: !canOperateThreads(selectedThreads),\n              },\n            ],\n",
+          "            ((items: { id: string; label: string; destructive: boolean; disabled: boolean }[]) => (window as { __dpBridge?: { closingItems?: <T>(items: readonly T[], threadIds: readonly string[], counted?: boolean) => readonly T[] } }).__dpBridge?.closingItems?.(items, selectedThreads.map((thread) => thread.id), true) ?? items)([\n              {\n                id: \"delete\",\n                label: gt`Delete (${{ count }})`,\n                destructive: true,\n                disabled: !canOperateThreads(selectedThreads),\n              },\n            ]),\n"
+        ],
+        [
+          "      if (clicked.value !== \"delete\") return;\n",
+          "      if (clicked.value === \"dp-close\") {\n        (window as { __dpBridge?: { closeChats?: (threadIds: readonly string[]) => void } }).__dpBridge?.closeChats?.(selectedThreads.map((thread) => thread.id));\n        clearSelection();\n        return;\n      }\n      if (clicked.value !== \"delete\") return;\n"
         ]
       ]
     },
@@ -4367,7 +4383,7 @@
     },
     "apps/web/src/components/threadActionMenu.logic.ts": {
       "upstreamBlob": "cf9d0cbce05fc7635ca0e8a6aa0289f3c68333c8",
-      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus",
+      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts)",
       "edits": [
         [
           "  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
@@ -4376,6 +4392,22 @@
         [
           "  const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
           "  // One PC, no upstream cloud: no Continue on another machine, no Share with guest.\n  state = { ...state, canContinueElsewhere: false, canShareWithGuest: false };\n  const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = ["
+        ],
+        [
+          "  | \"archive\"\n  | \"delete\";",
+          "  | \"archive\"\n  | \"dp-close\"\n  | \"delete\";"
+        ],
+        [
+          "  readonly canOperate: boolean;\n  /** Settle,",
+          "  readonly canOperate: boolean;\n  /** dummyPlane: whose menu it is (t3/closing.ts). */\n  readonly dpThreadId?: string;\n  /** Settle,"
+        ],
+        [
+          "withShortcutDetails(groupedItems, state.shortcutLabel)",
+          "withShortcutDetails((window as { __dpBridge?: { closingItems?: <T>(items: readonly T[], threadIds: readonly string[], counted?: boolean) => readonly T[] } }).__dpBridge?.closingItems?.(groupedItems, state.dpThreadId ? [state.dpThreadId] : []) ?? groupedItems, state.shortcutLabel)"
+        ],
+        [
+          "withShortcutDetails(menuItems, state.shortcutLabel)",
+          "withShortcutDetails((window as { __dpBridge?: { closingItems?: <T>(items: readonly T[], threadIds: readonly string[], counted?: boolean) => readonly T[] } }).__dpBridge?.closingItems?.(menuItems, state.dpThreadId ? [state.dpThreadId] : []) ?? menuItems, state.shortcutLabel)"
         ]
       ]
     },
@@ -5224,6 +5256,114 @@
         [
           "                  {...(embedded ? {} : { onForkFromRun: onForkFromRunStable })}\n",
           "                  {...(embedded || (window as { __dpBridge?: unknown }).__dpBridge ? {} : { onForkFromRun: onForkFromRunStable })}\n"
+        ]
+      ]
+    },
+    "apps/web/src/hooks/useThreadActionMenu.ts": {
+      "upstreamBlob": "c7766b8ef6f039fc5dea1723d29fb563808f8bf1",
+      "why": "the header's menu and the search's actions close a chat with a card as its card does (t3/closing.ts)",
+      "edits": [
+        [
+          "    const items = buildThreadActionMenuItems({\n",
+          "    const items = buildThreadActionMenuItems({\n      dpThreadId: threadRef.threadId,\n"
+        ],
+        [
+          "      switch (action) {\n        case \"group\":\n",
+          "      switch (action) {\n        case \"dp-close\":\n          (window as { __dpBridge?: { closeChats?: (threadIds: readonly string[]) => void } }).__dpBridge?.closeChats?.([threadRef.threadId]);\n          return;\n        case \"group\":\n"
+        ]
+      ]
+    },
+    "apps/web/src/hooks/useThreadActions.ts": {
+      "upstreamBlob": "8a9fdbb92ed99473a02b950b8323b7b1ac604b26",
+      "why": "a delete is one step: no detach before it (it stopped the run of a chat whose delete was then refused); the engine's own delete cancels the run and ends the session",
+      "edits": [
+        [
+          "    if (thread.runtime !== null) {\n      await stopThreadSession({\n        environmentId: threadRef.environmentId,\n        input: { threadId: threadRef.threadId },\n      });\n    }\n",
+          "    // dummyPlane: no detach first. The delete ends the session itself, and one that is refused must have stopped nothing.\n"
+        ],
+        [
+          "  const stopThreadSession = useOrchestrationCommand(threadEnvironment.stopSession);\n",
+          ""
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/ArchivedThreadsPanel.tsx": {
+      "upstreamBlob": "9cd7397e9f565d4e8620a90dd0c1f2b7d9fa2f00",
+      "why": "an archived chat that still has a card is closed as from its card, not deleted (t3/closing.ts)",
+      "edits": [
+        [
+          "type ArchiveAction = (typeof ARCHIVE_ACTIONS)[number][\"action\"];\n",
+          "type ArchiveAction = (typeof ARCHIVE_ACTIONS)[number][\"action\"] | \"dp-close\";\n// dummyPlane: a chat with a card offers Close in place of Delete; in a browser, neither.\nconst dpBridge = () => (window as { __dpBridge?: { removal?: (threadId: string, version?: number) => \"delete\" | \"close\" | \"none\"; closeWord?: () => string; closeChats?: (threadIds: readonly string[]) => void; subscribe?: (heard: () => void) => () => void; version?: () => number } }).__dpBridge;\nconst dpNever = () => () => {};\nconst dpActionsOf = (threadId: string, version: number) => {\n  const removal = dpBridge()?.removal?.(threadId, version) ?? \"delete\";\n  if (removal === \"delete\") return ARCHIVE_ACTIONS;\n  const word = dpBridge()?.closeWord?.() ?? \"Close\";\n  return [\n    ARCHIVE_ACTIONS[0],\n    ...(removal === \"close\" ? [{ action: \"dp-close\" as const, label: word, threadLabel: ({ title }: { title: string }) => `${word} ${title}`, failureTitle: word, Icon: XIcon }] : []),\n  ];\n};\n"
+        ],
+        [
+          "import { ArchiveIcon, ArchiveX, CheckCheckIcon, Trash2Icon } from \"lucide-react\";",
+          "import { ArchiveIcon, ArchiveX, CheckCheckIcon, Trash2Icon, XIcon } from \"lucide-react\";"
+        ],
+        [
+          "import { type ReactNode, useRef, useState } from \"react\";",
+          "import { type ReactNode, useRef, useState, useSyncExternalStore } from \"react\";"
+        ],
+        [
+          "  const pendingActionsRef = useRef(new Set<string>());\n",
+          "  const pendingActionsRef = useRef(new Set<string>());\n  const dpVersion = useSyncExternalStore(dpBridge()?.subscribe ?? dpNever, () => dpBridge()?.version?.() ?? 0);\n"
+        ],
+        [
+          "  const handleThreadAction = async (action: ArchiveAction, thread: ArchivedThread) => {\n",
+          "  const handleThreadAction = async (action: ArchiveAction, thread: ArchivedThread) => {\n    if (action === \"dp-close\") return dpBridge()?.closeChats?.([thread.id]);\n"
+        ],
+        [
+          "        ARCHIVE_ACTIONS.map(({ action, label }) => ({\n          id: action,\n          label: m(label),\n",
+          "        dpActionsOf(thread.id, dpVersion).map(({ action, label }) => ({\n          id: action as string,\n          label: action === \"dp-close\" ? label : m(label),\n"
+        ],
+        [
+          "      if (clicked === \"unarchive\" || clicked === \"delete\")\n",
+          "      if (clicked === \"unarchive\" || clicked === \"delete\" || clicked === \"dp-close\")\n"
+        ],
+        [
+          "            {ARCHIVE_ACTIONS.map(({ action, label, threadLabel, Icon }) => (\n",
+          "            {dpActionsOf(thread.id, dpVersion).map(({ action, label, threadLabel, Icon }) => (\n"
+        ],
+        [
+          "                    aria-label={m(threadLabel({ title: thread.title }))}\n",
+          "                    aria-label={action === \"dp-close\" ? threadLabel({ title: thread.title }) : m(threadLabel({ title: thread.title }))}\n"
+        ],
+        [
+          "                label={m(label)}\n",
+          "                label={action === \"dp-close\" ? label : m(label)}\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/useComposerSend.ts": {
+      "upstreamBlob": "6fde79abf0ac3851452c705746d35768d4aa1446",
+      "why": "a message sent while an approval waits declines it first: the app is asked before that whether the message may go, so one the gate refuses has stopped nothing (t3/closing.ts)",
+      "edits": [
+        [
+          "      const draftBeforeDecline = useComposerDraftStore",
+          "      // dummyPlane: a message the gate would refuse must not have declined what the chat asks.\n      if (approvalFeedbackTarget === undefined) {\n        const dpWhy = (await (window as { __dpBridge?: { maySend?: (threadId: string) => Promise<string | null> } }).__dpBridge?.maySend?.(threadIdForSend)) ?? null;\n        if (dpWhy !== null || currentRouteThreadKeyRef.current !== routeThreadKey) {\n          sendInFlightRef.current = false;\n          setDockedDraftHeroThreadKey((currentThreadKey) =>\n            currentThreadKey === activeThreadKey ? null : currentThreadKey,\n          );\n          if (dpWhy !== null) setThreadError(threadIdForSend, dpWhy);\n          return;\n        }\n      }\n      const draftBeforeDecline = useComposerDraftStore"
+        ]
+      ]
+    },
+    "apps/web/src/contextMenuFallback.ts": {
+      "upstreamBlob": "7ac9dbec761701bdf03548d6cfbca0b116a2211b",
+      "why": "the icon of Close in a chat's menu (t3/closing.ts)",
+      "edits": [
+        [
+          "  \"mail-open\": [\n",
+          "  // dummyPlane: Close.\n  x: [{ tag: \"path\", attrs: { d: \"M18 6 6 18M6 6l12 12\" } }],\n  \"mail-open\": [\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/CommandPaletteThreadActions.tsx": {
+      "upstreamBlob": "94ac534143ea5e51c6eed53fb87dc987e92e4c02",
+      "why": "the icon of Close among the search's actions (t3/closing.ts)",
+      "edits": [
+        [
+          "  Trash2Icon,\n} from \"lucide-react\";",
+          "  Trash2Icon,\n  XIcon,\n} from \"lucide-react\";"
+        ],
+        [
+          "  trash: Trash2Icon,\n",
+          "  trash: Trash2Icon,\n  x: XIcon,\n"
         ]
       ]
     }

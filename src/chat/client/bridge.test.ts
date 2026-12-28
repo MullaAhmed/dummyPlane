@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { markHanded, markSentFiles } from "@/engine/together/handed";
-import { agentsMessage, connectClient, handedMessage, nodeOnPage, pageThreadStore, wordsMessage } from "./bridge";
+import { agentsMessage, connectClient, handedMessage, maySend, nodeOnPage, pageThreadStore, wordsMessage } from "./bridge";
 import { canvasAgentsStore } from "@/agents/canvasAgents";
 import { shownChat } from "../chatViewStore";
 import { keptSidebarHidden } from "./layout";
@@ -20,7 +20,9 @@ vi.mock("@/engine/manage/live", async (original) => {
   return { ...live, chatChanges: { ...live.chatChanges, view: () => engine.chats } };
 });
 
-const asked = vi.hoisted(() => ({ openLibrary: vi.fn(), openSettings: vi.fn(() => Promise.resolve()), takeUsageAnswer: vi.fn(() => Promise.resolve()), showOnCanvas: vi.fn() }));
+const asked = vi.hoisted(() => ({ openLibrary: vi.fn(), openSettings: vi.fn(() => Promise.resolve()), takeUsageAnswer: vi.fn(() => Promise.resolve()), showOnCanvas: vi.fn(), requestCloseChats: vi.fn(() => Promise.resolve()), judge: vi.fn() }));
+vi.mock("../closeCards", () => ({ requestCloseChats: asked.requestCloseChats }));
+vi.mock("@/engine/clientGate", () => ({ judge: asked.judge }));
 vi.mock("@/libraryPage/libraryPageStore", async (original) => ({ ...(await original<object>()), openLibrary: asked.openLibrary }));
 vi.mock("@/settings/settingsStore", async (original) => ({ ...(await original<object>()), openSettings: asked.openSettings }));
 vi.mock("../usageAnswer", () => ({ takeUsageAnswer: asked.takeUsageAnswer }));
@@ -244,6 +246,33 @@ describe("what the page's settings and sign-ins ask of the app", () => {
     expect(asked.showOnCanvas).not.toHaveBeenCalled();
     from(iframe.contentWindow, ORIGIN, { dpClient: true, signIn: "boss" });
     expect(asked.showOnCanvas).toHaveBeenCalledExactlyOnceWith("a");
+  });
+});
+
+describe("what the page asks before it ends or stops anything", () => {
+  let off = () => {};
+  afterEach(() => {
+    off();
+    vi.clearAllMocks();
+  });
+
+  it("closes chats by the app's own closing, from its frame alone", () => {
+    const { iframe } = frame();
+    off = connectClient(iframe, PAGE, "env");
+    from({ postMessage: vi.fn() }, ORIGIN, { dpClient: true, close: ["boss"] });
+    expect(asked.requestCloseChats).not.toHaveBeenCalled();
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, close: ["boss", "quill"] });
+    expect(asked.requestCloseChats).toHaveBeenCalledExactlyOnceWith(["boss", "quill"]);
+  });
+
+  it("says whether a message may go as the gate will, and that it may not when the gate cannot tell", async () => {
+    asked.judge.mockResolvedValueOnce({ kind: "pass" }).mockResolvedValueOnce({ kind: "refuse", words: "Held" }).mockRejectedValueOnce(new Error("locked"));
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await maySend({ threadId: "boss", ask: 1 })).toEqual({ dp: "maySend", ask: 1, why: null });
+    expect(asked.judge).toHaveBeenCalledWith(expect.objectContaining({ about: "send", threadId: "boss" }));
+    expect(await maySend({ threadId: "boss", ask: 2 })).toEqual({ dp: "maySend", ask: 2, why: "Held" });
+    expect(await maySend({ threadId: "boss", ask: 3 })).toMatchObject({ ask: 3, why: expect.any(String) });
+    expect(await maySend({ threadId: 4, ask: 4 })).toBeNull();
   });
 });
 

@@ -67,6 +67,11 @@ it("hears the app once the server knows it, and asks only what can be answered",
   expect(fetched).toHaveBeenCalledWith("/dp/tell?page=7", expect.objectContaining({ method: "POST", body: '{"route":"/env/thread"}' }));
   remote.tell({ asked: { threadId: "t", key: "m1", answer: "aside" } });
   expect(fetched).toHaveBeenCalledTimes(2);
+  remote.tell({ maySend: { threadId: "t", ask: 1 } });
+  expect(fetched).toHaveBeenCalledTimes(3);
+  // The question of a closing is the window's: a browser never asks for one.
+  remote.tell({ close: ["t"] });
+  expect(fetched).toHaveBeenCalledTimes(3);
 });
 
 it("waits for an app that is closed, and goes to pairing once taken off the list", async () => {

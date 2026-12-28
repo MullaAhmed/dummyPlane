@@ -133,6 +133,11 @@ repository:
   patches through the bridge. What dummyPlane sets itself leads to its own Settings, in the window alone. Not offered
   either: New worktree, a switch of branch, Save plan to workspace, commit and push, dictation (the frame has no
   microphone). Pull requests and issues are read here and written on their own page.
+- A chat with a card is closed, never deleted (`t3/closing.ts`): each menu that would say Delete (a row's, the header's, several
+  rows', the search's, the archive's) says Close, and the app does what the card's own Close does (`src/chat/closeCards.ts`):
+  its question, its sub-agents, its Undo. A browser has no window beside it to ask in: such a chat's menus have neither.
+- No refused action has stopped anything on its way: a delete is one command (upstream's detach before it is patched out: the
+  engine's delete ends the session itself), and a message that would first decline an approval is judged before that (`maySend`).
 - Usage is read once the person said so: upstream's question in the window's page is answered to the app, which writes it on
   its own instances (`src/engine/usageRead.ts`), as the page has no right to change one. A browser is not asked.
 - A request of the chat (an approval, a question, a secret) is asked by upstream's card alone; the slot says only what

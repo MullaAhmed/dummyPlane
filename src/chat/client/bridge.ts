@@ -57,13 +57,15 @@ import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { backendStore } from "@/engine/browser/backend";
+import { judge } from "@/engine/clientGate";
+import { requestCloseChats } from "../closeCards";
 import { takeUsageAnswer } from "../usageAnswer";
 import { answerAsk, askOf, onAsks } from "./asks";
 import { outputsFor } from "./outputs";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -108,7 +110,7 @@ export function themeMessage() {
 export function wordsMessage() {
   const t = messages(chatMessages).sender;
   const files = messages(chatMessages).files;
-  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed } as const;
+  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
@@ -208,6 +210,20 @@ export async function goBack(threadId: string) {
   const name = nodeNameOf(nodesStore.getState().nodes[nodeId]) ?? "";
   const done = await continueAsChat(nodeId).catch((error: unknown) => ({ ok: false as const, why: String(error) }));
   if (!done.ok) toastError(messages(engineMessages).terminal.failedBack(name), { error: done.why });
+}
+
+/**
+ * Whether a message to a chat may go now (`{ threadId, ask }`), as the gate will judge it, its question to the person included.
+ * The page asks before it declines what the chat waits on: a message refused after that would have stopped the work for nothing.
+ */
+export async function maySend(said: unknown) {
+  const { threadId, ask } = (said ?? {}) as { threadId?: unknown; ask?: unknown };
+  if (typeof threadId !== "string" || typeof ask !== "number") return null;
+  const answer = await judge({ id: 0, tag: "orchestration.dispatchCommand", command: "message.dispatch", threadId, about: "send", payload: { threadId } }).catch((error: unknown) => {
+    console.warn("a message could not be judged ahead", error);
+    return { kind: "refuse" as const, words: messages(engineMessages).clientGate.unknown };
+  });
+  return { dp: "maySend", ask, why: answer.kind === "refuse" ? answer.words : null } as const;
 }
 
 /** The folder thread `threadId` works in, as the engine's list says it. */
@@ -403,6 +419,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     else if (message.settings === "plugins") openLibrary("plugins");
     if (message.usage !== undefined) void takeUsageAnswer(message.usage);
     if (message.signIn !== undefined) signInOnCard(message.signIn);
+    if (message.close !== undefined) requestCloseChats(message.close).catch((error: unknown) => toastError(messages(chatMessages).client.closeFailed, { error }));
+    if (message.maySend !== undefined) void maySend(message.maySend).then((said) => said && tellClient(said));
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (typeof message.canvas === "string") {
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas);
