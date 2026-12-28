@@ -105,7 +105,9 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const page = useStore(chatClientStore, (s) => s.page);
   const error = useStore(chatClientStore, (s) => s.error);
   const asked = useChatView((s) => s.asked);
-  const threadId = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.engine?.threadId));
+  const lone = useChatView((s) => s.thread);
+  const carded = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.engine?.threadId));
+  const threadId = lone ?? carded;
   const folder = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.cwd));
   const name = useNodes((s) => (nodeId === null ? "" : (nodeNameOf(s.nodes[nodeId]) ?? "")));
   // The client's terminal drawer opens dummyPlane's own terminals here, under the page (`./bridge.ts`).

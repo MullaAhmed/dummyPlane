@@ -27,8 +27,10 @@ import { useClosedViewStore } from "~/closedViewStore";
 import { readThreadPreviewState } from "~/previewStateStore";
 import { reopenClosedView } from "~/reopenClosedView";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
-import { useQuietThreadShell } from "~/state/entities";
+import { refreshArchivedThreadsForEnvironment } from "~/lib/archivedThreadsState";
+import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
 import { previewEnvironment } from "~/state/preview";
+import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 type Agent = {
@@ -57,6 +59,7 @@ type Bridge = {
   version: () => number;
   showOnCanvas: (threadId: string) => void;
   backToChat?: (threadId: string) => void;
+  archivedWords?: () => { word: string; takeOut: string; failed: string };
 };
 
 const bridge = (): Bridge | undefined => (window as unknown as { __dpBridge?: Bridge }).__dpBridge;
@@ -149,6 +152,48 @@ function useComposerOff(off: boolean) {
       document.querySelectorAll<HTMLElement>(COMPOSER).forEach((form) => (form.inert = false));
     };
   }, [off]);
+}
+
+/** Without the app (a page not tied to it yet), the same words. */
+const ARCHIVED = { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" };
+
+/** Over an archived chat's conversation, in a browser too: it is read only, and one press takes it out. The app puts its card back (src/engine/archivedCards.ts). */
+function ArchivedSlot({ threadRef }: { threadRef: ScopedThreadRef }) {
+  const b = bridge();
+  useSyncExternalStore(b?.subscribe ?? none, b?.version ?? zero);
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const [going, setGoing] = useState(false);
+  const unarchive = useAtomCommand(threadEnvironment.unarchive, { reportFailure: false });
+  const archived = (useQuietThreadProjection(threadRef)?.projection.thread.archivedAt ?? null) !== null;
+  useReserve(archived ? element : null);
+  useComposerOff(archived);
+  if (!archived) return null;
+  const words = b?.archivedWords?.() ?? ARCHIVED;
+  const takeOut = async () => {
+    setGoing(true);
+    const done = await unarchive({ environmentId: threadRef.environmentId, input: { threadId: threadRef.threadId } });
+    setGoing(false);
+    if (done._tag === "Failure") toastManager.add({ type: "error", title: words.failed });
+    else refreshArchivedThreadsForEnvironment(threadRef.environmentId);
+  };
+  return (
+    <div
+      ref={setElement}
+      data-dp-archived=""
+      role="status"
+      className="pointer-events-auto mx-auto mt-2 flex w-fit max-w-[min(var(--chat-content-max-width),calc(100%-1.5rem))] flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-sm"
+    >
+      <span className="font-medium text-foreground">{words.word}</span>
+      <button
+        type="button"
+        disabled={going}
+        className="rounded bg-primary px-1.5 py-0.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+        onClick={() => void takeOut()}
+      >
+        {words.takeOut}
+      </button>
+    </div>
+  );
 }
 
 function AgentSlot({ threadId }: { threadId: string }) {
@@ -431,6 +476,7 @@ export function ChatBannerLane(props: ComponentProps<typeof Upstream>) {
       <div data-dp-lane="" className="chat-banner-lane pointer-events-none absolute top-0 z-30 flex flex-col items-stretch">
         <Upstream {...props} />
         <AgentSlot threadId={props.threadId} />
+        <ArchivedSlot threadRef={scopeThreadRef(props.environmentId, props.threadId)} />
       </div>
       <SleepingTabs threadId={props.threadId} />
     </>

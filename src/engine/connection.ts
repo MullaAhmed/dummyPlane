@@ -33,9 +33,13 @@ export class EngineCallError extends Error {
   }
 }
 
-/** The engine's words as they may be shown: it names itself by its maker's product, which never reaches the screen. */
+/** A thread as the engine names it in its errors: by its id, which says nothing to the person. */
+const NAMED_BY_ID = /\b([Tt])hread (["'`]?)(?:import:[\w:.-]*\w|[0-9a-f]{8}-[0-9a-f-]{27})\2/g;
+
+/** The engine's words as they may be shown: it names itself by its maker's product, and a chat by its id, which never reach the screen. */
 export const ownWords = (text: string) =>
   text
+    .replace(NAMED_BY_ID, (_, first: string) => (first === "T" ? "This chat" : "this chat"))
     .replace(/\b([Tt]he) T3 Code(?: server)?\b/g, "$1 engine")
     .replace(/(^|[.!?]\s+)T3 Code(?: server)?\b/g, "$1The engine")
     .replace(/\bT3 Code(?: server)?\b/g, "the engine");

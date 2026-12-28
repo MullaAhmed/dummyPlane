@@ -98,6 +98,8 @@ export const chatMessages = defineMessages({
     signIn: { title: "Sign in from the terminal", next: "Press Terminal on this card, then type /mcp" },
     usageNotSaved: "Your answer on usage was not saved",
   },
+  /** A chat in the archive: read as it is, on its card and in the Chat view's page, with one press to take it out. */
+  archived: { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" },
   changed: (files: number) => `${plural(files, "file", "files")} changed`,
   plan: { label: "Plan", progress: (done: number, all: number) => `${done} of ${all}`, todo: "to do", doing: "under way", done: "done" },
   /** The record of a request, where it was asked. */

@@ -214,6 +214,14 @@ which is a thread group here: upstream's own group heading folds the family, a f
 waiting. The older settled threads' "N more" counts only those with a card. Search still finds a closed chat, marked
 Closed where upstream names the PC (`CommandPaletteThreadItems.tsx` patch), and opening it brings its card back.
 
+Archiving a chat in the page does what the app's own list does (`src/engine/archivedCards.ts`): the gate lets the command
+through, the app waits until the engine did it, and the chat's card leaves its canvas; Undo and "Take out of the archive"
+bring the same card back, or a new one for a chat archived in an earlier run. An archived chat opens on its own conversation
+(`threadRoutes.ts` patch: upstream took it for missing and went to an empty new chat), with "Archived", the press that takes it
+out, and its composer off (`ChatBannerLane.tsx` override). Both searches find archived chats by their title and mark them
+(`archivedThreadsState.ts`, `Sidebar.tsx`, `SidebarThreadRow.tsx` and `CommandPaletteThreadItems.tsx` patches); the engine's search
+of messages leaves them out. A card whose chat was archived out of the app's sight says so and offers the same press.
+
 The page stands in dummyPlane's docked frame (`src/shell/layout.ts`, Docked): over the Chat view the app's title bar and
 its rail leave their floating places and stand flush with the window's edges, and the page fills the rest, upstream's layout
 whole (its sidebar, its header, its composer, its details card). The app draws no bar of its own over the page. What

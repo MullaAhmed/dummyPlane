@@ -26,6 +26,8 @@ vi.mock("./placeChat", () => ({
     return "new";
   },
 }));
+const followed = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock("./archivedCards", () => ({ followArchive: followed }));
 vi.mock("./conversations", () => ({
   openConversation: async (target: unknown, at: { workspaceId: string }) => {
     world.opened.push([target, at.workspaceId]);
@@ -186,4 +188,14 @@ describe("a chat of another project, asked about from a page", () => {
     expect((await ask("root", null, {}, { path: "C:/elsewhere" })).kind).toBe("refuse");
     expect(isKnownFolder("C:/web/src")).toBe(true);
   });
+});
+
+it("follows an archive and its undoing in the page, so that the chat's card goes and comes back as from the app's own list", async () => {
+  followed.mockClear();
+  expect(await ask("aside", "t-ada", {}, { command: "thread.archive" })).toEqual({ kind: "pass" });
+  expect(await ask("unarchive", "t-ada", {}, { command: "thread.unarchive" })).toEqual({ kind: "pass" });
+  expect(followed.mock.calls).toEqual([["t-ada", true], ["t-ada", false]]);
+  // A chat in terminal view is refused, and nothing is followed.
+  expect(await ask("unarchive", "t-bob", {}, { command: "thread.unarchive" })).toMatchObject({ kind: "refuse" });
+  expect(followed).toHaveBeenCalledTimes(2);
 });

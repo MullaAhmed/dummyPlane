@@ -24,7 +24,10 @@ const calls = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
   search: vi.fn(),
+  putAway: vi.fn(() => Promise.resolve()),
+  bringBack: vi.fn(() => Promise.resolve()),
 }));
+vi.mock("@/engine/archivedCards", async (original) => ({ ...(await original<object>()), putCardsAway: calls.putAway, bringCardsBack: calls.bringBack }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("sonner", () => ({ toast: { success: calls.success } }));
 vi.mock("@/lib/errorToast", async (original) => ({ ...(await original<object>()), toastError: calls.error }));
@@ -120,7 +123,23 @@ it("says what a change did, with Undo when there is one, and what was refused in
   expect(calls.removeNodes).not.toHaveBeenCalled();
 });
 
-it.each(["delete", "archive"] as const)("closes the card of a chat it could %s, on whatever canvas, and of no other", async (type) => {
+it("puts the cards of the chats it archived away, and brings them back with its Undo and when they leave the archive", async () => {
+  const undo = vi.fn(() => Promise.resolve(done(["carded"])));
+  calls.change.mockResolvedValue(done(["carded", "cardless"], { undo, refused: [{ id: "second", words: "no" }] }));
+  await act(async () => now.actions.change(["carded", "cardless", "second"], { type: "archive" }));
+  expect(calls.putAway).toHaveBeenCalledExactlyOnceWith(["carded", "cardless"]);
+  await act(async () => calls.success.mock.calls[0][1].action.onClick());
+  expect(calls.bringBack).toHaveBeenCalledExactlyOnceWith(["carded"]);
+  // Taken out of the archive, then put back in it by the Undo of that.
+  calls.change.mockResolvedValue(done(["second"], { undo: () => Promise.resolve(done(["second"])) }));
+  await act(async () => now.actions.change(["second"], { type: "unarchive" }));
+  expect(calls.bringBack).toHaveBeenLastCalledWith(["second"]);
+  await act(async () => calls.success.mock.calls[1][1].action.onClick());
+  expect(calls.putAway).toHaveBeenLastCalledWith(["second"]);
+});
+
+it("closes the card of a chat it could delete, on whatever canvas, and of no other", async () => {
+  const type = "delete" as const;
   calls.change.mockResolvedValue(done(["carded", "cardless"], { refused: [] }));
   await act(async () => now.actions.change(["carded", "cardless"], { type }));
   await vi.waitFor(() => expect(calls.removeNodes).toHaveBeenCalled());

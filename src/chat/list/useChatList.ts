@@ -4,6 +4,7 @@ import { useStore } from "zustand";
 import { viewportCenter } from "@/agents/placement";
 import { canvasStore } from "@/canvas/canvasStore";
 import { loadScene } from "@/canvas/sceneCache";
+import { bringCardsBack, putCardsAway } from "@/engine/archivedCards";
 import { openThread } from "@/engine/openThread";
 import { addChat } from "@/engine/placeChat";
 import type { Change } from "@/engine/manage/change";
@@ -239,18 +240,29 @@ async function changeChats(ids: readonly string[], change: Change, { cards, fres
   if (engine.length > 0) await apply(engine, change);
 }
 
+/** An archived chat's card leaves its canvas, and comes back with it (`@/engine/archivedCards`, as from the page). */
+function followCards(ids: readonly string[], did: Change["type"]) {
+  if (ids.length === 0) return;
+  const moved = did === "archive" ? putCardsAway(ids) : did === "unarchive" ? bringCardsBack(ids) : undefined;
+  moved?.catch((error: unknown) => console.warn("the cards of archived chats could not follow them", error));
+}
+
 /** Makes the change, then says what it did, with Undo when the engine can take it back, and what it refused in its own words. */
 async function apply(ids: readonly string[], change: Change) {
   const t = messages(chatListMessages);
   const result = await chatChanges.change(ids, change);
-  if (change.type === "delete" || change.type === "archive") void closeCardsOf(result.done);
+  if (change.type === "delete") void closeCardsOf(result.done);
+  followCards(result.done, change.type);
   const told = change.type in t.did ? t.did[change.type as keyof typeof t.did] : null;
   if (told && result.done.length > 0) {
     const { undo } = result;
     toast.success(told(result.done.length), {
       // What settling does beyond the list: the chat's idle session ends, and nothing is lost by it.
       ...(change.type === "settle" ? { description: t.settledMeans(result.done.length) } : {}),
-      ...(undo ? { action: { label: t.undo, onClick: () => void undo().then(refusals) } } : {}),
+      ...(undo ? { action: { label: t.undo, onClick: () => void undo().then((undone) => {
+        followCards(undone.done, change.type === "archive" ? "unarchive" : change.type === "unarchive" ? "archive" : change.type);
+        refusals(undone);
+      }) } } : {}),
     });
   }
   refusals(result);

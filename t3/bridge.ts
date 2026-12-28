@@ -117,7 +117,7 @@ type FromApp =
   | { dp: "around"; around: Around | null }
   | { dp: "dock"; open: boolean }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; closed?: string; close?: string }
+  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; closed?: string; close?: string; archived?: { word: string; takeOut: string; failed: string } }
   | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "modeAnswer"; ask: number; why: string | null }
   | { dp: "notSent"; threadId: string; key: string; why: string }
@@ -146,6 +146,7 @@ let version = 0;
 let around: Around | null = null;
 let closedWord = "Closed";
 let closeWord = "Close";
+let archivedWords = { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" };
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
 let modeWords: ModeWords | null = null;
 /** What each thread's picker shows, the same object while the app says the same. */
@@ -295,6 +296,7 @@ function take(message: FromApp) {
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = { ...words, ...message.sender };
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
+  if (message.dp === "words" && typeof message.archived?.word === "string") archivedWords = { ...archivedWords, ...message.archived };
   if (message.dp === "maySend") closing.heardMaySend(message);
   if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
   if (message.dp === "words" && message.modes) modeWords = message.modes;
@@ -487,6 +489,9 @@ const bridge = {
    * card the canvas closed (opening it brings the card back, src/chat/client/bridge.ts), else nothing.
    */
   searchNote: (threadId: string): string | null => (listed && !isListed(listed, threadId) ? closedWord : null),
+  /** What the search, the palette and the slot say of an archived chat, and the press that takes it out. */
+  archivedWord: () => archivedWords.word,
+  archivedWords: () => archivedWords,
   /** The page's "N more" older settled threads, counting only those with a card (`./listed.ts`). */
   unloadedCount: (loaded: readonly { id: string }[], theirs: number) => (listed ? unloadedListed(listed, loaded, theirs) : theirs),
   /** The Active rows with each family of agents in the order of its tree (`./families.ts`). */

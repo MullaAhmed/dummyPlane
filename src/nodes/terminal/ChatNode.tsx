@@ -77,7 +77,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
   const word = chatWord(shown);
   // Cut off, and nothing else said of it or by the person: one press goes on. What is typed stays theirs to send.
   const cutOff =
-    shown.link.state === "ready" && (shown.phase === "interrupted" || shown.phase === "stopped") && word.tone === "ready" && !shown.blocked && !shown.asks && !shown.sending && shown.draft.trim() === "" && shown.files.length === 0 && shown.queued.length === 0;
+    !shown.archived && shown.link.state === "ready" && (shown.phase === "interrupted" || shown.phase === "stopped") && word.tone === "ready" && !shown.blocked && !shown.asks && !shown.sending && shown.draft.trim() === "" && shown.files.length === 0 && shown.queued.length === 0;
   const foot = (
     <ChatFoot
       nodeId={nodeId}
@@ -89,7 +89,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
       threadMode={shown.threadMode}
       works={shown.phase === "running" || shown.phase === "stopping"}
       // As its model, under the field: only while a choice can be taken.
-      setMode={shown.link.state === "ready" || starts(shown.link) ? actions.setMode : undefined}
+      setMode={!shown.archived && (shown.link.state === "ready" || starts(shown.link)) ? actions.setMode : undefined}
       action={cutOff && actions.say ? <ContinueButton say={actions.say} /> : undefined}
     />
   );

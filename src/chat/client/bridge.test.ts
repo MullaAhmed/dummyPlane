@@ -13,7 +13,7 @@ import { emptyChat } from "@/engine/reducer";
 import { waitingLine } from "@/engine/agentState";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
-const engine = vi.hoisted(() => ({ openThread: vi.fn(), chats: {} as Record<string, { inside: boolean }> }));
+const engine = vi.hoisted(() => ({ openThread: vi.fn(), chats: {} as Record<string, { inside: boolean; archivedAt?: string }> }));
 vi.mock("@/engine/openThread", () => ({ openThread: engine.openThread }));
 vi.mock("@/engine/manage/live", async (original) => {
   const live = await original<typeof import("@/engine/manage/live")>();
@@ -160,14 +160,19 @@ describe("a closed chat opened from the client's search", () => {
   it("comes back to the canvas, and nothing is placed for the page's own sub-agents or a chat with a card", async () => {
     workspacesStore.setState({ projectId: "p", activeId: "w", workspaces: [{ id: "w", kind: "canvas", name: "w" } as unknown as Workspace] });
     nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: { title: "", name: "boss", agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId: "boss", model: "m" } } } as NodeRecord } });
-    engine.chats = { closed: { inside: false }, inner: { inside: true }, boss: { inside: false } };
+    engine.chats = { closed: { inside: false }, inner: { inside: true }, boss: { inside: false }, away: { inside: false, archivedAt: "2026-12-28T10:00:00.000Z" } };
     engine.openThread.mockResolvedValue({ nodeId: "back", workspaceId: "w" });
     const { iframe } = frame();
     off = connectClient(iframe, PAGE, "env");
-    for (const thread of ["inner", "boss", "closed"]) from(iframe.contentWindow, ORIGIN, { dpClient: true, route: `/env/${thread}` });
+    // An archived chat is read where it is: its card comes back once it is taken out of the archive.
+    for (const thread of ["inner", "boss", "away", "closed"]) from(iframe.contentWindow, ORIGIN, { dpClient: true, route: `/env/${thread}` });
     await vi.waitFor(() => expect(engine.openThread).toHaveBeenCalledTimes(1));
     expect(engine.openThread).toHaveBeenCalledWith("w", "closed", expect.anything());
   });
+});
+
+it("tells the page the words of an archived chat", () => {
+  expect(wordsMessage()).toMatchObject({ archived: { word: "Archived", takeOut: "Take out of the archive" } });
 });
 
 describe("the built-in browser's slot, as the page wishes it", () => {
