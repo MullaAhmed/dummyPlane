@@ -4455,7 +4455,7 @@
     },
     "apps/web/src/components/sidebar/SidebarThreadRow.tsx": {
       "upstreamBlob": "7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477",
-      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name; a chat that failed or waits for an approval has its name at full strength, seen or not (t3/needsYou.ts)",
+      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name; a chat that failed or waits for an approval has its name at full strength, seen or not, and a search result says so where its time stood (t3/needsYou.ts)",
       "edits": [
         [
           "variant === \"outline\" && (token.id === \"pullRequest\" || token.id === \"agents\");",
@@ -4480,6 +4480,14 @@
         [
           "props.isActive || isWoke || status === \"input\" || status === \"request\"\n",
           "props.isActive || isWoke || status === \"input\" || status === \"request\" || status === \"approval\" || status === \"failed\"\n"
+        ],
+        [
+          "  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: null,\n",
+          "  // dummyPlane: a result says who needs the person, in the list's own words (t3/needsYou.ts).\n  const gt = useGT();\n  const dpStatus = resolveThreadListRowStatus(thread);\n  const dpNeeds =\n    dpStatus === \"approval\"\n      ? { label: gt({ context: \"thread status: needs approval\" })`Approval`, icon: \"approval\" as const, className: \"text-warning-foreground\" }\n      : dpStatus === \"input\"\n        ? { label: gt({ context: \"thread status: needs user input\" })`Input`, icon: \"input\" as const, className: \"text-indigo-600 dark:text-indigo-300\" }\n        : dpStatus === \"request\"\n          ? { label: gt({ context: \"thread status: guest request\" })`Request`, icon: \"request\" as const, className: \"text-guest-foreground\" }\n          : dpStatus === \"failed\"\n            ? { label: gt({ context: \"thread status\" })`Failed`, icon: \"failed\" as const, className: \"text-error-foreground\" }\n            : null;\n  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: dpNeeds?.label ?? null,\n"
+        ],
+        [
+          "              <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />\n            </span>\n          </span>\n          {props.searchMatch ? (\n",
+          "              {dpNeeds ? (\n                <span data-dp-needs className={cn(\"inline-flex items-center gap-1\", dpNeeds.className)}>\n                  <TopStatusIcon icon={dpNeeds.icon} className=\"size-3\" />\n                  {dpNeeds.label}\n                </span>\n              ) : (\n                <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />\n              )}\n            </span>\n          </span>\n          {props.searchMatch ? (\n"
         ]
       ]
     },

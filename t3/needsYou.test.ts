@@ -39,7 +39,8 @@ describe("the page asks this wherever it says how a chat stands", () => {
   it.each([
     ["the rows", `${state}threadStatus.ts`, [".rowStatus(", ".needsYou(input.status)"]],
     ["who waits by the app's word", `${state}threadShell.ts`, ["bridge.waits()", "get(dpWaitsAtom)"]],
-    ["the search", `${web}Sidebar.logic.ts`, [".stillFailed(thread)"]],
+    ["the command search", `${web}Sidebar.logic.ts`, [".stillFailed(thread)"]],
+    ["the sidebar's search results", `${web}sidebar/SidebarThreadRow.tsx`, ["dpNeeds?.label ?? null", "<span data-dp-needs"]],
     ["a folded group", `${web}Sidebar.tsx`, ["thread.pendingSubagentRequest != null"]],
     ["the archive", `${web}settings/ArchivedThreadsPanel.tsx`, ["<DpNeeds thread={thread} />"]],
   ])("%s", (_what, file, asks) => {
