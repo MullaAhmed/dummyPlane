@@ -54,7 +54,8 @@ const ROLES: Record<string, Role> = {
   "message-action": ["--dp-accent"],
   "message-action-foreground": ["--dp-on-accent"],
   "message-action-hover": mix("--dp-accent", 88, "--dp-canvas"),
-  "code-background": ["--dp-hover"],
+  // Opaque: the page lays a file's ground several times over itself, and a tint seen through grew to a grey slab.
+  "code-background": mix("--dp-text", 6, "--dp-canvas"),
   "code-foreground": ["--dp-text"],
   "search-match-background": ["--dp-selection"],
   "search-match-foreground": ["--dp-text"],

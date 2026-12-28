@@ -125,6 +125,9 @@ repository:
   keeps the widths of upstream's columns (`src/chat/client/layout.ts`): the page says each it saves, and opens with them in
   its address (`#dp-layout=`), written into its storage before upstream reads it (`t3/columns.ts`). A drag that began in the page and is let go over the app,
   outside the frame, is ended by the page when the app says where it saw the release (`t3/pressRelease.ts`).
+- Light or dark is the app's answer, never the system's: the page's own code asks the browser (`prefers-color-scheme`), and the bridge
+  answers with the app's scheme, at the load and at each change (`t3/scheme.ts`). Code reads at 4.5:1 on our grounds in both
+  (`t3/readableCode.ts`, the `readableSyntaxTheme.ts` patch).
 - How the person set the page up (upstream's own settings, and what it keeps open or shut) is carried over a start the same way, each by
   name (`src/chat/client/pageSettings.ts`): never a draft, a history, a consent, a theme or a sign-in. The address stays new at each
   start: whatever else a page left in its storage is gone with it. A paired browser's page has an address that stays, and keeps its own.
