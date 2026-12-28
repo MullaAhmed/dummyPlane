@@ -14,6 +14,7 @@ import { backendStore } from "@/engine/browser/backend";
 import { keepOpenProject } from "@/engine/openProject";
 import { webAccessSay } from "@/ipc/webAccess";
 import { agentActivityStore } from "@/store/agentActivity";
+import { terminalStatusStore } from "@/store/terminalStatus";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { forgetPages, notePageThread } from "./pageThreads";
@@ -81,6 +82,7 @@ export function feedPages(): () => void {
     workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && queue()),
     canvasAgentsStore.subscribe(queue),
     agentActivityStore.subscribe(queue),
+    terminalStatusStore.subscribe(queue),
     fullAutoLinesStore.subscribe(queue),
     onAsks(queue),
     backendStore.subscribe((state, before) => state.native !== before.native && sayBrowser()),

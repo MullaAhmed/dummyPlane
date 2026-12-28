@@ -20,6 +20,7 @@ import { errorsOf, type ErrorWords } from "./errors";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";
 import { familyUnder, inFamilyOrder } from "./families";
+import { drawAgentRows, rowsFound, type OtherRow, type OtherWords } from "./agentRows";
 import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
 import { keepColumns } from "./columns";
@@ -118,7 +119,7 @@ type FromApp =
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string>; look?: Omit<OutputLook, "scheme"> }
   | { dp: "outputs"; items: Record<string, string | null>; unread?: string[]; outputs: Record<string, OutputState> }
   | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
-  | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
+  | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string>; others?: OtherRow[]; otherWords?: OtherWords }
   | { dp: "focus" }
   | { dp: "file"; environmentId: string; threadId: string; path: string; line?: number }
   | { dp: "sidebar" }
@@ -172,6 +173,14 @@ let browserOnPc = false;
 /** What the gate says once the app's browser took what the page asked to open. */
 let browserTook: string | null = null;
 const browserListeners = new Set<() => void>();
+/** The agents that are no chat (`./agentRows.ts`), and where the list draws them, with what its search seeks. */
+let others: OtherRow[] = [];
+let otherWords: OtherWords = { title: "", elsewhere: "" };
+let otherSlot: { at: HTMLElement; query: string } | null = null;
+const drawOthers = () => {
+  if (otherSlot) drawAgentRows(otherSlot.at, others, otherSlot.query, otherWords, inWindow ? (id) => tell({ canvas: id }) : null);
+};
+
 /** The threads the canvas has a card for (`./listed.ts`): null until the app said, and then the page's lists show those alone. */
 let listed: Listed | null = null;
 const listedListeners = new Set<() => void>();
@@ -295,6 +304,9 @@ function take(message: FromApp) {
     terminals.clear();
     for (const terminal of message.terminals ?? []) terminals.set(terminal.session, terminal);
     drafts.again();
+    others = message.others ?? [];
+    otherWords = message.otherWords ?? otherWords;
+    drawOthers();
     version += 1;
     for (const listener of listeners) listener();
     if (Array.isArray(message.listed)) {
@@ -524,6 +536,14 @@ const bridge = {
     return () => listedListeners.delete(listener);
   },
   listed: () => listed,
+  /** The list's place for the agents that are no chat: a ref of the page's, drawn anew as they or the search change. */
+  agentRows(at: HTMLElement | null, query: string) {
+    if (!at) return;
+    otherSlot = { at, query };
+    drawOthers();
+  },
+  /** Whether its search finds one of them: the page then does not say it found nothing. */
+  agentsFound: (query: string): boolean => rowsFound(others, query).length > 0,
   /**
    * What the page's search says beside a chat in place of the PC's name (one PC: never its name): "Closed" for a chat whose
    * card the canvas closed (opening it brings the card back, src/chat/client/bridge.ts), else nothing.
