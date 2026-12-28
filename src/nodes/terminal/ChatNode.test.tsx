@@ -7,11 +7,15 @@ import { chatStore, type ChatLink } from "@/engine/chatStore";
 import raw from "@/engine/fixtures/thread-stream.json";
 import { activeRun, applyItem, emptyChat, pendingApprovals, withError, withSent, withStopAsked, withUnsent, type ChatState } from "@/engine/reducer";
 import type { TerminalPayload } from "@/nodes/types";
+import { setAnswerHold } from "@/lib/answerHold";
 import { nodesStore } from "@/store/nodes";
 import { liveControlAt } from "@/canvas/liveControls";
 import { TerminalNode } from "./TerminalNode";
 import { forgetWorktrees, keepWorkplace } from "./worktree";
 import { hintOf } from "@/shell/hintOf.testing";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 const session = vi.hoisted(() => ({
   openChat: vi.fn(),

@@ -9,9 +9,13 @@ import { workspacesStore } from "@/store/workspaces";
 import { answerStartsWith, type StartAnswer, type StartPlace } from "./startQuestion";
 import { resumeTerminal } from "@/nodes/terminal/registry";
 import type { TerminalPayload } from "@/nodes/types";
+import { setAnswerHold } from "@/lib/answerHold";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { offerResumeAll, RESUME_OFFER_LINE, RESUME_OFFER_ROOM, resumeOfferRoom, resumeOfferStore } from "./ResumeAllToast";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 vi.mock("sonner", () => ({ toast: { custom: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("@/nodes/terminal/registry", () => ({ isLiveInRust: () => false, resumeTerminal: vi.fn() }));
