@@ -24,6 +24,7 @@ import {
   wireMark as markWith,
   withDeciderWires,
   withSpawnWires,
+  withTalkWire,
   withWireBetween,
   type SpawnerOf,
 } from "./wires";
@@ -165,9 +166,9 @@ export function scheduleWireUpkeep(api: ExcalidrawImperativeAPI, elements: reado
     const wiring = deciderWiring(healed.elements, nodesStore.getState().nodes);
     const decided = withDeciderWires(healed.elements, wiring.deciderId, wiring.agentIds, palette);
     // A link whose end lost its binding, the node there still listing it, joins its two ends again (`rejoinableWires`).
-    let joined = decided;
-    for (const { wireId, fromId, toId } of rejoins) {
-      const after = withWireBetween(joined, fromId, toId, palette);
+    let joined: readonly ExcalidrawElement[] = decided;
+    for (const { wireId, fromId, toId, talk } of rejoins) {
+      const after = talk ? withTalkWire(joined, fromId, toId, palette) : withWireBetween(joined, fromId, toId, palette);
       if (after.length === joined.length) continue;
       joined = after;
       console.warn(`wire ${wireId} re-joined: ${fromId} to ${toId}`);

@@ -22,6 +22,32 @@ export function allowRemoval(ids: Iterable<string>) {
   for (const id of ids) confirmed.add(id);
 }
 
+type Copies = ReadonlyMap<string, ExcalidrawElement>;
+
+/**
+ * The live elements as they stand now, copied: Excalidraw frees the arrows of what it deletes in place, in the very
+ * elements it handed out before, so that kept as they were given they would tell nothing of how it was. `last` itself
+ * when nothing changed since (a pan's frames), and its copies of all that did not.
+ */
+function copiesOf(elements: readonly ExcalidrawElement[], last: Copies): Copies {
+  const same = (e: ExcalidrawElement) => {
+    const copy = last.get(e.id);
+    return copy !== undefined && copy.version === e.version && copy.versionNonce === e.versionNonce ? copy : null;
+  };
+  let live = 0;
+  let changed = false;
+  for (const e of elements) {
+    if (e.isDeleted) continue;
+    live += 1;
+    if (!same(e)) {
+      changed = true;
+      break;
+    }
+  }
+  if (!changed && live === last.size) return last;
+  return new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, same(e) ?? { ...e }]));
+}
+
 const liveOf = (elements: readonly ExcalidrawElement[]) => new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
 
 /**
@@ -40,10 +66,10 @@ const liveOf = (elements: readonly ExcalidrawElement[]) => new Map(elements.filt
  * that does: gone at once, "Cancel" would not bring them back.
  */
 export function createRemovalGuard(isRunning: (nodeId: string) => boolean, initial: readonly ExcalidrawElement[], isAgent: (nodeId: string) => boolean = () => true) {
-  let previous = initial;
+  let previous = copiesOf(initial, new Map());
   return (elements: readonly ExcalidrawElement[], removed: readonly string[]): RemovalVerdict => {
-    const before = previous;
-    previous = elements;
+    const was = previous;
+    previous = copiesOf(elements, previous);
     const unasked = removed.filter((id) => !confirmed.has(id));
     removed.forEach((id) => confirmed.delete(id));
     const running = unasked.filter(isRunning);
@@ -51,7 +77,6 @@ export function createRemovalGuard(isRunning: (nodeId: string) => boolean, initi
     const caught = [...running, ...unasked.filter((id) => !running.includes(id))];
     if (running.length === 0) return { dispose: [...removed], restore: [], ask: null };
 
-    const was = liveOf(before);
     const now = liveOf(elements);
     const frames = new Set(caught.map((id) => was.get(id)?.frameId).filter((id): id is string => !!id && was.has(id)));
     const left = [...frames].filter((id) => !now.has(id));

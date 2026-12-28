@@ -5,7 +5,7 @@ import { setThemeChoice, themeStore, type ThemeChoice } from "@/app/theme";
 import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { scheduleWireUpkeep } from "./wireUpkeep";
-import { createWire, wireColor, withWire } from "./wires";
+import { createWire, wireColor, withTalkWire, withWire } from "./wires";
 import type { ExcalidrawElbowArrowElement } from "@excalidraw/excalidraw/element/types";
 
 vi.mock("@/ipc/db", () => ({ getSetting: vi.fn(), setSetting: vi.fn().mockResolvedValue(undefined) }));
@@ -237,6 +237,20 @@ it("joins a link again whose end lost its binding while the node there still lis
   expect(written.find((e) => e.id === fleet.id)!.boundElements).toEqual([{ id: fresh[0].id, type: "arrow" }]);
   expect(written.find((e) => e.id === board.id)!.boundElements).toEqual([{ id: fresh[0].id, type: "arrow" }]);
   expect(warn).toHaveBeenCalledWith(`wire ${wire.id} re-joined: ${fleet.id} to ${board.id}`);
+  warn.mockRestore();
+});
+
+it("joins a talk wire again, dashed as it was, when both its ends still stand", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const talking = withTalkWire([fleet, lone], lone.id, fleet.id);
+  const wire = talking[talking.length - 1];
+  const loose = talking.map((e) => (e.id === wire.id ? ({ ...e, startBinding: null } as ExcalidrawElement) : e));
+  scheduleWireUpkeep(api(loose), loose);
+  frames.shift()!(0);
+  const written: ExcalidrawElement[] = updateScene.mock.calls[0][0].elements;
+  const live = written.filter((e) => e.type === "arrow" && !e.isDeleted);
+  expect(live).toHaveLength(1);
+  expect(live[0]).toMatchObject({ strokeStyle: "dashed", startBinding: { elementId: lone.id }, endBinding: { elementId: fleet.id }, customData: { dummyplane: { talk: true } } });
   warn.mockRestore();
 });
 

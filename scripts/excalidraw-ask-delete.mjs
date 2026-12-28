@@ -8,7 +8,9 @@
 // Its bundle is rewritten as it is read, like the hit test's
 // (excalidraw-top-hit.mjs). Re-check the pattern when upgrading Excalidraw: a
 // bundle where it is not found exactly once fails the build instead of quietly
-// letting a delete through unasked.
+// letting a delete through unasked. A build whose own list of plugins lacks this
+// one gets no such failure: the module says it was rewritten (`dpAsksDelete`),
+// and the app logs it when it was not.
 
 /** Every module of Excalidraw's bundles, dev and prod. */
 const BUNDLE_FILE = /[\\/]@excalidraw[\\/]excalidraw[\\/]dist[\\/](dev|prod)[\\/][^\\/]+\.js$/;
@@ -27,7 +29,7 @@ export function askDelete(code) {
     found += 1;
     return `${head}if(globalThis.dpAskDelete&&globalThis.dpAskDelete(${elements},${appState}))return false;`;
   });
-  return { code: asked, found };
+  return { code: found > 0 ? `globalThis.dpAsksDelete=true;${asked}` : asked, found };
 }
 
 /**

@@ -10,8 +10,9 @@ const DEV = `({
     return "deleted";
   }
 })`;
+const MARK = "globalThis.dpAsksDelete=true;";
 const PROD = `({name:"deleteSelectedElements",trackEvent:{category:"element",action:"delete"},perform:(e,o,t,r)=>{return"deleted"}})`;
-const action = (code) => new Function(`return ${askDelete(code).code}`)();
+const action = (code) => new Function(`return ${askDelete(code).code.replace(MARK, "")}`)();
 
 afterEach(() => void delete globalThis.dpAskDelete);
 
@@ -25,6 +26,11 @@ describe("askDelete", () => {
       delete globalThis.dpAskDelete;
     }
   });
+});
+
+it("marks the module it rewrote, and no other", () => {
+  expect(askDelete(PROD).code.startsWith(MARK)).toBe(true);
+  expect(askDelete("var nothing = 1;").code).toBe("var nothing = 1;");
 });
 
 describe("excalidrawAskDelete", () => {

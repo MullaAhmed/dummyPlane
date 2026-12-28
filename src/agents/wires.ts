@@ -1406,36 +1406,48 @@ export function orphanWires(elements: readonly ExcalidrawElement[]): string[] {
     .map((arrow) => arrow.id);
 }
 
-/** An orphan wire `rejoinableWires` mends: the two ends it joined, start then end. */
+/** An orphan wire `rejoinableWires` mends: the two ends it joined, start then end; `talk` when it was a talk wire. */
 export interface Rejoin {
   wireId: string;
   fromId: string;
   toId: string;
+  talk?: true;
 }
 
 /**
- * Orphan wires (`orphanWires`) one end of which lost its binding while the node there still lists the wire: the
+ * Orphan wires (`orphanWires`) an end of which, or both, lost its binding while the node there still lists the wire: the
  * binding went, not the link, as a user who pulls a wire's end off a node takes it off that node's list too (17 Nov,
  * a Fleet's wires to its boards lost their start this way, and its board tools found no board). A link, or a
  * Fleet's wire, joins those two ends again: a fresh wire in its place. A spawn wire comes back from the fact its
- * nodes keep (`withSpawnWires`), a Decider's wire likewise (`withDeciderWires`); a talk wire was only a message's trace.
+ * nodes keep (`withSpawnWires`), a Decider's wire likewise (`withDeciderWires`). A talk wire keeps no such fact and is a
+ * link all the same (link_agent draws it dashed): it is joined again as one.
  */
 export function rejoinableWires(elements: readonly ExcalidrawElement[]): Rejoin[] {
   const byId = new Map(elements.map((e) => [e.id, e]));
   const rejoins: Rejoin[] = [];
   for (const wireId of orphanWires(elements)) {
     const wire = byId.get(wireId);
-    if (!wire || isSpawnWire(wire) || isTalkWire(wire) || isDeciderWire(wire)) continue;
+    if (!wire || isSpawnWire(wire) || isDeciderWire(wire)) continue;
+    const talk = isTalkWire(wire) ? { talk: true as const } : {};
     const { startBinding, endBinding } = wire as ExcalidrawArrowElement;
     const held = (binding: { elementId: string } | null) => (binding && isWireEnd(byId.get(binding.elementId)) ? binding.elementId : null);
     const start = held(startBinding);
     const end = held(endBinding);
     // Only an end with no binding at all: one bound to a node that is gone (closed, deleted) leaves for good.
+    if (!startBinding && !endBinding) {
+      // Both nodes left and came back. The nearer one to where the wire starts is its start.
+      const listing = elements.filter((e) => e.type !== "arrow" && isWireEnd(e) && e.boundElements?.some((b) => b.id === wireId));
+      if (listing.length !== 2) continue;
+      const away = (e: ExcalidrawElement) => Math.hypot(Math.max(e.x - wire.x, 0, wire.x - e.x - e.width), Math.max(e.y - wire.y, 0, wire.y - e.y - e.height));
+      const [from, to] = away(listing[0]) <= away(listing[1]) ? listing : [listing[1], listing[0]];
+      rejoins.push({ wireId, fromId: from.id, toId: to.id, ...talk });
+      continue;
+    }
     const loose = start === null && !startBinding && end !== null ? "start" : end === null && !endBinding && start !== null ? "end" : null;
     if (!loose) continue;
     const listing = elements.filter((e) => e.type !== "arrow" && e.id !== (start ?? end) && isWireEnd(e) && e.boundElements?.some((b) => b.id === wireId)).map((e) => e.id);
     if (listing.length !== 1) continue;
-    rejoins.push(loose === "start" ? { wireId, fromId: listing[0], toId: end! } : { wireId, fromId: start!, toId: listing[0] });
+    rejoins.push(loose === "start" ? { wireId, fromId: listing[0], toId: end!, ...talk } : { wireId, fromId: start!, toId: listing[0], ...talk });
   }
   return rejoins;
 }

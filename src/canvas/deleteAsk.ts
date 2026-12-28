@@ -72,7 +72,9 @@ function askDelete(elements: readonly ExcalidrawElement[], appState: AppState): 
 
 /** For the canvas's life. Returns what stops it. */
 export function installDeleteAsk(): () => void {
-  const hook = globalThis as { dpAskDelete?: typeof askDelete };
+  const hook = globalThis as { dpAskDelete?: typeof askDelete; dpAsksDelete?: boolean };
+  // A build made without the rewrite: only the removal guard is left, which asks once the selection is gone.
+  if (!hook.dpAsksDelete) console.warn("Excalidraw was built without excalidraw-ask-delete.mjs: a delete is asked about only once it is done");
   hook.dpAskDelete = askDelete;
   return () => {
     if (hook.dpAskDelete === askDelete) delete hook.dpAskDelete;
