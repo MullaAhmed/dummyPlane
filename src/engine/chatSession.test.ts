@@ -576,7 +576,7 @@ describe("sendChat", () => {
       projectId: "p1",
       title: "Hello",
       // A chat with no level of its own is told one: the engine would pick another by itself.
-      modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-5-6", effort: "high" },
+      modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-5-6", effort: "medium" },
       runtimeMode: "approval-required",
       interactionMode: "default",
       workspaceStrategy: { type: "root" },

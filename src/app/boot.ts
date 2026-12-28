@@ -51,6 +51,7 @@ import { installModeWatcher } from "@/engine/chatModePicker";
 import { installChatGroups } from "@/chat/chatGroups";
 import { installChatNames } from "@/chat/chatNames";
 import { installRoster } from "@/engine/roster";
+import { followThreadSelections } from "@/engine/threadSelection";
 import { followBrowserSwitch } from "@/engine/browser/access";
 import { engineLink } from "@/engine/link";
 import { installEnginePrefetch } from "@/engine/prefetch";
@@ -215,6 +216,8 @@ export function boot(): Promise<void> {
     installHooksNotice();
     // The chats of the canvas say where they stand from the start, whether their node was shown or not.
     installRoster();
+    // A model or a level picked in the Chat view's page comes back to the card.
+    followThreadSelections();
     // A chat has one name, its card's: a card renamed renames its thread in the engine.
     installChatNames();
     // And its group, its card's: the canvas's groups show in the engine's list and the Chat view's sidebar.

@@ -112,12 +112,6 @@ export function effortTaken(payload: TerminalPayload): EffortLevel | undefined {
   return read === undefined || effortLevelsShown(read, payload.model, !ownAgentsOff(payload)).includes(effort) ? effort : undefined;
 }
 
-/**
- * The level a chat runs at when neither it nor the person's settings name one. dummyPlane's own, and it is said to the
- * engine: what the engine would pick by itself differs by model (Medium for most of the newest, t3's model manifest).
- */
-export const DEFAULT_EFFORT: EffortLevel = "high";
-
 /** Whether a Claude model takes an effort: of those the engine knows, only Haiku 4.5 takes none, and drops what it is sent. */
 export const takesEffort = (model: string): boolean => !/haiku-4/.test(model);
 
@@ -139,6 +133,24 @@ function settingsModelId(name: string): string {
   }, undefined);
   return newest ?? bare;
 }
+
+/** The models whose own default in the engine is not medium (t3's model manifest): every other one's is. */
+const DEFAULTS_ABOVE_MEDIUM: Readonly<Record<string, EffortLevel>> = {
+  "claude-sonnet-5-5": "high",
+  "claude-opus-5": "high",
+  "claude-opus-4-8": "high",
+  "claude-opus-4-7": "xhigh",
+  "claude-opus-4-6": "high",
+  "claude-opus-4-5": "high",
+  "claude-sonnet-5": "high",
+  "claude-sonnet-4-6": "high",
+};
+
+/**
+ * The level the engine itself runs `model` at when told none: what a chat gets when the person's settings name none, so
+ * that saying it changes nobody's cost.
+ */
+export const engineEffort = (model: string): EffortLevel => DEFAULTS_ABOVE_MEDIUM[settingsModelId(model)] ?? "medium";
 
 /** The level Claude's settings give a session on `model` (none named: the model they give): that model's own, else the one for every model. */
 export function settingsEffort(defaults: ClaudeLaunchDefaults | undefined, model: string | undefined): EffortLevel | undefined {

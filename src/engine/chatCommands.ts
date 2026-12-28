@@ -7,6 +7,7 @@ import { modelSelection } from "./engine";
 import { launchEffort } from "./launchChat";
 import { activeRun } from "./reducer";
 import type { SentFile } from "./sentMessages";
+import { selectionOfThread } from "./threadSelection";
 import type { StepDetail } from "./toolResult";
 
 /**
@@ -67,7 +68,10 @@ export async function settleEffort(nodeId: string): Promise<void> {
   const session = sessionOf(nodesStore.getState().nodes[nodeId]);
   if (!session?.engine || session.engine.effort || settling.has(nodeId)) return;
   // Launched and not talking: nothing would reach it. Asked again once it talks (`useChatShown`).
-  if (chatOf(nodeId).launched && !ready(nodeId)) return;
+  if ((chatOf(nodeId).launched || session.engine.launched) && !ready(nodeId)) return;
+  // A level the thread has already, picked in the Chat view's page say, is the chat's: it is only written on the node.
+  const held = selectionOfThread(chatOf(nodeId).records.thread).effort;
+  if (held) return updateSession(nodeId, { engine: { ...session.engine, effort: held } });
   settling.add(nodeId);
   const effort = await launchEffort(session.cwd, session.engine.model, session.accountId);
   // Picked meanwhile: the person's stands.

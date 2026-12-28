@@ -7,7 +7,7 @@
 import { accountsStore, loadAccounts } from "@/accounts/store";
 import type { AgentPreset } from "@/agentPresets/types";
 import { findLoadedPreset } from "@/agentPresets/store";
-import { DEFAULT_EFFORT, settingsEffort } from "@/agents/modelEfforts";
+import { engineEffort, settingsEffort } from "@/agents/modelEfforts";
 import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { LEVELS, type EffortLevel } from "@/mission/router";
@@ -64,16 +64,16 @@ export async function launchModel(cwd: string): Promise<string> {
 
 /**
  * The effort a chat on `model` runs at when nothing names one: the level the person's Claude settings give that model, in
- * its account's folder, else DEFAULT_EFFORT. Always said to the engine: told none, it takes its own default and never
- * reads those settings (t3 0.1.16, `claudeModelOptions.ts`).
+ * its account's folder, else the engine's own for it. Always said to the engine: told none, it takes its own default
+ * and never reads those settings (t3 0.1.16, `claudeModelOptions.ts`).
  */
 export async function launchEffort(cwd: string, model: string, accountId?: string): Promise<EffortLevel> {
   try {
     const configDir = accountId ? accountsStore.getState().profiles.find((profile) => profile.id === accountId)?.configDir : undefined;
     const level = settingsEffort(await claudeLaunchDefaults(cwd, configDir), model);
-    return level && level !== "ultra" ? level : DEFAULT_EFFORT;
+    return level && level !== "ultra" ? level : engineEffort(model);
   } catch {
-    return DEFAULT_EFFORT;
+    return engineEffort(model);
   }
 }
 

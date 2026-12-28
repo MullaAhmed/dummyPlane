@@ -35,7 +35,9 @@ it("stands beside the model and names the level chosen", async () => {
 });
 
 it("says a level with none chosen yet, the engine's own, never the bare word", async () => {
-  await draw();
+  await draw({ model: "claude-opus-5-6" });
+  expect(trigger().textContent).toBe("Medium");
+  await draw({ model: "claude-sonnet-5-5" });
   expect(trigger().textContent).toBe("High");
 });
 

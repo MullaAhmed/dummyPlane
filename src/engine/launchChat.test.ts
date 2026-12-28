@@ -91,14 +91,16 @@ describe("launchModel", () => {
 });
 
 describe("launchEffort", () => {
-  it("takes the level the settings give the model, then the one for every model, then the engine's own", async () => {
+  it("takes the level the settings give the model, then the one for every model, then the engine's own for that model", async () => {
     vi.mocked(claudeLaunchDefaults).mockResolvedValue({ effort: "low", modelEfforts: { "claude-opus-5-6": "xhigh" } });
     expect(await launchEffort("C:/a", "claude-opus-5-6")).toBe("xhigh");
     expect(await launchEffort("C:/a", "claude-sonnet-5-6")).toBe("low");
     vi.mocked(claudeLaunchDefaults).mockResolvedValue({});
-    expect(await launchEffort("C:/a", "claude-opus-5-6")).toBe("high");
+    expect(await launchEffort("C:/a", "claude-opus-5-6")).toBe("medium");
+    expect(await launchEffort("C:/a", "claude-sonnet-5-5")).toBe("high");
+    expect(await launchEffort("C:/a", "claude-opus-4-7")).toBe("xhigh");
     vi.mocked(claudeLaunchDefaults).mockRejectedValue(new Error("no folder"));
-    expect(await launchEffort("C:/a", "claude-opus-5-6")).toBe("high");
+    expect(await launchEffort("C:/a", "claude-opus-5-6")).toBe("medium");
   });
 
   it("is written on every chat the person starts, a preset's or a copy's own first", async () => {

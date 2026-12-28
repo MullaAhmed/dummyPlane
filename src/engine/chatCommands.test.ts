@@ -158,7 +158,7 @@ describe("the model of a chat", () => {
     expect(call.mock.calls).toHaveLength(before);
     expect(model()).toBe("claude-haiku-4-5");
     await sendChat("n1", "Hello");
-    expect(call).toHaveBeenLastCalledWith("orchestration.launchThread", expect.objectContaining({ modelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5", effort: "high" } }));
+    expect(call).toHaveBeenLastCalledWith("orchestration.launchThread", expect.objectContaining({ modelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5", effort: "medium" } }));
   });
 
   it("goes back on the node when the engine refused it", async () => {
@@ -191,6 +191,14 @@ describe("a chat with no effort of its own", () => {
     nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload: PAYLOAD } } });
     await settleEffort("n1");
     expect(picks()).toHaveLength(2);
+  });
+
+  it("takes the level its thread has already over the settings', and tells the engine nothing", async () => {
+    await open(run(1, "completed"));
+    connection.streams[0].give({ kind: "event", sequence: 2, event: { type: "thread.updated", payload: { id: "t1", projectId: "p", modelSelection: { options: [{ id: "effort", value: "max" }] } } } });
+    await settleEffort("n1");
+    expect(effort()).toBe("max");
+    expect(picks()).toHaveLength(0);
   });
 
   it("keeps the level the person picked while the settings were read", async () => {

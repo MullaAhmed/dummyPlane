@@ -1,6 +1,6 @@
 import { memo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { DEFAULT_EFFORT, effortLevelsShown } from "@/agents/modelEfforts";
+import { effortLevelsShown, engineEffort } from "@/agents/modelEfforts";
 import { EffortSlider } from "@/canvas/EffortSlider";
 import { canvasMessages } from "@/canvas/messages";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,8 @@ import { chatMessages } from "./messages";
  * panel's slider, which sets the same thing. A chat with none yet is given one as it is shown (`settleEffort`); until
  * then the engine's default stands here.
  */
-export const EffortChoice = memo(function EffortChoice({ model, effort = DEFAULT_EFFORT, setEffort }: { model: string; effort?: EffortLevel; setEffort: (effort: EffortLevel) => void }) {
+export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, setEffort }: { model: string; effort?: EffortLevel; setEffort: (effort: EffortLevel) => void }) {
+  const effort = chosen ?? engineEffort(model);
   const t = useMessages(chatMessages).field;
   const names = useMessages(canvasMessages).selection.efforts;
   const [open, setOpen] = useState(false);
