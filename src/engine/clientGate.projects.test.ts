@@ -128,6 +128,14 @@ describe("a chat of another project, asked about from a page", () => {
     expect(await ask("model", "t-bea", { modelSelection: { model: "claude-x", instanceId: "claudeAgent" } })).toMatchObject({ kind: "payload", payload: { modelSelection: { instanceId: "kit-of-bea" } } });
   });
 
+  it("is not taken out of Plan only by a message's own settings", async () => {
+    const card = terminalOf(nodesStore.getState().nodes.bea) ?? (await ask("mode", "t-bea", { runtimeMode: "auto" }), terminalOf(nodesStore.getState().nodes.bea))!;
+    nodesStore.getState().update("bea", { engine: { ...card.engine!, next: "plan" } });
+    const set = (interactionMode: string) => judge({ id: 1, tag: "orchestration.dispatchCommand", command: "thread.interaction-mode.set", threadId: "t-bea", about: "aside", payload: { interactionMode } });
+    expect((await set("default")).kind).toBe("refuse");
+    expect((await set("plan")).kind).toBe("pass");
+  });
+
   it("is sent to on its own card, which reads that canvas alone, and is held by what holds its own kit", async () => {
     expect((await ask("send", "t-bea")).kind).toBe("pass");
     expect(terminalOf(nodesStore.getState().nodes.bea)?.name).toBe("t-bea");

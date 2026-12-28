@@ -249,6 +249,8 @@ export const chatMessages = defineMessages({
       plan: ["Reads and writes a plan, changes nothing"],
     },
     failed: "Could not change its permissions",
+    /** In a paired browser, for a mode looser than the chat's. */
+    onPc: "Let it do more without asking from dummyPlane on your PC",
   },
   files: {
     label: "Attached files",

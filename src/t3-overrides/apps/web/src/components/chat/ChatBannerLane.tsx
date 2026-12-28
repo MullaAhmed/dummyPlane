@@ -9,7 +9,7 @@
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import { MessageCircleQuestionIcon, MoonIcon } from "lucide-react";
+import { type LucideIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, NotebookPenIcon, PenLineIcon, ShieldCheckIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, PreviewSessionSnapshot, ScopedThreadRef } from "@t3tools/contracts";
 import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
@@ -19,6 +19,7 @@ import { ChatBannerLane as Upstream } from "t3-upstream:apps/web/src/components/
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ComposerBanner } from "~/components/chat/ComposerBanner";
 import { Button } from "~/components/ui/button";
+import { toastManager } from "~/components/ui/toast";
 import { closePreviewSession } from "~/components/preview/closePreviewSession";
 import { useClosedViewStore } from "~/closedViewStore";
 import { readThreadPreviewState } from "~/previewStateStore";
@@ -39,7 +40,11 @@ type Asked = {
   failed: { why: string } | null;
 };
 type Standing = { threadId: string; run: string | null; approval: boolean; question: string | null };
+type Mode = "plan" | "asks" | "edits" | "auto";
+type ModeShown = { value: Mode; now: Mode; options: { mode: Mode; label: string; description: string; disabledReason?: string }[] };
 type Bridge = {
+  modeOf?: (threadId: string) => ModeShown | null;
+  pickMode?: (threadId: string, mode: string) => Promise<string | null>;
   mountOutput?: (place: string, title: string, at: HTMLElement) => () => void;
   asked?: (threadId: string, version: number) => Asked | null;
   answerAsked?: (threadId: string, key: string, answer: "yes" | "no" | "aside") => void;
@@ -55,6 +60,33 @@ type Bridge = {
 const bridge = (): Bridge | undefined => (window as unknown as { __dpBridge?: Bridge }).__dpBridge;
 const none = () => () => undefined;
 const zero = () => 0;
+
+/** The page's own icons of its modes, and one for Plan only, which it has none for. */
+const MODE_ICONS: Record<Mode, LucideIcon> = { plan: NotebookPenIcon, asks: LockIcon, edits: PenLineIcon, auto: ShieldCheckIcon };
+const modesDrawn = new WeakMap<ModeShown, { mode: Mode; options: object[] }>();
+
+/**
+ * What the composer's permissions show for a chat with a card (the ChatComposer.tsx patch): the app's modes, in the card's
+ * words, in place of the page's own. `nowIcon`: the button's icon is of the mode in force, whatever comes after it.
+ */
+export function useDpMode(threadId: string) {
+  const b = bridge();
+  const shown = useSyncExternalStore(b?.subscribe ?? none, () => b?.modeOf?.(threadId) ?? null);
+  if (!shown) return null;
+  let drawn = modesDrawn.get(shown);
+  if (!drawn) {
+    drawn = { mode: shown.value, options: shown.options.map((one) => ({ ...one, icon: MODE_ICONS[one.mode], nowIcon: MODE_ICONS[one.mode === shown.value ? shown.now : one.mode] })) };
+    modesDrawn.set(shown, drawn);
+  }
+  return drawn;
+}
+
+/** A mode picked for a thread the engine has (the useComposerSelection.ts patch): the app sets it, as its card would. */
+export function dpPickMode(threadId: string, mode: string) {
+  void bridge()
+    ?.pickMode?.(threadId, mode)
+    .then((why) => why && toastManager.add({ type: "error", title: why }));
+}
 
 /**
  * An agent's output where it was shown (the TimelineAssistantRows.tsx patch): an empty element the bridge puts it in

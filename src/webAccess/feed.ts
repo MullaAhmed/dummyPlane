@@ -7,6 +7,7 @@ import { canvasAgentsStore } from "@/agents/canvasAgents";
 import { fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { themeStore } from "@/app/theme";
 import { answerAsk, onAsks } from "@/chat/client/asks";
+import { onModes, pickMode } from "@/chat/client/modes";
 import { agentsMessage, bringBack, goBack, handedMessage, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
 import { keepOpenProject } from "@/engine/openProject";
 import { webAccessSay } from "@/ipc/webAccess";
@@ -40,9 +41,10 @@ let unkeep: (() => void) | undefined;
 export function answerPage(page: number, message: unknown): void {
   if (!message || typeof message !== "object") return;
   unkeep ??= keepOpenProject();
-  const asked = message as { route?: unknown; who?: unknown; back?: unknown; asked?: unknown };
+  const asked = message as { route?: unknown; who?: unknown; back?: unknown; asked?: unknown; mode?: unknown };
   if (asked.who !== undefined) webAccessSay(handedMessage(asked.who), page).catch(failed);
   if (typeof asked.back === "string") void goBack(asked.back);
+  if (asked.mode !== undefined) void pickMode(asked.mode, true).then((answer) => answer && webAccessSay(answer, page).catch(failed));
   if (asked.asked !== undefined) void answerAsk(asked.asked, nodeOfThread).then((not) => not && webAccessSay(not, page).catch(failed));
   if (typeof asked.route === "string") {
     const threadId = threadOf(asked.route);
@@ -74,6 +76,7 @@ export function feedPages(): () => void {
     agentActivityStore.subscribe(queue),
     fullAutoLinesStore.subscribe(queue),
     onAsks(queue),
+    onModes(queue),
     themeStore.subscribe(() => requestAnimationFrame(() => void webAccessSay(themeMessage()).catch(failed))),
   ];
   return () => {

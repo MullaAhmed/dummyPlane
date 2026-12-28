@@ -120,7 +120,14 @@ export async function setChatMode(nodeId: string, mode: ChatMode): Promise<boole
   refused.delete(nodeId);
   updateSession(nodeId, { engine: { ...engine, mode: launched ? engine.mode : mode, next } });
   if (!launched && !next && !engine.next) return true;
-  await hold(nodeId);
+  try {
+    await hold(nodeId);
+  } catch (error) {
+    // Not held: the card says again what is, unless the choice was sent or another made meanwhile.
+    const now = engineOf(nodeId);
+    if (now && now.next === next) updateSession(nodeId, { engine: { ...now, next: engine.next } });
+    throw error;
+  }
   await send(nodeId);
   return true;
 }

@@ -23,6 +23,8 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock("@/ipc/webAccess", () => ipc);
 vi.mock("@/ipc/db", async (original) => ({ ...(await original<object>()), ...db }));
 vi.mock("@/chat/client/bridge", () => bridge);
+const modes = vi.hoisted(() => ({ onModes: vi.fn(() => () => {}), pickMode: vi.fn(() => Promise.resolve({ dp: "modeAnswer", ask: 3, why: null })) }));
+vi.mock("@/chat/client/modes", () => modes);
 const readEveryProject = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("@/engine/cardsAnywhere", () => ({ readEveryProject }));
 vi.mock("@/engine/clientGate", () => ({ answerClientGate: vi.fn(() => Promise.resolve()) }));
@@ -64,6 +66,13 @@ it("turned on, it tells the pages what stands and is kept; off, it is forgotten"
   await setWebAccess(false);
   expect(webAccessStore.getState().access).toEqual(off);
   expect(db.setSetting).toHaveBeenLastCalledWith("webAccess.on", false);
+});
+
+it("takes a page's mode as a paired browser's, and answers that page alone", async () => {
+  const said = { threadId: "open", mode: "asks", ask: 3 };
+  answerPage(5, { mode: said });
+  expect(modes.pickMode).toHaveBeenCalledWith(said, true);
+  await vi.waitFor(() => expect(ipc.webAccessSay).toHaveBeenCalledWith({ dp: "modeAnswer", ask: 3, why: null }, 5));
 });
 
 it("reaches other devices by a press alone, and turned off and on is on this PC only", async () => {

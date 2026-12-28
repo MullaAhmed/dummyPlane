@@ -135,6 +135,12 @@ function mode(ask: GateAsk): GateAnswer {
   return { kind: "payload", payload: capped(ask.payload, ceilingOf(nodeId)) };
 }
 
+/** A chat that only plans is not taken out of it by a message's own settings: its mode is picked (`@/chat/client/modes`). */
+function plan(ask: GateAsk): GateAnswer {
+  const nodeId = chatOfThread(ask.threadId ?? "");
+  return nodeId && ask.payload.interactionMode !== "plan" && ceilingOf(nodeId) === "plan" ? refuse(words().planOnly) : pass;
+}
+
 /** A model picked in the client: the same model, on the chat's own kit. */
 function model(ask: GateAsk): GateAnswer {
   if (terminalOfImport(ask.threadId ?? "")) return refuse(words().inTerminal);
@@ -251,7 +257,8 @@ export async function judge(ask: GateAsk): Promise<GateAnswer> {
       return pass;
     // The guard's question is answered in dummyPlane's own window alone (N6).
     case "aside":
-      return ask.command === "runtime-request.respond" ? respond(ask) : pass;
+      if (ask.command === "runtime-request.respond") return respond(ask);
+      return "interactionMode" in ask.payload ? plan(ask) : pass;
     // A held import is read only once it has a card.
     case "imported":
       return chatOfThread(ask.threadId ?? "") || asideNodeOf(ask.threadId ?? "") ? pass : refuse(words().importFirst);

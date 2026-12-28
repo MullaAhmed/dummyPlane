@@ -20,7 +20,7 @@ export function modeSettings(mode: ChatMode = "asks") {
 }
 
 /** A thread's mode, as the engine says it; undefined for one that says none. Full access, never given here, reads as auto. */
-function modeOfThread(thread: Raw | null | undefined): ChatMode | undefined {
+export function modeOfThread(thread: Raw | null | undefined): ChatMode | undefined {
   if (!thread) return undefined;
   if (thread.interactionMode === "plan") return "plan";
   switch (thread.runtimeMode) {
