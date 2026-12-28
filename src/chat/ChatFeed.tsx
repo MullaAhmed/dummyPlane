@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, memo, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { Check, ChevronRight, Info, ShieldQuestion, SquareTerminal, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
@@ -22,6 +22,7 @@ import type { ChatActions, ChatShown, LiveWords } from "./shown";
 import { underTurns } from "./TurnRow";
 import { CARD_TIME, ChatMarks, NoticeRow, SenderRow, timeOf } from "./SenderRow";
 import { RefText } from "./RefText";
+import { useSought } from "./find/sought";
 import { WorkRow } from "./WorkRow";
 
 type Of<K extends FeedRow["kind"]> = Extract<FeedRow, { kind: K }>;
@@ -119,22 +120,26 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
   if (row.kind === "message") return row.entry.role === "assistant" ? <ReplyRow entry={row.entry} /> : <MessageRow row={row} goBack={goBack} />;
   if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
   if (row.kind === "plan") return <PlanRow row={row} />;
-  if (row.kind === "proposal") return <ProposalRow markdown={row.markdown} />;
-  if (row.entry.type === VISIT_NOTICE) return <VisitRow text={row.entry.text} />;
+  if (row.kind === "proposal") return <ProposalRow id={row.id} markdown={row.markdown} />;
+  if (row.entry.type === VISIT_NOTICE) return <VisitRow id={row.id} text={row.entry.text} />;
   // dummyPlane's own line about a step (Full auto let it through): its quiet line, never the agent's words.
-  if (row.entry.type === "full-auto") return <NoticeRow text={row.entry.text} />;
-  if (row.entry.type === "error") return <RunFailure error={row.entry.text} />;
+  if (row.entry.type === "full-auto") return <NoticeRow id={row.id} text={row.entry.text} />;
+  if (row.entry.type === "error") return (
+    <div data-find={row.id} className="min-w-0">
+      <RunFailure error={row.entry.text} />
+    </div>
+  );
   // A line the engine wrote itself: marked and small, so it is not read as the agent's words.
   return (
     <p className="flex items-start gap-1.5 text-xs leading-4 text-dp-text-3">
       <Info aria-hidden className="mt-0.5 size-3 shrink-0" />
-      <span className="min-w-0 break-words">{row.entry.text}</span>
+      <span data-find={row.id} className="min-w-0 break-words">{row.entry.text}</span>
     </p>
   );
 });
 
 /** A stay in its terminal view (`@/engine/visits`): one marked line, what was said there folded under it. */
-function VisitRow({ text }: { text: string }) {
+function VisitRow({ id, text }: { id: string; text: string }) {
   const { marker, said } = visitParts(text);
   const line = (
     <span className="flex min-w-0 items-start gap-1.5">
@@ -142,9 +147,9 @@ function VisitRow({ text }: { text: string }) {
       <span className="min-w-0 break-words">{marker}</span>
     </span>
   );
-  if (!said) return <p className="text-xs leading-4 text-dp-text-3">{line}</p>;
+  if (!said) return <p data-find={id} className="text-xs leading-4 text-dp-text-3">{line}</p>;
   return (
-    <details className="group text-xs leading-4 text-dp-text-3">
+    <details data-find={id} className="group text-xs leading-4 text-dp-text-3">
       {/* A chevron says it opens: the transcript of the visit is folded under its line. */}
       <summary className="flex cursor-pointer list-none items-start gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-dp-accent">
         {line}
@@ -177,7 +182,7 @@ function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
   const text = useSyncExternalStore(live.subscribe, live.text);
   const t = useMessages(chatMessages).copy;
   return (
-    <div className="group/reply relative min-w-0">
+    <div data-find={entry.id} className="group/reply relative min-w-0">
       <Markdown text={text} reading className={cn("leading-5 text-dp-text select-text", REPLY)} />
       {/* Laid at the end of its last line, half in the gap under it: no reply is taller for it. */}
       {!entry.streaming && <CopyButton text={text} label={t.reply} className="absolute right-0 -bottom-1.5 opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100" />}
@@ -193,7 +198,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   const time = timeOf(row.entry.createdAt);
   const { sender, note, text } = useMemo(() => whoSent(row.entry), [row.entry]);
   const said = sender ? (
-    <SenderRow sender={sender} at={row.entry.createdAt} />
+    <SenderRow id={row.id} sender={sender} at={row.entry.createdAt} />
   ) : (
     // On the card its time is laid under the bubble, in the gap before what follows: that room is there, shown or not.
     <div data-chat-user="" className={cn("flex min-w-0 flex-1 flex-col items-end gap-1", time && "relative in-data-[chat]:mb-1.5")}>
@@ -201,7 +206,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
       <SentFiles files={files} />
       <NamedFiles files={named} />
       {text && (
-        <div className={cn(MINE, files && "rounded-tr-md", pending ? "text-dp-text-2" : "text-dp-text")}>
+        <div data-find={row.id} className={cn(MINE, files && "rounded-tr-md", pending ? "text-dp-text-2" : "text-dp-text")}>
           <RefText text={text} pictures={picturesOf(files)} />
         </div>
       )}
@@ -215,7 +220,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   // dummyPlane's note goes before the message as its own line, written for the person, never inside the sender's words.
   const mine = note ? (
     <div className="flex min-w-0 flex-1 flex-col gap-3">
-      <NoticeRow text={note} short={stopped} />
+      <NoticeRow id={`${row.id}:note`} text={note} short={stopped} />
       {said}
     </div>
   ) : (
@@ -288,7 +293,7 @@ function UnsentRow({ row, sendAgain, discard }: { row: Of<"message"> } & Pick<Ch
       <div data-chat-user="" className="flex min-w-0 flex-col items-end gap-1">
         <SentFiles files={row.entry.files} />
         {row.entry.text && (
-          <div className={cn(MINE, waits ? "text-dp-text-2" : "border border-dp-danger text-dp-text")}>
+          <div data-find={row.id} className={cn(MINE, waits ? "text-dp-text-2" : "border border-dp-danger text-dp-text")}>
             <RefText text={row.entry.text} pictures={picturesOf(row.entry.files)} />
           </div>
         )}
@@ -326,11 +331,15 @@ function AgentRow({ agent }: { agent: FeedAgent }) {
   const t = useMessages(chatMessages).agents;
   const [open, setOpen] = useState(false);
   const id = useId();
+  const sought = useSought([`${agent.id}:task`, `${agent.id}:result`]);
+  useEffect(() => {
+    if (sought) setOpen(true);
+  }, [sought]);
   const has = agent.prompt !== "" || agent.result !== "";
   const line = (
     <>
       <StatusDot state={AGENT_DOT[agent.status]} />
-      <span title={agent.title} className="min-w-0 truncate text-dp-text">
+      <span data-find={`${agent.id}:title`} title={agent.title} className="min-w-0 truncate text-dp-text">
         {agent.title || t.untitled}
       </span>
       <span className={cn("ml-auto shrink-0 text-xs", agent.status === "failed" ? "text-dp-danger" : "text-dp-text-2")}>{t[agent.status]}</span>
@@ -356,7 +365,7 @@ function AgentRow({ agent }: { agent: FeedAgent }) {
               words && (
                 <div key={part} className="mt-1.5 min-w-0">
                   <dt className="text-xs text-dp-text-2">{t[part]}</dt>
-                  <dd className="mt-0.5">
+                  <dd data-find={`${agent.id}:${part}`} className="mt-0.5">
                     <Markdown text={words} reading className="leading-5 text-dp-text select-text" />
                   </dd>
                 </div>
@@ -386,7 +395,7 @@ function PlanRow({ row }: { row: Of<"plan"> }) {
         {row.steps.map((step, i) => (
           <li key={i} className={cn("flex min-h-6 min-w-0 items-center gap-2 text-(length:--text-ui)", step.state === "doing" ? "text-dp-text" : "text-dp-text-2")}>
             <StepMark state={PLAN_STATE[step.state]} />
-            <span className="min-w-0 break-words">{step.title}</span>
+            <span data-find={`${row.id}:${i}`} className="min-w-0 break-words">{step.title}</span>
             <span className="sr-only">{t[step.state]}</span>
           </li>
         ))}
@@ -396,7 +405,7 @@ function PlanRow({ row }: { row: Of<"plan"> }) {
 }
 
 /** The plan the agent proposes, whole, set apart from its words: what the person says yes to must be there to read. */
-function ProposalRow({ markdown }: { markdown: string }) {
+function ProposalRow({ id, markdown }: { id: string; markdown: string }) {
   const { proposal: t, copy } = useMessages(chatMessages);
   return (
     <section aria-label={t.label} data-chat-proposal="" className="min-w-0 rounded-lg border border-dp-line px-3 py-2">
@@ -404,7 +413,9 @@ function ProposalRow({ markdown }: { markdown: string }) {
         {t.label}
         <CopyButton text={markdown} label={copy.plan} className="-my-1 -mr-1 bg-transparent" />
       </p>
-      <Markdown text={markdown} reading className={cn("mt-1.5 leading-5 text-dp-text select-text", REPLY)} />
+      <div data-find={id}>
+        <Markdown text={markdown} reading className={cn("mt-1.5 leading-5 text-dp-text select-text", REPLY)} />
+      </div>
     </section>
   );
 }
@@ -428,7 +439,7 @@ const RequestRow = memo(function RequestRow({ row, outcome, pinned }: { row: Of<
     <div data-chat-request={outcome} title={prompt} className={pinned ? "sr-only" : "flex min-h-7 min-w-0 items-center gap-2 text-xs text-dp-text-2"}>
       <ShieldQuestion aria-hidden className="size-3.5 shrink-0 text-dp-text-3" />
       <span className="shrink-0">{what}</span>
-      {prompt && <code className="min-w-0 truncate font-mono text-dp-text">{prompt.split(/\r?\n/, 1)[0]}</code>}
+      {prompt && <code data-find={row.id} className="min-w-0 truncate font-mono text-dp-text">{prompt.split(/\r?\n/, 1)[0]}</code>}
       <span className={cn("ml-auto shrink-0", outcome === "waiting" ? "text-dp-wait" : "text-dp-text-3")}>{t[outcome]}</span>
     </div>
   );

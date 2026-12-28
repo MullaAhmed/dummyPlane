@@ -25,6 +25,7 @@ import { restartByHand } from "@/nodes/terminal/restartByHand";
 import { restartable, restartChat, sendChat, stopChat } from "@/engine/chatSession";
 import { chatOf } from "@/engine/chatStore";
 import { activeRun } from "@/engine/reducer";
+import { askFind } from "@/chat/find/request";
 import { redrawByHand } from "@/chat/nearCheck";
 import { clipboardTextOf, readClipboard } from "@/radial/bridges";
 import { quickNote } from "@/nodes/note/quickNote";
@@ -299,6 +300,14 @@ export const CURRENT: readonly Command[] = [
     run: async (ctx) => {
       await sendChat(terminalId(ctx), "/compact");
     },
+  }),
+  // Words looked for in its conversation, in a strip on its card (`@/chat/find`); Ctrl+F there, while the card has the keyboard.
+  command("chat.find", {
+    section: terminalSection,
+    icon: "find",
+    keys: "Ctrl+F",
+    available: (ctx) => payloadOf(ctx)?.engine !== undefined && payloadOf(ctx)?.minimized !== true,
+    run: (ctx) => askFind(terminalId(ctx)),
   }),
   // Its conversation drawn anew, for a card that shows none though its chat holds some (`@/chat/nearCheck`): what the page
   // said of it goes to the app's log.

@@ -21,6 +21,21 @@ export const chatMessages = defineMessages({
     plan: "It reads this folder and writes a plan: it changes nothing",
   },
   latest: "Latest",
+  /** Find in a chat, on its card (`./find`). */
+  find: {
+    label: "Find in this chat",
+    previous: "Previous match",
+    previousHint: "Previous match · Shift+Enter",
+    next: "Next match",
+    nextHint: "Next match · Enter",
+    close: "Close find",
+    closeHint: "Close · Esc",
+    none: "No matches",
+    place: (at: number, all: number) => `${at} of ${all}`,
+    /** The start of a long chat is with the engine: it is being read, or the engine cannot be reached. */
+    reading: "Reading older messages…",
+    notRead: "Older messages are not searched",
+  },
   /** A long chat opens on its recent turns: the ones before them. */
   earlier: "Show earlier messages",
   closeError: "Close this message",

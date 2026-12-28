@@ -110,7 +110,8 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
             <div data-node-chrome="" className="flex min-h-0 flex-1 flex-col">{pane}</div>
           )}
           {/* Never taller than the card: the conversation gives way first, then what asks and waits scrolls, then a long
-              draft and its files do (`ChatComposer`). With no room for one line of it, the field goes. */}
+              draft and its files do (`ChatComposer`). With no room for one line of it, the field goes; in a low card it goes while
+              find is open too (`./find`), which takes the keyboard and the room: what asks keeps its buttons in sight. */}
           <div className={cn("flex max-h-full min-h-0 shrink-0 flex-col", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
             <div data-node-chrome="" data-chat-asks="" className={cn(COLUMN, "flex min-h-0 flex-col gap-2 overflow-y-auto not-empty:pb-2")}>
               {/* What cannot reach the engine gives way too, and scrolls: it never lies over what asks. */}
@@ -121,7 +122,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
               {!archived && <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />}
             </div>
             {!archived && (
-              <div data-node-chrome="" className={cn(COLUMN, "shrink-0 [@container(max-height:5rem)]:hidden")}>
+              <div data-node-chrome="" className={cn(COLUMN, "shrink-0 [@container(max-height:5rem)]:hidden in-data-finding:[@container(max-height:15rem)]:hidden")}>
                 <Composer
                   name={shown.name}
                   phase={shown.phase}

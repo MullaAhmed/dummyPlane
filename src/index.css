@@ -1243,6 +1243,16 @@
   }
 }
 
+/* Find in a chat (chat/find): every match on the accent's tint, the one it stands at on the accent itself. */
+::highlight(dp-find) {
+  background-color: color-mix(in srgb, var(--dp-accent) 26%, transparent);
+}
+
+::highlight(dp-find-now) {
+  background-color: var(--dp-accent);
+  color: var(--dp-on-accent);
+}
+
 /* What asks came just now: its buttons take no press yet (lib/answerHold.ts). Their size and place stay. */
 [data-answer-hold] [aria-disabled="true"] {
   cursor: default;

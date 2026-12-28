@@ -103,6 +103,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "Latest in the folder",
       "Restart the chat",
       "Compact the conversation",
+      "Find in this chat",
       "Draw again",
       "Stop its work",
       "Default model at next start",

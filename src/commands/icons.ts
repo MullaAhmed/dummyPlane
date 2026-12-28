@@ -39,6 +39,7 @@ import {
   Scan,
   RefreshCw,
   RotateCw,
+  Search,
   SearchX,
   SendToBack,
   Shrink,
@@ -100,6 +101,8 @@ export const ICONS = {
   restart: RotateCw,
   /** A chat's conversation summed up, to free its agent's context. */
   compact: Shrink,
+  /** Finds words in a chat. */
+  find: Search,
   /** A chat card drawn anew. */
   redraw: RefreshCw,
   minimize: Minimize2,
