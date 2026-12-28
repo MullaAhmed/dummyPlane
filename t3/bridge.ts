@@ -24,6 +24,7 @@ import { keepStrayFiles } from "./strayFiles";
 import { connectRemote, inAppWindow, isRemote } from "./remote";
 import { offerWholeApp } from "./wholeApp";
 import { watchSlot } from "./panelSlot";
+import { holdRoom } from "./headerRoom";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
@@ -431,6 +432,8 @@ const bridge = {
   around(_version?: number): Around | null {
     return around && around.threadId !== null && around.threadId === threadOfPath(location.pathname) ? around : null;
   },
+  /** Keeps the header's row clear of them, whatever their width (`./headerRoom.ts`). Answers the stop: a ref of theirs. */
+  aroundRoom: (at: HTMLElement) => holdRoom(window, at),
   /** A press on one of them: the app opens its panel beside the page, shows the card, or goes to who waits. */
   aroundPress(what: "notes" | "steps" | "board" | "edit" | "canvas" | "waiting") {
     tell({ around: what });
