@@ -4055,7 +4055,7 @@
     },
     "apps/web/src/components/chat/ChatRightPanel.tsx": {
       "upstreamBlob": "69da3a9ddccd157083f7df8d123d438f65054d62",
-      "why": "the panel's 'Open a surface' menu greys nothing in a started thread: Terminal opens dummyPlane's own terminals under the page (never the engine's; off in web access), Pull request asks for one when there is none, Linked items and Subagents open on upstream's own empty panels"
+      "why": "the panel's 'Open a surface' menu offers what works in a started thread: Browser where one can show (dummyPlane's own or the engine's, t3/browserHere.ts), Terminal opens dummyPlane's own terminals under the page (never the engine's; off in web access), Pull request asks for one when there is none, Linked items and Subagents open on upstream's own empty panels"
     },
     "apps/web/src/components/promptLinks/copyPromptLink.ts": {
       "upstreamBlob": "913ec68e0679b930357dd76d9a4682da8efaddd1",
@@ -5040,6 +5040,158 @@
         [
           "    if (hostname !== null && isLoopbackHostname(hostname)) {\n",
           "    // dummyPlane: our proxy serves the page from dp-<random>.localhost; a browser resolves *.localhost to itself.\n    if (hostname !== null && (isLoopbackHostname(hostname) || hostname.endsWith(\".localhost\"))) {\n"
+        ]
+      ]
+    },
+    "apps/web/src/browser/previewRuntime.ts": {
+      "upstreamBlob": "8b68ff5e96aaab1b0b2d8ae4b5e9362e557be745",
+      "why": "in web access, while dummyPlane's own browser is on in the PC's window, no browser answers this page: its links go to the person's own browser (t3/browserHere.ts)",
+      "edits": [
+        [
+          "export function isPreviewAvailableFor(environmentId: EnvironmentId): boolean {\n",
+          "/** dummyPlane's word on which browser shows here (t3/browserHere.ts, through t3/bridge.ts). */\nexport const dpBrowser = () =>\n  (window as { __dpBridge?: { browserTook?: (error: unknown) => boolean; browserElsewhere?: () => string | null; browserNative?: () => boolean } }).__dpBridge;\n\nexport function isPreviewAvailableFor(environmentId: EnvironmentId): boolean {\n  if (dpBrowser()?.browserElsewhere?.()) return false;\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/preview/addBrowserSurface.ts": {
+      "upstreamBlob": "45f6b2cec0fdc58484e44693844a2f1bf93cfda8",
+      "why": "while dummyPlane's own browser is on (Windows), the gate refuses the engine's tab and opens the app's: the panel shows it all the same (PreviewPanel.tsx override), where upstream shows one on success alone and Browser did nothing",
+      "edits": [
+        [
+          "import { selectThreadRightPanelState, useRightPanelStore } from \"~/rightPanelStore\";\n",
+          "import { dpBrowser } from \"~/browser/previewRuntime\";\nimport { selectThreadRightPanelState, useRightPanelStore } from \"~/rightPanelStore\";\nimport { AsyncResult } from \"effect/reactivity\";\n"
+        ],
+        [
+          "  return mapAtomCommandResult(result, (snapshot) => {\n",
+          "  // Whatever the refusal was: with no tab there, the app's browser has its own New tab.\n  if (result._tag === \"Failure\" && dpBrowser()?.browserNative?.()) {\n    useRightPanelStore.getState().openBrowser(input.threadRef, null);\n    return AsyncResult.success(undefined);\n  }\n  return mapAtomCommandResult(result, (snapshot) => {\n"
+        ]
+      ]
+    },
+    "apps/web/src/browser/openFileInPreview.ts": {
+      "upstreamBlob": "cd302f1391e9d7b553cddc43c5ef294ab26d55cd",
+      "why": "see addBrowserSurface.ts: a link the app's own browser took shows that browser, where it waits for the person's click; a file's page is on the app's own port, which that browser never opens",
+      "edits": [
+        [
+          "  type AtomCommandResult,\n  mapAtomCommandResult,\n",
+          "  type AtomCommandResult,\n  mapAtomCommandResult,\n  squashAtomCommandFailure,\n"
+        ],
+        [
+          "import { isPreviewAvailableFor, previewRuntimeFor }",
+          "import { dpBrowser, isPreviewAvailableFor, previewRuntimeFor }"
+        ],
+        [
+          "  const threadRef = rightPanelHostRef(input.threadRef);\n",
+          "  const threadRef = rightPanelHostRef(input.threadRef);\n  // Web access: the app's own browser is on, and shows on the PC alone.\n  const dpElsewhere = dpBrowser()?.browserElsewhere?.();\n  if (dpElsewhere) return AsyncResult.failure(Cause.die(new Error(dpElsewhere)));\n"
+        ],
+        [
+          "  return mapAtomCommandResult(result, (snapshot) => {\n",
+          "  if (result._tag === \"Failure\" && dpBrowser()?.browserTook?.(squashAtomCommandFailure(result))) {\n    if (input.background) return AsyncResult.success(undefined);\n    useRightPanelStore.getState().openBrowser(threadRef, null);\n    return AsyncResult.success(undefined);\n  }\n  return mapAtomCommandResult(result, (snapshot) => {\n"
+        ],
+        [
+          "  if (!isPreviewAvailableFor(input.threadRef.environmentId)) {\n",
+          "  if (dpBrowser()?.browserNative?.() || !isPreviewAvailableFor(input.threadRef.environmentId)) {\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/preview/openDiscoveredPort.ts": {
+      "upstreamBlob": "687ad87cbac4b2256f346b571cbf8951b9eb8549",
+      "why": "see addBrowserSurface.ts: a local server the app's own browser took shows that browser",
+      "edits": [
+        [
+          "  mapAtomCommandResult,\n  type AtomCommandResult,\n",
+          "  mapAtomCommandResult,\n  squashAtomCommandFailure,\n  type AtomCommandResult,\n"
+        ],
+        [
+          "import { previewRuntimeFor } from \"~/browser/previewRuntime\";\n",
+          "import { dpBrowser, previewRuntimeFor } from \"~/browser/previewRuntime\";\nimport * as Cause from \"effect/Cause\";\nimport { AsyncResult } from \"effect/reactivity\";\n"
+        ],
+        [
+          "  const resolvedUrl =\n",
+          "  // Web access: the app's own browser is on, and shows on the PC alone.\n  const dpElsewhere = dpBrowser()?.browserElsewhere?.();\n  if (dpElsewhere) return AsyncResult.failure(Cause.die(new Error(dpElsewhere)));\n  const resolvedUrl =\n"
+        ],
+        [
+          "  return mapAtomCommandResult(result, (snapshot) => {\n",
+          "  if (result._tag === \"Failure\" && dpBrowser()?.browserTook?.(squashAtomCommandFailure(result))) {\n    useRightPanelStore.getState().openBrowser(input.threadRef, null);\n    return AsyncResult.success(undefined);\n  }\n  return mapAtomCommandResult(result, (snapshot) => {\n"
+        ]
+      ]
+    },
+    "apps/web/src/rightPanelStore.ts": {
+      "upstreamBlob": "4f56280e339f3c7d855aaf4e74c31f6cee95c619",
+      "why": "the panel's tab of dummyPlane's own browser stands for no engine tab: it stays when upstream sorts its tabs by the engine's",
+      "edits": [
+        [
+          "              (surface.id !== \"browser:new\" && validIds.has(surface.id)),\n",
+          "              (surface.id === \"browser:new\"\n                ? (window as { __dpBridge?: { browserNative?: () => boolean } }).__dpBridge?.browserNative?.() === true\n                : validIds.has(surface.id)),\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/files/FilePreviewPanel.tsx": {
+      "upstreamBlob": "2316af1462f25fd5f13500cae310ca6a41568cb4",
+      "why": "no 'Open file in preview browser' while dummyPlane's own browser is on: the file's page is on the app's own port, which that browser never opens (the panel draws the file itself)",
+      "edits": [
+        [
+          "    previewAvailable &&\n    isBrowserPreviewFile(previewPath);\n",
+          "    previewAvailable &&\n    !(window as { __dpBridge?: { browserNative?: () => boolean } }).__dpBridge?.browserNative?.() &&\n    isBrowserPreviewFile(previewPath);\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/RightPanelTabs.tsx": {
+      "upstreamBlob": "744e97ac72f8688abd8ef722cc3d0537bf0892ff",
+      "why": "'Open a surface' lists what works: no Device (the gate refuses every device call), in the empty panel and in the + menu, so its letter does nothing either; Browser and Terminal say truly why they are off (ChatRightPanel.tsx override)",
+      "edits": [
+        [
+          "    {\n      label: msg(\"Device\"),\n      description: msg(\"Watch an iOS Simulator or Android Emulator.\"),\n      icon: Smartphone,\n      shortcut: \"M\",\n      available: props.deviceAvailable,\n      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),\n      onClick: props.onAddDevice,\n    },\n",
+          ""
+        ],
+        [
+          "    {\n      label: msg(\"Device\"),\n      icon: Smartphone,\n      shortcut: \"M\",\n      available: props.deviceAvailable,\n      disabledReason: messages(SURFACE_DISABLED_REASONS.device),\n      onClick: props.onAddDevice,\n    },\n",
+          ""
+        ],
+        [
+          "      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),\n",
+          "      disabledReason: props.dpBrowserWhy ?? messages(SURFACE_UNAVAILABLE_HINTS.browser),\n"
+        ],
+        [
+          "      disabledReason: messages(SURFACE_DISABLED_REASONS.browser),\n",
+          "      disabledReason: props.dpBrowserWhy ?? messages(SURFACE_DISABLED_REASONS.browser),\n"
+        ],
+        [
+          "  onAddBrowser: () => void;\n  /**",
+          "  dpBrowserWhy?: string | undefined;\n  onAddBrowser: () => void;\n  /**"
+        ],
+        [
+          "  onAddBrowser: () => void;\n  onAddBrowserInProfile",
+          "  dpBrowserWhy?: string | undefined;\n  onAddBrowser: () => void;\n  onAddBrowserInProfile"
+        ],
+        [
+          "            onAddBrowser={props.onAddBrowser}\n",
+          "            dpBrowserWhy={props.dpBrowserWhy}\n            onAddBrowser={props.onAddBrowser}\n"
+        ],
+        [
+          "  terminal: msg(\"Terminal surfaces are only available from a project thread.\"),\n",
+          "  terminal: msg(\"Opens in dummyPlane's window, for a chat with a card on the canvas.\"),\n"
+        ],
+        [
+          "  terminal: msg(\"Available when a project is open.\"),\n",
+          "  terminal: msg(\"In dummyPlane's window, for a chat with a card.\"),\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/ChatView.tsx": {
+      "upstreamBlob": "43b91ff6ec8c655dbd9440e3e9714e9b5930aa67",
+      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why",
+      "edits": [
+        [
+          "  const sideChatsOffered =\n    !embedded &&\n",
+          "  const sideChatsOffered =\n    !(window as { __dpBridge?: unknown }).__dpBridge &&\n    !embedded &&\n"
+        ],
+        [
+          "  const sideChatDisabledReason =\n    activeThread?.lineage.sideChat === true\n",
+          "  const sideChatDisabledReason =\n    (window as { __dpBridge?: unknown }).__dpBridge\n      ? \"There are no side chats in dummyPlane: open another chat for it.\"\n      : activeThread?.lineage.sideChat === true\n"
+        ],
+        [
+          "                  {...(embedded ? {} : { onForkFromRun: onForkFromRunStable })}\n",
+          "                  {...(embedded || (window as { __dpBridge?: unknown }).__dpBridge ? {} : { onForkFromRun: onForkFromRunStable })}\n"
         ]
       ]
     }

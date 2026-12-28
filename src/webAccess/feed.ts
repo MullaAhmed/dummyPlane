@@ -8,6 +8,7 @@ import { fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { themeStore } from "@/app/theme";
 import { answerAsk, onAsks } from "@/chat/client/asks";
 import { agentsMessage, bringBack, goBack, handedMessage, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
+import { backendStore } from "@/engine/browser/backend";
 import { keepOpenProject } from "@/engine/openProject";
 import { webAccessSay } from "@/ipc/webAccess";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -53,8 +54,11 @@ export function answerPage(page: number, message: unknown): void {
 
 /** Tells the pages the agents and the colours, now and as they change. Returns the end of it. */
 export function feedPages(): () => void {
-  // The built-in browser is a window of this PC's, laid over the app's own frame: never shown in a page.
-  for (const message of [themeMessage(), wordsMessage(), { dp: "browser", native: false }]) webAccessSay(message).catch(failed);
+  // The built-in browser is a window of this PC's, laid over the app's own frame: never shown in a page, which is told that it
+  // is on, as the engine's browser then answers nobody.
+  const sayBrowser = () => void webAccessSay({ dp: "browser", native: false, onPc: backendStore.getState().native === true }).catch(failed);
+  for (const message of [themeMessage(), wordsMessage()]) webAccessSay(message).catch(failed);
+  sayBrowser();
   let last = "";
   let queued: ReturnType<typeof setTimeout> | undefined;
   const sayAgents = () => {
@@ -74,6 +78,7 @@ export function feedPages(): () => void {
     agentActivityStore.subscribe(queue),
     fullAutoLinesStore.subscribe(queue),
     onAsks(queue),
+    backendStore.subscribe((state, before) => state.native !== before.native && sayBrowser()),
     themeStore.subscribe(() => requestAnimationFrame(() => void webAccessSay(themeMessage()).catch(failed))),
   ];
   return () => {

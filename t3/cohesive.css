@@ -93,6 +93,18 @@ html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
 }
 
 /*
+ * The right panel open, its tabs and its + stand under these controls: the marks alone stay (each has its words as its name
+ * and in its hint), and the tabs keep clear of them. Over them, no tab could be read nor the + pressed.
+ */
+[data-workspace-titlebar-controls]:has(> span[aria-hidden="false"]) .dp-around :is(.dp-around-word, .dp-around-step b, .dp-around-failed, .dp-around-waiting span:not(.dp-around-dot)) {
+  display: none;
+}
+
+body:has([data-workspace-titlebar-controls] .dp-around) [data-right-panel-tabbar].pr-28 {
+  padding-right: 20.5rem;
+}
+
+/*
  * The page's ground follows the theme, in web access too. The page copies a surface's colour onto it (useTheme.ts
  * syncBrowserChromeTheme), and when the theme changes it reads that surface while its colour still fades: the last
  * theme's shade stayed, seen as a line beside the sidebar.

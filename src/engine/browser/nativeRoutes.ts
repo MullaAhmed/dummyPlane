@@ -8,7 +8,7 @@ import type { EngineConnection } from "../connection";
 import { chatOfThread } from "../continueAsChat";
 import { workplaceOf } from "../workplace";
 import { createStore } from "zustand/vanilla";
-import { nativeOpen } from "@/ipc/nativeBrowser";
+import { nativeOpen, nativeTabs } from "@/ipc/nativeBrowser";
 import { nodesStore, terminalOf } from "@/store/nodes";
 
 /**
@@ -45,6 +45,8 @@ export interface Routes {
   /** The project folder of the chat on `threadId`, if it has a card. */
   projectOf(threadId: string): Promise<string | undefined>;
   open(threadId: string, projectFolder: string, url?: string): Promise<unknown>;
+  /** The tabs the chat has now. */
+  tabs(threadId: string): Promise<readonly unknown[]>;
 }
 
 export const routes: Routes = {
@@ -54,18 +56,33 @@ export const routes: Routes = {
     return cwd ? (await workplaceOf(cwd)).project : undefined;
   },
   open: (threadId, projectFolder, url) => nativeOpen(threadId, projectFolder, url, false),
+  tabs: nativeTabs,
 };
+
+/** The first tabs being opened, by chat: presses that come before one is there open no second one. */
+const opening = new Map<string, Promise<void>>();
+
+/** A blank tab for a chat that has none: with one, the browser shows as it stands, and its own strip opens more. */
+function firstTab(threadId: string, project: string, use: Routes): Promise<void> {
+  const held = opening.get(threadId);
+  if (held) return held;
+  const first = (async () => {
+    if ((await use.tabs(threadId)).length === 0) await use.open(threadId, project, undefined);
+  })().finally(() => opening.delete(threadId));
+  opening.set(threadId, first);
+  return first;
+}
 
 /**
  * What the page asked the engine to open: an address is offered to the person, who opens it with a click (`previewOffers`);
- * a new tab with no address opens at once (it loads nothing). False: no chat card.
+ * with no address, a chat without a tab gets a blank one at once (it loads nothing). False: no chat card.
  */
 export async function openInNative(threadId: string, url: unknown, use: Routes = routes): Promise<boolean> {
   const project = await use.projectOf(threadId);
   if (!project) return false;
   const address = openable(url);
   if (address && address !== "about:blank") offer(threadId, address);
-  else await use.open(threadId, project, undefined);
+  else await firstTab(threadId, project, use);
   return true;
 }
 

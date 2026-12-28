@@ -26,15 +26,25 @@ export interface Box {
 
 const meets = (a: Box, b: DOMRect | Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/** Something of the page's that is drawn over the slot (not the slot itself, nor what holds it). */
-export function coveredAt(doc: Document, slot: Element, box: Box): boolean {
+/** The most places told: past it, the last stands for the whole slot. */
+const MOST_OVER = 8;
+
+/** Where something of the page's is drawn over the slot (not the slot itself, nor what holds it), cut to the slot. */
+export function overAt(doc: Document, slot: Element, box: Box): Box[] {
+  const all: Box[] = [];
   for (const over of doc.querySelectorAll(OVER_SLOT)) {
     if (over === slot || slot.contains(over) || over.contains(slot)) continue;
     const at = over.getBoundingClientRect();
-    if (at.width > 0 && at.height > 0 && meets(box, at)) return true;
+    if (at.width <= 0 || at.height <= 0 || !meets(box, at)) continue;
+    if (all.length === MOST_OVER) return [box];
+    const x = Math.max(box.x, at.left);
+    const y = Math.max(box.y, at.top);
+    all.push({ x, y, width: Math.min(box.x + box.width, at.right) - x, height: Math.min(box.y + box.height, at.bottom) - y });
   }
-  return false;
+  return all;
 }
+
+export const coveredAt = (doc: Document, slot: Element, box: Box): boolean => overAt(doc, slot, box).length > 0;
 
 export type Tell = (message: Record<string, unknown>) => void;
 
@@ -52,7 +62,8 @@ export function watchSlot(win: Window, slot: HTMLElement, threadId: string, visi
     const at = slot.getBoundingClientRect();
     const rect = { x: at.left, y: at.top, width: at.width, height: at.height };
     const shown = visible && doc.visibilityState === "visible" && rect.width > 0 && rect.height > 0;
-    const wish = { threadId, rect, visible: shown, covered: shown && coveredAt(doc, slot, rect) };
+    const over = shown ? overAt(doc, slot, rect) : [];
+    const wish = { threadId, rect, visible: shown, covered: over.length > 0, ...(over.length > 0 ? { over } : {}) };
     const text = JSON.stringify(wish);
     if (text === said) return;
     said = text;
