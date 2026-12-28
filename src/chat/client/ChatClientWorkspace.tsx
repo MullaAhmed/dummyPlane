@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { createStore, useStore } from "zustand";
 import { answerClientGate } from "@/engine/clientGate";
 import { keepOpenProject } from "@/engine/openProject";
-import { connected } from "@/engine/sessions";
+import { damagedOf } from "@/engine/damaged";
+import { engineGetting } from "@/engine/getting";
+import { engineLink } from "@/engine/link";
+import { engineTrouble, retryEngine } from "@/engine/trouble";
 import { chatClientOpen } from "@/ipc/chatClient";
 import { InlineProblem } from "@/components/InlineProblem";
 import { messages, useMessages } from "@/i18n";
@@ -15,6 +18,7 @@ import { readEveryProject } from "@/engine/cardsAnywhere";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
 import { Busy } from "../Busy";
+import { ChatLinkPane, LinkBand } from "../ChatLinkPane";
 import { ChatWorkspace } from "../ChatWorkspace";
 import { UnlessDamaged } from "../Damaged";
 import { useChatView } from "../chatViewStore";
@@ -38,44 +42,77 @@ interface ClientState {
 
 export const chatClientStore = createStore<ClientState>()(() => ({ page: null, error: null }));
 
+/** How long the engine, reached already, has to say its id. */
+const ID_MS = 10_000;
+
 /** The engine's own id, which the client's routes name a thread by (`/<environmentId>/<threadId>`). */
 async function environmentId(): Promise<string> {
-  const { url } = await connected();
+  const url = engineLink.connection?.url;
   if (!url) throw new Error("The engine's address is unknown");
-  const answer = await fetch(`${url}/.well-known/t3/environment`);
+  const answer = await fetch(`${url}/.well-known/t3/environment`, { signal: AbortSignal.timeout(ID_MS) });
   const described = (await answer.json()) as { environmentId?: unknown };
   if (typeof described.environmentId !== "string") throw new Error("The engine did not say its id");
   return described.environmentId;
 }
 
-let opening: Promise<void> | undefined;
+/** The connection the page was opened on, or is being: each new one opens it anew. */
+let openedOn = 0;
 
-/** Starts the proxy once, and answers its gate from then on. */
-export function openChatClient(): Promise<void> {
-  opening ??= (async () => {
-    try {
-      // The engine first: the proxy's session is issued on the one that runs.
-      const [envId] = await Promise.all([environmentId(), answerClientGate()]);
-      const info = await chatClientOpen();
-      // Said on screen: the old view in its place looks like a fault of the app (the user met it once, unsaid).
-      if (!info.available) {
-        const t = messages(chatMessages).clientMissing;
-        toastError(t.title, { next: t.next });
-      }
-      chatClientStore.setState({ page: info.available ? { url: info.url, environmentId: envId } : "off", error: null });
-    } catch (error) {
-      opening = undefined;
-      logError(messages(chatMessages).clientFailed.title, error);
-      chatClientStore.setState({ error: error instanceof Error ? error.message : String(error) });
+/**
+ * Starts the proxy, or gives the one that runs its session on the engine of this connection: an engine started again listens
+ * on another port, and the page would call the old one for ever. Then the page is told to come back at once.
+ */
+async function openOn(generation: number): Promise<void> {
+  if (openedOn === generation || chatClientStore.getState().page === "off") return;
+  openedOn = generation;
+  try {
+    // The engine first: the proxy's session is issued on the one that runs.
+    const [envId] = await Promise.all([environmentId(), answerClientGate()]);
+    const info = await chatClientOpen();
+    if (openedOn !== generation) return;
+    // Said on screen: the old view in its place looks like a fault of the app (the user met it once, unsaid).
+    if (!info.available) {
+      const t = messages(chatMessages).clientMissing;
+      toastError(t.title, { next: t.next });
     }
-  })();
-  return opening;
+    const { page } = chatClientStore.getState();
+    // The same page keeps its place: a new object would tie its frame again.
+    const same = page && page !== "off" && page.url === info.url && page.environmentId === envId;
+    chatClientStore.setState({ page: !info.available ? "off" : same ? page : { url: info.url, environmentId: envId }, error: null });
+    if (same) tellClient({ dp: "engine", said: false, back: true });
+  } catch (error) {
+    if (openedOn !== generation) return;
+    openedOn = 0;
+    // Lost meanwhile: the link says so, and the next connection opens it.
+    if (engineLink.link.phase !== "connected") return;
+    logError(messages(chatMessages).clientFailed.title, error);
+    chatClientStore.setState({ error: error instanceof Error ? error.message : String(error) });
+  }
 }
 
-/** After a failure: the wait shows again, then the page, or what failed this time. */
+const hearLink = () => {
+  const { link } = engineLink;
+  if (link.phase === "connected") return void openOn(link.generation);
+  // Its answer is the link's to give now.
+  chatClientStore.setState({ error: null });
+  // The chats' database stops the engine: that pane takes the page's place (`UnlessDamaged`), and the page is opened anew after.
+  if (link.phase === "blocked" && damagedOf(link.error) && chatClientStore.getState().page !== "off") chatClientStore.setState({ page: null });
+};
+let following = false;
+
+/** Opens the page once the engine is reached, and again on each engine after it; answers its gate from then on. */
+export function openChatClient(): void {
+  if (!following) engineLink.onChange(hearLink);
+  following = true;
+  engineLink.want();
+  hearLink();
+}
+
+/** Try again: the engine when it is what failed, else the page alone. */
 function retryChatClient() {
   chatClientStore.setState({ error: null });
-  void openChatClient();
+  if (engineLink.link.phase === "connected") hearLink();
+  else retryEngine();
 }
 
 /** The address of thread `threadId` on the page: the secret's query is traded for a cookie, the path kept. */
@@ -120,7 +157,9 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const dragging = useSplitDragging();
   const t = useMessages(chatMessages);
   const side = useSide(useWindowWidth() - DOCK_RIGHT, PAGE_LEAST);
-  useEffect(() => void openChatClient(), []);
+  useEffect(openChatClient, []);
+  const { failed, trying } = useStore(engineTrouble);
+  const getting = useStore(engineGetting, (s) => s.now);
   // The page lists the engine's projects: the open one is among them before its first chat.
   useEffect(keepOpenProject, []);
   // The client lists the cards of every canvas of the project, as the own list does: those not opened yet are read too.
@@ -148,6 +187,15 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
     if (src && threadId && page && page !== "off") tellClient({ dp: "open", path: pathOfThread(page.environmentId, threadId) });
     // `asked`: the chat shown last, asked for again, while the page is on one of its own screens.
   }, [src, threadId, page, asked]);
+  // The page went for good (`hearLink`): the next one starts from its address.
+  useEffect(() => {
+    if (page === null) setSrc(null);
+  }, [page]);
+  // The band over the page says it: the page's own, over its field, would say it twice.
+  const bandShown = src !== null && (failed !== null || trying || error !== null);
+  useEffect(() => {
+    if (tied) tellClient({ dp: "engine", said: bandShown });
+  }, [tied, bandShown]);
   // No client built: the own view, as if the switch were off.
   if (page === "off") return <ChatWorkspace nodeId={nodeId} />;
   return (
@@ -159,6 +207,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
         <UnlessDamaged>
           <SidebarKey />
           <AroundInPage nodeId={around} threadId={pageThread ?? null} side={side} />
+          {bandShown && (error !== null ? <InlineProblem place="band" title={t.clientFailed.title} next={t.clientFailed.next} error={error} action={{ label: t.link.retry, onClick: retryChatClient }} /> : <LinkBand link={failed ?? { state: "connecting" }} trying={trying} retry={retryChatClient} />)}
           {src ? (
             // The app's own browser lies over the page's right panel, placed in the frame's own coordinates: the two share a box
             // that holds nothing else, whatever stands over the page (`./FramedBrowser.tsx`).
@@ -175,7 +224,8 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
           ) : error !== null ? (
             <InlineProblem title={t.clientFailed.title} next={t.clientFailed.next} error={error} action={{ label: t.link.retry, onClick: retryChatClient, primary: true }} />
           ) : (
-            <Busy text={t.link.connecting} />
+            // As the cards say it, and as soon.
+            <ChatLinkPane link={failed && !trying ? failed : getting ? { state: "getting", ...getting } : { state: "connecting" }} retry={retryChatClient} close={() => undefined} />
           )}
           {dock && nodeId && folder && <ChatDock chatId={nodeId} name={name} folder={folder} />}
         </UnlessDamaged>

@@ -18,7 +18,8 @@ export type ChatLink =
   | { state: "getFailed"; reason: string }
   /** The engine no longer has the chat: it was deleted, and its card was left or came back with an undo. Nothing can be sent. */
   | { state: "gone" }
-  | { state: "error"; message: string };
+  /** `told`: the message is the app's own and says what to do. */
+  | { state: "error"; message: string; told?: true };
 
 interface ChatsState {
   /** Each chat by its node id, fed by the engine's stream (`./reducer.ts`). */

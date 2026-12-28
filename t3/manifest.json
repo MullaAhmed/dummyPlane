@@ -4083,6 +4083,54 @@
     }
   },
   "patches": {
+    "packages/client-runtime/src/connection/diagnosis.ts": {
+      "upstreamBlob": "524117e4006ee04a3da590046f4963e14cc28271",
+      "why": "the machine and the engine are both named dummyPlane here: 'T3 Code on <machine>' read 'dummyPlane on dummyPlane did not answer'",
+      "edits": [
+        [
+          "resolve(msg`T3 Code on ${{ host }} did not answer`)",
+          "resolve(msg(\"The engine did not answer\"))"
+        ],
+        [
+          "resolve(msg`T3 Code on ${{ host }} did not accept this device`)",
+          "resolve(msg(\"The engine did not accept this device\"))"
+        ],
+        [
+          "resolve(msg`T3 Code on ${{ host }} sent an unexpected answer`)",
+          "resolve(msg(\"The engine sent an unexpected answer\"))"
+        ],
+        [
+          "resolve(msg`T3 Code on ${{ host }} did not receive this device's sign-in`)",
+          "resolve(msg(\"The engine did not receive this device's sign-in\"))"
+        ],
+        [
+          "resolve(msg`Open or restart T3 Code on ${{ host }}.`)",
+          "resolve(msg(\"Open or restart T3 Code.\"))"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/useSystemComposerBanners.tsx": {
+      "upstreamBlob": "b92aa626b95037baf2df08c29cc5969936828716",
+      "why": "the engine out of reach is said once: by the app's band over the page while it is there; Retry now tries the engine too, not the page's connection alone",
+      "edits": [
+        [
+          "export type EnvironmentUnavailableState = {",
+          "import { dpRetryEngine, useDpEngineSaid } from \"./ChatBannerLane\";\n\nexport type EnvironmentUnavailableState = {"
+        ],
+        [
+          "  const autoBalanceUpdateBanner = useAutoBalanceUpdateBanner(autoUpdateEnvironments);\n",
+          "  const autoBalanceUpdateBanner = useAutoBalanceUpdateBanner(autoUpdateEnvironments);\n  const dpEngineSaid = useDpEngineSaid();\n"
+        ],
+        [
+          "      activeEnvironmentUnavailableState !== null &&\n      unavailableConnection !== null &&\n      !suppressUnavailableBanner;",
+          "      !dpEngineSaid &&\n      activeEnvironmentUnavailableState !== null &&\n      unavailableConnection !== null &&\n      !suppressUnavailableBanner;"
+        ],
+        [
+          "              onClick={() =>\n                void handleReconnectActiveEnvironmentStable(\n                  activeEnvironmentUnavailableState.environmentId,\n                )\n              }",
+          "              onClick={() => {\n                dpRetryEngine();\n                void handleReconnectActiveEnvironmentStable(\n                  activeEnvironmentUnavailableState.environmentId,\n                );\n              }}"
+        ]
+      ]
+    },
     "apps/web/src/components/chat/ThreadDetailsMachineLoad.tsx": {
       "upstreamBlob": "36c2260cf64d8b26b73148fe349fc3df83da044d",
       "why": "the mark of the disk the engine's data is on says engine, not the upstream name",

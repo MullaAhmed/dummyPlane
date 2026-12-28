@@ -492,7 +492,7 @@ describe("openChat", () => {
   it("says in words that another dummyPlane holds the engine, and waits for Retry", async () => {
     mocks.ensureEngine.mockRejectedValue(new Error("engine-owned: C:/data/engine/home"));
     session.openChat("n1", PAYLOAD);
-    await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "Another dummyPlane is using the engine. Close it, then retry" }));
+    await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "Another dummyPlane is using the engine. Close it, then retry", told: true }));
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(mocks.ensureEngine).toHaveBeenCalledTimes(1);
   });
@@ -514,14 +514,16 @@ describe("openChat", () => {
 });
 
 describe("missingEnginePath", () => {
-  it("reads the path out of engine_start's error", () => {
-    expect(session.missingEnginePath(new Error("engine-missing: C:/x/t3.exe"))).toBe("C:/x/t3.exe");
-    expect(session.missingEnginePath("engine-missing:   D:/Program Files/t3.exe \n")).toBe("D:/Program Files/t3.exe");
+  it("reads the path out of engine_start's error", async () => {
+    const { missingEnginePath } = await import("./failedLink");
+    expect(missingEnginePath(new Error("engine-missing: C:/x/t3.exe"))).toBe("C:/x/t3.exe");
+    expect(missingEnginePath("engine-missing:   D:/Program Files/t3.exe \n")).toBe("D:/Program Files/t3.exe");
   });
 
-  it("is null for any other failure", () => {
-    expect(session.missingEnginePath(new Error("engine-failed: boom"))).toBeNull();
-    expect(session.missingEnginePath(undefined)).toBeNull();
+  it("is null for any other failure", async () => {
+    const { missingEnginePath } = await import("./failedLink");
+    expect(missingEnginePath(new Error("engine-failed: boom"))).toBeNull();
+    expect(missingEnginePath(undefined)).toBeNull();
   });
 });
 

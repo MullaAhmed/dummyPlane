@@ -89,6 +89,10 @@ export function useDpMode(threadId: string) {
   return drawn;
 }
 
+/** Whether the app's own band says the engine is out of reach (the useSystemComposerBanners.tsx patch). */
+export const useDpEngineSaid = () => useSyncExternalStore(bridge()?.subscribe ?? none, () => bridge()?.engineSaid?.() ?? false);
+export const dpRetryEngine = () => bridge()?.retryEngine?.();
+
 /** A mode picked for a thread the engine has (the useComposerSelection.ts patch): the app sets it, as its card would. */
 export function dpPickMode(threadId: string, mode: string) {
   void bridge()

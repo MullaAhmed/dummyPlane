@@ -35,11 +35,10 @@ function LinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () =
     case "getting":
       return link.step === "check" ? <Busy text={t.checking} /> : <Getting share={link.share} />;
     case "getFailed":
-      return <InlineProblem title={t.getFailed} error={link.reason} action={action} />;
     case "missing":
-      return <InlineProblem title={t.missing} next={t.missingWhere} error={link.path} action={action} />;
+      return <InlineProblem {...problemOf(link, t)} action={action} />;
     case "error":
-      return <Unreached message={link.message} title={t.failed} action={action} />;
+      return <Unreached link={link} action={action} />;
     case "gone":
       return (
         <Middle>
@@ -56,10 +55,29 @@ function LinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () =
   }
 }
 
+type Failed = Extract<ChatShown["link"], { state: "getFailed" | "missing" | "error" }>;
+
+/** What a failed link is called, what to do about it, and what was said of it. */
+function problemOf(link: Failed, t: typeof chatMessages.link): { title: string; next?: string; error?: string } {
+  if (link.state === "getFailed") return { title: t.getFailed, error: link.reason };
+  if (link.state === "missing") return { title: t.missing, next: t.missingWhere, error: link.path };
+  return plainError(link.message) ?? { title: t.failed, next: link.told ? undefined : t.failedNext, error: link.message };
+}
+
+/** The same over a conversation that stays in view (the Chat view's page), as a band. */
+export function LinkBand({ link, trying, retry }: { link: ChatShown["link"]; trying: boolean; retry: () => void }) {
+  const t = useMessages(chatMessages).link;
+  if (trying) return <InlineProblem place="band" tone="info" role="status" title={t.connecting} />;
+  if (link.state !== "getFailed" && link.state !== "missing" && link.state !== "error") return null;
+  return <InlineProblem place="band" {...problemOf(link, t)} action={{ label: t.retry, onClick: retry }} />;
+}
+
 /** Out of reach: in plain words when the app knows why, the raw ones a press away; else what was said, as it was said. */
-function Unreached({ message, title, action }: { message: string; title: string; action: ProblemAction }) {
+function Unreached({ link, action }: { link: Extract<Failed, { state: "error" }>; action: ProblemAction }) {
+  const { message } = link;
   const plain = plainError(message);
-  if (!plain) return <InlineProblem title={title} error={message} action={action} />;
+  const t = useMessages(chatMessages).link;
+  if (!plain) return <InlineProblem {...problemOf(link, t)} action={action} />;
   return (
     <Middle>
       <div className="flex max-w-md min-w-0 flex-col gap-2 text-left">

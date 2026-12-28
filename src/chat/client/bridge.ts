@@ -59,6 +59,7 @@ import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { backendStore } from "@/engine/browser/backend";
 import { judge } from "@/engine/clientGate";
+import { retryEngine } from "@/engine/trouble";
 import { requestCloseChats } from "../closeCards";
 import { takeUsageAnswer } from "../usageAnswer";
 import { answerAsk, askOf, onAsks } from "./asks";
@@ -70,7 +71,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; engine?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -443,6 +444,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (place) void openSettings(place);
     else if (message.settings === "plugins") openLibrary("plugins");
     if (message.usage !== undefined) void takeUsageAnswer(message.usage);
+    if (message.engine === "retry") retryEngine();
     if (message.signIn !== undefined) signInOnCard(message.signIn);
     if (message.close !== undefined) requestCloseChats(message.close).catch((error: unknown) => toastError(messages(chatMessages).client.closeFailed, { error }));
     if (message.maySend !== undefined) void maySend(message.maySend).then((said) => said && tellClient(said));

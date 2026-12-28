@@ -330,6 +330,7 @@ export const chatMessages = defineMessages({
     missing: "The engine is not installed",
     missingWhere: "dummyPlane looks for it at",
     failed: "The chat could not reach the engine",
+    failedNext: "Try again. If it fails again, restart dummyPlane: your chats are kept.",
     retry: "Try again",
     /** Its word in the header, then what its card says in the conversation's place. */
     goneWord: "Deleted",
