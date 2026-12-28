@@ -38,7 +38,7 @@ function fitField(field: HTMLTextAreaElement) {
   field.style.overflowY = needed > Math.min(FIELD_MAX_PX, Number.isNaN(room) ? Infinity : room) ? "auto" : "hidden";
 }
 
-type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "effort" | "mode" | "nextMode" | "threadMode"> &
+type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "elsewhere" | "model" | "effort" | "mode" | "nextMode" | "threadMode"> &
   Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "stop" | "setModel" | "setEffort" | "setMode" | "leave"> & {
     /** Its permissions are picked in the card's foot instead. */
     modeInFoot?: boolean;
@@ -60,7 +60,7 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "e
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, effort, mode, nextMode, threadMode, denies, online, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setMode, leave, modeInFoot = false, folded = false } = props;
+  const { name, phase, draft, files, model, effort, mode, nextMode, threadMode, denies, online, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setMode, leave, modeInFoot = false, folded = false, elsewhere = [] } = props;
   const { field: t, files: f } = useMessages(chatMessages);
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -160,6 +160,11 @@ export function ChatComposer(props: Props) {
           className={`relative min-h-9 w-full resize-none bg-transparent ${files.length > 0 ? FIELD_ROOM.withFiles : FIELD_ROOM.alone} ${FIELD_TEXT} text-dp-text outline-none placeholder:text-dp-text-3`}
         />
       </div>
+      {elsewhere.length > 0 && (
+        <p role="status" className="px-3 pb-1 text-xs text-dp-text-2">
+          {t.elsewhere(elsewhere)}
+        </p>
+      )}
       {denies && ready && (
         <p role="status" className="px-3 pb-1 text-xs text-dp-wait">
           {t.denies}

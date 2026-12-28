@@ -20,6 +20,7 @@ import { familyUnder, inFamilyOrder } from "./families";
 import { isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
 import { keepColumns } from "./columns";
+import { pageDrafts, type Page } from "./drafts";
 import { holdPress } from "./pressRelease";
 import { keepStrayFiles } from "./strayFiles";
 import { connectRemote, inAppWindow, isRemote } from "./remote";
@@ -121,7 +122,9 @@ type FromApp =
   | { dp: "notSent"; threadId: string; key: string; why: string }
   | { dp: "handed"; marks: Record<string, Handed | null>; files?: Record<string, FromSaved> }
   | { dp: "browser"; native: boolean; onPc?: boolean; opened?: string }
-  | { dp: "copySelect"; on: boolean; word?: string };
+  | { dp: "copySelect"; on: boolean; word?: string }
+  | { dp: "draft"; threadId: string; environmentId: string }
+  | { dp: "newDrafts"; environmentId: string; drafts: unknown };
 
 // Who frames the page: only the app may (the proxy's frame-ancestors). Its origin is learned from its answer to the
 // page's hello, checked against the origins the proxy wrote into the page (`./handshake.ts`), never from the referrer.
@@ -205,6 +208,9 @@ const modeAsks = asker((message) => {
   return true;
 });
 
+/** What is written and not sent, one with the chats' cards (`./drafts.ts`). In the app's window alone: a browser of the person's keeps its own. */
+const drafts = pageDrafts(tell);
+
 /** A press that began in the page: the app is told, to end it when it is let go over the app (`./pressRelease.ts`). */
 const press = holdPress(window, tell);
 keepStrayFiles(window);
@@ -239,6 +245,7 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
       said = "";
       sayRoute();
       tell({ ready: true });
+      drafts.connected();
       outputs.connected();
     }
     return;
@@ -257,12 +264,15 @@ function take(message: FromApp) {
     if (message.look && typeof message.look.palette === "string") outputs.look({ ...message.look, scheme: theme.scheme });
   }
   if (message.dp === "outputs") outputs.take(message);
+  if (message.dp === "draft" && inWindow) drafts.hear(message);
+  if (message.dp === "newDrafts" && inWindow) drafts.hearNew(message);
   if (message.dp === "outputImage") outputs.image(message);
   if (message.dp === "agents") {
     agents.clear();
     for (const agent of message.agents) agents.set(agent.threadId, agent);
     terminals.clear();
     for (const terminal of message.terminals ?? []) terminals.set(terminal.session, terminal);
+    drafts.again();
     version += 1;
     for (const listener of listeners) listener();
     if (Array.isArray(message.listed)) {
@@ -408,6 +418,10 @@ const bridge = {
   placeOf,
   places: () => (inWindow ? PLACES : []),
   inWindow,
+  /** The page's drafts and their uploads, handed over as their module loads (the patch of attachmentUploadQueue.ts). */
+  drafts(page: Page) {
+    if (inWindow) drafts.attach(page);
+  },
   openSettings: (place: Place) => tell({ settings: place }),
   /** The person's answer to the page's question on usage: the app writes it (src/engine/usageRead.ts). Null in a browser. */
   allowUsage: inWindow ? (answer: "allowed" | "denied") => tell({ usage: answer }) : null,

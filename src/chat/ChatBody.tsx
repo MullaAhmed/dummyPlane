@@ -117,6 +117,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
                 phase={shown.phase}
                 draft={shown.draft}
                 files={shown.files}
+                elsewhere={shown.elsewhere}
                 model={shown.model}
                 effort={shown.effort}
                 mode={shown.mode}

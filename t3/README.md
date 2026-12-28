@@ -123,7 +123,8 @@ repository:
   own to the engine, and the app says who spawned it.
 - The columns of the client are the person's to resize, and stay so. The page's storage is a new origin at every start, so the app
   keeps the widths of upstream's columns (`src/chat/client/layout.ts`): the page says each it saves, and opens with them in
-  its address (`#dp-layout=`), written into its storage before upstream reads it (`t3/columns.ts`). A drag that began in the page and is let go over the app,
+  its address (`#dp-layout=`), written into its storage before upstream reads it (`t3/columns.ts`). What is written in a chat and not sent is one draft with its card's, words and files: the app keeps it, and
+  each side tells the other its changes by number (`t3/drafts.ts`, `src/chat/client/drafts.ts`); a paired browser keeps its own. A drag that began in the page and is let go over the app,
   outside the frame, is ended by the page when the app says where it saw the release (`t3/pressRelease.ts`).
 - How the person set the page up (upstream's own settings, and what it keeps open or shut) is carried over a start the same way, each by
   name (`src/chat/client/pageSettings.ts`): never a draft, a history, a consent, a theme or a sign-in. The address stays new at each

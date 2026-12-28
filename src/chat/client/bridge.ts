@@ -63,10 +63,12 @@ import { takeUsageAnswer } from "../usageAnswer";
 import { answerAsk, askOf, onAsks } from "./asks";
 import { modeFor, onModes, pickMode } from "./modes";
 import { outputsFor } from "./outputs";
+import { fetchFile } from "@/engine/chatFiles";
+import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -365,6 +367,11 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   let late: ReturnType<typeof setTimeout> | undefined;
   // The outputs its threads show (`./outputs.ts`).
   const outputs = outputsFor(tellClient, nodeOnPage);
+  // What is written in its field and not sent, one with the cards' (`./drafts.ts`).
+  const drafts = draftsFor(
+    (message) => tellClient({ ...message, environmentId }),
+    async (file) => new File([await fetchFile({ id: file.uploadedId ?? "", name: file.name, mimeType: file.mimeType })], file.name, { type: file.mimeType }),
+  );
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
@@ -395,6 +402,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(agentsMessage());
       tellClient(dockMessage());
       tellClient(browserMessage());
+      drafts.ready();
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
       late = setTimeout(() => clientTiedStore.setState({ tied: frame !== null }), DRAWN_LATEST);
     }
@@ -413,11 +421,13 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       // A chat whose card was closed, opened from the client's search: its card comes back to the canvas.
       const thread = threadOfPath(message.route, environmentId);
       pageThreadStore.setState({ threadId: thread ?? null });
-      if (thread && !nodeId) void bringBack(thread);
+      if (thread && !nodeId) void bringBack(thread).then(() => drafts.show(thread));
     }
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
     if (typeof message.back === "string") void goBack(message.back);
     if (message.who !== undefined) tellClient(handedMessage(message.who));
+    if (message.draft !== undefined) drafts.took(message.draft);
+    if (message.newDrafts !== undefined) drafts.newDrafts(message.newDrafts);
     if (message.outputs !== undefined) outputs.asked(message.outputs);
     if (message.output !== undefined) outputs.pressed(message.output);
     const place = PLACES.find((one) => one === message.settings);
@@ -462,6 +472,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     window.removeEventListener("message", onMessage);
     window.removeEventListener("pointerup", onRelease, true);
     for (const off of unsubscribe) off();
+    drafts.stop();
     frame = null;
     clearTimeout(late);
     clientTiedStore.setState({ tied: false });

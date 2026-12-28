@@ -295,3 +295,22 @@ describe("what a chat waits on, said once", () => {
     expect(waitingSaid("Use the plugin?")).toBe("Use the plugin?");
   });
 });
+
+describe("one draft for a chat's card and its page (./drafts.ts)", () => {
+  it("gives the page the card's words once it is there, and takes the page's, from the page alone", () => {
+    nodesStore.setState({ nodes: { "n-draft": { workspaceId: "w", kind: "terminal", payload: { engine: { threadId: "th-draft", model: "m" } } } as unknown as NodeRecord } });
+    chatStore.getState().setDraft("n-draft", "from the card");
+    const { iframe, posted } = frame();
+    const off = connectClient(iframe, PAGE, "env");
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, ready: true });
+    const told = posted.map((one) => one.message as { dp: string; rev?: number }).filter((message) => message.dp === "draft");
+    expect(told).toEqual([expect.objectContaining({ threadId: "th-draft", environmentId: "env", text: "from the card", files: [] })]);
+    const draft = { threadId: "th-draft", seq: 1, rev: told[0]!.rev, text: "from the page", files: [], elsewhere: [] };
+    from(iframe.contentWindow, "http://evil.localhost", { dpClient: true, draft });
+    expect(chatStore.getState().drafts["n-draft"]).toBe("from the card");
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, draft });
+    expect(chatStore.getState().drafts["n-draft"]).toBe("from the page");
+    off();
+    chatStore.getState().drop("n-draft");
+  });
+});

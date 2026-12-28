@@ -73,3 +73,10 @@ it("has no field for a chat that was deleted", async () => {
   await draw({ link: { state: "gone" }, rows: [WAITS] });
   expect(field()).toBeNull();
 });
+
+it("says what of the message stands in the Chat view alone, and nothing when all of it is here", async () => {
+  await draw({ draft: "why", elsewhere: ["terminal", "reply"] });
+  expect(host.textContent).toContain("Stays in the Chat view, not sent from here: terminal lines, the reply you quote");
+  await draw({ draft: "why", elsewhere: [] });
+  expect(host.textContent).not.toContain("Stays in the Chat view");
+});

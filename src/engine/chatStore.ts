@@ -30,11 +30,14 @@ interface ChatsState {
   outbox: Record<string, { returned?: SentMessage; sent: readonly SentMessage[] }>;
   /** The files attached to what is written in each field (`./chatFiles.ts`). */
   files: Record<string, readonly Attachment[]>;
+  /** What the Chat view's field holds for the same message that a card's cannot (`@/chat/client/drafts`): it stays there. */
+  elsewhere: Record<string, readonly string[]>;
   update: (nodeId: string, change: (chat: ChatState) => ChatState) => void;
   setLink: (nodeId: string, link: ChatLink) => void;
   setDraft: (nodeId: string, text: string) => void;
   setSending: (nodeId: string, sending: Sending) => void;
   setFiles: (nodeId: string, files: readonly Attachment[]) => void;
+  setElsewhere: (nodeId: string, kinds: readonly string[]) => void;
   drop: (nodeId: string) => void;
   /** The card left the canvas: what the engine said of it goes, what was written and not sent stays for an Undo. */
   close: (nodeId: string) => void;
@@ -51,6 +54,7 @@ export const chatStore = createStore<ChatsState>()((set) => ({
   drafts: {},
   outbox: {},
   files: {},
+  elsewhere: {},
   update: (nodeId, change) =>
     set((s) => {
       const before = s.chats[nodeId] ?? emptyChat;
@@ -65,8 +69,10 @@ export const chatStore = createStore<ChatsState>()((set) => ({
       outbox: field.returned || sent.length > 0 ? { ...s.outbox, [nodeId]: { returned: field.returned, sent } } : without(s.outbox, nodeId),
     })),
   setFiles: (nodeId, files) => set((s) => ({ files: files.length > 0 ? { ...s.files, [nodeId]: files } : without(s.files, nodeId) })),
+  setElsewhere: (nodeId, kinds) =>
+    set((s) => ((s.elsewhere[nodeId] ?? []).join() === kinds.join() ? s : { elsewhere: kinds.length > 0 ? { ...s.elsewhere, [nodeId]: kinds } : without(s.elsewhere, nodeId) })),
   close: (nodeId) => set((s) => ({ chats: without(s.chats, nodeId), links: without(s.links, nodeId) })),
-  drop: (nodeId) => set((s) => ({ files: without(s.files, nodeId), chats: without(s.chats, nodeId), links: without(s.links, nodeId), drafts: without(s.drafts, nodeId), outbox: without(s.outbox, nodeId) })),
+  drop: (nodeId) => set((s) => ({ files: without(s.files, nodeId), chats: without(s.chats, nodeId), links: without(s.links, nodeId), drafts: without(s.drafts, nodeId), outbox: without(s.outbox, nodeId), elsewhere: without(s.elsewhere, nodeId) })),
 }));
 
 export const chatOf = (nodeId: string): ChatState => chatStore.getState().chats[nodeId] ?? emptyChat;
@@ -99,4 +105,10 @@ const NO_FILES: readonly Attachment[] = [];
 
 export function useChatFiles(nodeId: string): readonly Attachment[] {
   return useStore(chatStore, (s) => s.files[nodeId] ?? NO_FILES);
+}
+
+const NOWHERE: readonly string[] = [];
+
+export function useElsewhere(nodeId: string): readonly string[] {
+  return useStore(chatStore, (s) => s.elsewhere[nodeId] ?? NOWHERE);
 }

@@ -5430,6 +5430,20 @@
           "<span className=\"min-h-8 text-muted-foreground text-xs leading-4\" style={shown.nowIcon ? { minHeight: \"5rem\" } : undefined}>"
         ]
       ]
+    },
+    "apps/web/src/lib/attachmentUploadQueue.ts": {
+      "upstreamBlob": "72e9a9aaf93629c8e383e8824cc622c4bd5026fc",
+      "why": "what is written and not sent in a chat is one draft with its card's, kept by the app over a restart (t3/drafts.ts): the drafts and the state of their uploads are handed to dummyPlane's side, here as this module has both",
+      "edits": [
+        [
+          "import { m } from \"../i18n/messages\";\n",
+          "import { m } from \"../i18n/messages\";\nimport { fileContextReference, imageContextReference } from \"./composerContextRecords\";\nimport { formatInlineContextReference } from \"./composerContextReferences\";\n"
+        ],
+        [
+          "/** In-memory queue releases miss uploads after reload; every draft discard must use this path. */",
+          "// dummyPlane: one draft with the chat's card (t3/drafts.ts).\n(window as { __dpBridge?: { drafts?: (page: unknown) => void } }).__dpBridge?.drafts?.({\n  store: useComposerDraftStore,\n  uploads: useAttachmentUploadStore,\n  threadOf: parseScopedThreadKey,\n  linkOf: (file: ComposerImageAttachment | ComposerFileAttachment) => {\n    const reference = file.type === \"image\" ? imageContextReference(file) : fileContextReference(file);\n    return { link: formatInlineContextReference(reference), contextId: reference.contextId };\n  },\n  setUp: setUploadState,\n});\n\n/** In-memory queue releases miss uploads after reload; every draft discard must use this path. */"
+        ]
+      ]
     }
   }
 }
