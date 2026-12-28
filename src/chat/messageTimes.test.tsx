@@ -47,7 +47,8 @@ it("shows it under the pointer, with the keyboard on the message or on the conve
       for (const when of ["group-hover/said", "group-focus-within/said", "group-data-[under-pointer]/said", "group-focus-visible/log"]) expect([...time.classList]).toContain(`${when}:opacity-100`);
       const message = time.closest("[data-said]")!;
       expect(message.classList.contains("group/said")).toBe(true);
-      expect(message.querySelectorAll("button")).toHaveLength(canGoBack ? 1 : 0);
+      // The person's own alone can be gone back to.
+      expect(message.querySelectorAll("button")).toHaveLength(canGoBack && time === times()[0] ? 1 : 0);
       expect(time.closest('[role="log"]')!.classList.contains("group/log")).toBe(true);
     }
     await act(async () => root!.unmount());

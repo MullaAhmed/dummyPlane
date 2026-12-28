@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { FeedRow } from "@/engine/feed";
 import type { Question } from "@/engine/requests";
 import type { SecretRequest } from "@/engine/secretRequest";
 import { setAnswerHold } from "@/lib/answerHold";
@@ -232,6 +233,13 @@ describe("going back to a message", () => {
     expect(actions.goBack).not.toHaveBeenCalled();
     await click(button("Go back"));
     expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("m1");
+  });
+
+  it("is not offered on what the person did not write: a notice of dummyPlane's, another agent's message", async () => {
+    const line = (id: string, text: string): FeedRow => ({ kind: "message", id, entry: { kind: "message", id, role: "user", text, by: "agent", streaming: false, run: 1, at: 1 } });
+    await body({ rows: [line("a", "[dummyPlane] Wanda is waiting for the user (Has a question)."), line("b", "[dummyPlane] Message from Wanda (a linked agent): Hello")], canGoBack: () => true });
+    expect(host.textContent).toContain("Wanda is waiting");
+    expect(button("Go back to before this message")).toBeUndefined();
   });
 
   it("is not offered where the chat cannot, and Cancel does nothing", async () => {

@@ -226,11 +226,11 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
   ) : (
     said
   );
-  if (!goBack) return <div data-said="" className={cn(TURN, "group/said flex min-w-0")}>{mine}</div>;
+  // Going back gives the words back to the field, as the person's to send again: only theirs are.
+  if (!goBack || sender) return <div data-said="" className={cn(TURN, "group/said flex min-w-0")}>{mine}</div>;
   return (
     <div data-said="" className={cn(TURN, "group/said flex min-w-0 flex-col gap-1.5")}>
       <div className="flex min-w-0 items-start gap-1">
-        {sender && mine}
         {/* In sight under the pointer and on the keyboard: a button beside every message would be louder than the words. */}
         <HintedButton
           size="icon-xs"
@@ -244,7 +244,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
         >
           <Undo2 />
         </HintedButton>
-        {!sender && mine}
+        {mine}
       </div>
       {asking && <GoBack close={() => setAsking(false)} go={() => goBack(row.entry.id)} />}
     </div>

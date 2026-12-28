@@ -6,6 +6,7 @@ import { withoutImages } from "./imageRefs";
 import { engineMessages } from "./messages";
 import { activeRun, pendingApprovals, withError, type ChatState, type Raw } from "./reducer";
 import { rewindCommand } from "./rewind";
+import { whoSent } from "./together/sender";
 import { skipCommand, type Question } from "./requests";
 import type { SecretAnswer } from "./secretRequest";
 
@@ -138,8 +139,9 @@ export async function rewindChat(nodeId: string, messageId: string, { restoreFil
   }
   const { repositories } = saidOf(chatOf(nodeId), "rollbackUnrestored", commandId) ?? {};
   const unrestored = Array.isArray(repositories) ? repositories.filter((one): one is string => typeof one === "string") : [];
-  // Its pictures stay behind with it, and so do their references.
-  const said = words?.kind === "message" ? withoutImages(words.text, words.files?.filter((file) => file.type === "image").length ?? 0) : "";
+  // What the person wrote alone (`./together/sender.ts`): a notice, or dummyPlane's note before a message, is not theirs to
+  // send again. Its pictures stay behind with it, and so do their references.
+  const said = words?.kind === "message" ? withoutImages(whoSent(words).text, words.files?.filter((file) => file.type === "image").length ?? 0) : "";
   if ((chatStore.getState().drafts[nodeId] ?? "").trim()) return { done: true, aside: said || null, unrestored };
   setDraft(nodeId, said);
   return { done: true, aside: null, unrestored };
