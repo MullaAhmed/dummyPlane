@@ -29,6 +29,7 @@ import { holdRoom } from "./headerRoom";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
+import { asker, chatModeNamed, modeShown, type ModeNow, type ModeShown, type ModeWords } from "./mode";
 import { outputsOf, type Row as TurnRow } from "./outputs";
 import type { OutputLook, OutputState } from "../src/outputPage/shown";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
@@ -74,6 +75,8 @@ type Agent = {
   back?: { label: string; why: string | null };
   /** The requests that are dummyPlane's guard's questions: answered in dummyPlane alone (the gate refuses them here). */
   guarded?: string[];
+  /** How far it goes without asking (src/chat/client/modes.ts). */
+  mode?: ModeNow;
   /** The question its last reply ends on (src/chat/client/asks.ts): asked over the field, as on its card. */
   asks?: Ask;
   /** Full auto's quiet lines (`./fullAuto.ts`): from the app alone. */
@@ -112,8 +115,9 @@ type FromApp =
   | { dp: "around"; around: Around | null }
   | { dp: "dock"; open: boolean }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; asks?: AskWords; closed?: string; close?: string }
+  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; closed?: string; close?: string }
   | { dp: "maySend"; ask: number; why: string | null }
+  | { dp: "modeAnswer"; ask: number; why: string | null }
   | { dp: "notSent"; threadId: string; key: string; why: string }
   | { dp: "handed"; marks: Record<string, Handed | null>; files?: Record<string, FromSaved> }
   | { dp: "browser"; native: boolean; onPc?: boolean; opened?: string }
@@ -140,6 +144,9 @@ let around: Around | null = null;
 let closedWord = "Closed";
 let closeWord = "Close";
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
+let modeWords: ModeWords | null = null;
+/** What each thread's picker shows, the same object while the app says the same. */
+const modesKept = new Map<string, { said: string; shown: ModeShown }>();
 /** The answers that did not go, by thread, with why. */
 const notSent = new Map<string, { key: string; why: string }>();
 /** The app's own browser stands in the page's right panel (Windows, its switch on): `./panelSlot.ts`. */
@@ -190,6 +197,13 @@ function tell(message: Record<string, unknown>) {
   remote?.tell(message);
   if (window.parent !== window && parentOrigin) window.parent.postMessage({ dpClient: true, ...message }, parentOrigin);
 }
+
+/** A mode picked here, asked of the app (`./mode.ts`). */
+const modeAsks = asker((message) => {
+  if (!bridge.framed) return false;
+  tell(message);
+  return true;
+});
 
 /** A press that began in the page: the app is told, to end it when it is let go over the app (`./pressRelease.ts`). */
 const press = holdPress(window, tell);
@@ -275,6 +289,8 @@ function take(message: FromApp) {
   if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
   if (message.dp === "maySend") closing.heardMaySend(message);
   if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
+  if (message.dp === "words" && message.modes) modeWords = message.modes;
+  if (message.dp === "modeAnswer") modeAsks.answered(message);
   if (message.dp === "notSent" && typeof message.threadId === "string" && typeof message.why === "string") {
     notSent.set(message.threadId, { key: message.key, why: message.why });
     version += 1;
@@ -505,6 +521,21 @@ const bridge = {
       asks ? (marks.get(message.id) ?? null) : null,
     );
     return { ...read, sender: labelled(read.sender), ...(saved?.attachments ? { attachments: saved.attachments } : {}), ...(saved?.named ? { named: saved.named } : {}) };
+  },
+  /** What thread `threadId`'s permission picker shows, in the card's words: null until the app said. */
+  modeOf(threadId: string): ModeShown | null {
+    const mode = agents.get(threadId)?.mode;
+    if (!mode || !modeWords) return null;
+    const said = JSON.stringify([mode, modeWords]);
+    let kept = modesKept.get(threadId);
+    if (kept?.said !== said) modesKept.set(threadId, (kept = { said, shown: modeShown(mode, modeWords, !inWindow) }));
+    return kept.shown;
+  },
+  /** A mode picked for it: null once the app did as the card does, else the words that say it was not. */
+  async pickMode(threadId: string, name: string): Promise<string | null> {
+    const mode = chatModeNamed(name);
+    const why = mode ? await modeAsks.ask(threadId, mode) : "";
+    return why === "" ? (modeWords?.failed ?? "Could not change its permissions") : why;
   },
   /**
    * The question thread `threadId`'s last reply ends on, the card's words, and the answer that did not go. `_version`: as

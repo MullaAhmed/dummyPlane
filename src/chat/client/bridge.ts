@@ -61,11 +61,12 @@ import { judge } from "@/engine/clientGate";
 import { requestCloseChats } from "../closeCards";
 import { takeUsageAnswer } from "../usageAnswer";
 import { answerAsk, askOf, onAsks } from "./asks";
+import { modeFor, onModes, pickMode } from "./modes";
 import { outputsFor } from "./outputs";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -110,7 +111,9 @@ export function themeMessage() {
 export function wordsMessage() {
   const t = messages(chatMessages).sender;
   const files = messages(chatMessages).files;
-  return { dp: "words", sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close } as const;
+  const { names, does, later, then, failed, onPc } = messages(chatMessages).mode;
+  const modes = { names, does, later, then: then("{now}", "{next}"), failed, onPc };
+  return { dp: "words", modes, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
@@ -150,6 +153,7 @@ export function agentsMessage() {
     const chat = chatStore.getState().chats[nodeId];
     const guarded = chat ? waitingOn(payload.engine.threadId, chat).approvals.flatMap((one) => (one.guarded ? [one.requestId] : [])) : [];
     const asks = askOf(nodeId);
+    const mode = modeFor(nodeId, payload.engine);
     return [
       {
         threadId: payload.engine.threadId,
@@ -161,6 +165,8 @@ export function agentsMessage() {
         // What waits on the person in dummyPlane alone (the Library's question, a setup to approve, the Decider's ask), as the
         // card says. What the chat itself asks, an approval, a question or a secret, the page's own card asks: never twice.
         ...(activity === "waiting" && !(chat && asksInPage(chat, activities[nodeId]?.message)) ? { waiting: activities[nodeId]?.message ?? words.waiting } : {}),
+        // How far it goes without asking, as its card says it.
+        ...(mode ? { mode } : {}),
         // The question its last reply ends on, as the card asks it.
         ...(asks ? { asks } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
@@ -421,6 +427,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.signIn !== undefined) signInOnCard(message.signIn);
     if (message.close !== undefined) requestCloseChats(message.close).catch((error: unknown) => toastError(messages(chatMessages).client.closeFailed, { error }));
     if (message.maySend !== undefined) void maySend(message.maySend).then((said) => said && tellClient(said));
+    if (message.mode !== undefined) void pickMode(message.mode, false).then((answer) => answer && tellClient(answer));
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (typeof message.canvas === "string") {
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas);
@@ -446,6 +453,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     dockStore.subscribe((state, before) => state.open !== before.open && tellClient(dockMessage())),
     fullAutoLinesStore.subscribe(sendAgents),
     onAsks(sendAgents),
+    onModes(sendAgents),
     themeStore.subscribe(() => requestAnimationFrame(() => tellClient(themeMessage()))),
     backendStore.subscribe((state, before) => state.native !== before.native && tellClient(browserMessage())),
     selectCopyStore.subscribe(() => tellClient(copyMessage())),

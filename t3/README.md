@@ -140,6 +140,9 @@ repository:
   engine's delete ends the session itself), and a message that would first decline an approval is judged before that (`maySend`).
 - Usage is read once the person said so: upstream's question in the window's page is answered to the app, which writes it on
   its own instances (`src/engine/usageRead.ts`), as the page has no right to change one. A browser is not asked.
+- How far a started chat goes without asking is the app's to say and to set (`t3/mode.ts`, `src/chat/client/modes.ts`): a pick does what
+  the chat's card does (a stricter mode holds at once, a looser one waits for its next turn), the page shows what holds in the
+  card's words, and no message carries a mode. A paired browser makes a chat stricter, never looser.
 - A request of the chat (an approval, a question, a secret) is asked by upstream's card alone; the slot says only what
   dummyPlane itself asks (`agentsMessage`, `src/chat/client/bridge.ts`).
 

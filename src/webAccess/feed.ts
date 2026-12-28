@@ -7,6 +7,7 @@ import { canvasAgentsStore } from "@/agents/canvasAgents";
 import { fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { themeStore } from "@/app/theme";
 import { answerAsk, onAsks } from "@/chat/client/asks";
+import { onModes, pickMode } from "@/chat/client/modes";
 import { agentsMessage, bringBack, goBack, handedMessage, maySend, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
 import { backendStore } from "@/engine/browser/backend";
 import { keepOpenProject } from "@/engine/openProject";
@@ -41,9 +42,10 @@ let unkeep: (() => void) | undefined;
 export function answerPage(page: number, message: unknown): void {
   if (!message || typeof message !== "object") return;
   unkeep ??= keepOpenProject();
-  const asked = message as { route?: unknown; who?: unknown; back?: unknown; asked?: unknown; maySend?: unknown };
+  const asked = message as { route?: unknown; who?: unknown; back?: unknown; asked?: unknown; mode?: unknown; maySend?: unknown };
   if (asked.who !== undefined) webAccessSay(handedMessage(asked.who), page).catch(failed);
   if (typeof asked.back === "string") void goBack(asked.back);
+  if (asked.mode !== undefined) void pickMode(asked.mode, true).then((answer) => answer && webAccessSay(answer, page).catch(failed));
   if (asked.asked !== undefined) void answerAsk(asked.asked, nodeOfThread).then((not) => not && webAccessSay(not, page).catch(failed));
   if (asked.maySend !== undefined) void maySend(asked.maySend).then((said) => said && webAccessSay(said, page).catch(failed));
   if (typeof asked.route === "string") {
@@ -80,6 +82,7 @@ export function feedPages(): () => void {
     fullAutoLinesStore.subscribe(queue),
     onAsks(queue),
     backendStore.subscribe((state, before) => state.native !== before.native && sayBrowser()),
+    onModes(queue),
     themeStore.subscribe(() => requestAnimationFrame(() => void webAccessSay(themeMessage()).catch(failed))),
   ];
   return () => {
