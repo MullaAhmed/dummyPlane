@@ -1,4 +1,5 @@
 import type { Activity } from "@/ipc/activity";
+import { clip } from "@/agents/taskSummary";
 import { messages } from "@/i18n";
 import { agentActivityStore } from "@/store/agentActivity";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -22,17 +23,28 @@ export interface ChatAgentState {
   activity: { activity: Activity; message?: string; failed?: string; unstarted?: true; interrupted?: true; stop?: StopBy | "someone" } | null;
 }
 
+/** The most of a request's words a line says. */
+const LINE_MOST = 160;
+
+/** The first line of `text`, cut at a word; "…" says there is more, in that line or under it. */
+function firstLine(text: string): string {
+  const [first, ...rest] = text.trim().split(/\r?\n/);
+  // Two letters kept for the dots of the lines under it.
+  const line = clip(first, LINE_MOST - 2);
+  return !line.endsWith("…") && rest.some((under) => under.trim() !== "") ? `${line} …` : line;
+}
+
 /** What an approval asks, in one line for the waiting chip and the notifications: its words when the engine sent them. */
 export function approvalLine(approval: ChatApproval): string {
   const t = messages(engineMessages).approval;
   const title = approval.kind === "file-change" ? t.fileChange : approval.kind === "command" ? t.command : approval.kind === "user_input" ? t.question : t.other;
-  return approval.prompt ? `${title}: ${approval.prompt.split(/\r?\n/)[0].slice(0, 160)}` : title;
+  return approval.prompt ? `${title}: ${firstLine(approval.prompt)}` : title;
 }
 
 /** A question of the agent's, in one line. */
 function questionLine(question: string | undefined): string {
   const t = messages(engineMessages).approval;
-  return question ? `${t.question}: ${question.split(/\r?\n/)[0].slice(0, 160)}` : t.question;
+  return question ? `${t.question}: ${firstLine(question)}` : t.question;
 }
 
 /**

@@ -76,7 +76,19 @@ describe("a chat read as any agent", () => {
 
   it("names a request without words by its kind alone", () => {
     expect(approvalLine({ id: "r", kind: "file-change", status: "pending" })).toBe("Wants to change a file");
-    expect(approvalLine({ id: "r", kind: "other", status: "pending", prompt: "line one\nline two" })).toBe("Wants your approval: line one");
+    expect(approvalLine({ id: "r", kind: "other", status: "pending", prompt: "line one\nline two" })).toBe("Wants your approval: line one …");
+  });
+
+  it("says that a long request goes on: cut at a word, with dots, and one of several lines too", () => {
+    const asks = (prompt: string) => approvalLine({ id: "r", kind: "command", status: "pending", prompt }).replace(/^[^:]*: /, "");
+    const long = `npm run ${"build --workspace packages/client ".repeat(9)}`.trim();
+    expect(asks(long).length).toBeLessThanOrEqual(160);
+    expect(asks(long)).toMatch(/…$/);
+    expect(long.startsWith(asks(long).slice(0, -1))).toBe(true);
+    expect(long[asks(long).length - 1]).toBe(" ");
+    expect(asks("rm -rf build\nrm -rf dist")).toBe("rm -rf build …");
+    // Whole, it says so by having none.
+    expect(asks("git push\n")).toBe("git push");
   });
 });
 
