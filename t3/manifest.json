@@ -5032,6 +5032,16 @@
           "                {canMaintainEnvironment ? <T>Kill</T> : null}\n"
         ]
       ]
+    },
+    "apps/web/src/remoteOpen.ts": {
+      "upstreamBlob": "da76b2b59560671ec9bde4fafb2b8a7446dcd5d7",
+      "why": "the page is served from a name of this run's under .localhost, which is this PC: its editors open here, not over SSH. A phone or another PC (Wi-Fi, Tailscale) has another name and stays remote",
+      "edits": [
+        [
+          "    if (hostname !== null && isLoopbackHostname(hostname)) {\n",
+          "    // dummyPlane: our proxy serves the page from dp-<random>.localhost; a browser resolves *.localhost to itself.\n    if (hostname !== null && (isLoopbackHostname(hostname) || hostname.endsWith(\".localhost\"))) {\n"
+        ]
+      ]
     }
   }
 }
