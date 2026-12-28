@@ -37,7 +37,7 @@ describe("Full auto's lines in the page's timeline", () => {
   it("are laid in by a patch that still fits upstream's file, where its source is here", () => {
     const manifest = JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8"));
     const patch = manifest.patches["apps/web/src/components/chat/MessagesTimeline.tsx"];
-    expect(patch.edits).toHaveLength(2);
+    expect(patch.edits.filter(([, to]: [string, string]) => /FullAuto|full-auto/.test(to))).toHaveLength(2);
     const file = join(__dirname, "..", "vendor", "t3code", "apps", "web", "src", "components", "chat", "MessagesTimeline.tsx");
     if (!existsSync(file)) return;
     const applied = applyEdits(readFileSync(file, "utf8"), patch.edits);

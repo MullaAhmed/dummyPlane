@@ -5,6 +5,7 @@
 // in the app's own bar over the page (src/chat/side/SideBar.tsx).
 // Here too, as they belong to the thread: the card of a question its last reply ends on (`DpAskedCard`, which the
 // ChatComposer.tsx patch places over the field), the end of the page's error banner once what it said is over (`useErrorOver`), and none for what a row says (`useErrorOnce`).
+// And what waits for the person's yes, over the message field (`DpApprovalDock`, which the MessagesTimeline.tsx patch places).
 // What it shows comes from the app over the bridge (t3/bridge.ts). The slot stays: it stands in the banner lane's own
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
@@ -20,6 +21,7 @@ import { holdAnswers } from "dp:answers";
 import { ChatBannerLane as Upstream } from "t3-upstream:apps/web/src/components/chat/ChatBannerLane.tsx";
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ComposerBanner } from "~/components/chat/ComposerBanner";
+import { TimelinePendingApprovalRow } from "~/components/chat/TimelinePendingApprovalRow";
 import { Button } from "~/components/ui/button";
 import { toastManager } from "~/components/ui/toast";
 import { closePreviewSession } from "~/components/preview/closePreviewSession";
@@ -32,6 +34,7 @@ import { useQuietThreadProjection, useQuietThreadShell, useTimelineVisibleTurnIt
 import { previewEnvironment } from "~/state/preview";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
+import type { PendingApproval } from "~/session-logic";
 
 type Agent = {
   waiting?: string;
@@ -539,5 +542,72 @@ export function ChatBannerLane(props: ComponentProps<typeof Upstream>) {
       </div>
       <SleepingTabs threadId={props.threadId} />
     </>
+  );
+}
+
+/** The gap between what asks and the message field, in px. */
+const DOCK_GAP = 8;
+
+/**
+ * What waits for the person's yes, over the message field and the end of the conversation: in full view with its buttons
+ * wherever the conversation is scrolled, as it is on the canvas card. The page draws it as a row of the conversation, which
+ * comes below the window whenever the end is not followed, and above it for who reads further up. One at a time, the
+ * oldest first; the others are counted. `onRoom`: the height the conversation keeps free at its end, so its last words
+ * stand over this and not under it. `bottom`: where the message field's stack begins.
+ */
+export function DpApprovalDock({ approvals, bottom, onRoom, onWheel }: { approvals: readonly PendingApproval[]; bottom: number; onRoom: (px: number) => void; onWheel: (event: WheelEvent) => void }) {
+  const dock = useRef<HTMLDivElement>(null);
+  const room = useRef(onRoom);
+  const wheel = useRef(onWheel);
+  useLayoutEffect(() => {
+    room.current = onRoom;
+    wheel.current = onWheel;
+  });
+  const [first, ...others] = approvals;
+  const shown = first !== undefined;
+  useLayoutEffect(() => {
+    const element = dock.current;
+    if (!shown || !element) return;
+    // "Scroll to end" stands on the message field's stack: over this one, it stands on this (cohesive.css).
+    const area = element.closest<HTMLElement>('[data-workspace-area="conversation"]');
+    const measure = () => {
+      const height = element.offsetHeight + DOCK_GAP;
+      room.current(height);
+      area?.style.setProperty("--dp-ask-room", `${height}px`);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(element);
+    // The conversation scrolls under it, but for what of it scrolls by itself (a long command).
+    const turn = (event: WheelEvent) => {
+      const long = event.target instanceof Element ? event.target.closest("[data-approval-detail]") : null;
+      if (!long || long.scrollHeight <= long.clientHeight) wheel.current(event);
+    };
+    element.addEventListener("wheel", turn, { passive: false });
+    return () => {
+      watch.disconnect();
+      element.removeEventListener("wheel", turn);
+      room.current(0);
+      area?.style.removeProperty("--dp-ask-room");
+    };
+  }, [shown]);
+  if (!first) return null;
+  return (
+    <div className="chat-composer-lane pointer-events-none absolute inset-x-0 bottom-0 z-10" data-dp-dock="">
+      {/* Its ground goes on behind the message field: no words of the conversation show between the two. */}
+      <div className="mx-auto w-full max-w-(--chat-content-max-width) rounded-t-xl bg-background" style={{ paddingBottom: bottom + DOCK_GAP }}>
+        {/* In a window too low for it, it scrolls from its end: the buttons come first. */}
+        <div
+          ref={dock}
+          style={{ maxHeight: `calc(100cqh - ${bottom + DOCK_GAP * 2}px)` }}
+          className="pointer-events-auto flex flex-col-reverse overflow-y-auto rounded-xl *:shrink-0"
+        >
+          <div className="*:my-0">
+            <TimelinePendingApprovalRow key={first.requestId} approval={first} />
+            {others.length > 0 ? <p className="px-3 py-1.5 text-xs text-muted-foreground">{others.length} more after this one</p> : null}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
