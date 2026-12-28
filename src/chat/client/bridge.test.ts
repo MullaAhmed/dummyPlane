@@ -4,7 +4,7 @@ import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { markHanded, markSentFiles } from "@/engine/together/handed";
 import { agentsMessage, connectClient, handedMessage, maySend, nodeOnPage, pageThreadStore, wordsMessage } from "./bridge";
-import { showFile } from "./files";
+import { showFile, showTurn } from "./files";
 import { canvasAgentsStore } from "@/agents/canvasAgents";
 import { shownChat } from "../chatViewStore";
 import { keptSidebarHidden } from "./layout";
@@ -21,7 +21,8 @@ vi.mock("@/engine/manage/live", async (original) => {
   return { ...live, chatChanges: { ...live.chatChanges, view: () => engine.chats } };
 });
 
-const asked = vi.hoisted(() => ({ openLibrary: vi.fn(), openSettings: vi.fn(() => Promise.resolve()), takeUsageAnswer: vi.fn(() => Promise.resolve()), showOnCanvas: vi.fn(), requestCloseChats: vi.fn(() => Promise.resolve()), judge: vi.fn() }));
+const asked = vi.hoisted(() => ({ openLibrary: vi.fn(), openSettings: vi.fn(() => Promise.resolve()), takeUsageAnswer: vi.fn(() => Promise.resolve()), showOnCanvas: vi.fn(), requestCloseChats: vi.fn(() => Promise.resolve()), judge: vi.fn(), toast: vi.fn() }));
+vi.mock("sonner", async (original) => ({ ...(await original<object>()), toast: asked.toast }));
 vi.mock("../closeCards", () => ({ requestCloseChats: asked.requestCloseChats }));
 vi.mock("@/engine/clientGate", () => ({ judge: asked.judge }));
 vi.mock("@/libraryPage/libraryPageStore", async (original) => ({ ...(await original<object>()), openLibrary: asked.openLibrary }));
@@ -63,6 +64,29 @@ describe("the app's side of the handshake (N5)", () => {
     expect(files()).toEqual([{ dp: "file", environmentId: "env", threadId: "t1", path: "src/a.ts", line: 7 }]);
     showFile({ threadId: "t2", path: "b.md" });
     expect(files()).toHaveLength(2);
+  });
+
+  it("opens the changes of a turn pressed on a card once the page is there: the last thing asked for alone", () => {
+    showFile({ threadId: "t1", path: "src/a.ts" });
+    showTurn({ threadId: "t1", runId: "run-3" });
+    const { iframe, posted } = frame();
+    off = connectClient(iframe, PAGE, "env");
+    const asks = () => posted.map(({ message }) => message).filter((message) => ["file", "changes"].includes((message as { dp: string }).dp));
+    expect(asks()).toEqual([]);
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, ready: true });
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, ready: true });
+    expect(asks()).toEqual([{ dp: "changes", environmentId: "env", threadId: "t1", runId: "run-3" }]);
+    showTurn({ threadId: "t2", runId: "run-1" });
+    expect(asks()).toHaveLength(2);
+  });
+
+  it("says that a turn's changes are gone when the page does not hold them", () => {
+    const { iframe } = frame();
+    off = connectClient(iframe, PAGE, "env");
+    from(iframe.contentWindow, "http://evil.localhost", { dpClient: true, changesGone: true });
+    expect(asked.toast).not.toHaveBeenCalled();
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, changesGone: true });
+    expect(asked.toast).toHaveBeenCalledExactlyOnceWith("The changes of that turn are gone", expect.anything());
   });
 
   it("answers no hello from another origin or another window", () => {

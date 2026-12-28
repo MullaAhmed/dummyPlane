@@ -31,9 +31,11 @@ import { putQuestionAside } from "@/store/textQuestions";
 import { useAskedInText } from "./askedInText";
 import { isArchivedChat, takeOut } from "./archived";
 import { useBlockedReport } from "./blocked";
-import { openBeside } from "./beside/besideStore";
 import { openChatView } from "./chatViewStore";
-import { showFile } from "./client/files";
+import { CHAT_VIEW } from "./client/switch";
+import { openBeside } from "./beside/besideStore";
+import { sayChangesGone } from "./client/changesGone";
+import { showFile, showTurn } from "./client/files";
 import { closeCards } from "./closeCards";
 import { chatMessages } from "./messages";
 import { answerRefusal, useRefusal } from "./refusal";
@@ -199,7 +201,15 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
         openChatView(nodeId);
         showFile({ threadId, path, line });
       },
-      openTurn: (turn) => openBeside(nodeId, "changes", turn),
+      openTurn: (turn) => {
+        // The app's older view has its changes beside the chat, not in a page.
+        if (CHAT_VIEW === "own") return openBeside(nodeId, "changes", turn);
+        const threadId = payload.engine?.threadId;
+        const changed = turnsOf(chatOf(nodeId)).find((one) => one.turn === turn);
+        if (!threadId || changed?.status !== "ready") return sayChangesGone();
+        openChatView(nodeId);
+        showTurn({ threadId, runId: changed.runId });
+      },
       retry: () => retryChat(nodeId, payload),
       unarchive: () => takeOut(payload.engine?.threadId ?? ""),
       close: () => closeCards([nodeId]),

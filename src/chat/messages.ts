@@ -101,6 +101,8 @@ export const chatMessages = defineMessages({
     /** An MCP server's sign-in, pressed in the full view: done in the terminal, where Claude signs in to its servers. */
     signIn: { title: "Sign in from the terminal", next: "Press Terminal on this card, then type /mcp" },
     usageNotSaved: "Your answer on usage was not saved",
+    /** "N files changed", pressed for a turn that was undone or whose changes were not kept. */
+    changesGone: { title: "The changes of that turn are gone", next: "The turn was undone, or its changes were not kept" },
   },
   /** A chat in the archive: read as it is, on its card and in the Chat view's page, with one press to take it out. */
   archived: { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" },

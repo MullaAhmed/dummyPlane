@@ -9,12 +9,18 @@
 // - Pull request: with none on the thread or its branch, it asks for one (the page's own Link pull request dialog);
 // - Linked items and Subagents: they open on the page's own empty panels, which say so (the first with its Link button).
 import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { useSyncExternalStore, type ComponentProps } from "react";
 import { ChatRightPanel as Upstream } from "t3-upstream:apps/web/src/components/chat/ChatRightPanel.tsx";
 import { openLinkPullRequestDialog } from "~/components/pullRequest/LinkPullRequestDialog";
+import { useDiffPanelStore } from "~/diffPanelStore";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { readThreadCheckpointSummaries } from "~/state/entities";
+import { environmentThreadDetails } from "~/state/threads";
+import { waitForAtomValue } from "~/state/waitForAtomValue";
 
+type Ask = { environmentId: string; threadId: string };
 type Bridge = {
   subscribe: (listener: () => void) => () => void;
   terminalHere: (threadId: string) => boolean;
@@ -22,12 +28,34 @@ type Bridge = {
   subscribeBrowser: (listener: () => void) => () => void;
   browserHere: (threadId: string | null, engine: boolean) => boolean;
   browserWhy: () => string | undefined;
-  opensFiles?: (open: (file: { environmentId: string; threadId: string; path: string; line?: number }) => void) => void;
+  opensInPanel?: (page: {
+    file: (ask: Ask & { path: string; line?: number }) => void;
+    holds: (ask: Ask & { runId: string }) => Promise<boolean | null>;
+    turn: (ask: Ask & { runId: string }) => void;
+  }) => void;
 };
 const bridge = () => (window as unknown as { __dpBridge?: Bridge }).__dpBridge;
 const never = () => () => undefined;
-/** A file pressed on a chat's card opens here, as one pressed in a reply does. */
-bridge()?.opensFiles?.(({ environmentId, threadId, path, line }) => useRightPanelStore.getState().openFile(scopeThreadRef(environmentId as EnvironmentId, threadId as ThreadId), path, line));
+const refOf = ({ environmentId, threadId }: Ask) => scopeThreadRef(environmentId as EnvironmentId, threadId as ThreadId);
+/** A chat opened from its card is still being read: how long its turn's changes are waited for. */
+const READ_WITHIN = 30_000;
+/** A file or a turn's changes pressed on a chat's card open here, as those pressed in a reply do. */
+bridge()?.opensInPanel?.({
+  file: (ask) => useRightPanelStore.getState().openFile(refOf(ask), ask.path, ask.line),
+  // Asked before the panel is: `DiffPanel` shows the newest turn in place of one the chat does not have.
+  async holds(ask) {
+    const ref = refOf(ask);
+    const has = () => readThreadCheckpointSummaries(ref).some((turn) => turn.runId === ask.runId);
+    // What the page kept of the chat may be older than the turn: only the engine's own answer ("live") says it is not there.
+    const read = await waitForAtomValue({ registry: appAtomRegistry, atom: environmentThreadDetails.stateAtom(ref), predicate: ({ status }) => has() || status === "live" || status === "deleted", timeoutMs: READ_WITHIN });
+    return read ? has() : null;
+  },
+  turn(ask) {
+    // The whole turn, not the one repository its changes were last narrowed to.
+    useDiffPanelStore.getState().selectTurnRepository(refOf(ask), ask.runId as RunId, null);
+    useRightPanelStore.getState().open(refOf(ask), "diff");
+  },
+});
 /** The agents (which threads have a card) and the browser's switch. */
 const either = (heard: () => void) => {
   const off = [bridge()?.subscribe(heard), bridge()?.subscribeBrowser(heard)];

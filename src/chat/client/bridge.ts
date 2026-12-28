@@ -18,7 +18,8 @@ import { fullAutoLinesOf, fullAutoLinesStore } from "@/agents/fullAutoLines";
 import { stateWords } from "@/agents/messages";
 import { setSplit, splitStore } from "@/lib/split";
 import { errorWords } from "../plainError";
-import { onFile, takeFile } from "./files";
+import { onAsked, takeAsked } from "./files";
+import { sayChangesGone } from "./changesGone";
 import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
 import { keepSetting } from "./pageSettings";
 import { currentPalette, currentTheme, themeStore } from "@/app/theme";
@@ -70,7 +71,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown; changesGone?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -315,10 +316,10 @@ export function tellClient(message: object) {
   frame?.window.postMessage(message, frame.origin);
 }
 
-/** The file asked for from a card goes to the page (`./files.ts`): at once, or as it comes. */
-function sendFile() {
-  const file = frame && takeFile();
-  if (file) tellClient({ dp: "file", environmentId: frame!.environmentId, ...file });
+/** The file or the turn's changes asked for from a card go to the page (`./files.ts`): at once, or as it comes. */
+function sendAsked() {
+  const what = frame && takeAsked();
+  if (what) tellClient({ dp: "path" in what ? "file" : "changes", environmentId: frame!.environmentId, ...what });
 }
 
 /** Whether the dock under the page is open: the page's toggle shows what this says, whoever opened or closed it. */
@@ -405,13 +406,14 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(dockMessage());
       tellClient(browserMessage());
       drafts.ready();
-      sendFile();
+      sendAsked();
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
       late = setTimeout(() => clientTiedStore.setState({ tied: frame !== null }), DRAWN_LATEST);
     }
     // The page's shell is in the page, in the app's colours: a frame later it is what the person sees.
     if (message.drawn === true && frame) requestAnimationFrame(() => clientTiedStore.setState({ tied: frame !== null }));
     if (message.browser !== undefined) wishes.take(message.browser);
+    if (message.changesGone === true) sayChangesGone();
     if (typeof message.route === "string") {
       onScreen = threadOfPath(message.route, environmentId);
       if (framedBrowserStore.getState().wish?.threadId !== onScreen) framedBrowserStore.setState({ wish: null });
@@ -469,7 +471,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && sendAgents()),
     canvasAgentsStore.subscribe(sendAgents),
     agentActivityStore.subscribe(sendAgents),
-    onFile(sendFile),
+    onAsked(sendAsked),
     dockStore.subscribe((state, before) => state.open !== before.open && tellClient(dockMessage())),
     fullAutoLinesStore.subscribe(sendAgents),
     onAsks(sendAgents),
