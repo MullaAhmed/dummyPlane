@@ -94,9 +94,12 @@ export function coveredBy(area: Element, doc: Document = document, win: { innerW
   return false;
 }
 
-/** Whether a rect lies wholly in the window. */
+/**
+ * Whether a rect lies wholly in the window. The window's size is told in whole CSS px, while at 125, 150 or 175 % it is
+ * seldom whole (3840 device px at 175 % are 2194.29, told as 2194): a pane that ends at the window's edge is up to 1 px past it.
+ */
 export const insideWindow = (box: BoxLike, win: { innerWidth: number; innerHeight: number } = window): boolean =>
-  box.width > 0 && box.height > 0 && box.left >= 0 && box.top >= 0 && box.left + box.width <= win.innerWidth && box.top + box.height <= win.innerHeight;
+  box.width > 0 && box.height > 0 && box.left > -1 && box.top > -1 && box.left + box.width < win.innerWidth + 1 && box.top + box.height < win.innerHeight + 1;
 
 /** What the swap does to the screen and the app: given by the view component, or by a test. */
 export interface SwapEnv {
@@ -153,6 +156,8 @@ export interface Swap {
  *   view hidden or parked;
  * - waiting to live: place the view live, wait SHOW_FRAMES frames, then hide the picture;
  * - live to live at another rect (a resize): place again; the picture stays hidden.
+ * Windows gives no picture of a view it has not composed yet (just shown, or its page just changed). The view leaves the
+ * screen all the same, parked, with the last picture it had, and each later look tries again until there is one.
  * A view another one of the same tab drives is left alone until it wants to be live itself.
  */
 export function createSwap(tabId: string, tabMode: ViewMode, env: SwapEnv): Swap {
@@ -162,7 +167,12 @@ export function createSwap(tabId: string, tabMode: ViewMode, env: SwapEnv): Swap
   let running = false;
   let again = false;
   let disposed = false;
+  /** The canvas holds the picture of the view as it was when it left the screen. */
   let drawn = false;
+  /** The canvas holds a picture, be it an older one. */
+  let pictured = false;
+  /** Pictures refused in a row: the first is told, not each look's. */
+  let refused = 0;
   let pictureOn = false;
   let focused = 0;
 
@@ -176,6 +186,27 @@ export function createSwap(tabId: string, tabMode: ViewMode, env: SwapEnv): Swap
     do {
       await env.frame();
     } while (env.now() - start < PAINT_MS);
+  };
+
+  /** Takes the view's picture and draws it; false when there is none to be had now. */
+  const takePicture = async (): Promise<boolean> => {
+    try {
+      env.draw(await env.picture(tabId));
+    } catch (error) {
+      drawn = false;
+      refused += 1;
+      if (refused === 1) env.onError("the browser's view has no picture yet", error);
+      return false;
+    }
+    refused = 0;
+    drawn = true;
+    pictured = true;
+    return true;
+  };
+  const park = async () => {
+    await env.place(tabId, "parked");
+    shared.mode = "parked";
+    shared.rect = null;
   };
 
   /** One step toward `want`; true when the view's place changed. */
@@ -203,21 +234,23 @@ export function createSwap(tabId: string, tabMode: ViewMode, env: SwapEnv): Swap
     if (shared.owner && shared.owner !== self) return false;
     if (shared.mode === "live") {
       // Picture first, then the host's frames, then the view goes: the person never sees the node empty.
-      env.draw(await env.picture(tabId));
-      drawn = true;
-      showPicture(true);
+      const taken = await takePicture();
+      if (pictured) showPicture(true);
+      if (!taken) {
+        await park();
+        return false;
+      }
       await waitPainted();
     } else if (!drawn || refresh) {
       // A hidden view cannot be pictured: it is parked (rendering) for the picture, and goes back after.
       if (shared.mode === "hidden") {
-        await env.place(tabId, "parked");
-        shared.mode = "parked";
-        shared.rect = null;
+        await park();
         await waitPainted();
       }
-      env.draw(await env.picture(tabId));
-      drawn = true;
-      showPicture(true);
+      const taken = await takePicture();
+      if (pictured) showPicture(true);
+      // It stays parked, rendering out of sight, until it has one.
+      if (!taken) return false;
     } else if (!pictureOn) showPicture(true);
     if (shared.mode !== want.rest) {
       await env.place(tabId, want.rest);

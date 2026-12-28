@@ -47,6 +47,8 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   take the picture (PrintWindow), draw it under the view, wait until the host has painted it (≥ 50 ms of frames,
   not a frame count: the screen may run at 240 Hz), then hide the view. Back to live: place and show the view, then
   hide the picture.
+- Windows gives no picture of a view it has not composed yet (just shown, or its page just changed). The view leaves the
+  screen all the same, parked, over the last picture it had, and each later look (every 120 ms) asks again.
 - Positions are snapped to whole device pixels before placing (at 175 % a node fell on half a pixel).
 - In the full Chat view the active tab is always live.
 - A view nobody looks at and no agent works in is hidden.

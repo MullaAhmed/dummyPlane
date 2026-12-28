@@ -35,6 +35,20 @@ describe("snapping", () => {
   });
 });
 
+describe("a window whose size is not a whole number of CSS px", () => {
+  it.each([
+    ["3840 x 2076 at 175 %", 3840, 2076, 1.75],
+    ["2560 x 1392 at 150 %", 2560, 1392, 1.5],
+    ["1920 x 1032 at 125 %", 1920, 1032, 1.25],
+  ])("holds a pane that ends at its edges: %s", (_name, w, h, ratio) => {
+    const win = { innerWidth: Math.floor(w / ratio), innerHeight: Math.floor(h / ratio) };
+    const pane = { left: w / ratio - 530.5, top: 90, width: 530.5, height: h / ratio - 90 };
+    expect(insideWindow(pane, win)).toBe(true);
+    expect(insideWindow({ ...pane, left: pane.left + 2 }, win)).toBe(false);
+    expect(insideWindow({ ...pane, top: pane.top + 2 }, win)).toBe(false);
+  });
+});
+
 describe("when a tab is live", () => {
   const base: LiveInputs = { chatView: false, visible: true, clicked: true, zoom: 1, covered: false, moving: false, inside: true };
   const cases: [string, Partial<LiveInputs>, boolean][] = [
@@ -281,6 +295,71 @@ describe("the swap", () => {
     node.want({ live: true, rect: OTHER, rest: "hidden" });
     await settle();
     expect(log).toContain("place live 110");
+  });
+
+  /** An `env` whose first `refusals` pictures are refused, as Windows does of a view it has not composed yet. */
+  const refusing = (refusals: number): SwapEnv => {
+    const base = env();
+    let left = refusals;
+    return {
+      ...base,
+      picture: async (tab) => {
+        if (left > 0) {
+          left -= 1;
+          log.push("refused");
+          throw new Error("the view did not draw");
+        }
+        return base.picture(tab);
+      },
+    };
+  };
+  const seen = () => log.filter((one) => one !== "frame");
+
+  it("takes a view with no picture off the screen all the same, and pictures it at a later look", async () => {
+    const swap = createSwap("t1", "hidden", refusing(2));
+    swap.want({ live: true, rect: RECT, rest: "hidden" });
+    await settle();
+    log.length = 0;
+    const away = { live: false, rect: RECT, rest: "hidden" } as const;
+    swap.want(away);
+    await settle();
+    expect(seen()).toEqual(["refused", expect.stringMatching(/^error/), "place parked"]);
+    log.length = 0;
+    swap.want(away);
+    await settle();
+    // Told once, not at each look.
+    expect(seen()).toEqual(["refused"]);
+    log.length = 0;
+    swap.want(away);
+    await settle();
+    expect(seen()).toEqual(["picture", "draw", "picture on", "place hidden"]);
+  });
+
+  it("shows the picture it had while the new one is refused", async () => {
+    let refuse = false;
+    const base = env();
+    const swap = createSwap("t1", "hidden", { ...base, picture: (tab) => (refuse ? Promise.reject(new Error("not drawn")) : base.picture(tab)) });
+    swap.want({ live: false, rect: RECT, rest: "hidden" });
+    await settle();
+    swap.want({ live: true, rect: RECT, rest: "hidden" });
+    await settle();
+    refuse = true;
+    log.length = 0;
+    swap.want({ live: false, rect: RECT, rest: "hidden" });
+    await settle();
+    expect(seen()).toEqual([expect.stringMatching(/^error/), "picture on", "place parked"]);
+  });
+
+  it("is placed live again, at its new rect, after a picture was refused", async () => {
+    const swap = createSwap("t1", "hidden", refusing(1));
+    swap.want({ live: true, rect: RECT, rest: "hidden" });
+    await settle();
+    swap.want({ live: false, rect: OTHER, rest: "hidden" });
+    await settle();
+    log.length = 0;
+    swap.want({ live: true, rect: OTHER, rest: "hidden" });
+    await settle();
+    expect(seen()).toEqual(["place live 110"]);
   });
 
   it("tells a failed call and goes on", async () => {
