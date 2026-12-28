@@ -72,6 +72,9 @@ export const HIDDEN: ReadonlySet<string> = new Set([
   "prompt-suggestions",
   "thread-title-instructions",
   "response-streaming",
+  // Chat: while an agent works Enter waits its turn and Ctrl+Enter goes into the work, here as on the card (the ChatComposer.tsx patch).
+  "follow-ups",
+  "follow-up-behavior",
   // Maintenance: the app keeps the engine, its updates and its files.
   "updates",
   "provider-update-checks",

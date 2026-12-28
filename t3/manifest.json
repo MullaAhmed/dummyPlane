@@ -4653,7 +4653,7 @@
     },
     "apps/web/src/components/chat/ChatComposer.tsx": {
       "upstreamBlob": "40a4e2526ca7a5c960740de87aef43942b55dff5",
-      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while upstream's own question or a permission waits. The permissions of a chat with a card are the app's, in the card's words (useDpMode in the same override): what holds, and what follows from the next turn",
+      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while upstream's own question or a permission waits. The permissions of a chat with a card are the app's, in the card's words (useDpMode in the same override): what holds, and what follows from the next turn. While an agent works a message waits its turn and the other key hands it to the work under way, as on the card: one rule for both views, so the page's own setting for it is neither read nor drawn (t3/shown.ts)",
       "edits": [
         [
           "import { ReadAloudBar } from \"./ReadAloudBar\";\n",
@@ -4674,6 +4674,10 @@
         [
           "        compatibleRuntimeModeOptions={compatibleRuntimeModeOptions}\n",
           "        compatibleRuntimeModeOptions={dpMode?.options ?? compatibleRuntimeModeOptions}\n"
+        ],
+        [
+          "    : settings.followUpBehavior;",
+          "    : (window as { __dpBridge?: unknown }).__dpBridge\n      ? \"queue\" // dummyPlane: as on the card, whatever the page's own setting was left at.\n      : settings.followUpBehavior;"
         ]
       ]
     },
@@ -5719,7 +5723,7 @@
     },
     "apps/web/src/components/chat/ComposerPrimaryActions.tsx": {
       "upstreamBlob": "fe9f81e67c42ea83a275640bbd4e078b800c3fb3",
-      "why": "the Stop mark in the ground's colour in the dark theme, whose red is pale: white was 2.68:1 on it Stop stays while one types to an agent at work: Send comes beside it and never in its place. Send, Stop and the answers have the app's corners, not round ends",
+      "why": "the Stop mark in the ground's colour in the dark theme, whose red is pale: white was 2.68:1 on it Stop stays while one types to an agent at work: Send comes beside it and never in its place. Send, Stop and the answers have the app's corners, not round ends. The button's hint says what a press does while the agent works, and what sends at once, in the card's words",
       "edits": [
         [
           "bg-destructive/90 text-white shadow-xs",
@@ -5740,6 +5744,14 @@
         [
           "overflow-hidden rounded-full shadow-xs",
           "overflow-hidden rounded-lg shadow-xs"
+        ],
+        [
+          "gt`Click to queue, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to steer`",
+          "`Send next, after this work. ${alternateShortcutLabel} or ${modifier}-click: send now, in the work under way`"
+        ],
+        [
+          "gt`Click to queue, ${{ modifier }}-click to steer`",
+          "`Send next, after this work. ${modifier}-click: send now, in the work under way`"
         ]
       ]
     },

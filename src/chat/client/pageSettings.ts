@@ -5,7 +5,8 @@
  * the safer of the two ways: whatever else a page left in its storage is gone with it.
  *
  * Named one by one, and nothing else is carried: no draft, no history, no consent (the microphone's), no sign-in, no
- * theme (the app's own is laid over the page), nothing the app sets itself.
+ * theme (the app's own is laid over the page), nothing the app sets itself (what Enter does while an agent works,
+ * `followUpBehavior`, is one rule for the card and the page: one saved before is dropped).
  */
 
 /** The page's settings of one browser (`ClientSettings`), those carried over. */
@@ -23,7 +24,6 @@ export const CARRIED_SETTINGS = [
   "diffIgnoreWhitespace",
   "diffLayout",
   "effortDisplay",
-  "followUpBehavior",
   "fontFamilyCode",
   "fontFamilyComposer",
   "fontFamilySans",
