@@ -172,7 +172,9 @@ describe("what agents can reach", () => {
       for (const [call] of textOf(file).matchAll(/\bsendChatLine\([^;]*;/g)) expect(call, file).toContain('by: "agent"');
     }
     // Every other sender is the person's press (Yes or No on a question a reply ends on is one, on the card or in the Chat view), but a loop, which says that nobody is there.
-    expect(using(/\bsendChat\(/)).toEqual(["chat/beside/changes/useChanges.ts", "chat/client/asks.ts", "chat/useChatShown.ts", "commands/catalog/current.ts", "engine/chatSession.ts"]);
+    expect(using(/\bsendChat\(/)).toEqual(["chat/beside/changes/useChanges.ts", "chat/client/asks.ts", "chat/useChatShown.ts", "commands/catalog/current.ts", "engine/chatSession.ts", "engine/planAnswer.ts"]);
+    // The yes to a plan is the press on its card: no other place gives it.
+    expect(using(/from "[^"]*\/planAnswer"/)).toEqual(["chat/useChatShown.ts"]);
     // The harness analyst's brief goes at the person's click ("Improve the harness"), after a confirm: their word.
     // The command bar's line on a canvas with no agent starts one on it: the person's Enter, as `broadcast.ts` sends it.
     expect(using(/\bsendChatLine\(/)).toEqual(["agents/broadcast.ts", "agents/newAgentWith.ts", "autonomy/decider.ts", "engine/chatSession.ts", "engine/together/lines.ts", "engine/together/spawnChat.ts", "suggestions/analyst.ts"]);
