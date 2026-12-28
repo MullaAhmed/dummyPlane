@@ -34,13 +34,14 @@ describe("the model router", () => {
   it("keeps only the models a command line takes, never a Claude one for another CLI", () => {
     expect(readCliModel(" gpt-5.6-luna ")).toBe("gpt-5.6-luna");
     expect(readCliModel("o4[mini]")).toBe("o4[mini]");
-    for (const bad of ["", "  ", "-m", "gpt 5", "gpt;rm", "a".repeat(65), "opus", "claude-haiku-5-5", 5]) expect(readCliModel(bad)).toBeUndefined();
+    expect(readCliModel("team/moonshotai/kimi-k3:free")).toBe("team/moonshotai/kimi-k3:free");
+    for (const bad of ["", "  ", "-m", "gpt 5", "gpt;rm", "/gpt", "a".repeat(129), "opus", "claude-haiku-5-5", 5]) expect(readCliModel(bad)).toBeUndefined();
   });
 
-  it("takes a Claude name for Claude, any other model for another CLI, never the one for the other", () => {
+  it("takes any maker's model for Claude, which a model proxy may have, and never Claude's for another CLI", () => {
     expect(readModelFor("claude", " claude-sonnet-5-6 ")).toBe("claude-sonnet-5-6");
     expect(readModelFor("claude", "opus")).toBe("opus");
-    expect(readModelFor("claude", "gpt-mini")).toBeUndefined();
+    expect(readModelFor("claude", "gpt-mini")).toBe("gpt-mini");
     expect(readModelFor("codex", "gpt-mini")).toBe("gpt-mini");
     expect(readModelFor("gemini", "claude-opus-5-6")).toBeUndefined();
     for (const bad of ["", "gpt 5", "-m", 5, null]) {
@@ -58,6 +59,12 @@ describe("the model router", () => {
 });
 
 describe("the ladders the user sets", () => {
+  it("keeps another maker's model on Claude's ladder, as it was saved: the user's model proxy may have it", () => {
+    const stored = { claude: { faible: "team/moonshotai/kimi-k3:free" } };
+    expect(readLadders(stored)).toEqual({ claude: { faible: { agent: "claude", model: "team/moonshotai/kimi-k3:free" } } });
+    expect(writtenLadders(readLadders(stored))).toEqual(stored);
+  });
+
   const V070 = { codex: { faible: "gpt-mini", eleve: "gpt-big" }, gemini: { moyen: "gemini-x" } };
   const MIXED = {
     claude: { extreme: { agent: "codex", model: "gpt-x" }, faible: "claude-sonnet-5-6" },
@@ -92,7 +99,7 @@ describe("the ladders the user sets", () => {
   it.each([
     ["a Claude name on Codex's own ladder", { codex: { faible: "claude-haiku-5-5" } }],
     ["a Claude alias on Codex's own ladder", { codex: { faible: "opus" } }],
-    ["a non-Claude name on Claude's ladder", { claude: { faible: "gpt-mini" } }],
+    ["a name no command line takes on Claude's ladder", { claude: { faible: "gpt mini" } }],
     ["an unknown agent", { claude: { extreme: { agent: "aider", model: "x" } } }],
     ["a CLI with no ladder", { aider: { faible: "g" } }],
     ["a bad model id", { codex: { faible: "gpt 5", moyen: { agent: "codex", model: "gpt;rm" } } }],

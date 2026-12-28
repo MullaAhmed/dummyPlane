@@ -275,6 +275,7 @@ const NEVER: &[&str] = &[
     "model_proxy_turn",
     "model_proxy_forget",
     "model_proxy_test",
+    "model_proxy_levels",
     "tools_signed_in",
     // A project's own commands, and what removes files
     "worktrees_approve_setup",

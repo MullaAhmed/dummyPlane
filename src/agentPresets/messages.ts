@@ -135,7 +135,7 @@ export const agentPresetsMessages = defineMessages({
     // A CLI the router does not route, or whose model is not named: its own, said with its name.
     cliOwnModel: (cli: string) => `${cli}'s own model`,
     modelName: "A model name",
-    modelInvalid: "Not a name its CLI takes: letters and digits, with - . _ [ ] inside (64 at most)",
+    modelInvalid: "Not a name its CLI takes: letters and digits, with - . _ / : @ [ ] inside (128 at most)",
     modelsLoading: "Reading its models…",
     effortNoLevels: "This model takes no choice of effort",
     effortNeedsModel: "Choose a model: each one takes its own levels",

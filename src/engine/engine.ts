@@ -2,6 +2,7 @@ import { isWindows } from "@/lib/platform";
 import { logInfo } from "@/app/log";
 import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles, type KitShape } from "@/ipc/engine";
 import { typeBlockFor } from "@/mission/fleetGrants";
+import { othersOnProxy, proxyModelsRead } from "@/modelProxy/models";
 import { keepWentWithout } from "@/nodes/wentWithout";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { connectEngine } from "./client";
@@ -141,23 +142,35 @@ export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn, guard, addDir
 interface Registration {
   launchArgs: string;
   home?: string;
+  /**
+   * The person's model proxy's models, for the engine's own picker (the Chat view's). As they were when the kit was first
+   * registered: another list alone does not register it again, which would close its chats.
+   */
+  models?: string[];
 }
 
-const registrationOf = (kit: KitFiles): Registration => ({ launchArgs: kitArgs(kit), ...(kit.home ? { home: kit.home } : {}) });
+const registrationOf = (kit: KitFiles): Registration => {
+  const models = othersOnProxy();
+  return { launchArgs: kitArgs(kit), ...(kit.home ? { home: kit.home } : {}), ...(models.length ? { models } : {}) };
+};
 
 const sameRegistration = (a: Registration | undefined, b: Registration) => a?.launchArgs === b.launchArgs && a.home === b.home;
 
-const claudeInstance = (instanceId: string, { launchArgs, home }: Registration) => ({
+const claudeInstance = (instanceId: string, { launchArgs, home, models }: Registration) => ({
   operation: "upsert",
   instanceId,
   // The engine runs the instance's Claude with `CLAUDE_CONFIG_DIR` there, and reads its sessions from there.
-  instance: { driver: "claudeAgent", config: { launchArgs, ...(home ? { homePath: home } : {}) }, ...usageAccess() },
+  instance: { driver: "claudeAgent", config: { launchArgs, ...(home ? { homePath: home } : {}), ...(models ? { customModels: models } : {}) }, ...usageAccess() },
 });
+
+/** How long a kit's first registration waits for the model proxy's list, while it is being read. */
+const LIST_LIMIT = 3_000;
 
 /** Each new instance has the engine start Claude once to look at it: one that did not change is left alone. */
 async function registerKit(connection: EngineConnection, kit: KitFiles) {
   const known = registered.get(connection) ?? new Map<string, Registration>();
   registered.set(connection, known);
+  await proxyModelsRead(LIST_LIMIT);
   const registration = registrationOf(kit);
   if (sameRegistration(known.get(kit.instanceId), registration)) return;
   await inTime(connection.call("server.updateSettings", { patch: {}, providerInstanceMutation: claudeInstance(kit.instanceId, registration) }));

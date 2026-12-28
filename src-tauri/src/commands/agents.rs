@@ -1230,8 +1230,8 @@ fn hooks_with(
             let mut extensions =
                 claude_settings::with_output_style(extensions, style.named.as_deref());
             if let Some(proxy) = proxy {
-                let apart = places.as_ref().map(Places::no_proxy).unwrap_or_default();
-                proxy.write_claude(extensions.get_or_insert_with(|| json!({})), &apart);
+                let theirs = places.as_ref().map(Places::theirs).unwrap_or_default();
+                proxy.write_claude(extensions.get_or_insert_with(|| json!({})), &theirs);
             }
             // A fleet or a Manager reads no MCP configuration but its own file (`--strict-mcp-config`):
             // the servers its MCP tab leaves on go into that file. So does a sub-agent with an MCP pick.
@@ -1949,19 +1949,38 @@ fn profile_of(config_dir: Option<&str>) -> AppResult<Option<std::path::PathBuf>>
 /// The skills, MCP servers and plugins a sub-agent on `agent` in `cwd` could
 /// be given, each with whether it is on by default and why one cannot be picked.
 /// The models `agent`'s own CLI offers for a terminal in `cwd`, with the reasoning levels each takes; none for a CLI
-/// whose list dummyPlane does not read (`agents::models`), which takes a model typed by name.
+/// whose list dummyPlane does not read (`agents::models`), which takes a model typed by name. While the person's model
+/// proxy is on, the ones it lists, for the tools it serves: Claude Code has a list then alone, and no folder is read for it.
 #[tauri::command]
-pub async fn agent_models(agent: Agent, cwd: String) -> AppResult<Vec<models::ModelChoice>> {
-    if agent != Agent::Codex {
+pub async fn agent_models(
+    app: AppHandle,
+    agent: Agent,
+    cwd: String,
+) -> AppResult<Vec<models::ModelChoice>> {
+    if !matches!(agent, Agent::Claude | Agent::Codex) {
         return Ok(Vec::new());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    let listed = app.state::<ModelProxy>().models_for(agent).await;
+    if agent == Agent::Claude {
+        let names = listed.map_err(AppError::InvalidInput)?.unwrap_or_default();
+        return Ok(models::on_proxy(&names, Vec::new()));
+    }
+    let catalog = tauri::async_runtime::spawn_blocking(move || {
         let codex = which_locate("codex")
             .ok_or_else(|| AppError::NotFound("codex not found in the PATH".into()))?;
         models::codex_catalog(&codex, std::path::Path::new(&cwd)).map_err(AppError::InvalidInput)
     })
     .await
-    .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
+    .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?;
+    match listed {
+        // Codex's own list still says which reasoning levels a model takes.
+        Ok(Some(names)) => Ok(models::on_proxy(&names, catalog.unwrap_or_default())),
+        Ok(None) => catalog,
+        Err(why) => {
+            log::warn!("model proxy: {why}: Codex's own list is shown");
+            catalog
+        }
+    }
 }
 
 #[tauri::command]

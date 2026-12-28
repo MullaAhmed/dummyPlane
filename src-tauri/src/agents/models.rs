@@ -74,6 +74,26 @@ pub fn codex_models(catalog: &str) -> Result<Vec<ModelChoice>, String> {
     Ok(choices.into_iter().map(|(_, choice)| choice).collect())
 }
 
+/// The models the person's proxy lists (`model_proxy`), as choices: the ones the tool's own `catalog` knows as it describes
+/// them, in its order, then the others by their names, with no reasoning level known.
+pub fn on_proxy(names: &[String], catalog: Vec<ModelChoice>) -> Vec<ModelChoice> {
+    let mut choices: Vec<ModelChoice> = catalog
+        .into_iter()
+        .filter(|known| names.contains(&known.id))
+        .collect();
+    for name in names {
+        if !choices.iter().any(|choice| choice.id == *name) {
+            choices.push(ModelChoice {
+                id: name.clone(),
+                label: name.clone(),
+                efforts: Vec::new(),
+                default_effort: None,
+            });
+        }
+    }
+    choices
+}
+
 /// What Codex offers, read in `cwd` (kept for a while).
 pub fn codex_catalog(codex: &Path, cwd: &Path) -> Result<Vec<ModelChoice>, String> {
     let text = extras::run_cached_within(
@@ -133,6 +153,17 @@ mod tests {
         assert!(codex_models("not json").unwrap_err().contains("not JSON"));
         assert!(codex_models("{}").unwrap_err().contains("no models"));
         assert_eq!(codex_models(r#"{"models":[]}"#).unwrap(), []);
+    }
+
+    #[test]
+    fn a_proxy_s_models_keep_what_the_catalog_says_of_them() {
+        let catalog = codex_models(CATALOG).unwrap();
+        let known = catalog[1].clone();
+        let names = ["gemini-3.8-flash".to_string(), known.id.clone()];
+        let choices = on_proxy(&names, catalog);
+        assert_eq!(choices[0], known);
+        assert_eq!(choices[1].id, "gemini-3.8-flash");
+        assert!(choices[1].efforts.is_empty() && choices.len() == 2);
     }
 
     #[test]

@@ -1253,7 +1253,7 @@ mod tests {
         let composed = Composed {
             proxy: Some(ChatWay {
                 grant: super::super::model_proxy::Grant::nowhere(),
-                apart: Vec::new(),
+                theirs: Default::default(),
                 program: "C:\\an app\\bridge.exe".into(),
             }),
             ..told("told")

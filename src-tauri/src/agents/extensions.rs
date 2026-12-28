@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::claude_settings::{HookLimits, config_dir_for};
+use super::model_proxy::{Theirs, WINDOW_ENV};
 use crate::library::hold::ClaudeHold;
 use crate::skills;
 
@@ -171,12 +172,18 @@ impl Places {
         HookLimits::of(&self.settings())
     }
 
-    /// What these files' `env` names in `NO_PROXY`, each as written.
-    pub fn no_proxy(&self) -> Vec<String> {
+    /// What these files' `env` says that the model proxy's own must not undo: `NO_PROXY`, each as written, and whether a
+    /// window is set for the models Claude Code does not know (here, or in dummyPlane's environment).
+    pub fn theirs(&self) -> Theirs {
+        let files = self.settings();
         let named = |file: &Value| {
             ["NO_PROXY", "no_proxy"].map(|name| file["env"][name].as_str().map(String::from))
         };
-        self.settings().iter().flat_map(named).flatten().collect()
+        Theirs {
+            no_proxy: files.iter().flat_map(named).flatten().collect(),
+            window: files.iter().any(|file| !file["env"][WINDOW_ENV].is_null())
+                || std::env::var_os(WINDOW_ENV).is_some(),
+        }
     }
 
     /// The plugins the person switched on in their own settings, by `<name>@<marketplace>`.

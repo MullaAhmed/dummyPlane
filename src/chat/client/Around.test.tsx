@@ -58,10 +58,11 @@ it("offers nothing on a page of no agent: a new chat, or a thread with no card",
   expect(last()).toBeNull();
 });
 
-it("leaves the chat's title its room in a narrow page: marks alone, then the dot of who waits", () => {
+it("leaves the chat's title its room short of room: marks alone, then the dot of who waits", () => {
   const css = readSource("../t3/cohesive.css").replace(/\s+/g, " ");
-  expect(css).toContain("@media (max-width: 68rem) { .dp-around-word, .dp-around-step b { display: none; } }");
-  expect(css).toContain("@media (max-width: 48rem) { .dp-around-waiting span:not(.dp-around-dot) { display: none; } }");
+  // How much room there is, t3/headerRoom.ts measures (its own test); what goes at each step is the stylesheet's.
+  expect(css).toMatch(/\[data-dp-fit="1"\][^{}]*\.dp-around-word,/);
+  expect(css).toMatch(/\.dp-around:is\(\[data-dp-fit="3"\], \[data-dp-fit="4"\]\) \.dp-around-waiting span:not\(\.dp-around-dot\) \{ display: none; \}/);
 });
 
 it("is drawn by the page's header only where the app sends it, so a browser from elsewhere has no dead button", () => {

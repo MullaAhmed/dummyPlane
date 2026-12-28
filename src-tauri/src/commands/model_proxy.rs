@@ -7,9 +7,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::agents::extensions::Places;
-use crate::agents::model_proxy::{self, ModelProxy, Speaks, Tried};
+use crate::agents::model_proxy::{self, LEVELS_KEY, Levels, ModelProxy, Speaks, Tried};
 use crate::agents::{codex_profile, engine};
 use crate::commands::engine::{engine_way, guard_url};
+use crate::db::{Db, settings};
 use crate::pty::shell::Agent;
 
 /// The tools a person starts as agents of dummyPlane, in the catalog's order. Ollama runs its own models here.
@@ -63,6 +64,23 @@ fn follow(app: &AppHandle) {
         });
     if let Err(err) = done {
         log::error!("the engine's own calls do not follow the model proxy: {err}");
+    }
+}
+
+/// What the person's levels name, as Settings kept them last.
+pub fn levels_now(app: &AppHandle) -> Levels {
+    let stored = app
+        .try_state::<Db>()
+        .and_then(|db| db.with(|conn| settings::get(conn, LEVELS_KEY)).ok())
+        .flatten();
+    Levels::read(stored.as_ref())
+}
+
+/// The levels were changed: the engine's own calls take the light one's model.
+#[tauri::command]
+pub async fn model_proxy_levels(app: AppHandle) {
+    if app.state::<ModelProxy>().is_on() {
+        follow(&app);
     }
 }
 

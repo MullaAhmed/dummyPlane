@@ -5,6 +5,7 @@ import type { AgentId } from "@/ipc/pty";
 import { ANY_EFFORT_LEVELS, EFFORT_LEVELS, MODEL_CHOICES, readEffort, type EffortLevel } from "@/mission/router";
 import { errorText } from "@/lib/format";
 import type { TerminalPayload } from "@/nodes/types";
+import { claudeLists } from "@/modelProxy/models";
 import { can } from "./capabilities";
 
 /**
@@ -52,6 +53,9 @@ export function noteModels(agent: AgentId, cwd: string, read: ModelsRead) {
   if (read.state !== "loading") seen.set(keyOf(agent, cwd), { at: Date.now(), read });
 }
 
+/** Drops what was read: the person's model proxy was changed, and what a CLI offers with it. */
+export const forgetModels = () => seen.clear();
+
 const modelsSeen = (agent: AgentId, cwd: string): ModelsRead | undefined => {
   const kept = seen.get(keyOf(agent, cwd));
   return kept && Date.now() - kept.at < KEPT_MS ? kept.read : undefined;
@@ -62,10 +66,12 @@ const refusal = (error: unknown): string =>
 
 /**
  * Whether `agent` still lists `model` in `cwd`, from the list last read there (`noteModels`): false only when a list was
- * read and leaves it out; undefined when none was, or the CLI lists none (Claude's are built in). The model router
+ * read and leaves it out; undefined when none was, or the CLI lists none. Claude's are built in, or the person's model
+ * proxy's (`@/modelProxy/models`), wherever it works. The model router
  * reads it (`@/mission/router` routeLevel listed), so a level whose model the CLI dropped falls back, and says so.
  */
 export function listedNow(agent: AgentId, cwd: string, model: string): boolean | undefined {
+  if (agent === "claude") return claudeLists(model);
   if (!listsModels(agent)) return undefined;
   const read = modelsSeen(agent, cwd);
   return read?.state === "ready" ? read.models.some((choice) => choice.id === model) : undefined;

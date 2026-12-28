@@ -722,7 +722,7 @@ pub(crate) fn ollama_command(
 }
 
 /// The longest model name or alias accepted for `--model`.
-const MAX_MODEL_LEN: usize = 64;
+const MAX_MODEL_LEN: usize = 128;
 
 /// One of the flags a terminal's Claude takes from its node, its value quoted for the shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -879,14 +879,14 @@ fn claude_line(
     })
 }
 
-/// Typed into a shell: a model's name, or an alias like `sonnet[1m]`, nothing else.
+/// Typed into a shell: a model's name, an alias like `sonnet[1m]`, or a gateway's name (`team/kimi-k3:free`), nothing else.
 /// The first character is alphanumeric so the name can never read as a flag.
 pub(crate) fn checked_model(model: &str) -> AppResult<&str> {
     let valid = model.len() <= MAX_MODEL_LEN
         && model.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && model
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '[' | ']'));
+        && model.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '[' | ']' | '/' | ':' | '@')
+        });
     if valid {
         Ok(model)
     } else {
@@ -2983,7 +2983,7 @@ mod tests {
             "invalidInput"
         );
         // Nor a name that would read as a flag, nor an endless one.
-        for bad in ["--dangerous", "-x", ".hidden", &"a".repeat(65)] {
+        for bad in ["--dangerous", "-x", ".hidden", &"a".repeat(129)] {
             assert_eq!(
                 with_model(ClaudeMode::New, bad).unwrap_err().kind(),
                 "invalidInput",

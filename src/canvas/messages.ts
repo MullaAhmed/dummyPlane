@@ -158,7 +158,7 @@ export const canvasMessages = defineMessages(
       modelsLoading: "Reading its models…",
       modelsFailed: (reason: string) => `Could not read its models: ${reason}`,
       // A CLI whose models dummyPlane does not list: the model's name, typed; empty is its own pick.
-      modelNameInvalid: "Not a name its CLI takes: letters and digits, with - . _ [ ] inside (64 at most)",
+      modelNameInvalid: "Not a name its CLI takes: letters and digits, with - . _ / : @ [ ] inside (128 at most)",
       // Under the effort of a CLI whose levels belong to its model: none to set until one is chosen, or none for this one.
       effortNeedsModel: "Choose a model: each one takes its own levels",
       effortNoLevels: "This model takes no choice of effort",

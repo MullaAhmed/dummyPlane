@@ -67,6 +67,7 @@ pub fn trial(url: &str, speaks: Speaks, on: bool) -> Trial {
         mark: dir.path().join(ON_FILE),
         held: Mutex::default(),
         shared: Arc::default(),
+        kept: Mutex::default(),
     };
     lock(&proxy.held).setup = Some(Arc::new(Setup {
         url: read_url(url).unwrap(),
@@ -345,7 +346,11 @@ fn claude_s_settings_answer_every_other_way_out() {
     let trial = trial("https://gw.example", Speaks::Both, true);
     let grant = claude(&trial);
     let mut settings = json!({ "env": { "KEPT": "1", "ANTHROPIC_API_KEY": "sk-own" } });
-    grant.write_claude(&mut settings, &["corp.example, localhost".into()]);
+    let theirs = Theirs {
+        no_proxy: vec!["corp.example, localhost".into()],
+        window: false,
+    };
+    grant.write_claude(&mut settings, &theirs);
     let env = &settings["env"];
     assert_eq!(env["ANTHROPIC_BASE_URL"], grant.base.as_str());
     assert_eq!(env["ANTHROPIC_AUTH_TOKEN"], grant.pass.as_str());
@@ -663,7 +668,10 @@ fn a_chat_s_settings_say_where_the_pass_is_and_do_not_hold_it() {
     let grant = trial.proxy.for_chats("dp-1", true).unwrap().unwrap();
     let way = ChatWay {
         grant: grant.clone(),
-        apart: vec!["corp.example".into()],
+        theirs: Theirs {
+            no_proxy: vec!["corp.example".into()],
+            window: false,
+        },
         program: "bridge".into(),
     };
     let mut settings = json!({});
@@ -674,4 +682,44 @@ fn a_chat_s_settings_say_where_the_pass_is_and_do_not_hold_it() {
     assert!(whole.contains("corp.example"), "{whole}");
     let kept = std::fs::read_to_string(dir.path().join(PASS_FILE)).unwrap();
     assert_eq!(kept, grant.pass);
+}
+
+/// The levels stand for Claude Code's own words, and a model it does not know is held to a window; what the person set of
+/// theirs is left.
+#[test]
+fn claude_code_s_words_follow_the_levels_and_the_window_is_theirs_first() {
+    let trial = trial("http://127.0.0.1:9", Speaks::Both, true);
+    let stored =
+        json!({ "claude": { "faible": "gemini-3.8-flash", "eleve": "team/kimi-k3:free" } });
+    let grant = claude(&trial).on_levels(Levels::read(Some(&stored)));
+    let mut settings = json!({});
+    grant.write_claude(&mut settings, &Theirs::default());
+    let env = &settings["env"];
+    assert_eq!(env["ANTHROPIC_DEFAULT_HAIKU_MODEL"], "gemini-3.8-flash");
+    assert_eq!(env["ANTHROPIC_DEFAULT_OPUS_MODEL"], "team/kimi-k3:free");
+    assert!(env["ANTHROPIC_DEFAULT_SONNET_MODEL"].is_null());
+    assert_eq!(env[WINDOW_ENV], "200000");
+
+    let mut settings = json!({});
+    let theirs = Theirs {
+        window: true,
+        ..Theirs::default()
+    };
+    claude(&trial).write_claude(&mut settings, &theirs);
+    assert!(settings["env"][WINDOW_ENV].is_null());
+    assert!(settings["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"].is_null());
+
+    let way = |grant| ChatWay {
+        grant,
+        theirs: Theirs::default(),
+        program: "bridge".into(),
+    };
+    let mut own = json!({});
+    way(claude(&trial)).own_calls(&mut own);
+    assert_eq!(own, json!({}));
+    way(grant).own_calls(&mut own);
+    assert_eq!(
+        own["modelOverrides"][OPENCODE_MODELS[0].0],
+        "gemini-3.8-flash"
+    );
 }

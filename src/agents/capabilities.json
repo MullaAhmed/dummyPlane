@@ -115,8 +115,8 @@
         },
         "modelList": {
           "state": "built",
-          "how": "built in",
-          "source": "src/mission/router.ts"
+          "how": "built in, or the ones the person's model proxy lists while it is on",
+          "source": "src/modelProxy/models.ts"
         },
         "effort": {
           "state": "built",

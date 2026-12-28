@@ -143,7 +143,7 @@ fn claude_code_goes_through_it_whatever_the_project_says() {
     let (url, heard) = stand_in(model);
     let trial = trial(&url, Speaks::Both, true);
     let mut settings = json!({});
-    claude(&trial).write_claude(&mut settings, &[]);
+    claude(&trial).write_claude(&mut settings, &Theirs::default());
     std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
     // As a person who set a gateway up by hand has it.
     let by_hand = json!({ "env": {
@@ -231,7 +231,7 @@ fn claude_code_in_a_chat_has_no_pass_on_its_line_and_ends_with_the_chat() {
     let trial = trial(&url, Speaks::Both, true);
     let way = ChatWay {
         grant: trial.proxy.for_chats("dp-live", true).unwrap().unwrap(),
-        apart: Vec::new(),
+        theirs: Theirs::default(),
         program: bridge(),
     };
     trial.proxy.chat_opened("live", "thread-1");
@@ -267,6 +267,61 @@ fn claude_code_in_a_chat_has_no_pass_on_its_line_and_ends_with_the_chat() {
     assert!(heard.try_recv().is_err());
 }
 
+/// The three tools on a real gateway (`DP_LIVE_UPSTREAM`: CLIProxyAPI 8.1.39, with the made-up key and models of no
+/// Claude): what it lists is read, and each tool starts on one of those, Claude Code with no model named too.
+#[test]
+#[ignore = "runs this PC's tools against a gateway that is running"]
+fn a_real_gateway_s_models_are_listed_and_run() {
+    let upstream = std::env::var("DP_LIVE_UPSTREAM").expect("DP_LIVE_UPSTREAM");
+    let trial = trial(&upstream, Speaks::Both, true);
+    let listed = |agent| tauri::async_runtime::block_on(trial.proxy.models_for(agent));
+    let names = listed(Agent::Claude).unwrap().unwrap();
+    println!("  {names:?}");
+    assert!(!names.is_empty() && !names.iter().any(|name| name.starts_with("claude-")));
+    let (first, last) = (&names[0], &names[names.len() - 1]);
+    let stored =
+        json!({ "claude": { "faible": first, "moyen": first, "eleve": last, "extreme": last } });
+    let grant = |agent| {
+        let grant = trial.proxy.grant("node", agent).unwrap().unwrap();
+        grant.on_levels(Levels::read(Some(&stored)))
+    };
+    std::thread::scope(|tools| {
+        for word in ["", "haiku", last] {
+            let grant = grant(Agent::Claude);
+            tools.spawn(move || {
+                let dir = place();
+                let mut settings = json!({});
+                grant.write_claude(&mut settings, &Theirs::default());
+                let mut args = vec!["-p", "Say hello", "--settings"];
+                let settings = settings.to_string();
+                args.push(&settings);
+                if !word.is_empty() {
+                    args.extend(["--model", word]);
+                }
+                let args: Vec<String> = args.into_iter().map(String::from).collect();
+                let said = run(&dir, "claude", &args, &[]);
+                assert!(said.contains("THROUGH CLIPROXY"), "{word}: {said}");
+                // Its window is known: no word of a million tokens assumed.
+                assert!(!said.contains("assumes a context window"), "{word}: {said}");
+            });
+        }
+        let codex = grant(Agent::Codex);
+        tools.spawn(move || {
+            let mut args = vec!["exec".to_string(), "--skip-git-repo-check".into()];
+            args.extend(codex.codex_args());
+            args.extend(["-m".into(), last.clone(), "Say hello".into()]);
+            let said = run(&place(), "codex", &args, &codex.env(Agent::Codex));
+            assert!(said.contains("THROUGH CLIPROXY"), "{said}");
+        });
+        let opencode = grant(Agent::Opencode);
+        tools.spawn(move || {
+            let args = ["run".to_string(), "Say hello".into()];
+            let said = run(&place(), "opencode", &args, &opencode.env(Agent::Opencode));
+            assert!(said.contains("THROUGH CLIPROXY"), "{said}");
+        });
+    });
+}
+
 /// The forwarder alone, for a rig that runs the chat engine: it sends to `DP_LIVE_UPSTREAM` until `stop` is there, and
 /// writes the settings of a kit.
 #[test]
@@ -276,12 +331,12 @@ fn held_for_a_rig() {
     let upstream = std::env::var("DP_LIVE_UPSTREAM").expect("DP_LIVE_UPSTREAM");
     let trial = trial(&upstream, Speaks::Both, true);
     let mut settings = json!({});
-    claude(&trial).write_claude(&mut settings, &[]);
+    claude(&trial).write_claude(&mut settings, &Theirs::default());
     std::fs::write(dir.join("kit.json"), settings.to_string()).unwrap();
     // And those of a chat's kit, whose thread the rig says in `chat`, until it writes `closed`.
     let way = ChatWay {
         grant: trial.proxy.for_chats("dp-live", true).unwrap().unwrap(),
-        apart: Vec::new(),
+        theirs: Theirs::default(),
         program: bridge(),
     };
     let mut settings = json!({});
