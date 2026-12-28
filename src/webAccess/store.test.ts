@@ -30,8 +30,9 @@ vi.mock("@/chat/client/needs", () => ({ hearThread }));
 const readEveryProject = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("@/engine/cardsAnywhere", () => ({ readEveryProject }));
 vi.mock("@/engine/clientGate", () => ({ answerClientGate: vi.fn(() => Promise.resolve()) }));
-vi.mock("@/engine/sessions", () => ({ connected: vi.fn(() => Promise.resolve({})) }));
-vi.mock("@/engine/link", () => ({ engineLink: { connection: null, onChange: vi.fn() } }));
+const link = vi.hoisted(() => ({ connection: null as object | null, heard: [] as (() => void)[] }));
+vi.mock("@/engine/sessions", () => ({ connected: vi.fn(() => Promise.resolve(link.connection ?? {})) }));
+vi.mock("@/engine/link", () => ({ engineLink: { get connection() { return link.connection; }, onChange: (one: () => void) => void link.heard.push(one) } }));
 const keeping = vi.hoisted(() => ({ end: vi.fn(), keep: vi.fn() }));
 vi.mock("@/engine/openProject", () => ({ keepOpenProject: () => (keeping.keep(), keeping.end) }));
 vi.mock("@/lib/errorToast", async (original) => ({ ...(await original<object>()), toastError }));
@@ -48,6 +49,8 @@ const on = { ...off, url: "http://dummyplane.localhost:4680" };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  link.connection = null;
+  link.heard.length = 0;
   webAccessStore.setState({ access: off, busy: false, turning: [] });
   ipc.webAccessStart.mockResolvedValue(on);
   ipc.webAccessStop.mockResolvedValue(off);
@@ -131,6 +134,84 @@ it("at the app's start, puts back what was left on, not as a press", async () =>
   installWebAccess();
   await vi.waitFor(() => expect(ipc.webAccessReach).toHaveBeenCalled());
   expect(ipc.webAccessReach.mock.calls).toEqual([["tailscale", true, false]]);
+});
+
+/** An engine started again is reached: it listens on another port. */
+const newEngine = () => {
+  link.connection = {};
+  link.heard.forEach((one) => one());
+};
+/** Web access on, over the engine of now; the start that turned it on is not counted. */
+const turnedOn = async () => {
+  db.getSetting.mockResolvedValue(undefined);
+  link.connection = {};
+  installWebAccess();
+  await setWebAccess(true);
+  ipc.webAccessStart.mockClear();
+};
+
+it("is put on each new engine by itself, the Chat view never opened in the window, and only while it is on", async () => {
+  await turnedOn();
+  newEngine();
+  await vi.waitFor(() => expect(ipc.webAccessStart).toHaveBeenCalledTimes(1));
+  // Lost, and nothing there yet.
+  link.connection = null;
+  link.heard.forEach((one) => one());
+  expect(ipc.webAccessStart).toHaveBeenCalledTimes(1);
+  newEngine();
+  await vi.waitFor(() => expect(ipc.webAccessStart).toHaveBeenCalledTimes(2));
+  await setWebAccess(false);
+  newEngine();
+  expect(ipc.webAccessStart).toHaveBeenCalledTimes(2);
+});
+
+it("tries again when it could not be put on the new engine, until it is, or another engine takes its turn", async () => {
+  await turnedOn();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  vi.useFakeTimers();
+  try {
+    ipc.webAccessStart.mockRejectedValueOnce(new Error("no session token")).mockRejectedValueOnce(new Error("no session token"));
+    newEngine();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ipc.webAccessStart).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(ipc.webAccessStart).toHaveBeenCalledTimes(3);
+    // The engine it was for is gone: its tries end, the next engine's go on.
+    ipc.webAccessStart.mockRejectedValueOnce(new Error("no session token"));
+    newEngine();
+    await vi.advanceTimersByTimeAsync(0);
+    newEngine();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(ipc.webAccessStart).toHaveBeenCalledTimes(5);
+  } finally {
+    vi.useRealTimers();
+    warn.mockRestore();
+  }
+});
+
+it("turned off while it is put on a new engine, it stays off", async () => {
+  await turnedOn();
+  let renewed = (_: unknown) => {};
+  ipc.webAccessStart.mockReturnValue(new Promise((done) => (renewed = done)));
+  newEngine();
+  await setWebAccess(false);
+  renewed(on);
+  await vi.waitFor(() => expect(ipc.webAccessStop).toHaveBeenCalledTimes(2));
+  expect(webAccessStore.getState().access).toEqual(off);
+});
+
+it("goes to the new engine when that came while it was being turned on", async () => {
+  db.getSetting.mockResolvedValue(undefined);
+  link.connection = {};
+  installWebAccess();
+  let started = (_: unknown) => {};
+  ipc.webAccessStart.mockReturnValueOnce(new Promise((done) => (started = done)));
+  const starting = setWebAccess(true);
+  await vi.waitFor(() => expect(ipc.webAccessStart).toHaveBeenCalledTimes(1));
+  newEngine();
+  started(on);
+  await starting;
+  await vi.waitFor(() => expect(ipc.webAccessStart).toHaveBeenCalledTimes(2));
 });
 
 it("not turned on, it says so and is not kept as on", async () => {

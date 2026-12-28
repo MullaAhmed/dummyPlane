@@ -5,6 +5,7 @@
 import { createStore, useStore } from "zustand";
 import { readEveryProject } from "@/engine/cardsAnywhere";
 import { answerClientGate } from "@/engine/clientGate";
+import type { EngineConnection } from "@/engine/connection";
 import { engineLink } from "@/engine/link";
 import { connected } from "@/engine/sessions";
 import { messages } from "@/i18n";
@@ -52,7 +53,7 @@ const readProjects = () => void readEveryProject().catch((error: unknown) => con
 /** Turns web access on. `stands`: whether the press it is for still does, once the engine is there. */
 async function start(stands: () => boolean) {
   // The engine first: the server's session is issued on the one that runs; and the gate answered before a page asks.
-  await Promise.all([connected(), answerClientGate()]);
+  const [connection] = await Promise.all([connected(), answerClientGate()]);
   hearing ??= onWebAccessTold(({ page, message }) => {
     if (page === 0) refreshWebAccess().catch(() => {});
     else answerPage(page, message);
@@ -63,6 +64,29 @@ async function start(stands: () => boolean) {
   const access = await webAccessStart();
   // Turned off meanwhile: what was closed then is closed again.
   show(stands() ? access : await webAccessStop());
+  // Another engine came meanwhile, on another port: `installWebAccess` heard of it before there was anything to renew.
+  const now = engineLink.connection;
+  if (stands() && now && now !== connection) void renew(now);
+}
+
+/** The waits between two tries to put web access on a new engine: the last one again from there on. */
+const RENEW_WAITS = [1000, 2000, 5000, 15_000, 30_000];
+
+/**
+ * Puts web access, which is on, on the engine of `connection`: one started again listens on another port, and the paired
+ * browsers' requests would go to the old one. Tried until it is done, turned off, or that engine is gone too.
+ */
+async function renew(connection: EngineConnection): Promise<void> {
+  for (let tries = 0; wanted && engineLink.connection === connection; tries++) {
+    try {
+      const access = await webAccessStart();
+      // Turned off meanwhile: what this opened again is closed again.
+      return show(wanted ? access : await webAccessStop());
+    } catch (error) {
+      console.warn("web access was not put on the new engine", error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, RENEW_WAITS[Math.min(tries, RENEW_WAITS.length - 1)]));
+  }
 }
 
 /** What the person left on, at the app's start. The Wi-Fi opens again only on the network they turned it on for. */
@@ -81,6 +105,8 @@ const reachFailed = (way: FarWay, on: boolean) => {
 
 /** The last press on each switch: what an earlier one still brings back does not count any more. */
 const presses: Record<Way, number> = { pc: 0, wifi: 0, tailscale: 0 };
+/** What the last press on this PC's own switch asked for. */
+let wanted = false;
 
 /**
  * One switch turned. Off goes through at once, whatever is still opening, its own way included; on waits for nothing but
@@ -89,6 +115,7 @@ const presses: Record<Way, number> = { pc: 0, wifi: 0, tailscale: 0 };
 async function turn(way: Way, on: boolean, run: (stands: () => boolean) => Promise<void>, failed: string) {
   if (on && webAccessStore.getState().turning.includes(way)) return;
   const press = ++presses[way];
+  if (way === "pc") wanted = on;
   const stands = () => presses[way] === press;
   const turning = (now: boolean) => webAccessStore.setState((s) => ({ turning: [...s.turning.filter((w) => w !== way), ...(now ? [way] : [])] }));
   turning(on);
@@ -156,7 +183,7 @@ export function installWebAccess(): void {
     const now = engineLink.connection;
     if (!now || now === seen) return;
     seen = now;
-    if (webAccessStore.getState().access.url) webAccessStart().then(show, (error: unknown) => console.warn("web access was not put on the new engine", error));
+    if (webAccessStore.getState().access.url) void renew(now);
   });
   projectsStore.subscribe((state, before) => {
     if (state.projects !== before.projects && webAccessStore.getState().access.url) readProjects();
