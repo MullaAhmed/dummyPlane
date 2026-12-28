@@ -4,7 +4,8 @@
  * alone makes); what only the app can judge comes here as a `chat-client-gate` event, and is answered with
  * `chat_client_gate_answer`:
  * - a launch from the client's sidebar gets a card on the canvas on screen, its kit (with the Library's holds: the
- *   person is asked first, as for a start), a mode no looser than auto, and the agent's name;
+ *   person is asked first, as for a start), the mode picked, no looser than a chat starts in (`./startMode.ts`: auto, or its
+ *   project's Default preset; one a paired browser starts asks first), and the agent's name;
  * - a send goes on once its chat's kit is ready (the same question first);
  * - a mode picked is capped at the chat's ceiling; a model picked stays on the chat's kit;
  * - an imported thread opens through the gate of "Continue as chat", never as it came (full access, no guard), and a
@@ -28,7 +29,8 @@ import { agentBrowserAllowed } from "./browser/access";
 import { backendStore, refreshBackend } from "./browser/backend";
 import { openInNative } from "./browser/nativeRoutes";
 import { canvasFor, readCardsOf, readEveryProject, readTerminalOf } from "./cardsAnywhere";
-import { ceilingOf } from "./chatMode";
+import { projectOfWorkspace } from "@/agentPresets/launch";
+import { ceilingOf, nextChatModeOf, stricter } from "./chatMode";
 import { followArchive } from "./archivedCards";
 import { capped, modeAsked } from "./clientGateModes";
 
@@ -38,6 +40,7 @@ import { chatOfThread } from "./continueAsChat";
 import { openConversation } from "./conversations";
 import { chatKit, modelSelection } from "./engine";
 import { isImported } from "./imports";
+import { startCeiling } from "./startMode";
 import { selectionOfThread } from "./threadSelection";
 import { CHAT_MODEL, launchEffort, launchModel } from "./launchChat";
 import { engineMessages } from "./messages";
@@ -62,6 +65,8 @@ export interface GateAsk {
   /** For `root`: the folder or file, as the disk resolves it. */
   path?: string | null;
   payload: Raw;
+  /** From a browser of the person's (true) or the window's own page (false). */
+  paired?: boolean;
 }
 
 export type GateAnswer = { kind: "pass" } | { kind: "payload"; payload: Raw } | { kind: "refuse"; words: string };
@@ -118,7 +123,11 @@ async function launch(ask: GateAsk): Promise<GateAnswer> {
   // The level picked in the client, else the card's, else the person's: never left out (`launchEffort`).
   const asked = picked === model ? selectionOfThread(payload).effort : undefined;
   const effort = asked ?? terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.effort ?? (await launchEffort(cwd, model));
-  const out = capped({ ...payload, threadId, modelSelection: modelSelection(model, instance, effort), ...(name ? { title: name } : {}) }, ceilingOf(nodeId));
+  // Only what the window's page is known to have sent goes past asking first: a browser's, or one nothing is said of, does not.
+  const most = ask.paired === false ? await startCeiling(projectOfWorkspace(at.workspaceId)) : "asks";
+  // A stricter one picked on its card meanwhile (the Library's question can wait long) holds as well.
+  const ceiling = stricter(most, nextChatModeOf(nodeId) ?? most);
+  const out = capped({ ...payload, threadId, modelSelection: modelSelection(model, instance, effort), ...(name ? { title: name } : {}) }, ceiling);
   const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
   if (engine) nodesStore.getState().update(nodeId, { engine: { ...engine, effort, instance, mode: modeAsked(out) } });
   return { kind: "payload", payload: out };

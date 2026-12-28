@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { createPortal } from "react-dom";
 import { type LucideIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, OctagonPauseIcon, NotebookPenIcon, PenLineIcon, ShieldCheckIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, PreviewSessionSnapshot, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, PreviewSessionSnapshot, RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
 import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own sleep rule (src/engine/browser/sleepRule.ts).
 import { createTabSleep, type Watch } from "dp:sleep";
@@ -50,6 +50,9 @@ type ModeShown = { value: Mode; now: Mode; options: { mode: Mode; label: string;
 type Bridge = {
   modeOf?: (threadId: string) => ModeShown | null;
   pickMode?: (threadId: string, mode: string) => Promise<string | null>;
+  newMode?: (project: string | null) => RuntimeMode;
+  heldTo?: (picked: string | null, most: string) => RuntimeMode;
+  newModeOptions?: <T extends { mode: string; disabledReason?: string }>(options: readonly T[], most: string) => readonly T[];
   mountOutput?: (place: string, title: string, at: HTMLElement) => () => void;
   asked?: (threadId: string, version: number) => Asked | null;
   blocked?: (threadId: string, version: number) => Blocked | null;
@@ -88,6 +91,16 @@ export function useDpMode(threadId: string) {
   }
   return drawn;
 }
+
+/** What a new chat of project `project` starts in, and the most it may (the ChatView.tsx patch): null outside dummyPlane. */
+export function useDpNewMode(project: string | null): RuntimeMode | null {
+  const b = bridge();
+  return useSyncExternalStore(b?.subscribe ?? none, () => b?.newMode?.(project) ?? null);
+}
+/** The mode it runs in with `picked`, and the modes offered for it: what would not run is greyed, never dropped unsaid. */
+export const dpHeldTo = (picked: RuntimeMode | null, most: RuntimeMode): RuntimeMode => bridge()?.heldTo?.(picked, most) ?? most;
+export const dpNewModeOptions = <T extends { mode: string; disabledReason?: string }>(options: readonly T[], most: RuntimeMode | null | undefined): readonly T[] =>
+  (most && bridge()?.newModeOptions?.(options, most)) || options;
 
 /** A mode picked for a thread the engine has (the useComposerSelection.ts patch): the app sets it, as its card would. */
 export function dpPickMode(threadId: string, mode: string) {

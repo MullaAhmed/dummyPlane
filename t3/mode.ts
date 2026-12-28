@@ -7,7 +7,7 @@ const MODES = ["plan", "asks", "edits", "auto"] as const;
 export type Mode = (typeof MODES)[number];
 /** A chat's modes as the app says them: in force, what follows at its next turn, and those that would wait for it. */
 export type ModeNow = { now: Mode; next?: Mode; later?: Mode[] };
-export type ModeWords = { names: Record<Mode, string>; does: Record<Mode, readonly string[]>; later: string; then: string; failed: string; onPc: string };
+export type ModeWords = { names: Record<Mode, string>; does: Record<Mode, readonly string[]>; later: string; then: string; failed: string; onPc: string; presetAsks?: string };
 export type ModeOption = { mode: Mode; label: string; description: string; disabledReason?: string };
 /** `value`: the option that is picked, the one to come when there is one. `now`: the one in force. */
 export type ModeShown = { value: Mode; now: Mode; options: ModeOption[] };

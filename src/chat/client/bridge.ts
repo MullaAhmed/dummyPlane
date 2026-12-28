@@ -65,6 +65,7 @@ import { answerAsk, askOf, onAsks } from "./asks";
 import { modeFor, onModes, pickMode } from "./modes";
 import { blockedFor, hearThread } from "./needs";
 import { outputsFor } from "./outputs";
+import { sayStarts } from "./starts";
 import { fetchFile } from "@/engine/chatFiles";
 import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore } from "./framedBrowserStore";
@@ -115,8 +116,8 @@ export function themeMessage() {
 export function wordsMessage() {
   const t = messages(chatMessages).sender;
   const files = messages(chatMessages).files;
-  const { names, does, later, then, failed, onPc } = messages(chatMessages).mode;
-  const modes = { names, does, later, then: then("{now}", "{next}"), failed, onPc };
+  const { names, does, later, then, failed, onPc, presetAsks } = messages(chatMessages).mode;
+  const modes = { names, does, later, then: then("{now}", "{next}"), failed, onPc, presetAsks };
   const { runStopped, runNext, plainErrors } = messages(chatMessages);
   const known = errorWords();
   const errors = { ...known, notSignedIn: { ...known.notSignedIn, next: plainErrors.notSignedInView }, other: { title: runStopped, next: runNext } };
@@ -374,6 +375,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     (message) => tellClient({ ...message, environmentId }),
     async (file) => new File([await fetchFile({ id: file.uploadedId ?? "", name: file.name, mimeType: file.mimeType })], file.name, { type: file.mimeType }),
   );
+  let endStarts: (() => void) | undefined;
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
@@ -404,6 +406,9 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(agentsMessage());
       tellClient(dockMessage());
       tellClient(browserMessage());
+      // What a new chat of each project starts in, for its new chat screen.
+      endStarts?.();
+      endStarts = sayStarts(tellClient);
       drafts.ready();
       sendFile();
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
@@ -482,6 +487,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     window.removeEventListener("message", onMessage);
     window.removeEventListener("pointerup", onRelease, true);
     for (const off of unsubscribe) off();
+    endStarts?.();
     drafts.stop();
     frame = null;
     clearTimeout(late);
