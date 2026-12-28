@@ -54,7 +54,7 @@ const payloadOf = (extra: Partial<TerminalPayload> = {}): TerminalPayload => ({
   cwd: "C:/api",
   shell: "default",
   command: "",
-  engine: { threadId: "thread-1", model: MODEL },
+  engine: { threadId: "thread-1", model: MODEL, effort: "medium" },
   ...extra,
 });
 
@@ -130,7 +130,7 @@ describe("a terminal node that is a chat", () => {
   it("opens its chat once, with its payload, and not again when it is drawn again", async () => {
     const view = await mountChat();
     expect(session.openChat).toHaveBeenCalledTimes(1);
-    expect(session.openChat).toHaveBeenCalledWith(view.nodeId, expect.objectContaining({ name: "Batman", engine: { threadId: "thread-1", model: MODEL } }));
+    expect(session.openChat).toHaveBeenCalledWith(view.nodeId, expect.objectContaining({ name: "Batman", engine: { threadId: "thread-1", model: MODEL, effort: "medium" } }));
     // The chat's own news (its link, its words) draws it again without opening anything.
     await act(async () => void chatStore.getState().setLink(view.nodeId, { state: "ready" }));
     expect(session.openChat).toHaveBeenCalledTimes(1);
@@ -202,7 +202,7 @@ describe("before the chat can talk", () => {
     expect(standing()).toContain("Failed");
     await act(async () => button("Try again")!.click());
     expect(session.retryChat).toHaveBeenCalledTimes(1);
-    expect(session.retryChat).toHaveBeenCalledWith(view.nodeId, expect.objectContaining({ engine: { threadId: "thread-1", model: MODEL } }));
+    expect(session.retryChat).toHaveBeenCalledWith(view.nodeId, expect.objectContaining({ engine: { threadId: "thread-1", model: MODEL, effort: "medium" } }));
   });
 
   it("shows the engine's message when the link failed, with Try again", async () => {

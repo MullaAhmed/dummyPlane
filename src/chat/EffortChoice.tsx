@@ -41,9 +41,6 @@ export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, 
         sideOffset={6}
         aria-label={t.effort}
         className="flex w-72 flex-col gap-1.5"
-        // Drawn outside the card, so what keeps a chat's keys from the canvas never hears these: Backspace would ask to
-        // close the selected agent. Escape still closes the slider.
-        onKeyDown={(event) => event.stopPropagation()}
         // The thumb first: the arrows move it at once.
         onOpenAutoFocus={(event) => {
           event.preventDefault();

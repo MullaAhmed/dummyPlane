@@ -1,4 +1,5 @@
 import * as React from "react"
+import { keepKeys } from "./keepKeys"
 import { cn } from "@/lib/utils"
 import { Select as SelectPrimitive } from "radix-ui"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
@@ -56,6 +57,7 @@ function SelectTrigger({
 }
 
 function SelectContent({
+  onKeyDown,
   className,
   children,
   position = "item-aligned",
@@ -73,6 +75,7 @@ function SelectContent({
         position={position}
         align={align}
         collisionPadding={collisionPadding}
+        onKeyDown={keepKeys(onKeyDown)}
         {...props}
       >
         <SelectScrollUpButton />
