@@ -748,3 +748,36 @@ describe("a failed chat's heading", () => {
     expect(host!.querySelector("[data-chat-failure] > div > p")!.textContent).toBe(heading);
   });
 });
+
+describe("a chat minimized to its card", () => {
+  const reported = () => payloadOf({ minimized: true, lastReport: { status: "done", summary: "All 42 tests pass." } });
+
+  it("is a terminal's small card: no conversation, field or foot is squeezed into it", async () => {
+    const { nodeId } = await mountChat({ link: { state: "ready" }, chat: whole() }, reported());
+    expect(host!.querySelector(`[data-minimized="${nodeId}"]`)!.textContent).toContain("All 42 tests pass.");
+    expect(host!.querySelector("[role=log], textarea, [data-agent-foot]")).toBeNull();
+    expect(session.openChat).toHaveBeenCalledWith(nodeId, expect.anything());
+  });
+
+  it("is the whole chat again once expanded, and its card once more when minimized", async () => {
+    const { nodeId } = await mountChat({ link: { state: "ready" }, chat: whole() }, reported());
+    await act(async () => host!.querySelector<HTMLElement>('[data-minimized] button[aria-label]')!.click());
+    expect(host!.querySelector("[data-minimized]")).toBeNull();
+    expect(field()).not.toBeNull();
+    await act(async () => nodesStore.getState().update(nodeId, { minimized: true }));
+    expect(host!.querySelector("textarea")).toBeNull();
+  });
+});
+
+describe("a chat card short of room", () => {
+  it("cuts what does not fit inside its body, and lets the field give way before its foot", async () => {
+    await mountChat({ link: { state: "ready" }, chat: whole() });
+    // happy-dom lays nothing out: these are the rules the measured rig stands on.
+    const body = host!.querySelector("[data-chat-height]")!;
+    expect(body.className).toContain("overflow-clip");
+    expect(host!.querySelector("[role=log]")!.parentElement!.className).toContain("overflow-clip");
+    expect(host!.querySelector("[data-takes-files]")!.parentElement!.className).toContain("[@container(max-height:5rem)]:hidden");
+    expect(field().className).toContain("cqh");
+    expect(host!.querySelector("[data-agent-foot]")!.closest("[data-chat-height]")).toBeNull();
+  });
+});

@@ -25,7 +25,7 @@ import { keepTerminalWheel } from "./terminalWheel";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
 import { WithoutBand } from "@/nodes/without/WithoutLine";
-import { ChatNode } from "./ChatNode";
+import { ChatNode, MinimizedChat } from "./ChatNode";
 
 export function TerminalNode({ nodeId }: { nodeId: string }) {
   const chat = useNodes((s) => terminalOf(s.nodes[nodeId])?.engine !== undefined);
@@ -36,7 +36,8 @@ export function TerminalNode({ nodeId }: { nodeId: string }) {
 function ChatTerminal({ nodeId }: { nodeId: string }) {
   const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
   const t = useMessages(nodesMessages).terminal;
-  return payload ? <ChatNode nodeId={nodeId} payload={payload} /> : <MissingNode text={t.notFound} />;
+  if (!payload) return <MissingNode text={t.notFound} />;
+  return payload.minimized ? <MinimizedChat nodeId={nodeId} payload={payload} /> : <ChatNode nodeId={nodeId} payload={payload} />;
 }
 
 /** A terminal with its process: the xterm, its header and foot, its cards. */

@@ -129,7 +129,9 @@ describe("a long conversation", () => {
     // it). No test here sees that tree, so what does it is kept out: the check in a browser is in the note "Part 8 speed".
     for (let each = host.querySelector("[data-chat-user]"); each && each !== host; each = each.parentElement) {
       for (const row of [each, ...(each.parentElement?.children ?? [])]) {
-        expect(`${row.getAttribute("class")} ${row.getAttribute("style")}`).not.toMatch(/content-visibility|content-hidden|\binvisible\b|\bhidden\b/);
+        // The message field beside them goes in a card with no room for a line of it (`ChatBody`): no message does.
+        const classes = row.getAttribute("class")?.replace("[@container(max-height:5rem)]:hidden", "");
+        expect(`${classes} ${row.getAttribute("style")}`).not.toMatch(/content-visibility|content-hidden|\binvisible\b|\bhidden\b/);
         expect(row.getAttribute("aria-hidden")).toBeNull();
       }
     }
