@@ -18,7 +18,7 @@ import { goToAgent } from "@/commands/goToRun";
 import { FLOAT_INSET } from "@/shell/layout";
 import { ChatSide } from "./ChatSide";
 import { SideBar } from "./SideBar";
-import { sideStore, useSide } from "./sideStore";
+import { SIDE_SPLIT, sideStore, useSide } from "./sideStore";
 
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" }, newElementWith: (e: object, f: object) => ({ ...e, ...f }) }));
@@ -282,4 +282,67 @@ it("has nothing around a page of no chat", async () => {
   sideStore.setState({ open: true, tab: "notes" });
   await draw(null);
   expect(document.querySelector("[data-chat-side-bar], [data-chat-side]")).toBeNull();
+});
+
+const field = () => pane()!.querySelector<HTMLInputElement>('[data-chat-edit] input[aria-label="Name"]')!;
+
+it("opens the canvas's own Edit panel for the chat, beside it, and closes it on a second press", async () => {
+  await draw();
+  expect(button("edit")!.textContent).toBe("Edit");
+  await press("edit");
+  expect(button("edit")!.getAttribute("aria-expanded")).toBe("true");
+  expect(field().value).toBe("Quill");
+  // The pane has its own X; a copy would go on the canvas in front, under the view.
+  expect(pane()!.querySelectorAll('[aria-label="Close the panel"]')).toHaveLength(1);
+  expect(pane()!.querySelector('[aria-label="Duplicate"]')).toBeNull();
+  await press("edit");
+  expect(pane()).toBeNull();
+});
+
+it("follows the chat on screen, and never saves a name typed for one on the next, of the same name too", async () => {
+  await agentCard("twin", "Quill", true);
+  await draw();
+  await press("edit");
+  const typed = field();
+  typed.value = "Half typed";
+  await draw("twin");
+  expect(pane()!.querySelector("[data-chat-edit]")!.getAttribute("data-chat-edit")).toBe("twin");
+  expect(field()).not.toBe(typed);
+  expect(field().value).toBe("Quill");
+  expect(nodesStore.getState().nodes.twin.payload).toMatchObject({ name: "Quill" });
+});
+
+it("edits a chat in terminal view and an agent in a terminal as terminals, a chat as the engine's", async () => {
+  await agentCard("term", "Robin", false);
+  await add("aside", "terminal", { title: "", name: "Cyborg", agent: "claude", cwd: "C:/api", shell: "default", command: "", chatAside: { threadId: "a", model: "m" } });
+  const shell = () => pane()!.querySelector('[role="combobox"][aria-label="Shell"]');
+  await draw();
+  await press("edit");
+  expect(shell()).toBeNull();
+  for (const id of ["term", "aside"]) {
+    await draw(id);
+    expect(shell(), id).not.toBeNull();
+  }
+});
+
+it("is no empty panel on a page of no chat: neither control nor pane", async () => {
+  sideStore.setState({ open: true, tab: "edit" });
+  await draw(null);
+  expect([button("edit"), pane()]).toEqual([null, null]);
+});
+
+it("keeps the width it has on the canvas, and opens at a press where only a narrower tab would fit", async () => {
+  const { setSplit } = await import("@/lib/split");
+  setSplit(SIDE_SPLIT, 288);
+  try {
+    // Room for the notes at 288 px, not for the Edit panel at 336.
+    room = 500 + FLOAT_INSET + 300;
+    await draw();
+    await press("notes");
+    expect(pane()!.style.width).toBe("288px");
+    await press("edit");
+    expect(pane()!.style.width).toBe("336px");
+  } finally {
+    setSplit(SIDE_SPLIT, null);
+  }
 });

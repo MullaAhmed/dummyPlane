@@ -3,8 +3,8 @@ import { createStore, useStore } from "zustand";
 import { FLOAT_INSET } from "@/shell/layout";
 import { useSplitSize } from "@/lib/split";
 
-export type SideTab = "notes" | "steps" | "board";
-const TABS: readonly SideTab[] = ["notes", "steps", "board"];
+export type SideTab = "notes" | "steps" | "board" | "edit";
+const TABS: readonly SideTab[] = ["notes", "steps", "board", "edit"];
 
 /** The panel beside the conversation: one choice for every chat, kept over a start. Its width is with the other columns' (`@/lib/split`). */
 interface SideState {
@@ -35,6 +35,8 @@ sideStore.subscribe(({ open, tab }) => {
 export const SIDE_SPLIT = "chat-around";
 export const SIDE_WIDTH = 336;
 export const SIDE_MIN = 260;
+/** The least it is on `tab`: the Edit panel's rows and its own tabs need the width it has on the canvas. */
+export const leastWidth = (tab: SideTab | null): number => (tab === "edit" ? SIDE_WIDTH : SIDE_MIN);
 /** The panel widened for the board: three columns and the next one's edge. */
 export const SIDE_WIDE = 820;
 
@@ -56,7 +58,9 @@ export interface Side {
 export function useSide(room: number, least: number): Side {
   const { open, tab } = useStore(sideStore);
   // Widened, it narrows to its own width with the window before it gives way (`most`).
-  const squeezed = room - Math.min(useSplitSize(SIDE_SPLIT) ?? SIDE_WIDTH, SIDE_WIDTH) - FLOAT_INSET < least;
+  const width = useSplitSize(SIDE_SPLIT) ?? SIDE_WIDTH;
+  const squeezedOn = (on: SideTab) => room - Math.max(leastWidth(on), Math.min(width, SIDE_WIDTH)) - FLOAT_INSET < least;
+  const squeezed = squeezedOn(tab);
   const [forced, setForced] = useState(false);
   useEffect(() => {
     if (!squeezed) setForced(false);
@@ -64,7 +68,7 @@ export function useSide(room: number, least: number): Side {
   const shown = open && (!squeezed || forced) ? tab : null;
   const show = (next: SideTab) => {
     sideStore.setState({ open: true, tab: next });
-    setForced(squeezed);
+    setForced(squeezedOn(next));
   };
   const close = () => sideStore.setState({ open: false });
   const most = squeezed ? Number.POSITIVE_INFINITY : room - least - FLOAT_INSET;

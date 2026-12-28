@@ -7,6 +7,7 @@ import { shellMessages } from "@/shell/messages";
 import { answerAgent, showOnCanvas } from "../chatViewStore";
 import { chatMessages } from "../messages";
 import { boardsAround, notesAround, stepsAround, useAround } from "../side/around";
+import { useEditName } from "../side/editName";
 import { chatSideMessages } from "../side/messages";
 import type { Side } from "../side/sideStore";
 import { clientTiedStore, onAroundPress, tellClient } from "./bridge";
@@ -17,7 +18,7 @@ const MOST_ASKED = 160;
 /**
  * What the canvas shows around the agent of the thread on the page's screen, said to the page: the page's own header draws it
  * before its panel toggles, as its own toggles (the PanelLayoutControls.tsx patch, `t3/bridge.ts`), so the app draws no
- * bar of its own over the page. Where its work stands, its notes and boards (a press opens the app's panel beside the
+ * bar of its own over the page. Where its work stands, its notes, boards and Edit panel (a press opens the app's panel beside the
  * page, `../side/ChatSide.tsx`), the way to its card, and another agent that waits for the person. Draws nothing itself.
  */
 export function AroundInPage({ nodeId, threadId, side }: { nodeId: string | null; threadId: string | null; side: Side }) {
@@ -27,6 +28,7 @@ export function AroundInPage({ nodeId, threadId, side }: { nodeId: string | null
   const steps = useAround(stepsAround, nodeId);
   const notes = useAround(notesAround, nodeId);
   const boards = useAround(boardsAround, nodeId);
+  const edit = useEditName(nodeId);
   const waiting = useWaitingAgents();
   const tied = useStore(clientTiedStore, (s) => s.tied);
   const others = waiting.filter((agent) => agent.id !== nodeId).length;
@@ -45,10 +47,11 @@ export function AroundInPage({ nodeId, threadId, side }: { nodeId: string | null
           ...(steps.length > 0 ? { step: { at: now >= 0 ? t.steps.at(now + 1, steps.length) : t.steps.done(done, steps.length), title: shown?.title ?? "", ...(failed.length > 0 ? { failed: t.steps.failed(failed.length) } : {}) } } : {}),
           notes: { label: t.tabs.notes, count: notes.length },
           board: { label: t.tabs.board, count: boards.length > 1 ? boards.length : 0 },
+          edit: { label: t.tabs.edit },
           open: side.tab,
           ...(next ? { waiting: { label: next.decision ? notice.decision[next.decision](next.name) : notice.question(next.name), hint: next.message ? cutWhole(next.message, MOST_ASKED) : t.goAnswer } } : {}),
           canvas: view.showOnCanvas,
-          hints: { open: t.open, close: t.close },
+          hints: { open: { ...t.open, edit }, close: t.close },
         };
   const said = JSON.stringify(around);
   useEffect(() => {

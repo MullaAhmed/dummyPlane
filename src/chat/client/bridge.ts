@@ -277,8 +277,8 @@ const DRAWN_LATEST = 4000;
 export const clientTiedStore = createStore<{ tied: boolean }>()(() => ({ tied: false }));
 
 /** One of dummyPlane's own controls in the page's header was pressed (`./Around.tsx` says what they are). */
-export type AroundPress = "notes" | "steps" | "board" | "canvas" | "waiting";
-const AROUND: readonly AroundPress[] = ["notes", "steps", "board", "canvas", "waiting"];
+export type AroundPress = "notes" | "steps" | "board" | "edit" | "canvas" | "waiting";
+const AROUND: readonly AroundPress[] = ["notes", "steps", "board", "edit", "canvas", "waiting"];
 let aroundPressed: ((what: AroundPress) => void) | null = null;
 export function onAroundPress(heard: (what: AroundPress) => void): () => void {
   aroundPressed = heard;

@@ -3,8 +3,8 @@ import { defineMessages } from "@/i18n";
 /** The texts of the panel beside the Chat view's conversation (./ChatSide.tsx) and of the bar over it (./SideBar.tsx). */
 export const chatSideMessages = defineMessages({
   title: "Around the chat",
-  tabs: { notes: "Notes", steps: "Steps", board: "Board" },
-  /** On the bar: what a press opens. */
+  tabs: { notes: "Notes", steps: "Steps", board: "Board", edit: "Edit" },
+  /** On the bar: what a press opens; the Edit panel is named after its agent, as on the canvas. */
   open: { notes: "Show the notes", steps: "Show the steps", board: "Show the board" },
   close: "Close the panel",
   resize: "Resize the panel",

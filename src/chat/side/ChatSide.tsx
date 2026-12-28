@@ -6,22 +6,24 @@ import { useMessages } from "@/i18n";
 import { setSplit, useSplitSize } from "@/lib/split";
 import { IconButton } from "@/shell/buttons";
 import { BoardTab } from "./BoardTab";
+import { EditTab } from "./EditTab";
 import { chatSideMessages } from "./messages";
 import { NotesTab } from "./NotesTab";
-import { SIDE_MIN, SIDE_SPLIT, SIDE_WIDE, SIDE_WIDTH, type Side, type SideTab } from "./sideStore";
+import { leastWidth, SIDE_SPLIT, SIDE_WIDE, SIDE_WIDTH, type Side, type SideTab } from "./sideStore";
 import { StepsTab } from "./StepsTab";
 
 /** What the conversation keeps while the panel is widened. */
 const CHAT_MIN = 420;
 
 /**
- * What the canvas shows around the agent, beside its conversation: its notes, its steps, the boards wired to it. A pane
+ * What the canvas shows around the agent, beside its conversation: its notes, its steps, the boards wired to it, and its Edit panel. A pane
  * of dummyPlane's own beside the Chat view, so that it is the same over the chat page and over the app's own chat.
  */
 export function ChatSide({ nodeId, side }: { nodeId: string | null; side: Side }) {
   const t = useMessages(chatSideMessages);
   const pane = useRef<HTMLElement>(null);
-  const width = Math.min(useSplitSize(SIDE_SPLIT) ?? SIDE_WIDTH, side.most);
+  const least = leastWidth(side.tab);
+  const width = Math.min(Math.max(useSplitSize(SIDE_SPLIT) ?? SIDE_WIDTH, least), side.most);
   // The width it had before it was widened: what the button gives back.
   const before = useRef<number | null>(null);
   if (nodeId === null || side.tab === null) return null;
@@ -46,13 +48,13 @@ export function ChatSide({ nodeId, side }: { nodeId: string | null; side: Side }
         axis="x"
         grow={-1}
         label={t.resize}
-        measure={() => ({ size: pane.current?.getBoundingClientRect().width ?? SIDE_WIDTH, min: SIDE_MIN, max: Math.max(SIDE_MIN, Math.min(side.most, (pane.current?.parentElement?.clientWidth ?? 0) - CHAT_MIN)) })}
+        measure={() => ({ size: pane.current?.getBoundingClientRect().width ?? SIDE_WIDTH, min: least, max: Math.max(least, Math.min(side.most, (pane.current?.parentElement?.clientWidth ?? 0) - CHAT_MIN)) })}
         className="-left-1.5 z-10"
       />
       <PanelTabs value={side.tab} onValueChange={(tab) => side.show(tab as SideTab)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-12 shrink-0 items-center gap-1 border-b border-dp-line px-2">
           <PanelTabsList>
-            {(["notes", "steps", "board"] as const).map((tab) => (
+            {(["notes", "steps", "board", "edit"] as const).map((tab) => (
               <PanelTabsTrigger key={tab} value={tab}>
                 {t.tabs[tab]}
               </PanelTabsTrigger>
@@ -72,6 +74,7 @@ export function ChatSide({ nodeId, side }: { nodeId: string | null; side: Side }
         {page("notes", <NotesTab key={nodeId} nodeId={nodeId} />)}
         {page("steps", <StepsTab nodeId={nodeId} />)}
         {page("board", <BoardTab key={nodeId} nodeId={nodeId} />)}
+        {page("edit", <EditTab key={nodeId} nodeId={nodeId} />)}
       </PanelTabs>
     </aside>
   );
