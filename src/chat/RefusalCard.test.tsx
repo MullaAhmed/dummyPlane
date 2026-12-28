@@ -4,12 +4,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setRefusal } from "@/engine/together/choices";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { setAnswerHold } from "@/lib/answerHold";
 import { ChatBody } from "./ChatBody";
 import { chatWord } from "./chatWord";
 import { answerRefusal, useRefusal } from "./refusal";
 import { RefusalCard } from "./RefusalCard";
 import type { ChatShown } from "./shown";
 import { actionsOf, shownOf } from "./testShape";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

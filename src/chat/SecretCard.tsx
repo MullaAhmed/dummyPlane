@@ -30,7 +30,7 @@ export function SecretCard({ request, more, send }: { request: SecretRequest; mo
     reply({ type: "save", values });
   };
   return (
-    <AskCard kind="secret" icon={KeyRound} title={t.title} more={more}>
+    <AskCard kind="secret" asked={request.id} icon={KeyRound} title={t.title} more={more}>
       <form onSubmit={submit} autoComplete="off" className="flex min-w-0 flex-col gap-2.5">
         {request.reason && <p className="text-(length:--text-ui) leading-5 break-words text-dp-text">{request.reason}</p>}
         {inputs.map((input) => (

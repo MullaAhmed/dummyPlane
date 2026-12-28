@@ -8,11 +8,15 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { setHost } from "@/host";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { setAnswerHold } from "@/lib/answerHold";
 import { actWith, type Actor } from "../acts";
 import { followerHost } from "../host";
 import { mirrorStore } from "../mirror";
 import { routeStore } from "../route";
 import { NodeCard } from "./NodeCard";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;

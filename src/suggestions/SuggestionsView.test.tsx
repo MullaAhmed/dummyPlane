@@ -12,6 +12,10 @@ import { SuggestionsTabLabel } from "./SuggestionsTabLabel";
 import { SuggestionsView } from "./SuggestionsView";
 import { scanMemory } from "./watch";
 import { EMPTY_PROJECT_SUGGESTIONS, type ProjectSuggestions, type Suggestion } from "./types";
+import { setAnswerHold } from "@/lib/answerHold";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 vi.mock("sonner", () => ({ toast: vi.fn() }));
 vi.mock("./accept", () => ({

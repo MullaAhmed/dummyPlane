@@ -3,13 +3,15 @@
  * to give it, a file it offers. The page's words are shown as plain text under its site's name, so no page passes for
  * dummyPlane, and nothing typed into a sign-in is kept.
  */
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Input } from "@/components/ui/input";
 import { downloadFile, uploadFiles } from "@/engine/browser/live";
 import type { PreviewStreamControl, PreviewStreamDownload, PreviewStreamFileChooser, PreviewStreamInput, PreviewStreamSelectMenu } from "@/engine/browser/stream";
 import { useMessages } from "@/i18n";
+import { holdAnswers } from "@/lib/answerHold";
 import { logError } from "@/lib/errorToast";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { cn } from "@/lib/utils";
 import { AccentButton, QuietButton } from "@/shell/buttons";
 import { browserMessages } from "./messages";
@@ -47,6 +49,8 @@ export function PageDialog({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const box = useRef<HTMLFormElement>(null);
+  // A page can ask again at once, and the keyboard goes to OK by itself.
+  useLayoutEffect(() => (box.current ? holdAnswers(box.current) : undefined), []);
   useEffect(() => {
     if (takesKeyboard()) box.current?.querySelector<HTMLElement>("input, button[type='submit']")?.focus();
   }, []);
@@ -169,9 +173,11 @@ export function PageSelect({
   );
 }
 
-export function Bar({ children, ...data }: { children: ReactNode } & { [key: `data-${string}`]: string }) {
+/** `asked`: what its buttons answer, the next of which takes its place (`@/lib/answerHold`). */
+export function Bar({ children, asked = null, ...data }: { children: ReactNode; asked?: string | null } & { [key: `data-${string}`]: string }) {
+  const hold = useAnswerHold(asked);
   return (
-    <div {...data} role="group" onKeyDown={keep} className={cn(OVER, "flex w-full flex-wrap items-center gap-2 py-2 text-(length:--text-ui) text-dp-text")}>
+    <div ref={hold} {...data} role="group" onKeyDown={keep} className={cn(OVER, "flex w-full flex-wrap items-center gap-2 py-2 text-(length:--text-ui) text-dp-text")}>
       {children}
     </div>
   );

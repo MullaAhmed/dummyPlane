@@ -7,7 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { errorToasts } from "@/lib/errorToast.testkit";
+import { setAnswerHold } from "@/lib/answerHold";
 import { ChatLinkPane } from "./ChatLinkPane";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 const engine = vi.hoisted(() => ({ link: { phase: "blocked", error: "" } as { phase: string; error?: string }, heard: new Set<() => void>(), restore: vi.fn(), anew: vi.fn(), retryNow: vi.fn() }));
 vi.mock("@excalidraw/excalidraw", () => ({}));

@@ -3,6 +3,7 @@ import { Check, ChevronRight, DoorClosed } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
 import { AccentButton, Hint } from "@/shell/buttons";
@@ -89,6 +90,7 @@ function GateForm({ nodeId, phase }: { nodeId: string; phase: FlowPhase }) {
   const block = useRef<HTMLDivElement>(null);
   // No key typed in the answer reaches the canvas: Backspace would delete the node.
   useNativeKeyDown(block, () => undefined);
+  const hold = useAnswerHold(phase.title);
   // Open takes the prompt away with the field and the button: the keyboard goes home in the panel (`focusHome`).
   const keepFocus = useKeepFocus();
   const open = () =>
@@ -102,6 +104,7 @@ function GateForm({ nodeId, phase }: { nodeId: string; phase: FlowPhase }) {
       <p className="text-(length:--text-ui) font-medium text-dp-text">{t.title(phase.title)}</p>
       <p>{phase.gate}</p>
       <form
+        ref={hold}
         className="flex items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();

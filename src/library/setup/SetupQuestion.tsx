@@ -5,7 +5,9 @@ import type { StartAnswer, StartPlace } from "@/agents/startQuestion";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMessages } from "@/i18n";
+import { INSTANT } from "@/lib/answerHold";
 import { toastError } from "@/lib/errorToast";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { AccentButton, QuietButton } from "@/shell/buttons";
 import { setupMessages } from "../setupMessages";
 import { useSetup, type Decide } from "../setupStore";
@@ -30,6 +32,8 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
+  // A list that changed takes the place of the one that was read.
+  const hold = useAnswerHold(waiting);
   const program = AGENTS[place.program].label;
   const notKept = place.message ? t.decideNotSent : t.decideFailed;
   const wholeOnly = ALL_OR_NOTHING.includes(place.program);
@@ -59,6 +63,7 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
   return (
     <Dialog open onOpenChange={(open) => !open && onAnswer("cancelled")}>
       <DialogContent
+        ref={hold}
         showCloseButton={false}
         data-setup-question=""
         onOpenAutoFocus={(event) => {
@@ -83,7 +88,7 @@ export default function SetupQuestion({ project, place, waiting: first, onAnswer
           <WaitsList projectId={place.projectId} folder={place.folder} waiting={{ ...waiting, waits: shown }} />
         </DialogBody>
         <DialogFooter>
-          <QuietButton ref={cancel} onClick={() => onAnswer("cancelled")}>
+          <QuietButton ref={cancel} {...INSTANT} onClick={() => onAnswer("cancelled")}>
             {t.cancel}
           </QuietButton>
           {acts && !wholeOnly && (

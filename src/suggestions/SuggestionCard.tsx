@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { acceptMemoryItem, acceptAllMemory, acceptSuggestion, answerFollowUp, dismissMemoryItem, dismissSuggestion } from "./accept";
 import { DraftPreview } from "./DraftPreview";
 import { suggestionsMessages } from "./messages";
@@ -18,6 +19,8 @@ export function SuggestionCard({ projectId, suggestion }: { projectId: string; s
   const t = useMessages(suggestionsMessages);
   const titleId = useId();
   const [busy, setBusy] = useState(false);
+  // Once one is answered, the next moves up under the pointer.
+  const hold = useAnswerHold(`${suggestion.id}:${suggestion.status}`);
 
   /** One answer at a time: the buttons wait, and a failure the accept code did not say is said here. */
   const answer = async (run: () => Promise<unknown>) => {
@@ -37,7 +40,7 @@ export function SuggestionCard({ projectId, suggestion }: { projectId: string; s
   if (suggestion.status === "accepted" && suggestion.followUp === "facts") {
     const facts = suggestion.draft.kind === "skill" ? (suggestion.draft.facts?.length ?? 0) : 0;
     return (
-      <article aria-labelledby={titleId} data-suggestion={suggestion.id} data-follow-up className="flex flex-col gap-3 rounded-lg border border-dp-line p-4">
+      <article ref={hold} aria-labelledby={titleId} data-suggestion={suggestion.id} data-follow-up className="flex flex-col gap-3 rounded-lg border border-dp-line p-4">
         <header className="flex flex-col gap-1">
           <h3 id={titleId} className="text-(length:--text-ui) leading-5 font-medium text-dp-text">
             {suggestion.title}
@@ -58,7 +61,7 @@ export function SuggestionCard({ projectId, suggestion }: { projectId: string; s
 
   const memory = suggestion.draft.kind === "memory";
   return (
-    <article aria-labelledby={titleId} data-suggestion={suggestion.id} data-kind={suggestion.kind} className="flex flex-col gap-3 rounded-lg border border-dp-line p-4">
+    <article ref={hold} aria-labelledby={titleId} data-suggestion={suggestion.id} data-kind={suggestion.kind} className="flex flex-col gap-3 rounded-lg border border-dp-line p-4">
       <header className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span data-kind-tag className="rounded-sm border border-dp-line px-1.5 py-px text-xs leading-5 text-dp-text-2">

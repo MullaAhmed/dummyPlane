@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { Part } from "@/plugins/parts";
 import { SETTING_HINT } from "@/settings/parts";
 import { AccentButton } from "@/shell/buttons";
@@ -46,6 +47,8 @@ function Pending({ projectId, item }: { projectId: string; item: LibraryItem }) 
   const [refused, setRefused] = useState(false);
   const another = useSeen([String(item.fingerprint)]);
   const { texts, problem } = useTexts(projectId, undefined, item.id, item.fingerprint);
+  // The buttons come with the texts, and again with another version of them.
+  const hold = useAnswerHold(texts);
 
   const approve = async () => {
     if (!acts) return;
@@ -69,7 +72,7 @@ function Pending({ projectId, item }: { projectId: string; item: LibraryItem }) 
       {(refused || another) && <ChangedNotice />}
       {problem ?? (texts ? <TextList texts={texts} /> : <EmptyState grace>{setupMessages.reading}</EmptyState>)}
       {acts && texts && texts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div ref={hold} className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <AccentButton data-approve="" disabled={busy} onClick={() => void approve()}>
             {setupMessages.approve}
           </AccentButton>

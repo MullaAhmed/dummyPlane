@@ -5,11 +5,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { toast } from "sonner";
 import { askBeforeStart, type StartPlace } from "@/agents/startQuestion";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { setAnswerHold } from "@/lib/answerHold";
 import { approve, startWithout, takeBack } from "../approve";
 import { useSetup } from "../setupStore";
 import type { SetupText, SetupWaiting, SetupWaits } from "../types";
 import { SetupActs } from "./acts";
 import { SetupQuestionHost } from "./SetupQuestionHost";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 const call = vi.hoisted(() => vi.fn());
 vi.mock("@/ipc/invoke", () => ({ call }));

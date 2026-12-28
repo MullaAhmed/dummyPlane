@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import { INSTANT } from "@/lib/answerHold";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { missionMessages } from "@/mission/messages";
 import { NEW_AGENT, type LandRequest, type Mission, type SubTask } from "@/mission/mission";
 import { nightRows } from "@/mission/nightRows";
@@ -83,13 +85,14 @@ export function FleetAsks({ nodeId, mission }: { nodeId: string; mission: Missio
   // The line under this says it already, when it was asked from here.
   const said = last?.act === "goAhead" && notDone(last) !== null;
   const starting = mission.state === "lancement" || under;
+  const hold = useAnswerHold(JSON.stringify(mission.plan));
   const start = () => {
     setUnder(true);
     void act("goAhead", { nodeId, plan: planMark(mission) }).then(() => setUnder(false));
   };
   if (mission.state === "plan" || mission.state === "lancement")
     return (
-      <div className="flex shrink-0 flex-col gap-2 border-t border-dp-line px-3 py-2">
+      <div ref={hold} className="flex shrink-0 flex-col gap-2 border-t border-dp-line px-3 py-2">
         {mission.error && !said && <p className="max-h-20 overflow-y-auto text-xs break-words text-dp-text">{`${t.launchFailed.title}: ${mission.error}`}</p>}
         <Button size="sm" disabled={starting} onClick={start} className="self-end">
           {starting ? t.launching : t.launch}
@@ -105,12 +108,13 @@ function Land({ nodeId, landing }: { nodeId: string; landing: LandRequest }) {
   const t = useMessages(missionMessages).land;
   const [under, setUnder] = useState(false);
   const more = landing.count - landing.commits.length;
+  const hold = useAnswerHold(landing.at);
   const answer = (yes: boolean) => {
     setUnder(true);
     void act("land", { nodeId, at: landing.at, yes }).then(() => setUnder(false));
   };
   return (
-    <div role="group" aria-label={t.title(landing.target)} className="flex max-h-[70cqh] shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-dp-line px-3 py-2 text-(length:--text-ui) leading-5">
+    <div ref={hold} role="group" aria-label={t.title(landing.target)} className="flex max-h-[70cqh] shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-dp-line px-3 py-2 text-(length:--text-ui) leading-5">
       <p className="font-medium">{t.title(landing.target)}</p>
       <p className="text-dp-text-2">{t.body(landing.target, landing.count, landing.branch)}</p>
       {!landing.fastForward && <p className="text-dp-text-2">{t.moved(landing.target, landing.branch)}</p>}
@@ -123,7 +127,7 @@ function Land({ nodeId, landing }: { nodeId: string; landing: LandRequest }) {
         {more > 0 && <li>{t.more(more)}</li>}
       </ul>
       <div className="flex shrink-0 justify-end gap-2">
-        <Button size="sm" variant="ghost" disabled={under} onClick={() => answer(false)}>
+        <Button size="sm" variant="ghost" {...INSTANT} disabled={under} onClick={() => answer(false)}>
           {t.notNow}
         </Button>
         <Button size="sm" disabled={under} onClick={() => answer(true)}>

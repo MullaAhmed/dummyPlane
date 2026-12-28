@@ -15,6 +15,8 @@ import type { EnvironmentId, PreviewSessionSnapshot, ScopedThreadRef } from "@t3
 import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own sleep rule (src/engine/browser/sleepRule.ts).
 import { createTabSleep, type Watch } from "dp:sleep";
+// @ts-expect-error resolved by t3/vite.config.ts: the app's own rule of when a press answers (src/lib/answerHold.ts).
+import { holdAnswers } from "dp:answers";
 import { ChatBannerLane as Upstream } from "t3-upstream:apps/web/src/components/chat/ChatBannerLane.tsx";
 import ChatMarkdown from "~/components/ChatMarkdown";
 import { ComposerBanner } from "~/components/chat/ComposerBanner";
@@ -181,6 +183,9 @@ function AskedCard({ asked: { ask, words, failed }, threadRef, answer }: { asked
   // Pressed, the card goes as the turn starts; when the answer did not go, its buttons open again and it says why.
   const [pressed, setPressed] = useState<{ failed: Asked["failed"] } | null>(null);
   const sending = pressed !== null && pressed.failed === failed;
+  // It comes under a pointer that pressed something else: its answers wait until it can have been read.
+  const answers = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => (answers.current ? holdAnswers(answers.current) : undefined), []);
   const press = (what: "yes" | "no" | "aside") => {
     setPressed({ failed });
     answer(what);
@@ -205,22 +210,24 @@ function AskedCard({ asked: { ask, words, failed }, threadRef, answer }: { asked
           </ComposerBanner.Body>
         ) : null}
         <ComposerBanner.Body className="flex flex-wrap items-center gap-2 pe-1 pt-1 pb-1">
-          {ask.yesOrNo ? (
-            <>
-              <Button type="button" size="sm" disabled={sending} onClick={() => press("yes")}>
-                {words.yes}
-              </Button>
-              <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => press("no")}>
-                {words.no}
-              </Button>
-            </>
-          ) : null}
-          <Button type="button" size="sm" variant={ask.yesOrNo ? "outline" : "default"} disabled={sending} onClick={(event) => focusField(event.currentTarget)}>
-            {words.write}
-          </Button>
-          <Button type="button" size="sm" variant="ghost" className="ms-auto" disabled={sending} onClick={() => press("aside")}>
-            {words.aside}
-          </Button>
+          <span ref={answers} className="contents">
+            {ask.yesOrNo ? (
+              <>
+                <Button type="button" size="sm" disabled={sending} onClick={() => press("yes")}>
+                  {words.yes}
+                </Button>
+                <Button type="button" size="sm" variant="outline" disabled={sending} onClick={() => press("no")}>
+                  {words.no}
+                </Button>
+              </>
+            ) : null}
+            <Button type="button" size="sm" data-answer-instant="" variant={ask.yesOrNo ? "outline" : "default"} disabled={sending} onClick={(event) => focusField(event.currentTarget)}>
+              {words.write}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="ms-auto" disabled={sending} onClick={() => press("aside")}>
+              {words.aside}
+            </Button>
+          </span>
         </ComposerBanner.Body>
       </ComposerBanner.Root>
     </ComposerBanner.Attachment>

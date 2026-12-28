@@ -6,12 +6,16 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toastError } from "@/lib/errorToast";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
+import { setAnswerHold } from "@/lib/answerHold";
 import AgentPresetsSection from "./AgentPresetsSection";
 import { DefaultPresetPickers } from "./DefaultPresetPickers";
 import { presetsIntentStore } from "./presetsIntentStore";
 import { presetProposalsStore, propose, resetProposals } from "./proposals";
 import { agentPresetsStore } from "./store";
 import { presetsKey, type AgentPreset, type ProjectPresets } from "./types";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 /**
  * The repo's two defaults, as plain pickers (`DefaultPresetPickers`): on their own in both layouts (stacked rows at the

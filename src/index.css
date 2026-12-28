@@ -1242,3 +1242,9 @@
     display: none;
   }
 }
+
+/* What asks came just now: its buttons take no press yet (lib/answerHold.ts). Their size and place stay. */
+[data-answer-hold] [aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}

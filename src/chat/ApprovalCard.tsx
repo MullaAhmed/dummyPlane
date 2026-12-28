@@ -52,7 +52,7 @@ export function ApprovalCard({ approval, more, answer }: { approval: ShownApprov
     </Button>
   );
   return (
-    <AskCard kind={approval.kind} icon={icon} title={title} from={approval.from} more={more}>
+    <AskCard kind={approval.kind} asked={approval.id} icon={icon} title={title} from={approval.from} more={more}>
       {/* In a low card the request and its reason scroll as one, so that the answers under them stay in sight. */}
       <div ref={words.ref} style={words.style} data-approval-words="" className="-m-0.5 flex max-h-[max(2.5rem,calc(100cqh-11.5rem))] min-w-0 shrink-0 flex-col gap-2 overflow-y-auto p-0.5 *:shrink-0">
         {approval.text ? (

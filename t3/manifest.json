@@ -4985,17 +4985,25 @@
     },
     "apps/web/src/components/chat/usePendingThreadRequests.ts": {
       "upstreamBlob": "5cc23fa05489cda93967657818ca8fa380856f4f",
-      "why": "Skip on a live question cancels it with no answers: the engine refuses to dismiss one",
+      "why": "Skip on a live question cancels it with no answers: the engine refuses to dismiss one. And Enter or Submit sends no answer to a question that has just come (src/lib/answerHold.ts)",
       "edits": [
         [
           "    const result = await dismissThreadUserInput({\n      environmentId,\n      input: { threadId: activeThreadId, requestId },\n    });\n",
           "    const asked = pendingUserInputs.find((input) => input.requestId === requestId);\n    const result =\n      asked && asked.responseMode !== \"message\"\n        ? await respondToThreadUserInput({\n            environmentId,\n            input: { threadId: activeThreadId, requestId, answers: {} },\n          })\n        : await dismissThreadUserInput({\n            environmentId,\n            input: { threadId: activeThreadId, requestId },\n          });\n"
+        ],
+        [
+          "    if (!activePendingUserInput || activePendingUserInput.responseCapability === \"not_resumable\") {\n      return;\n    }\n",
+          "    if (!activePendingUserInput || activePendingUserInput.responseCapability === \"not_resumable\") {\n      return;\n    }\n    // dummyPlane: a question that has just come is not answered by the press that answered the last.\n    if (!mayAnswer(activePendingUserInput.requestId)) return;\n"
+        ],
+        [
+          "import type { ChatComposerHandle } from \"./ChatComposer\";\n",
+          "import type { ChatComposerHandle } from \"./ChatComposer\";\n// @ts-expect-error dummyPlane: when a press answers (src/lib/answerHold.ts).\nimport { mayAnswer } from \"dp:answers\";\n"
         ]
       ]
     },
     "apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx": {
       "upstreamBlob": "abcff6b4d82ef17b754fc1881ccd40f2153ba09b",
-      "why": "Skip in a word, as on the canvas card: it lets go of all the agent asked at once",
+      "why": "Skip in a word, as on the canvas card: it lets go of all the agent asked at once. And its choices, each of which answers, wait until the question can have been read (src/lib/answerHold.ts)",
       "edits": [
         [
           "              render={<span role=\"button\" tabIndex={0} />}\n              aria-label={gt`Dismiss question without answering`}\n              title={gt`Dismiss question without answering`}\n",
@@ -5003,7 +5011,31 @@
         ],
         [
           "                event.stopPropagation();\n                onDismiss(prompt.requestId);\n              }}\n            />\n",
-          "                event.stopPropagation();\n                onDismiss(prompt.requestId);\n              }}\n            >\n              Skip\n            </ComposerBanner.Dismiss>\n"
+          "                event.stopPropagation();\n                if (mayAnswer(prompt.requestId)) onDismiss(prompt.requestId);\n              }}\n            >\n              Skip\n            </ComposerBanner.Dismiss>\n"
+        ],
+        [
+          "import ChatMarkdown from \"../ChatMarkdown\";\n",
+          "import ChatMarkdown from \"../ChatMarkdown\";\n// @ts-expect-error dummyPlane: when a press answers (src/lib/answerHold.ts).\nimport { holdAnswers, mayAnswer } from \"dp:answers\";\n"
+        ],
+        [
+          "  useEffectEvent,\n  useRef,\n",
+          "  useEffectEvent,\n  useLayoutEffect,\n  useRef,\n"
+        ],
+        [
+          "  const customAnswerActive = progress.customAnswer.trim().length > 0;\n",
+          "  const customAnswerActive = progress.customAnswer.trim().length > 0;\n  // dummyPlane: the next question takes this one's place at once; its buttons wait until it can have been read.\n  const answersBox = useRef<HTMLDivElement>(null);\n  useLayoutEffect(\n    () => (answersBox.current ? holdAnswers(answersBox.current, prompt.requestId) : undefined),\n    [prompt.requestId, activeQuestion?.id],\n  );\n"
+        ],
+        [
+          "      if (event.repeat) return;\n      selectOptionFromShortcut(",
+          "      if (event.repeat || !mayAnswer(prompt.requestId)) return;\n      selectOptionFromShortcut("
+        ],
+        [
+          "    <Collapsible\n      dir={promptDirection}\n",
+          "    <Collapsible\n      ref={answersBox}\n      dir={promptDirection}\n"
+        ],
+        [
+          "        data-pending-user-input-toggle={isCollapsed ? \"collapsed\" : \"expanded\"}\n",
+          "        data-pending-user-input-toggle={isCollapsed ? \"collapsed\" : \"expanded\"}\n        data-answer-instant=\"\"\n"
         ]
       ]
     },

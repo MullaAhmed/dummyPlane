@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { KIT_DETAIL } from "@/libraryPage/kitParts";
+import { useAnswerHold } from "@/lib/useAnswerHold";
 import { cn } from "@/lib/utils";
 import { COLUMN, Head, PAGE } from "@/plugins/parts";
 import { SETTING_HINT } from "@/settings/parts";
@@ -26,6 +27,7 @@ export function WaitingPage({ projectId, at, waiting, onDecided }: { projectId: 
   const [busy, setBusy] = useState(false);
   const [changed, setChanged] = useState(false);
   const another = useSeen(versionsOf(waiting.waits));
+  const hold = useAnswerHold(JSON.stringify(versionsOf(waiting.waits)));
   const approvable = waiting.waits.filter(canApprove);
 
   const approve = async () => {
@@ -72,7 +74,7 @@ export function WaitingPage({ projectId, at, waiting, onDecided }: { projectId: 
           {(changed || another) && <ChangedNotice />}
           <WaitsList projectId={projectId} folder={at?.folder} waiting={waiting} />
           {acts && approvable.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div ref={hold} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <AccentButton data-approve="" disabled={busy} onClick={() => void approve()}>
                 {t.approve}
               </AccentButton>

@@ -3,9 +3,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NEW_MISSION, type Mission } from "@/mission/mission";
+import { setAnswerHold } from "@/lib/answerHold";
 import { actWith, type Actor } from "../acts";
 import { planMark } from "../actWire";
 import { FleetAsks, PlanFacts } from "./FleetAsks";
+
+// What a press does, not when it counts: that is unreadAnswers.test.tsx's.
+setAnswerHold(0);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const ask = vi.fn(async () => ({ state: "done" as const }));
