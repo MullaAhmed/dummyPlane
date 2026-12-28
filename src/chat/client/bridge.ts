@@ -245,8 +245,11 @@ export async function bringBack(threadId: string, show = true) {
 export const nodeOfThread = (threadId: string) =>
   Object.entries(nodesStore.getState().nodes).find(([id, record]) => !nodesStore.getState().isClosed(id) && terminalOf(record)?.engine?.threadId === threadId)?.[0];
 
-/** Whether the page's right panel shows the app's own browser (Windows, its switch on) in place of the page's. */
-export const browserMessage = () => ({ dp: "browser", native: backendStore.getState().native === true });
+/**
+ * Whether the page's right panel shows the app's own browser (Windows, its switch on) in place of the page's, and the words
+ * the gate refuses the page's tab with once that browser took it (`@/engine/clientGate.ts`): the page then shows its panel.
+ */
+export const browserMessage = () => ({ dp: "browser", native: backendStore.getState().native === true, opened: messages(engineMessages).clientGate.browserNative });
 
 /** The thread a path of the client names (`/<environmentId>/<threadId>`). */
 export function threadOfPath(path: string, environmentId: string): string | undefined {

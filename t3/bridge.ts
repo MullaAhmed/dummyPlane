@@ -23,6 +23,7 @@ import { connectRemote, inAppWindow, isRemote } from "./remote";
 import { offerWholeApp } from "./wholeApp";
 import { watchSlot } from "./panelSlot";
 import { watchSelectCopy } from "../src/lib/selectCopy";
+import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
 import { outputsOf, type Row as TurnRow } from "./outputs";
 import type { OutputLook, OutputState } from "../src/outputPage/shown";
@@ -108,7 +109,7 @@ type FromApp =
   | { dp: "words"; sender: Words; asks?: AskWords; closed?: string }
   | { dp: "notSent"; threadId: string; key: string; why: string }
   | { dp: "handed"; marks: Record<string, Handed | null>; files?: Record<string, FromSaved> }
-  | { dp: "browser"; native: boolean }
+  | { dp: "browser"; native: boolean; onPc?: boolean; opened?: string }
   | { dp: "copySelect"; on: boolean; word?: string };
 
 // Who frames the page: only the app may (the proxy's frame-ancestors). Its origin is learned from its answer to the
@@ -135,6 +136,10 @@ let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Writ
 const notSent = new Map<string, { key: string; why: string }>();
 /** The app's own browser stands in the page's right panel (Windows, its switch on): `./panelSlot.ts`. */
 let browserNative = false;
+/** Web access: that browser is on in the PC's window, and the engine's answers nobody. */
+let browserOnPc = false;
+/** What the gate says once the app's browser took what the page asked to open. */
+let browserTook: string | null = null;
 const browserListeners = new Set<() => void>();
 /** The threads the canvas has a card for (`./listed.ts`): null until the app said, and then the page's lists show those alone. */
 let listed: Listed | null = null;
@@ -266,9 +271,14 @@ function take(message: FromApp) {
     version += 1;
     for (const listener of listeners) listener();
   }
-  if (message.dp === "browser" && typeof message.native === "boolean" && message.native !== browserNative) {
-    browserNative = message.native;
-    for (const heard of browserListeners) heard();
+  if (message.dp === "browser" && typeof message.native === "boolean") {
+    if (typeof message.opened === "string") browserTook = message.opened;
+    const onPc = message.onPc === true;
+    if (message.native !== browserNative || onPc !== browserOnPc) {
+      browserNative = message.native;
+      browserOnPc = onPc;
+      for (const heard of browserListeners) heard();
+    }
   }
   if (message.dp === "copySelect") {
     copyOn = message.on === true;
@@ -497,6 +507,14 @@ const bridge = {
   showOnCanvas: (threadId: string) => tell({ canvas: threadId }),
   /** Whether the right panel shows the app's own browser in place of the page's. */
   browserNative: () => browserNative,
+  /** Whether a browser can show in thread `threadId`'s panel (`./browserHere.ts`); `engine`: the page's own can. */
+  browserHere: (threadId: string | null, engine: boolean): boolean => browserHere({ native: browserNative, onPc: browserOnPc, card: threadId !== null && agents.has(threadId), engine }),
+  /** Why none can, for a greyed entry: undefined where the page's own words hold. */
+  browserWhy: (): string | undefined => browserWhy(browserNative, browserOnPc),
+  /** Web access: why no browser shows in this page, or null where one does. */
+  browserElsewhere: (): string | null => (browserOnPc ? ON_PC : null),
+  /** The page's tab was refused because the app's browser took what it was to show: the panel shows that browser. */
+  browserTook: (error: unknown): boolean => tookByApp(error, browserNative, browserTook),
   subscribeBrowser(heard: () => void): () => void {
     browserListeners.add(heard);
     return () => void browserListeners.delete(heard);

@@ -33,6 +33,7 @@ vi.mock("@/engine/openProject", () => ({ keepOpenProject: () => (keeping.keep(),
 vi.mock("@/lib/errorToast", async (original) => ({ ...(await original<object>()), toastError }));
 
 import { canvasAgentsStore } from "@/agents/canvasAgents";
+import { backendStore } from "@/engine/browser/backend";
 import { workspacesStore } from "@/store/workspaces";
 import { answerPage, feedPages } from "./feed";
 import { installWebAccess, setReach, setWebAccess, webAccessStore } from "./store";
@@ -148,6 +149,16 @@ it("reads every project's canvases, and says an agent of one the window does not
     end();
     vi.useRealTimers();
   }
+});
+
+it("tells the pages whether the built-in browser is on: it shows on this PC alone", () => {
+  backendStore.setState({ native: false });
+  const end = feedPages();
+  expect(ipc.webAccessSay).toHaveBeenCalledWith({ dp: "browser", native: false, onPc: false });
+  backendStore.setState({ native: true });
+  expect(ipc.webAccessSay).toHaveBeenLastCalledWith({ dp: "browser", native: false, onPc: true });
+  end();
+  backendStore.setState({ native: null });
 });
 
 it("answers a page alone, and never moves this PC's view", () => {

@@ -13,7 +13,7 @@ describe("the roads to the engine's tab, while the built-in browser is on", () =
 
   it("offers a page's wish to the person and loads nothing by itself; a bad address is a new empty tab; nothing for a chat with no card", async () => {
     const open = vi.fn(async () => undefined);
-    const use = { projectOf: async (thread: string) => (thread === "t-ada" ? "/work/proj" : undefined), open };
+    const use = { projectOf: async (thread: string) => (thread === "t-ada" ? "/work/proj" : undefined), open, tabs: async () => [] };
     expect(await openInNative("t-ada", "https://example.com/", use)).toBe(true);
     expect(await openInNative("t-ada", "javascript:alert(1)", use)).toBe(true);
     expect(await openInNative("t-other", "https://example.com/", use)).toBe(false);
@@ -22,6 +22,15 @@ describe("the roads to the engine's tab, while the built-in browser is on", () =
     expect(previewOffers.getState().offers["t-ada"]).toEqual(["https://example.com/"]);
     takeOffer("t-ada", "https://example.com/");
     expect(previewOffers.getState().offers["t-ada"]).toEqual([]);
+  });
+
+  it("opens one blank tab for presses that come together, and none for a chat that has a tab", async () => {
+    const tabs: string[] = [];
+    const open = vi.fn(async () => void tabs.push("tab"));
+    const use = { projectOf: async () => "/work/proj", open, tabs: async () => tabs };
+    expect(await Promise.all([1, 2, 3].map(() => openInNative("t-ada", undefined, use)))).toEqual([true, true, true]);
+    expect(await openInNative("t-ada", undefined, use)).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it("closes the engine's tabs left from before the switch and offers their addresses, once per chat", async () => {
