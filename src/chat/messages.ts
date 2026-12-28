@@ -215,7 +215,12 @@ export const chatMessages = defineMessages({
   /** The list over the field once a message starts with a slash. */
   commands: {
     label: "Commands and skills",
+    skills: "Skills",
+    files: "Files",
     skill: "Skill",
+    folder: "Folder",
+    searching: "Looking for files…",
+    filesFailed: "The files could not be searched. A path typed by hand still works.",
     loading: "Reading this chat's commands…",
     failed: "The commands could not be read. One typed by hand still runs.",
   },

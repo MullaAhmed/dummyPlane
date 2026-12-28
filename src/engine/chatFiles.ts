@@ -3,7 +3,7 @@ import { attach, readyToSend, removeAttachment, retryUpload, uploadDone, uploadF
 import { chatStore } from "./chatStore";
 import { messageOf } from "./connection";
 import { engineLink } from "./link";
-import { withoutImage } from "./imageRefs";
+import { shiftImages, withoutImage } from "./imageRefs";
 import { engineMessages } from "./messages";
 import type { SentFile } from "./sentMessages";
 import { uploadBytes } from "./upload";
@@ -13,6 +13,8 @@ import { uploadBytes } from "./upload";
  * the message then names it. Its state is in the store (`files`), its bytes and its transfer here.
  */
 interface Held {
+  /** The draft it is attached to: it may move to another while it goes up (`moveDraft`). */
+  at: string;
   /** Null for one that came back with its message: it is up already. */
   file: File | null;
   sent: Omit<SentFile, "id">;
@@ -44,10 +46,10 @@ function refused(file: File, type: SentFile["type"]): string | null {
 export function attachFile(nodeId: string, file: File): string {
   const id = crypto.randomUUID();
   const type = isPicture(file) ? "image" : "file";
-  held.set(id, { file, sent: { type, name: file.name.slice(0, 255) || "file", mimeType: file.type || "application/octet-stream", sizeBytes: file.size }, transfer: new AbortController() });
+  held.set(id, { at: nodeId, file, sent: { type, name: file.name.slice(0, 255) || "file", mimeType: file.type || "application/octet-stream", sizeBytes: file.size }, transfer: new AbortController() });
   change(nodeId, (list) => attach(list, { id, name: file.name, image: type === "image" }));
   const why = refused(file, type);
-  if (why) change(nodeId, (list) => uploadFailed(list, id, why));
+  if (why) change(nodeId, (list) => uploadFailed(list, id, why, true));
   else void transfer(nodeId, id);
   return id;
 }
@@ -77,7 +79,7 @@ async function sendUp(nodeId: string, id: string, one: Held, file: File): Promis
   if (!connection?.url) throw new Error(messages(engineMessages).outOfReach);
   const { attachmentId, relativeUrl } = await connection.call<{ attachmentId: string; relativeUrl: string }>("attachments.createUploadUrl", one.sent);
   if (one.transfer.signal.aborted) throw new Error("taken off");
-  await uploadBytes(connection.url + relativeUrl, file, (share) => change(nodeId, (list) => uploadProgress(list, id, share)), one.transfer.signal);
+  await uploadBytes(connection.url + relativeUrl, file, (share) => change(one.at, (list) => uploadProgress(list, id, share)), one.transfer.signal);
   // Known by the engine's id from here on too: a message names it so.
   held.set(attachmentId, one);
   return attachmentId;
@@ -89,9 +91,9 @@ async function transfer(nodeId: string, id: string): Promise<void> {
   one.up = sendUp(nodeId, id, one, one.file);
   try {
     const attachmentId = await one.up;
-    change(nodeId, (list) => uploadDone(list, id, attachmentId));
+    change(one.at, (list) => uploadDone(list, id, attachmentId));
   } catch (error) {
-    if (!one.transfer.signal.aborted) change(nodeId, (list) => uploadFailed(list, id, messageOf(error)));
+    if (!one.transfer.signal.aborted) change(one.at, (list) => uploadFailed(list, id, messageOf(error)));
   }
 }
 
@@ -160,6 +162,22 @@ export function endEdit(runId: string, own: readonly SentFile[], saved: boolean)
   chatStore.getState().setDraft(at, "");
 }
 
+/** What is written and attached at `from` goes after what is at `to`, its pictures counted on from there. */
+export function moveDraft(from: string, to: string) {
+  const { drafts, files, setDraft, setFiles } = chatStore.getState();
+  const [there, moved] = [files[to] ?? [], files[from] ?? []];
+  const count = (list: readonly Attachment[]) => list.filter((file) => file.image).length;
+  const words = shiftImages(drafts[from] ?? "", count(there), count(moved));
+  for (const { id } of moved) {
+    const one = held.get(id);
+    if (one) one.at = to;
+  }
+  setFiles(from, []);
+  setDraft(from, "");
+  setFiles(to, [...there, ...moved]);
+  if (words.trim()) setDraft(to, drafts[to]?.trim() ? `${drafts[to]}\n\n${words}` : words);
+}
+
 /** The files the message being written goes with; null while one is still going up, or failed. */
 export function filesToSend(nodeId: string): SentFile[] | null {
   const ready = readyToSend(chatStore.getState().files[nodeId] ?? []);
@@ -200,13 +218,13 @@ export function filesUp(nodeId: string, files: readonly SentFile[]): Promise<Sen
 
 /** The files of a message that came back to the field, before those attached since. One not up yet waits there to be sent up again. */
 export function giveBackFiles(nodeId: string, files: readonly SentFile[]) {
-  for (const { id, here, ...sent } of files) if (!held.has(id) && !here) held.set(id, { file: null, sent, transfer: new AbortController() });
+  for (const { id, here, ...sent } of files) if (!held.has(id) && !here) held.set(id, { at: nodeId, file: null, sent, transfer: new AbortController() });
   const t = messages(engineMessages);
   const back = files.map((file): Attachment => ({
     id: file.id,
     name: file.name,
     ...(file.type === "image" ? { image: true } : {}),
-    state: file.here ? { status: "failed", reason: held.get(file.id)?.file ? t.outOfReach : t.files.notKept } : { status: "ready", uploadedId: file.id },
+    state: file.here ? (held.get(file.id)?.file ? { status: "failed", reason: t.outOfReach } : { status: "failed", reason: t.files.notKept, final: true }) : { status: "ready", uploadedId: file.id },
   }));
   const known = new Set(files.map((file) => file.id));
   change(nodeId, (list) => [...back, ...list.filter((file) => !known.has(file.id))]);

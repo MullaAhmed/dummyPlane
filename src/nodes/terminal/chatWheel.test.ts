@@ -241,4 +241,30 @@ describe("keepChatWheel", () => {
     expect(kit.top()).toBe(40);
     expect(choices()).toBe(0);
   });
+
+  /** The message field, y 60 to 90, with a long draft; its list of commands over the conversation, y 10 to 60. */
+  function withField(kit: ReturnType<typeof setup>) {
+    kit.root.insertAdjacentHTML("beforeend", '<div id="box" data-takes-files=""><div id="list" data-chat-commands="" style="overflow-y: auto"><p id="command">/compact</p></div><textarea id="field" style="overflow-y: auto"></textarea></div>');
+    const scrolls = (id: string, top: number, bottom: number) => {
+      const element = document.getElementById(id)!;
+      let scrollTop = 0;
+      Object.defineProperties(element, { scrollHeight: { value: 300 }, clientHeight: { value: 50 }, scrollTop: { get: () => scrollTop, set: (value: number) => void (scrollTop = value) } });
+      element.getBoundingClientRect = () => ({ left: 0, top, right: 100, bottom, width: 100, height: bottom - top }) as DOMRect;
+      return () => scrollTop;
+    };
+    document.getElementById("box")!.getBoundingClientRect = () => ({ left: 0, top: 60, right: 100, bottom: 95, width: 100, height: 35 }) as DOMRect;
+    return { field: scrolls("field", 60, 90), list: scrolls("list", 10, 60) };
+  }
+
+  it("scrolls a long draft under the pointer, and the list over the conversation, not the conversation", () => {
+    const kit = setup();
+    const { field, list } = withField(kit);
+    kit.wheel(document.getElementById("pixels")!, { clientY: 70 });
+    kit.wheel(document.getElementById("pixels")!, { clientY: 30, time: 5000 });
+    expect([field(), list(), kit.top()]).toEqual([40, 40, 0]);
+    // In the active chat the browser scrolls them itself.
+    const over = ["field", "command"].map((id, i) => kit.wheel(document.getElementById(id)!, { clientY: i ? 30 : 70, time: 10_000 * (i + 1) }).defaultPrevented);
+    expect(over).toEqual([false, false]);
+    expect(kit.pan).not.toHaveBeenCalled();
+  });
 });

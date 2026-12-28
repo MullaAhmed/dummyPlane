@@ -44,6 +44,12 @@ export function withoutImage(text: string, gone: number, images: number): string
   });
 }
 
+/** The words of a message whose `images` pictures now come after `by` others. */
+export const shiftImages = (text: string, by: number, images: number): string =>
+  piecesOf(text, images)
+    .map((piece) => (piece.image ? imageRef(piece.image + by) : piece.text))
+    .join("");
+
 /** The words alone, for a message that comes back without its pictures. */
 export function withoutImages(text: string, images: number): string {
   let left = text;

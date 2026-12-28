@@ -7,7 +7,8 @@ export type UploadState =
   /** `progress` runs from 0 to 1. */
   | { status: "uploading"; progress: number }
   | { status: "ready"; uploadedId: string }
-  | { status: "failed"; reason: string };
+  /** `final`: the file itself is why, or it is not here any more. Sending it again would do nothing. */
+  | { status: "failed"; reason: string; final?: true };
 
 export interface Attachment {
   id: string;
@@ -39,8 +40,8 @@ export function uploadDone(list: readonly Attachment[], id: string, uploadedId: 
   return move(list, id, "uploading", { status: "ready", uploadedId });
 }
 
-export function uploadFailed(list: readonly Attachment[], id: string, reason: string): Attachment[] {
-  return move(list, id, "uploading", { status: "failed", reason });
+export function uploadFailed(list: readonly Attachment[], id: string, reason: string, final = false): Attachment[] {
+  return move(list, id, "uploading", { status: "failed", reason, ...(final ? { final } : {}) });
 }
 
 /** Starts a failed upload again, from nothing. */

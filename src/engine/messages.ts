@@ -120,6 +120,11 @@ export const engineMessages = defineMessages({
   /** A message cut on its way, which the engine turned out not to have: it is back in the field, or waits in the chat. */
   notArrived: "The connection to the engine was lost, and your message did not arrive",
   /** Why a file does not go with a message. */
+  /** The agent took a waiting message up while the person was changing it. */
+  editKept: {
+    title: "The agent took the message up before your change was saved",
+    next: (name: string) => `Your change is in ${name ? `${name}'s` : "the"} message field. It is not sent`,
+  },
   files: {
     empty: "The file is empty",
     tooLarge: (megabytes: number) => `A file can be ${megabytes} MB at most`,
