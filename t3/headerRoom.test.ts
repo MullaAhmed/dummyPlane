@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { fitOf, holdRoom, MARKS, TIGHT } from "./headerRoom";
+import { fitOf, holdRoom, MARKS, LINE } from "./headerRoom";
 
-/** What the controls take at each step, words to close marks, beside the page's own toggles. */
-const WIDTHS = [620, 460, 330, 280, 210];
+/** What the controls take at each step, from all their words to a line of their own (the page's toggles alone are left). */
+const WIDTHS = [620, 460, 330, 280, 100];
 const RIGHT = 1428;
 
 let resized: () => void;
@@ -70,8 +70,12 @@ it("shortens the controls before the tabs, and again as the panel narrows", () =
   expect(fit()).toBe(MARKS - 1);
   size.panel = 360;
   resized();
-  expect(fit()).toBe(TIGHT);
-  expect(room()).toBe(`${1440 - RIGHT + WIDTHS[TIGHT] + 8}px`);
+  expect(fit()).toBe(LINE);
+  expect(room()).toBe(`${1440 - RIGHT + WIDTHS[LINE] + 8}px`);
+  expect(document.documentElement.hasAttribute("data-dp-line")).toBe(true);
+  size.panel = 800;
+  resized();
+  expect(document.documentElement.hasAttribute("data-dp-line")).toBe(false);
 });
 
 it("with the panel shut keeps the chat's name clear, and nothing once the controls are gone", () => {
@@ -82,8 +86,18 @@ it("with the panel shut keeps the chat's name clear, and nothing once the contro
   expect(room()).toBe("");
 });
 
-it("draws the marks close only where not even a tab would be left", () => {
+it("in the panel's own lines (a small window) asks for no room, and says less until it fits its line", () => {
+  document.body.innerHTML = '<div data-right-panel-tabbar class="pr-3"><div><div class="dp-around"><button></button></div></div></div>';
+  const around = document.querySelector<HTMLElement>(".dp-around")!;
+  wide(document.querySelector("[data-right-panel-tabbar]")!, () => 340);
+  at(document.querySelector("button")!, () => 660, () => WIDTHS[Number(around.dataset.dpFit ?? 0)]);
+  stop = holdRoom(window, around);
+  expect(around.dataset.dpFit).toBe("2");
+  expect(document.documentElement.style.getPropertyValue("--dp-room")).toBe("");
+});
+
+it("puts the marks under the tabs only where not even a tab would be left", () => {
   const takes = (step: number) => WIDTHS[step];
   expect(fitOf(takes, 540, 900)).toBe(MARKS);
-  expect(fitOf(takes, 360, 900)).toBe(TIGHT);
+  expect(fitOf(takes, 360, 900)).toBe(LINE);
 });

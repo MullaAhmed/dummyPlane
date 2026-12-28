@@ -3,26 +3,26 @@
 // alone: over the chat's title, or, with the right panel open, over its tabs, their × and the +. Their width changes (who
 // waits, the step's words, a count), so it is measured: the row under them keeps clear of what they take (`--dp-room`,
 // ./cohesive.css), and short of room they say less, step by step (`data-dp-fit`), before the row under them loses any.
-// In a small window the panel is a sheet and they stand in its row: there they only say less.
+// In a small window the panel lies over the chat and holds them on a line of their own: there they only say less.
 
-/** What is left of the words, from all of them to the marks alone, and the marks drawn close. ./cohesive.css has each. */
+/** What is left of the words, from all of them to the marks alone, and the marks on a line under the tabs. ./cohesive.css has each. */
 export const MARKS = 3;
-export const TIGHT = 4;
+export const LINE = 4;
 
-/** The least left to the chat's project and name, and to the tabs before the marks are drawn close. */
+/** The least left to the chat's project and name, and to the tabs before the marks leave their line. */
 const TITLE_ROOM = 260;
 const TABS_LEAST = 120;
 const GAP = 8;
 
-/** The first step at which `takes` leaves `need` in `row`; the marks close only where not even `TABS_LEAST` is left. */
+/** The first step at which `takes` leaves `need` in `row`; the marks go under the tabs where not even `TABS_LEAST` is left. */
 export function fitOf(takes: (fit: number) => number, row: number, need: number): number {
   for (let fit = 0; fit < MARKS; fit++) if (row - takes(fit) >= need) return fit;
-  return row - takes(MARKS) >= Math.min(need, TABS_LEAST) ? MARKS : TIGHT;
+  return row - takes(MARKS) >= Math.min(need, TABS_LEAST) ? MARKS : LINE;
 }
 
-/** How wide the panel's tabs and its + are, all of them shown. */
-function tabsWidth(bar: Element): number {
-  const all = [...(bar.querySelector("[data-right-panel-tab-list] .w-max")?.children ?? [])]
+/** How wide what stands in `row` is, all of it shown. */
+function widthIn(row: Element | null): number {
+  const all = [...(row?.children ?? [])]
     .map((one) => one.getBoundingClientRect())
     // Not the drag's own hidden words for a screen reader, which stand at the window's corner.
     .filter((at) => at.width > 1);
@@ -49,10 +49,13 @@ export function holdRoom(win: Window & typeof globalThis, around: HTMLElement): 
     const takes = (step: number) => {
       around.dataset.dpFit = String(step);
       const at = controls.getBoundingClientRect();
-      return (sheet ? at.width : right - at.left) + GAP;
+      return (sheet ? widthIn(around) : right - at.left) + GAP;
     };
-    const step = fitOf(takes, row.clientWidth, panel ? GAP + tabsWidth(panel) : TITLE_ROOM);
+    const wanted = fitOf(takes, row.clientWidth, sheet ? 0 : panel ? GAP + widthIn(panel.querySelector("[data-right-panel-tab-list] .w-max")) : TITLE_ROOM);
+    // Under the panel's tabs only: the chat's name has no line below it to give, nor the line itself another.
+    const step = panel && !sheet ? wanted : Math.min(wanted, MARKS);
     const room = Math.ceil(takes(step));
+    root.toggleAttribute("data-dp-line", step === LINE);
     if (sheet) root.style.removeProperty("--dp-room");
     else root.style.setProperty("--dp-room", `${room}px`);
   };
@@ -77,5 +80,6 @@ export function holdRoom(win: Window & typeof globalThis, around: HTMLElement): 
     words.disconnect();
     win.removeEventListener("resize", fit);
     root.style.removeProperty("--dp-room");
+    root.removeAttribute("data-dp-line");
   };
 }
