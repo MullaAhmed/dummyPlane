@@ -9,10 +9,13 @@ import { chatStore } from "@/engine/chatStore";
 import { applyItem, emptyChat, type ChatState } from "@/engine/reducer";
 import { nodesStore } from "@/store/nodes";
 import { TerminalNode } from "@/nodes/terminal/TerminalNode";
-import { besideStore } from "./beside/besideStore";
+import { chatViewStore } from "./chatViewStore";
+import { takeAsked } from "./client/files";
 
 vi.mock("@/engine/chatSession", () => ({ openChat: vi.fn(), retryChat: vi.fn(), sendAgain: vi.fn(), sendDraft: vi.fn(), discardUnsent: vi.fn(), stopChat: vi.fn(), answerChat: vi.fn(), closeChat: vi.fn() }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("sonner", async (original) => ({ ...(await original<object>()), toast }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let sequence = 0;
@@ -44,6 +47,16 @@ it("draws the reply alone for a piece of text, the line under an earlier turn le
   expect(drawn).toEqual({ ReplyRow: 1, Markdown: 1 });
   expect(host.textContent).toContain("It begins to write");
   await act(async () => host.querySelector<HTMLButtonElement>("[data-turn-line]")!.click());
-  expect(besideStore.getState()).toMatchObject({ pane: "changes", turn: 1 });
+  // The Chat view opens on this chat, and its page is asked for that very turn.
+  expect(chatViewStore.getState().nodeId).toBe("lined");
+  expect(takeAsked()).toEqual({ threadId: "lined", runId: "run-1" });
+  expect(toast).not.toHaveBeenCalled();
+  // The engine could not keep them: said, and nothing opens on another turn's.
+  chatViewStore.setState({ nodeId: null });
+  await act(async () => chatStore.getState().update("lined", (chat) => ({ ...chat, records: { ...chat.records, checkpoints: { "cp-1": { ...chat.records.checkpoints["cp-1"], status: "missing" } } } })));
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-turn-line]")!.click());
+  expect(toast).toHaveBeenCalledExactlyOnceWith("The changes of that turn are gone", expect.anything());
+  expect(takeAsked()).toBeNull();
+  expect(chatViewStore.getState().nodeId).toBeNull();
   await act(async () => root.unmount());
 });

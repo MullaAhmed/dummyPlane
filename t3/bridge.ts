@@ -32,6 +32,7 @@ import { keepStrayFiles } from "./strayFiles";
 import { connectRemote, inAppWindow, isRemote } from "./remote";
 import { holdScheme } from "./scheme";
 import { offerWholeApp } from "./wholeApp";
+import { panelAsks } from "./panelAsks";
 import { watchSlot } from "./panelSlot";
 import { holdRoom } from "./headerRoom";
 import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
@@ -124,6 +125,7 @@ type FromApp =
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string> }
   | { dp: "focus" }
   | { dp: "file"; environmentId: string; threadId: string; path: string; line?: number }
+  | { dp: "changes"; environmentId: string; threadId: string; runId: string }
   | { dp: "sidebar" }
   | { dp: "around"; around: Around | null }
   | { dp: "dock"; open: boolean }
@@ -183,10 +185,8 @@ let hidden: { delegated: ReadonlySet<string>; listed: Listed | null; set: Readon
 
 /** Where outputs are drawn (`./outputs.ts`): what draws them is loaded with the first, its stylesheet before it. */
 declare const __DP_OUTPUTS__: { script: string; styles: string[] };
-/** A file of a thread's folder, asked for from its card: opened in the page's right panel (the ChatRightPanel.tsx override). */
-type FileAsk = { environmentId: string; threadId: string; path: string; line?: number };
-let fileAsked: FileAsk | null = null;
-let openFile: ((file: FileAsk) => void) | null = null;
+/** What a card asks the page's right panel to show (`./panelAsks.ts`). */
+const panel = panelAsks(() => tell({ changesGone: true }));
 let placed = 0;
 const placedListeners = new Set<() => void>();
 const outputs = outputsOf({
@@ -366,9 +366,11 @@ function take(message: FromApp) {
   }
   if (message.dp === "file" && [message.environmentId, message.threadId, message.path].every((one) => typeof one === "string" && one !== "")) {
     const { environmentId, threadId, path, line } = message;
-    fileAsked = { environmentId, threadId, path, ...(typeof line === "number" ? { line } : {}) };
-    if (openFile) openFile(fileAsked);
-    if (openFile) fileAsked = null;
+    panel.ask({ environmentId, threadId, path, ...(typeof line === "number" ? { line } : {}) });
+  }
+  if (message.dp === "changes" && [message.environmentId, message.threadId, message.runId].every((one) => typeof one === "string" && one !== "")) {
+    const { environmentId, threadId, runId } = message;
+    panel.ask({ environmentId, threadId, runId });
   }
   if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
   // Ctrl+B pressed in the app's frame round the page: the page's own button is pressed (the one on screen: it has a hidden twin).
@@ -492,12 +494,8 @@ const bridge = {
     const threadId = threadOfPath(location.pathname);
     return threadId ? linesOf(agents.get(threadId)?.fullAuto).map((line) => line.id).join(" ") : "";
   },
-  /** What opens a file asked for from a card; one asked for before it was there opens now. */
-  opensFiles(open: (file: FileAsk) => void) {
-    openFile = open;
-    if (fileAsked) open(fileAsked);
-    fileAsked = null;
-  },
+  /** What opens a file or a turn's changes asked for from a card; what was asked for before it was there opens now. */
+  opensInPanel: panel.opens,
   /** True once the app answered the hello. */
   get framed() {
     return parentOrigin !== null || remote?.connected() === true;
