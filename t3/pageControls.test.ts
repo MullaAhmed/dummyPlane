@@ -44,3 +44,17 @@ describe.skipIf(!synced)("the page's answers to a question", () => {
     expect(buildPendingUserInputAnswers([{ ...several, required: false }], {})).toEqual({ ways: [] });
   });
 });
+
+describe.skipIf(!synced)("the engine out of reach", () => {
+  it("is never said to be dummyPlane on dummyPlane", () => {
+    const headlines = patched("packages/client-runtime/src/connection/diagnosis.ts");
+    expect(headlines).toContain('msg("The engine did not answer")');
+    expect(headlines).not.toMatch(/msg`T3 Code on \$\{\{ host \}\} (?:did not answer|did not accept this device`|sent an)/);
+  });
+
+  it("is said by the app's band alone while it stands, and Retry now tries the engine too", () => {
+    const band = patched("apps/web/src/components/chat/useSystemComposerBanners.tsx");
+    expect(band).toMatch(/const showUnavailableBanner =\s+!dpEngineSaid &&/);
+    expect(band).toMatch(/onClick=\{\(\) => \{\s+dpRetryEngine\(\);\s+void handleReconnect/);
+  });
+});

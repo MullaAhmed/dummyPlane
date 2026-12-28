@@ -127,6 +127,7 @@ type FromApp =
   | { dp: "sidebar" }
   | { dp: "around"; around: Around | null }
   | { dp: "dock"; open: boolean }
+  | { dp: "engine"; said: boolean; back?: true }
   | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; closed?: string; close?: string; archived?: { word: string; takeOut: string; failed: string } }
   | { dp: "maySend"; ask: number; why: string | null }
@@ -277,6 +278,9 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
   take(event.data);
 });
 
+/** Whether the app says over the page that the engine is out of reach: the page's own band is then left out. */
+let engineSaid = false;
+
 /** What the app says, from its window or, in a browser of the person's, from the page's own server. */
 function take(message: FromApp) {
   if (!message || typeof message !== "object" || !("dp" in message)) return;
@@ -313,6 +317,13 @@ function take(message: FromApp) {
     dock.hear(message.open === true);
     version += 1;
     for (const listener of listeners) listener();
+  }
+  if (message.dp === "engine") {
+    engineSaid = message.said === true;
+    version += 1;
+    for (const listener of listeners) listener();
+    // The engine is there again: the page tries now, as when it is shown again, not at the end of its own wait.
+    if (message.back === true) document.dispatchEvent(new Event("visibilitychange"));
   }
   if (message.dp === "around") {
     around = message.around && typeof message.around === "object" ? message.around : null;
@@ -652,6 +663,9 @@ const bridge = {
   },
   /** The slot the app's browser is laid over: where it is, shown or not, covered or not (`./panelSlot.ts`). */
   watchBrowserSlot: (slot: HTMLElement, threadId: string, visible: boolean) => watchSlot(window, slot, threadId, visible, tell),
+  engineSaid: () => engineSaid,
+  /** The page tries its connection again: the app tries the engine under it too. */
+  retryEngine: () => tell({ engine: "retry" }),
   /** A chat in terminal view goes back to chat view (the app does it, as its own banner does). */
   backToChat: (threadId: string) => tell({ back: threadId }),
   /** The thread of a request that is dummyPlane's guard's question, or undefined for any other request. */
