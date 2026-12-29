@@ -38,9 +38,13 @@ it("writes the lines left out of a diff at 4.5:1", () => {
   for (const part of kept) expect(contrast(blend(canvas, ink, part), "#e7dec7")).toBeGreaterThanOrEqual(4.5);
 });
 
-it("writes a question's choices in full, darker than what explains them, and the Stop mark in the ground's colour in the dark", () => {
+it("writes a question's choices in full, darker than what explains them, and Stop in the ink with its word", () => {
   expect(now("chat/ComposerPendingUserInputPanel.tsx")).toContain('"text-foreground hover:bg-muted/30"');
-  expect(now("chat/ComposerPrimaryActions.tsx")).toContain("text-white dark:text-background");
+  // The card's quiet button: its ink on a faint fill, no red square whose mark faded.
+  const stop = now("chat/ComposerPrimaryActions.tsx");
+  expect(stop).toMatch(/data-dp-stop=""[\s\S]*bg-foreground\/5 [\s\S]*text-foreground /);
+  expect(stop).toContain('{stopPhase === "pending" ? "Stopping…" : "Stop"}');
+  expect(stop).not.toContain("bg-destructive/90");
 });
 
 it("writes small words in full, never faded: a project's initials, When, where a chat works, an empty list", () => {
