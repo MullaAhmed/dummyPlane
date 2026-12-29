@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
-import { LocateFixed, StickyNote, X } from "lucide-react";
+import { LocateFixed, StickyNote } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { useEntrance } from "@/canvas/entranceSignal";
+import { ICONS } from "@/commands/icons";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { MAX_NOTE_TEXT } from "@/nodes/types";
@@ -101,7 +102,7 @@ export function NoteNode({ nodeId }: { nodeId: string }) {
             </HeaderButton>
           )}
           <HeaderButton label={t.delete} onClick={() => deleteNote(nodeId)}>
-            <X />
+            <ICONS.delete />
           </HeaderButton>
         </div>
       </header>

@@ -7,6 +7,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { FIELD_LABEL } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { useUiRequest } from "@/commands/uiRequests";
 import { messages, useMessages } from "@/i18n";
 import { AccentButton, QuietButton } from "@/shell/buttons";
@@ -34,11 +36,6 @@ interface Form {
 const ROW_BUTTON = "font-normal text-dp-text-2 hover:text-dp-text";
 const ROW_REMOVE = "font-normal text-dp-text-2 hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:text-dp-danger";
 
-/**
- * A field's label: plain `<label>`, as the agents' rows below, in the section label's style. The Label primitive's
- * own text-sm (a utility) would win over .dp-label (a component class), and .dp-label is never resized.
- */
-const LABEL = "dp-label";
 /** The words around a number ("Every 30 minutes"): one sentence, in the secondary text role. */
 const AROUND = "shrink-0 text-sm font-normal text-dp-text-2";
 const NUMBER = "w-24 tabular-nums";
@@ -315,13 +312,13 @@ export function LoopsDialog() {
                 ))}
               </div>
               <div className="grid gap-1.5">
-                <label htmlFor={`${formId}-name`} className={LABEL}>
+                <label htmlFor={`${formId}-name`} className={FIELD_LABEL}>
                   {t.name}
                 </label>
                 <Input id={`${formId}-name`} value={form.name} onChange={(e) => change({ name: e.currentTarget.value })} {...invalidIf("name")} />
               </div>
               <div className="grid gap-1.5">
-                <label htmlFor={`${formId}-instruction`} className={LABEL}>
+                <label htmlFor={`${formId}-instruction`} className={FIELD_LABEL}>
                   {t.instruction}
                 </label>
                 <Textarea
@@ -334,7 +331,7 @@ export function LoopsDialog() {
                 />
               </div>
               <fieldset aria-describedby={describedIf("targets")} className="flex flex-col gap-1">
-                <legend className="dp-label mb-1">{t.targets}</legend>
+                <legend className={cn(FIELD_LABEL, "mb-1")}>{t.targets}</legend>
                 {terminals.length === 0 && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.noTargets}</p>}
                 {terminals.map(([id, node]) => (
                   <label key={id} className="-mx-2 flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-dp-text transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
@@ -349,7 +346,7 @@ export function LoopsDialog() {
                 ))}
               </fieldset>
               <fieldset className="flex flex-col gap-2">
-                <legend className="dp-label mb-1">{t.trigger}</legend>
+                <legend className={cn(FIELD_LABEL, "mb-1")}>{t.trigger}</legend>
                 <OptionList label={t.trigger} value={form.trigger} onValueChange={(trigger) => change({ trigger })} className="-mx-2 w-auto">
                   {(["interval", "idle", "output"] as const).map((kind) => (
                     <OptionItem key={kind} value={kind} label={t.triggers[kind]} />
@@ -379,7 +376,7 @@ export function LoopsDialog() {
                 )}
                 {form.trigger === "output" && (
                   <div className="grid gap-1.5">
-                    <label htmlFor={`${formId}-text`} className={LABEL}>
+                    <label htmlFor={`${formId}-text`} className={FIELD_LABEL}>
                       {t.text}
                     </label>
                     <Input id={`${formId}-text`} value={form.text} onChange={(e) => change({ text: e.currentTarget.value })} {...invalidIf("text")} />
@@ -387,7 +384,7 @@ export function LoopsDialog() {
                 )}
               </fieldset>
               <fieldset aria-describedby={describedIf("stop")} className="flex flex-col gap-2">
-                <legend className="dp-label mb-1">{t.stop}</legend>
+                <legend className={cn(FIELD_LABEL, "mb-1")}>{t.stop}</legend>
                 <div className="flex items-center gap-2">
                   <label id={`${formId}-runs-before`} htmlFor={`${formId}-runs`} className={AROUND}>
                     {t.atMost}

@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react";
 import { CircleAlert, Ellipsis } from "lucide-react";
 import { open } from "@/host";
 import { toastError } from "@/lib/errorToast";
+import { ICONS } from "@/commands/icons";
 import { confirmAction } from "@/components/confirm";
 import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";
@@ -170,13 +171,16 @@ export function ProjectCard({ project, agents = [], above = 0, unread = 0, unrea
                   requestAnimationFrame(() => setEditing(true));
                 }}
               >
+                <ICONS.rename />
                 {t.rename}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem onSelect={() => void relocate(project).catch(fail("changeFailed"))}>
+              <ICONS.inFolder />
               {t.changeFolder}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => void remove(project).catch(fail("removeFailed"))}>
+              <ICONS.removeFromList />
               {t.removeFromList}
             </DropdownMenuItem>
           </DropdownMenuContent>

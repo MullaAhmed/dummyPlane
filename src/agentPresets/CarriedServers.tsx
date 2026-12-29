@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { FIELD_LABEL } from "@/components/ui/label";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { IconButton } from "@/shell/buttons";
@@ -199,7 +200,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   const hintId = useId();
   return (
     <div className={cn("grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-x-3")}>
-      <label htmlFor={id} className="text-xs leading-8 text-dp-text-2">
+      <label htmlFor={id} className={cn(FIELD_LABEL, "leading-8")}>
         {label}
       </label>
       <div className="flex min-w-0 flex-col gap-1">

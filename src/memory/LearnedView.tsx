@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FolderInput, Lightbulb, Pencil, RotateCw, Trash2 } from "lucide-react";
+import { FolderInput, Lightbulb, Pencil, Trash2 } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { Figures } from "@/components/Figures";
@@ -14,7 +15,7 @@ import { useMessages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
 import { logError, toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
-import { EmptyPane, GROUP_HEADING } from "@/settings/parts";
+import { EmptyPane, GROUP_HEADING, ListRow } from "@/settings/parts";
 import { AccentButton, IconButton } from "@/shell/buttons";
 import { BAR_FIELD, errorText } from "@/studio/parts";
 import { FactText } from "./FactText";
@@ -310,19 +311,14 @@ function SubjectRow({ subject, label, count, current, onPick, onRename }: { subj
   const t = useMessages(memoryMessages).learned;
   return (
     <li className="group/subject relative">
-      <button
-        type="button"
+      <ListRow
         data-subject={subject}
         aria-current={current || undefined}
+        chosen={current}
+        name={label}
+        nameAside={<span className={cn("font-mono text-xs tabular-nums text-dp-text-3", onRename && "group-focus-within/subject:invisible group-hover/subject:invisible")}>{count}</span>}
         onClick={onPick}
-        className={cn(
-          "flex h-8 w-full items-center gap-2 px-3 text-left text-(length:--text-ui) text-dp-text transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset",
-          current && "bg-dp-accent-soft hover:bg-dp-accent-soft dp-on-soft",
-        )}
-      >
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        <span className={cn("font-mono text-xs tabular-nums text-dp-text-3", onRename && "group-focus-within/subject:invisible group-hover/subject:invisible")}>{count}</span>
-      </button>
+      />
       {onRename && (
         <span className="absolute inset-y-0 right-1 flex items-center opacity-0 group-focus-within/subject:opacity-100 group-hover/subject:opacity-100 [@media(hover:none)]:opacity-100">
           <IconButton data-subject-rename={subject} label={t.renameLabel(subject)} onClick={onRename} className="size-6">
@@ -529,12 +525,12 @@ export function LearnedView({ projectId }: { projectId: string }) {
           </ToggleGroupItem>
         </ToggleGroup>
         <IconButton label={t.refresh} onClick={() => void refresh()}>
-          <RotateCw />
+          <ICONS.refresh />
         </IconButton>
       </header>
       <div className="flex min-h-0 flex-1">
         <nav data-subjects aria-label={t.subjectsLabel} className="hidden w-65 shrink-0 flex-col border-r border-dp-line @3xl:flex">
-          <ul className="min-h-0 flex-1 overflow-y-auto py-1">
+          <ul className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
             <SubjectRow subject="" label={t.all} count={found.length} current={current === null} onPick={() => setPicked(null)} />
             {subjects.map((subject) =>
               renaming === subject.about ? (

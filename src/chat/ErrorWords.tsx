@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { ChevronRight, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, OctagonX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -26,15 +26,15 @@ export function RawWords({ text }: { text: string }) {
   );
 }
 
-/** What went wrong in a chat, set apart from the agent's words. `close`: the person may put it away. */
+/** What went wrong in a chat, as every error (`InlineProblem`): the octagon and the words, no box. `close`: the person may put it away. */
 export function FailureBox({ children, className, close }: { children: ReactNode; className?: string; close?: () => void }) {
   const t = useMessages(chatMessages);
   return (
-    <div data-chat-failure="" className={cn("flex min-w-0 items-start gap-2 rounded-lg border border-dp-danger/50 bg-dp-danger/10 px-3 py-2 text-(length:--text-ui) leading-5", className)}>
-      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-danger" />
+    <div data-chat-failure="" className={cn("flex min-w-0 items-start gap-2 py-1 text-(length:--text-ui) leading-5", className)}>
+      <OctagonX aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-danger" />
       <div className="min-w-0 flex-1">{children}</div>
       {close && (
-        <Button type="button" size="icon-xs" variant="ghost" aria-label={t.closeError} title={t.closeError} className="-my-0.5 -mr-1 shrink-0" onClick={close}>
+        <Button type="button" size="icon-xs" variant="ghost" aria-label={t.closeError} title={t.closeError} className="-my-0.5 shrink-0" onClick={close}>
           <X aria-hidden />
         </Button>
       )}

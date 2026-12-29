@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { ICONS } from "@/commands/icons";
 import { requestUi, useUiRequest } from "@/commands/uiRequests";
 import { useWorkspaceWorkingAgents } from "@/agents/agentCounts";
 import { folderName, launchFolderStore, pickFolder } from "@/agents/launchFolder";
@@ -223,13 +224,19 @@ function WorkspaceTab(props: WorkspaceTabProps) {
           <span aria-hidden className="pointer-events-none absolute inset-0" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          {named && <DropdownMenuItem onSelect={() => setEditing(true)}>{t.rename}</DropdownMenuItem>}
+          {named && (
+            <DropdownMenuItem onSelect={() => setEditing(true)}>
+              <ICONS.rename />
+              {t.rename}
+            </DropdownMenuItem>
+          )}
           {/* The code, notes and settings workspaces stay on the project: no folder of their own. */}
           {isCanvas(workspace) && (
             <>
               <DropdownMenuSeparator />
               {/* The folder in force is the row's own second word: no sentence in a menu to explain it. */}
               <DropdownMenuItem onSelect={() => void chooseFolder().catch(fail("folderFailed"))}>
+                <ICONS.inFolder />
                 <span className="min-w-0 flex-1 truncate">{t.folder}</span>
                 <span data-folder-value title={folder} className="max-w-32 shrink truncate text-xs text-dp-text-3">
                   {folderName(folder)}
@@ -238,37 +245,45 @@ function WorkspaceTab(props: WorkspaceTabProps) {
               {/* Only once a folder was picked: with none, the project's is already the one. */}
               {own !== null && (
                 <DropdownMenuItem onSelect={() => void launchFolderStore.getState().useProjectFolder(workspace.id).catch(fail("folderFailed"))}>
+                  <ICONS.toDefault />
                   {t.useProjectFolder}
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
               {/* This canvas's files, beside what they act on: a tab not on screen is shown first, then its scene is used. */}
               <DropdownMenuItem data-scene-action="export" onSelect={() => exportCurrentScene(workspace.id)}>
+                <ICONS.exportFile />
                 {scene.exportScene}
               </DropdownMenuItem>
               <DropdownMenuItem data-scene-action="import" onSelect={() => importIntoScene(workspace.id)}>
+                <ICONS.importFile />
                 {scene.importScene}
               </DropdownMenuItem>
               <DropdownMenuItem data-scene-action="png" onSelect={() => exportCurrentPng(workspace.id)}>
+                <ICONS.exportImage />
                 {scene.exportPng}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
           )}
           <GreyedItem why={index === 0 ? t.alreadyFirst : null} onSelect={() => void workspacesStore.getState().move(workspace.id, index - 1)}>
+            <ICONS.moveLeft />
             {t.moveLeft}
           </GreyedItem>
           <GreyedItem why={index === count - 1 ? t.alreadyLast : null} onSelect={() => void workspacesStore.getState().move(workspace.id, index + 1)}>
+            <ICONS.moveRight />
             {t.moveRight}
           </GreyedItem>
           {isCanvas(workspace) && <DropdownMenuSeparator />}
           <GreyedItem why={canRemove ? null : t.onlyCanvas} onSelect={() => void closeTab(workspace).catch(fail("closeFailed"))}>
+            <ICONS.close />
             {isCanvas(workspace) ? t.close : t.closeOutput}
           </GreyedItem>
           {isCanvas(workspace) && (
             <>
               <DropdownMenuSeparator />
               <GreyedItem why={canRemove ? null : t.onlyCanvas} variant="destructive" onSelect={() => void deleteCanvas(workspace).catch(fail("deleteFailed"))}>
+                <ICONS.delete />
                 {t.delete}
               </GreyedItem>
             </>

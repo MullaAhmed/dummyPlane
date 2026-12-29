@@ -1,6 +1,13 @@
 import type { ComponentType } from "react";
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowRightLeft,
+  ArrowUp,
   BringToFront,
+  Cable,
+  Code,
   ChevronRight,
   ClipboardPaste,
   Columns2,
@@ -9,7 +16,11 @@ import {
   Copy,
   CopyPlus,
   Ellipsis,
+  ExternalLink,
+  Eye,
   FileDiff,
+  FileInput,
+  FileOutput,
   Focus,
   FoldVertical,
   FolderClock,
@@ -17,11 +28,14 @@ import {
   Grid2x2,
   Group,
   History,
+  ImageDown,
   Kanban,
   LayoutGrid,
   Link,
   Link2,
+  ListPlus,
   ListTree,
+  ListX,
   Lock,
   LockOpen,
   LogOut,
@@ -31,16 +45,18 @@ import {
   Moon,
   Network,
   NotebookText,
+  PaintRoller,
   Pause,
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Repeat,
   Scan,
-  RefreshCw,
   RotateCw,
   Search,
   SearchX,
+  Send,
   SendToBack,
   Shrink,
   Smartphone,
@@ -59,10 +75,13 @@ import {
   UnfoldVertical,
   Ungroup,
   Undo2,
+  Unlink,
   UserCog,
   UserPlus,
   Waypoints,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 
 export type Glyph = ComponentType<{ className?: string }>;
@@ -93,8 +112,10 @@ export const ICONS = {
   write: MessageSquare,
   /** Closes it, in danger ink: a terminal, a group, a Fleet. */
   close: X,
-  /** Deletes a drawing or a thing without a window of its own; a node is closed, never deleted. */
+  /** Gone for good: a drawing, a note, a board, a column, a canvas. A node with a process is closed, never deleted. */
   delete: Trash2,
+  /** Off a list, its files left where they are. */
+  removeFromList: ListX,
   stop: Square,
   pause: Pause,
   resume: Play,
@@ -104,7 +125,9 @@ export const ICONS = {
   /** Finds words in a chat. */
   find: Search,
   /** A chat card drawn anew. */
-  redraw: RefreshCw,
+  redraw: PaintRoller,
+  /** What is shown, read or checked again: a file, a list, a repository's sync. */
+  refresh: RefreshCw,
   minimize: Minimize2,
   copyLink: Link2,
   /** A node's dummyplane:// address, which another agent reads: beside `copyLink`, never its twin. */
@@ -113,8 +136,28 @@ export const ICONS = {
   resumeSession: History,
   newSession: SquarePlus,
   continueLatest: FolderClock,
-  /** Back to the default model. */
-  modelDefault: Undo2,
+  /** Back to the default: the model, the zoom, the project's folder. */
+  toDefault: Undo2,
+  /** An output as it shows, or the source it is written in; its zoom. */
+  preview: Eye,
+  showSource: Code,
+  zoomIn: ZoomIn,
+  zoomOut: ZoomOut,
+  // A board, its columns and cards, and the canvas tabs
+  /** A board's GitHub repository (lucide has no GitHub mark). */
+  github: Cable,
+  unlink: Unlink,
+  openOutside: ExternalLink,
+  addColumn: ListPlus,
+  moveTo: ArrowRightLeft,
+  moveUp: ArrowUp,
+  moveDown: ArrowDown,
+  moveLeft: ArrowLeft,
+  moveRight: ArrowRight,
+  sendTo: Send,
+  exportFile: FileOutput,
+  importFile: FileInput,
+  exportImage: ImageDown,
   // Order and groups
   arrange: LayoutGrid,
   front: BringToFront,

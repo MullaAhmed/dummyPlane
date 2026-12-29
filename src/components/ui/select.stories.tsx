@@ -57,17 +57,17 @@ export const Invalid: Story = { render: () => <Pick invalid /> };
 /** A value far too long is cut in the trigger. */
 export const LongText: Story = { render: () => <Pick value={LONG_TEXT} items={[LONG_TEXT, "example-index"]} /> };
 
-/** Open, `item-aligned` (the default): the chosen item lies over the trigger. */
+/** Open (`popper`, the default): the list under the trigger, at least as wide as it. */
+export const OpenPopper: Story = { render: () => <Pick open value="dummyPlane" /> };
+
+/** Open, `item-aligned`: the chosen item lies over the trigger. No list of the app's asks for it. */
 export const OpenItemAligned: Story = {
   render: () => (
     <div className="pt-24">
-      <Pick open value="dummyPlane" />
+      <Pick open value="dummyPlane" position="item-aligned" />
     </div>
   ),
 };
-
-/** Open, `popper`: the list under the trigger, as wide as it. */
-export const OpenPopper: Story = { render: () => <Pick open value="dummyPlane" position="popper" /> };
 
 /** Groups with their labels, a separator and an item out of reach. */
 export const Grouped: Story = {

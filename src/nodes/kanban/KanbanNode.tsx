@@ -6,6 +6,7 @@ import { openUrl } from "@/host";
 import { toast } from "sonner";
 import { Figures } from "@/components/Figures";
 import { Button } from "@/components/ui/button";
+import { ICONS } from "@/commands/icons";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -132,6 +133,7 @@ function DeleteBoardRow({ boardId, label, why, onSelect }: { boardId: string; la
   const worked = useNodes(() => missionRunsBoard(boardId));
   return (
     <GreyedItem variant="destructive" why={worked ? why : null} onSelect={onSelect}>
+      <ICONS.delete />
       {label}
     </GreyedItem>
   );
@@ -491,26 +493,40 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
             {/* The link mode (agents/LinkMode.tsx), started from the board: a click on an agent or a Fleet wires it here. */}
             {!paned && (
               <>
-                <DropdownMenuItem onSelect={() => (linkAfterMenu.current = true)}>{t.linkAgent}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => (linkAfterMenu.current = true)}>
+                  <ICONS.link />
+                  {t.linkAgent}
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
             )}
-            <DropdownMenuItem onSelect={() => setLinking(true)}>{board.github ? t.github.editLink : t.github.link}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setLinking(true)}>
+              <ICONS.github />
+              {board.github ? t.github.editLink : t.github.link}
+            </DropdownMenuItem>
             {board.github && (
               <>
                 <DropdownMenuItem disabled={syncing} onSelect={() => void sync()}>
+                  <RefreshCw />
                   {t.github.sync}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={() => linkBoard(nodeId, null)}>
+                  <ICONS.unlink />
                   {t.github.unlink}
                 </DropdownMenuItem>
               </>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={newColumn}>{t.addColumn}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={newColumn}>
+              <ICONS.addColumn />
+              {t.addColumn}
+            </DropdownMenuItem>
             {/* Its dummyplane:// address, which an agent reads with read_node. */}
-            <DropdownMenuItem onSelect={() => void copyNodeLink("kanban", nodeId)}>{copyLinkLabel}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void copyNodeLink("kanban", nodeId)}>
+              <ICONS.copyLink />
+              {copyLinkLabel}
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DeleteBoardRow boardId={nodeId} label={t.deleteBoard} why={t.deleteBoardRefused} onSelect={() => (deleteAfterMenu.current = true)} />
           </DropdownMenuContent>
@@ -841,9 +857,13 @@ const ColumnView = memo(function ColumnView(props: ColumnViewProps) {
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onSelect={() => acts.renameStart(column.id)}>{t.rename}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => acts.renameStart(column.id)}>
+                <ICONS.rename />
+                {t.rename}
+              </DropdownMenuItem>
               <PlanMenu boardId={props.boardId} columnId={column.id} />
               <DropdownMenuItem variant="destructive" onSelect={() => acts.removeColumn(column.id)}>
+                <ICONS.delete />
                 {t.removeColumn}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -1115,6 +1135,7 @@ function CardMenu({
           <DropdownMenuSub>
             <GreyedHint label={columns.length < 2 ? t.card.noOtherColumn : null} side="right">
               <DropdownMenuSubTrigger disabled={columns.length < 2} className={cn(columns.length < 2 && "text-dp-text-3 data-disabled:opacity-100")}>
+                <ICONS.moveTo />
                 {t.card.moveTo}
               </DropdownMenuSubTrigger>
             </GreyedHint>
@@ -1122,21 +1143,31 @@ function CardMenu({
           </DropdownMenuSub>
         )}
         <GreyedItem why={first ? t.card.alreadyFirst : null} onSelect={move(() => onStep("up"))}>
+          <ICONS.moveUp />
           {t.card.moveUp}
           <DropdownMenuShortcut>Alt+↑</DropdownMenuShortcut>
         </GreyedItem>
         <GreyedItem why={last ? t.card.alreadyLast : null} onSelect={move(() => onStep("down"))}>
+          <ICONS.moveDown />
           {t.card.moveDown}
           <DropdownMenuShortcut>Alt+↓</DropdownMenuShortcut>
         </GreyedItem>
         <DropdownMenuSeparator />
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger>{t.card.sendTo}</DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger>
+            <ICONS.sendTo />
+            {t.card.sendTo}
+          </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="max-h-72 w-56 overflow-y-auto">
             <SendToItems t={t} boardId={boardId} cardId={cardId} />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        {issueUrl && <DropdownMenuItem onSelect={() => void openUrl(issueUrl).catch(() => undefined)}>{t.card.openIssue}</DropdownMenuItem>}
+        {issueUrl && (
+          <DropdownMenuItem onSelect={() => void openUrl(issueUrl).catch(() => undefined)}>
+            <ICONS.openOutside />
+            {t.card.openIssue}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

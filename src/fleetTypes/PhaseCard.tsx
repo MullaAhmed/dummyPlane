@@ -1,4 +1,6 @@
 import { Checkbox } from "@/components/ui/checkbox";
+import { FIELD_LABEL } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { QUIET_BOX } from "@/canvas/ExtensionList";
 import { useMessages } from "@/i18n";
 import { CommitField, Field, ListCard } from "./fields";
@@ -69,7 +71,7 @@ export function PhaseCard(props: {
       </Field>
       {!props.hideRoles && (
       <fieldset data-phase-roles="" className="flex min-w-0 flex-col gap-1">
-        <legend className="dp-label mb-1">{t.roles}</legend>
+        <legend className={cn(FIELD_LABEL, "mb-1")}>{t.roles}</legend>
         {type.roles.length === 0 ? (
           <p className="text-xs text-dp-text-2">{t.rolesNone}</p>
         ) : (

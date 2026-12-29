@@ -330,7 +330,7 @@ export const CURRENT: readonly Command[] = [
   // The router's pick, or the person's, cleared: the next start uses the default model.
   command("terminal.modelDefault", {
     section: terminalSection,
-    icon: "modelDefault",
+    icon: "toDefault",
     // A chat's model is its engine's, chosen under its field.
     available: (ctx) => hasProcess(ctx) && payloadOf(ctx)?.model !== undefined,
     run: (ctx) => nodesStore.getState().update(terminalId(ctx), { model: undefined }),

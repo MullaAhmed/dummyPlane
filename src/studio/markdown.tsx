@@ -388,11 +388,11 @@ function drawBlocks(lines: readonly string[], options: MarkdownOptions, depth: n
           {/* Its text is the size of the words around it, whatever that is; wider than its place, it scrolls. */}
           <table className="w-full border-collapse">
             <thead>
-              <tr>{head.map((c, n) => <th key={n} className="border border-dp-line px-2 py-1 text-left">{renderInline(c, options)}</th>)}</tr>
+              <tr className="border-b border-dp-line">{head.map((c, n) => <th key={n} className="px-2 py-1.5 text-left align-bottom text-xs font-medium text-dp-text-2 first:pl-0 last:pr-0">{renderInline(c, options)}</th>)}</tr>
             </thead>
             <tbody>
               {rows.map((row, r) => (
-                <tr key={r}>{row.map((c, n) => <td key={n} className="border border-dp-line px-2 py-1">{renderInline(c, options)}</td>)}</tr>
+                <tr key={r} className="border-b border-dp-line last:border-b-0">{row.map((c, n) => <td key={n} className="px-2 py-2 align-top first:pl-0 last:pr-0">{renderInline(c, options)}</td>)}</tr>
               ))}
             </tbody>
           </table>

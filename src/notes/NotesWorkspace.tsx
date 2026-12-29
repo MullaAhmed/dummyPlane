@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Plus, RotateCw, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { useStore } from "zustand";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ListRow } from "@/settings/parts";
 import { useMessages } from "@/i18n";
 import { logError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
@@ -176,7 +178,7 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
               {saving ? t.saving : t.save}
             </AccentButton>
             <IconButton label={t.refresh} onClick={() => void refresh()}>
-              <RotateCw />
+              <ICONS.refresh />
             </IconButton>
           </span>
         </header>
@@ -219,7 +221,7 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
                 )}
               </div>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto py-1">
+            <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
               {listError ? (
                 <InlineProblem place="list" title={listError.title} next={listError.next} error={listError.detail} />
               ) : !list ? (
@@ -230,22 +232,16 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
                 <EmptyState place="list">{t.noResult}</EmptyState>
               ) : (
                 hits.map((hit) => (
-                  // A row of the list, not a control: Button's centred box would be undone class by class.
-                  <button
+                  <ListRow
                     key={hit.name}
-                    type="button"
                     data-note={hit.name}
                     title={hit.name}
                     aria-current={hit.name === file}
+                    chosen={hit.name === file}
+                    name={hit.name}
+                    summary={hit.excerpt || undefined}
                     onClick={() => open(hit.name)}
-                    className={cn(
-                      "block w-full px-3 py-1.5 text-left hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset",
-                      hit.name === file && "bg-dp-accent-soft hover:bg-dp-accent-soft dp-on-soft",
-                    )}
-                  >
-                    <span className="block truncate text-(length:--text-ui) text-dp-text">{hit.name}</span>
-                    {hit.excerpt && <span className="block truncate text-xs text-dp-text-3">{hit.excerpt}</span>}
-                  </button>
+                  />
                 ))
               )}
             </div>

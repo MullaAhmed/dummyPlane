@@ -11,6 +11,7 @@ import { installLogging } from "./app/log";
 import { startTheme } from "./app/theme";
 import { keepFramesWhileHidden } from "./app/hiddenFrames";
 import { installPageZoomGuard } from "./app/pageZoom";
+import { installNativeMenuRule } from "./lib/nativeMenu";
 import { installFileDrop } from "./canvas/fileDrop";
 import { trackTerminalFocus } from "./canvas/keyboardFocus";
 import { installShortcuts } from "./commands/dispatch";
@@ -27,6 +28,7 @@ startTheme();
 // For the app's whole life.
 keepFramesWhileHidden();
 installPageZoomGuard(window);
+installNativeMenuRule(window);
 installShortcuts(window);
 trackTerminalFocus(document);
 installRadial(window);

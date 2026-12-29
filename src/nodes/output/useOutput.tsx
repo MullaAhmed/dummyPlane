@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { nodeLink } from "@/canvas/nodeElement";
+import { ICONS } from "@/commands/icons";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
@@ -87,17 +88,29 @@ export function OutputMenuRows({ nodeId, ui, source, onSource }: { nodeId: strin
   };
   return (
     <>
-      <DropdownMenuItem onSelect={() => onSource(!source)}>{source ? t.showOutput : t.showSource}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => copy(ui, t.copied, t.copyFailed)}>{t.copySource}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => copy(nodeLink("output", nodeId), t.linkCopied, t.copyFailed, t.linkCopiedNext)}>{t.copyLink}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onSource(!source)}>
+        {source ? <ICONS.preview /> : <ICONS.showSource />}
+        {source ? t.showOutput : t.showSource}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => copy(ui, t.copied, t.copyFailed)}>
+        <ICONS.copy />
+        {t.copySource}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => copy(nodeLink("output", nodeId), t.linkCopied, t.copyFailed, t.linkCopiedNext)}>
+        <ICONS.copyLink />
+        {t.copyLink}
+      </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem data-output-zoom-row="in" disabled={zoom >= OUTPUT_ZOOM.max} onSelect={keepOpen(() => setZoom(stepZoom(zoom, 1)))}>
+        <ICONS.zoomIn />
         {t.zoomIn}
       </DropdownMenuItem>
       <DropdownMenuItem data-output-zoom-row="out" disabled={zoom <= OUTPUT_ZOOM.min} onSelect={keepOpen(() => setZoom(stepZoom(zoom, -1)))}>
+        <ICONS.zoomOut />
         {t.zoomOut}
       </DropdownMenuItem>
       <DropdownMenuItem data-output-zoom-row="reset" disabled={zoom === OUTPUT_ZOOM_DEFAULT} onSelect={keepOpen(() => setZoom(OUTPUT_ZOOM_DEFAULT))}>
+        <ICONS.toDefault />
         {t.zoomReset}
       </DropdownMenuItem>
     </>

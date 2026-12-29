@@ -95,6 +95,7 @@ export const FLEET: readonly Command[] = [
   command("fleet.write", { section, available: hasFleet, run: (ctx) => void arrive(id(ctx)) }),
   command("fleet.rename", {
     section,
+    icon: "rename",
     available: hasFleet,
     run: (ctx) => {
       showNode(id(ctx));

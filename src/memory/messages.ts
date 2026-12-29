@@ -85,7 +85,7 @@ export const memoryMessages = defineMessages({
   },
   learned: {
     searchLabel: "Search what agents learned",
-    searchPlaceholder: (facts: number) => `Search ${plural(facts, "fact", "facts")}…`,
+    searchPlaceholder: (facts: number) => `Search ${plural(facts, "fact", "facts")}`,
     refresh: "Refresh",
     reading: "Reading what agents learned…",
     readFailed: "Could not read what agents learned",

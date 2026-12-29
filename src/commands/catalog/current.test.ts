@@ -339,7 +339,7 @@ describe("Resume the session, New session, Latest in the folder, Default model",
       "resumeSession",
       "newSession",
       "continueLatest",
-      "modelDefault",
+      "toDefault",
       "stop",
       "copyLink",
     ]);

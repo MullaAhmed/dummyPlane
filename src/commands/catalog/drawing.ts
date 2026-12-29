@@ -145,9 +145,9 @@ export const DRAWING: readonly Command[] = [
 ];
 
 export const SCENE: readonly Command[] = [
-  command("scene.export", { section: scene, available: inProject, run: () => exportCurrentScene() }),
-  command("scene.import", { section: scene, available: inProject, run: () => importIntoScene() }),
-  command("scene.png", { section: scene, available: inProject, run: () => exportCurrentPng() }),
+  command("scene.export", { section: scene, icon: "exportFile", available: inProject, run: () => exportCurrentScene() }),
+  command("scene.import", { section: scene, icon: "importFile", available: inProject, run: () => importIntoScene() }),
+  command("scene.png", { section: scene, icon: "exportImage", available: inProject, run: () => exportCurrentPng() }),
   // The selection when it holds several elements, never the whole canvas then (one group: tidied inside); nothing or a single
   // element selected, the whole canvas. One undo takes it back.
   command("scene.arrange", {

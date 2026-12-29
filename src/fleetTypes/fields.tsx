@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { FIELD_LABEL } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { IconButton } from "@/shell/buttons";
 
@@ -113,7 +114,7 @@ export function Field({ label, hint, children, className, ...data }: { label: st
   const hintId = useId();
   return (
     <div {...data} className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <label htmlFor={id} className="dp-label">
+      <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
       {children({ id, describedBy: hint ? hintId : undefined })}

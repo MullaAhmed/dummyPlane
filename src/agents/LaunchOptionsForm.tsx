@@ -3,6 +3,7 @@ import { FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FIELD_LABEL } from "@/components/ui/label";
 import { useMessages } from "@/i18n";
 import type { ShellKind } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
@@ -15,9 +16,6 @@ import { agentsMessages } from "./messages";
 import { FIELD, MenuBack, NOTE } from "./menuRows";
 
 const withoutRemote = ({ remoteControl: _, ...rest }: LaunchOptions): LaunchOptions => rest;
-
-// A field's name: a native label in the section label's style (shadcn's Label would resize it, and .dp-label is never resized), as in the loops dialog.
-const LABEL = "dp-label";
 
 /** Folder, shell and title of the next launch, and the command of a Custom one. */
 export function LaunchOptionsForm(props: {
@@ -42,7 +40,7 @@ export function LaunchOptionsForm(props: {
   const set = (patch: Partial<LaunchOptions>) => onChange({ ...value, ...patch });
   // In the ＋ menu (a view with its Back), labels and notes sit on the menu's text column, the fields' boxes 8 px further
   // out, as the rows' fills are; in a dialog they keep the dialog's one edge with its title.
-  const label = cn(LABEL, onBack && "px-2");
+  const label = cn(FIELD_LABEL, onBack && "px-2");
   const note = cn(NOTE, !onBack && "px-0");
   const browse = async () => {
     const picked = await pickFolder(value.cwd);

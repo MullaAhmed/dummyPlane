@@ -60,8 +60,10 @@ function SelectContent({
   onKeyDown,
   className,
   children,
-  position = "item-aligned",
-  align = "center",
+  // Beside its button, as a menu stands, flipping to the side with room: never laid over the button (item-aligned,
+  // which also cut a list short near the window's foot with room above).
+  position = "popper",
+  align = "start",
   // Read in the popper position only: an item-aligned list keeps Radix's own 10 px from the window's edges.
   collisionPadding = OVERLAY_COLLISION_PADDING,
   ...props

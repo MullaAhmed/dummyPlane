@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
+import { ICONS } from "@/commands/icons";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
@@ -63,7 +64,7 @@ function Note({ note: { id }, title, focus }: { note: NoteAround; title: string;
         <span className="min-w-0 truncate">{title}</span>
         {here && (
           <IconButton label={t.delete} className="ml-auto size-6" onClick={() => deleteNote(id)}>
-            <X />
+            <ICONS.delete />
           </IconButton>
         )}
       </span>
