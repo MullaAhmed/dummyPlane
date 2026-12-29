@@ -549,9 +549,25 @@
     color: var(--dp-text-2);
   }
 
-  /* A Button's label at 500: a thing to press, not a line of text. */
+  /*
+   * A Button is the app's: its label at 500 (a thing to press, not a line of text), a control's 8px corners, 28px high
+   * at its usual size, and the quiet one a faint fill in a hairline rather than a bright edge round nothing.
+   */
   .openui-button-base {
     font-weight: 500;
+    border-radius: var(--radius-md, 8px);
+  }
+  .openui-button-base-medium {
+    height: 28px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .openui-button-base-secondary {
+    background-color: var(--dp-card);
+    border-color: var(--dp-line);
+  }
+  .openui-button-base-secondary:disabled {
+    border-color: var(--dp-line);
   }
 
   /*

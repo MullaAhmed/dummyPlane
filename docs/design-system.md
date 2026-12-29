@@ -147,6 +147,7 @@ Controls share one height scale. The `Button` sizes:
 - `sm` and `icon-sm`: `h-7`. Dense toolbars and menus.
 - default and `icon`: `h-8`. Buttons and inputs.
 - `lg` and `icon-lg`: `h-9`. Primary actions in dialogs.
+- A Button inside an output is the app's: 28px high, 8px corners, the quiet one a faint fill in a hairline (`src/openui/kit/kit.css`).
 - `xs` and `icon-xs`: `h-6`, still in use. Off the scale above, kept for inline chips and compact controls (about 40 call sites). Use them only there; for a standalone control pick `sm`, default or `lg`.
 
 ## Motion
