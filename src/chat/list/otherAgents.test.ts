@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { themeStore } from "@/app/theme";
 import type { TerminalPayload } from "@/nodes/types";
 import type { NodeRecord } from "@/store/nodes";
 import { otherAgents } from "./otherAgents";
@@ -23,6 +24,14 @@ describe("the agents that are no chat", () => {
       ["f1", "Fleet", "Claude", "Stopped", "stopped"],
     ]);
     expect(found[0].mark).toContain("<svg");
+    // The mark follows the theme: the vendor's colour in the dark one, the ink in the light one, and back.
+    const tone = () => /data-tone="(\w+)"/.exec(otherAgents(nodes, () => false, workspaces, {}, {})[0].mark)?.[1];
+    themeStore.setState({ choice: "expressive" });
+    expect(tone()).toBe("brand");
+    themeStore.setState({ choice: "calm" });
+    expect(tone()).toBe("ink");
+    themeStore.setState({ choice: "expressive" });
+    expect(tone()).toBe("brand");
     expect(otherAgents(nodes, () => true, workspaces, {}, {})).toEqual([]);
   });
 });

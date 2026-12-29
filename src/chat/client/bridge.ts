@@ -509,7 +509,11 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     fullAutoLinesStore.subscribe(sendAgents),
     onAsks(sendAgents),
     onModes(sendAgents),
-    themeStore.subscribe(() => requestAnimationFrame(() => tellClient(themeMessage()))),
+    themeStore.subscribe(() => {
+      requestAnimationFrame(() => tellClient(themeMessage()));
+      // The marks of the agents that are no chat are drawn for the theme.
+      sendAgents();
+    }),
     backendStore.subscribe((state, before) => state.native !== before.native && tellClient(browserMessage())),
     selectCopyStore.subscribe(() => tellClient(copyMessage())),
   ];

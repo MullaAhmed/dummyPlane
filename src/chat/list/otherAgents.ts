@@ -6,6 +6,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AGENTS } from "@/agents/catalog";
+import { MARKS } from "@/agents/marks/paths";
+import { currentPalette } from "@/app/theme";
 import { messages } from "@/i18n";
 import { missionMessages } from "@/mission/messages";
 import { morningShown } from "@/mission/morning";
@@ -34,9 +36,15 @@ export interface OtherAgent {
 }
 
 const marks = new Map<string, string>();
+/**
+ * The CLI's mark as markup, as the canvas draws it under the theme on screen: the vendor's colour where it reads, else
+ * the ink (`AgentMark`'s "auto"). The tone is given: drawn to a string, a component reads the theme store's first state.
+ */
 function markOf(agent: keyof typeof AGENTS): string {
-  let mark = marks.get(agent);
-  if (mark === undefined) marks.set(agent, (mark = renderToStaticMarkup(createElement(AGENTS[agent].Icon, { className: "size-3.5", "aria-hidden": true }))));
+  const tone = MARKS[agent]?.brandOn.includes(currentPalette()) ? "brand" : "ink";
+  const key = `${tone} ${agent}`;
+  let mark = marks.get(key);
+  if (mark === undefined) marks.set(key, (mark = renderToStaticMarkup(createElement(AGENTS[agent].Icon, { className: "size-3.5", "aria-hidden": true, tone }))));
   return mark;
 }
 

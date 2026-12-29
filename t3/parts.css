@@ -94,3 +94,19 @@ li:has(.dp-state-error, .dp-state-waiting) [class*="text-sidebar-foreground/75"]
   color: var(--sidebar-foreground);
   font-weight: 500;
 }
+
+/*
+ * Agent marks as on the canvas (src/agents/marks/AgentMark.tsx "auto"): under the light theme, the ink, not the
+ * vendor's colour the page draws; on a row of the list, at full strength in both, as on a card.
+ */
+html[data-theme-id="dummyplane"]:not(.dark) svg[class*="fill-[#d97757]"] {
+  fill: var(--dp-text, currentColor);
+}
+
+html[data-theme-id="dummyplane"]:not(.dark) [class*="text-[#d97757]"] {
+  color: var(--dp-text, currentColor);
+}
+
+html[data-theme-id="dummyplane"] svg.opacity-60[class*="fill-[#d97757]"] {
+  opacity: 1;
+}
