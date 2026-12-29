@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// The Chat view's approval buttons (src/t3-overrides), drawn as the page draws them: upstream's module is not in this
-// checkout, so its buttons are stood in for, each answering for the request it was drawn with.
+// The Chat view's approval buttons (src/t3-overrides), drawn as the page draws them: the card's answers, all in sight,
+// each answering for the request it was drawn with.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as React from "react";
@@ -15,19 +15,16 @@ import { clickAt, enterOn, enterUp, wait } from "../src/lib/answerHold.testkit";
 const READ = answers.ANSWER_HOLD_MS + 60;
 const FILE = "apps/web/src/components/chat/ComposerPendingApprovalActions.tsx";
 
-type Props = { requestId: string; onRespondToApproval: (id: string, decision: string) => Promise<unknown> };
-const Upstream = ({ requestId, onRespondToApproval }: Props) => (
-  <>
-    <button onClick={() => void onRespondToApproval(requestId, "decline")}>Decline</button>
-    <button onClick={() => void onRespondToApproval(requestId, "accept")}>Approve</button>
-  </>
-);
+type Props = { requestId: string; canRespond: boolean; isResponding: boolean; onRespondToApproval: (id: string, decision: string) => Promise<unknown> };
+type Drawn = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: string; size?: string };
+const Button = ({ variant: _variant, size: _size, ...props }: Drawn) => <button {...props} />;
 const modules: Record<string, unknown> = {
   react: React,
   "react/jsx-runtime": jsx,
   "dp:answers": answers,
-  [`t3-upstream:${FILE}`]: { ComposerPendingApprovalActions: Upstream },
-  "~/components/ui/button": { Button: "button" },
+  "lucide-react": { TriangleAlertIcon: () => null },
+  "~/components/ui/button": { Button },
+  "~/components/ui/shared-tooltip": { SharedTooltipTrigger: ({ render }: { render: React.ReactElement }) => render },
 };
 const code = ts.transpileModule(readFileSync(join(__dirname, "../src/t3-overrides", FILE), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
@@ -45,7 +42,7 @@ function Queue({ keyed }: { keyed: boolean }) {
     answered.push([id, decision]);
     setIds((all) => all.filter((one) => one !== id));
   };
-  return ids[0] ? <Actions key={keyed ? ids[0] : "same"} requestId={ids[0]} onRespondToApproval={respond} /> : null;
+  return ids[0] ? <Actions key={keyed ? ids[0] : "same"} requestId={ids[0]} canRespond isResponding={false} onRespondToApproval={respond} /> : null;
 }
 async function open(keyed: boolean) {
   answered = [];
@@ -61,25 +58,34 @@ afterEach(async () => {
 });
 const button = (text: string) => [...document.querySelectorAll("button")].find((each) => each.textContent === text)!;
 
-it.each([true, false])("a double click on Approve answers one, and the next once it can have been read (keyed: %s)", async (keyed) => {
+it.each([true, false])("a double click on Allow answers one, and the next once it can have been read (keyed: %s)", async (keyed) => {
   await open(keyed);
-  await clickAt(button("Approve"), 1);
-  await clickAt(button("Approve"), 2);
+  await clickAt(button("Allow"), 1);
+  await clickAt(button("Allow"), 2);
   expect(answered).toEqual([["a1", "accept"]]);
-  expect(button("Approve").getAttribute("aria-disabled")).toBe("true");
+  expect(button("Allow").getAttribute("aria-disabled")).toBe("true");
   await wait(READ);
-  await clickAt(button("Approve"), 1);
+  await clickAt(button("Allow"), 1);
   expect(answered).toEqual([["a1", "accept"], ["a2", "accept"]]);
 });
 
-it.each([true, false])("Enter held down on Approve answers one (keyed: %s)", async (keyed) => {
+it.each([true, false])("Enter held down on Allow answers one (keyed: %s)", async (keyed) => {
   await open(keyed);
-  await enterOn(button("Approve"));
-  await enterOn(button("Approve"), true);
+  await enterOn(button("Allow"));
+  await enterOn(button("Allow"), true);
   await wait(READ);
-  await enterOn(button("Approve"), true);
+  await enterOn(button("Allow"), true);
   expect(answered).toEqual([["a1", "accept"]]);
   await enterUp();
-  await enterOn(button("Approve"));
+  await enterOn(button("Allow"));
   expect(answered).toHaveLength(2);
+});
+
+it("shows the card's three answers, in the card's order, and no menu", async () => {
+  await open(true);
+  expect([...document.querySelectorAll("button")].map((each) => each.textContent)).toEqual(["Deny", "Allow for this chat", "Allow"]);
+  await clickAt(button("Allow for this chat"), 1);
+  await wait(READ);
+  await clickAt(button("Deny"), 1);
+  expect(answered).toEqual([["a1", "acceptForSession"], ["a2", "decline"]]);
 });

@@ -4115,7 +4115,7 @@
     },
     "apps/web/src/components/chat/TimelineWorkEntryRow.tsx": {
       "upstreamBlob": "1fed6242cb64a320551d29260c273cf99c60e5d0",
-      "why": "see session-logic.ts: under a failed turn's title stands what dummyPlane says of it, the error's own words then what to do next; what waits for the person's yes stands over the message field, in full view wherever the conversation is scrolled (DpApprovalDock in the ChatBannerLane.tsx override), and is drawn once",
+      "why": "see session-logic.ts: under a failed turn's title stands what dummyPlane says of it, the error's own words then what to do next; what waits for the person's yes stands over the message field, in full view wherever the conversation is scrolled (DpApprovalDock in the ChatBannerLane.tsx override), and is drawn once; a failed turn is the card's box, its own words behind Details (DpFailure)",
       "edits": [
         [
           "            {item.failure.message}\n          </p>\n",
@@ -4128,6 +4128,22 @@
         [
           "  if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;",
           "  if (pendingApproval) return null;"
+        ],
+        [
+          "import { memo, use, useLayoutEffect, useRef, useState, type KeyboardEvent } from \"react\";\n",
+          "import { memo, use, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from \"react\";\n"
+        ],
+        [
+          "  CircleAlertIcon,\n  ExternalLinkIcon,\n",
+          "  CircleAlertIcon,\n  ExternalLinkIcon,\n  TriangleAlertIcon,\n"
+        ],
+        [
+          "export const SimpleWorkEntryRow = memo(",
+          "/** dummyPlane: a turn that failed, drawn as on the card (FailureBox, src/chat/ErrorWords.tsx), where the page puts it. */\nfunction DpFailure(props: { title: string; next: string; known: boolean; raw: string; visibility: string | undefined; time: ReactNode }) {\n  const [open, setOpen] = useState(false);\n  return (\n    <div\n      data-v2-item-type=\"error\"\n      data-v2-item-visibility={props.visibility}\n      data-dp-failure=\"\"\n      className=\"my-1.5 flex min-w-0 items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 dp-text-ui leading-5\"\n    >\n      <TriangleAlertIcon aria-hidden className=\"mt-0.5 size-4 shrink-0 text-destructive\" />\n      <div className=\"flex min-w-0 flex-1 flex-col gap-0.5\">\n        <p className=\"font-medium text-foreground\">{props.title}</p>\n        {/* Its own words stay in sight where the app has none of its own for it. */}\n        {props.known ? null : <p className=\"break-words whitespace-pre-wrap text-foreground select-text!\">{props.raw}</p>}\n        <p className=\"text-muted-foreground\">{props.next}</p>\n        {props.known ? (\n          <button\n            type=\"button\"\n            aria-expanded={open}\n            onClick={() => setOpen(!open)}\n            className=\"flex cursor-pointer items-center gap-1 self-start rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring\"\n          >\n            <ChevronRightIcon aria-hidden className={cn(\"size-3 shrink-0 transition-transform motion-reduce:transition-none\", open && \"rotate-90\")} />\n            Details\n          </button>\n        ) : null}\n        {props.known && open ? (\n          <p data-dp-raw=\"\" className=\"max-h-32 overflow-y-auto pl-4 font-mono text-xs break-words whitespace-pre-wrap text-muted-foreground select-text!\">\n            {props.raw}\n          </p>\n        ) : null}\n      </div>\n      {props.time}\n    </div>\n  );\n}\n\nexport const SimpleWorkEntryRow = memo("
+        ],
+        [
+          "    return (\n      <WorkLogRow\n        data-v2-item-type=\"error\"\n",
+          "    // dummyPlane: the card's box, in the app's words (t3/errors.ts); a usage limit and what offers a button stay the page's.\n    const dpFailure =\n      (window as { __dpBridge?: { errorShown?: (raw: string) => { label: string; next: string; known: boolean } | null } }).__dpBridge?.errorShown?.(item.failure.message) ?? null;\n    if (dpFailure && !warning && retryRunId === null && verificationUrl === undefined)\n      return (\n        <DpFailure\n          title={dpFailure.label}\n          next={dpFailure.next}\n          known={dpFailure.known}\n          raw={item.failure.message}\n          visibility={workEntry.projectedItem?.visibility}\n          time={<TimelineRowTimestamp createdAt={workEntry.createdAt} timestampFormat={timestampFormat} alwaysVisible />}\n        />\n      );\n    return (\n      <WorkLogRow\n        data-v2-item-type=\"error\"\n"
         ]
       ]
     },
@@ -4365,7 +4381,7 @@
         ],
         [
           "  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =\n    partition;\n",
-          "  // dummyPlane: a family's finished sub-agents fold at its group's end, or stand in Settled with its main chat (t3/finished.ts).\n  const partition = dpAtRest(dpPartition, threads, routeRowThreadKey);\n  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =\n    partition;\n"
+          "  // dummyPlane: a family's finished sub-agents fold at its group's end, or stand in Settled with its main chat (t3/finished.ts).\n  const dpBridge = (window as { __dpBridge?: { subscribe: (listener: () => void) => () => void; nowKey: () => string } }).__dpBridge;\n  const dpNow = useSyncExternalStore(dpBridge?.subscribe ?? (() => () => {}), () => dpBridge?.nowKey() ?? \"\");\n  const partition = dpAtRest(dpPartition, threads, routeRowThreadKey, dpNow);\n  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =\n    partition;\n"
         ],
         [
           "    isListedSettled: olderSettledShelf.isListed,\n",
@@ -4373,7 +4389,7 @@
         ],
         [
           "function partitionSidebarThreads(input: SidebarThreadPartitionInput) {\n",
-          "const DP_NONE: ReadonlySet<string> = new Set();\nconst DP_ALONE: ReadonlyMap<string, EnvironmentThreadShell | null> = new Map();\n\n/** dummyPlane: where the finished sub-agents of a family stand (t3/finished.ts, through t3/bridge.ts). */\nfunction dpAtRest(\n  partition: ReturnType<typeof partitionSidebarThreads>,\n  threads: readonly EnvironmentThreadShell[],\n  openKey: string | null,\n) {\n  type Threads = readonly EnvironmentThreadShell[];\n  const rest = (\n    window as {\n      __dpBridge?: {\n        restOf?: (\n          list: { pinned: Threads; active: Threads; settled: Threads; threads: Threads },\n          statusOf: (thread: EnvironmentThreadShell) => string,\n          open: string | null,\n        ) => { pinned: Threads; active: Threads; settled: Threads; folded: ReadonlySet<string>; withRoot: ReadonlyMap<string, EnvironmentThreadShell | null> } | null;\n      };\n    }\n  ).__dpBridge?.restOf?.(\n    { pinned: partition.pinnedThreads, active: partition.activeThreads, settled: partition.settledThreads, threads },\n    (thread) => (hasQueuedTurnStart(thread, { now: partition.snoozeNow }) ? \"working\" : resolveThreadListRowStatus(thread)),\n    threads.find((thread) => threadShellKey(thread) === openKey)?.id ?? null,\n  );\n  if (!rest) return { ...partition, dpFolded: DP_NONE, dpWithRoot: DP_ALONE };\n  return {\n    ...partition,\n    pinnedThreads: rest.pinned,\n    activeThreads: rest.active,\n    settledThreads: rest.settled,\n    dpFolded: new Set([...rest.pinned, ...rest.active].filter((thread) => rest.folded.has(thread.id)).map(threadShellKey)) as ReadonlySet<string>,\n    dpWithRoot: rest.withRoot,\n  };\n}\n\nfunction partitionSidebarThreads(input: SidebarThreadPartitionInput) {\n"
+          "const DP_NONE: ReadonlySet<string> = new Set();\nconst DP_ALONE: ReadonlyMap<string, EnvironmentThreadShell | null> = new Map();\n\n/** dummyPlane: where the finished sub-agents of a family stand (t3/finished.ts, through t3/bridge.ts). */\nfunction dpAtRest(\n  partition: ReturnType<typeof partitionSidebarThreads>,\n  threads: readonly EnvironmentThreadShell[],\n  openKey: string | null,\n  now: string,\n) {\n  type Threads = readonly EnvironmentThreadShell[];\n  const rest = (\n    window as {\n      __dpBridge?: {\n        restOf?: (\n          list: { pinned: Threads; active: Threads; settled: Threads; threads: Threads },\n          statusOf: (thread: EnvironmentThreadShell) => string,\n          open: string | null,\n          now: string,\n        ) => { pinned: Threads; active: Threads; settled: Threads; folded: ReadonlySet<string>; withRoot: ReadonlyMap<string, EnvironmentThreadShell | null> } | null;\n      };\n    }\n  ).__dpBridge?.restOf?.(\n    { pinned: partition.pinnedThreads, active: partition.activeThreads, settled: partition.settledThreads, threads },\n    (thread) => (hasQueuedTurnStart(thread, { now: partition.snoozeNow }) ? \"working\" : resolveThreadListRowStatus(thread)),\n    threads.find((thread) => threadShellKey(thread) === openKey)?.id ?? null,\n    now,\n  );\n  if (!rest) return { ...partition, dpFolded: DP_NONE, dpWithRoot: DP_ALONE };\n  return {\n    ...partition,\n    pinnedThreads: rest.pinned,\n    activeThreads: rest.active,\n    settledThreads: rest.settled,\n    dpFolded: new Set([...rest.pinned, ...rest.active].filter((thread) => rest.folded.has(thread.id)).map(threadShellKey)) as ReadonlySet<string>,\n    dpWithRoot: rest.withRoot,\n  };\n}\n\nfunction partitionSidebarThreads(input: SidebarThreadPartitionInput) {\n"
         ],
         [
           "  canSnooze,\n  effectiveSnoozed,\n  threadWokeAt,\n} from \"@t3tools/client-runtime/state/thread-settled\";\n",
@@ -4487,7 +4503,7 @@
     },
     "apps/web/src/components/chat/runtimeModeConfig.ts": {
       "upstreamBlob": "8a1d80a88539f50b321be6fed10849b813459f03",
-      "why": "no Full access among the modes offered (the gate refuses it); the modes have the names the chat's card gives them, in a new chat as in a started one",
+      "why": "no Full access among the modes offered (the gate refuses it); the modes have the names the chat's card gives them, in a new chat as in a started one; each says what it does in the card's lines",
       "edits": [
         [
           "export const runtimeModeOptions = Object.keys(runtimeModeConfig) as RuntimeMode[];",
@@ -4500,6 +4516,18 @@
         [
           "label: msg(\"Auto-accept edits\"),",
           "label: \"Edit files\","
+        ],
+        [
+          "description: msg(\"Auto-approve edits, ask before other actions.\"),",
+          "description: \"Changes files in its folder, asks before each command\","
+        ],
+        [
+          "description: msg(\"Supported providers approve routine actions; others still ask.\"),",
+          "description: \"Runs commands and changes files. Still asks to delete outside its folder, to write on GitHub or Linear, and to overwrite or delete a pushed branch. Does not notice files being sent out\","
+        ],
+        [
+          "    description: msg(\"Ask before commands and file changes.\"),\n    icon: LockIcon,\n",
+          "    description: \"Asks before each edit and command\",\n    // dummyPlane: the shield, as on the card.\n    icon: ShieldCheckIcon,\n"
         ]
       ]
     },
@@ -4535,7 +4563,7 @@
     },
     "apps/web/src/components/threadActionMenu.logic.ts": {
       "upstreamBlob": "cf9d0cbce05fc7635ca0e8a6aa0289f3c68333c8",
-      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts)",
+      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts); an icon on every row of the list's menu, as in the header's and a card's ⋯; one name per action in the list, the header and on a card (Find in this chat with its key, Copy link, Rename…), with the card's glyphs for Find and Copy link",
       "edits": [
         [
           "  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
@@ -4555,11 +4583,67 @@
         ],
         [
           "withShortcutDetails(groupedItems, state.shortcutLabel)",
-          "withShortcutDetails((window as { __dpBridge?: { closingItems?: <T>(items: readonly T[], threadIds: readonly string[], counted?: boolean) => readonly T[] } }).__dpBridge?.closingItems?.(groupedItems, state.dpThreadId ? [state.dpThreadId] : []) ?? groupedItems, state.shortcutLabel)"
+          "withShortcutDetails((window as { __dpBridge?: { closingItems?: <T>(items: readonly T[], threadIds: readonly string[], counted?: boolean) => readonly T[] } }).__dpBridge?.closingItems?.(dpWithIcons(groupedItems), state.dpThreadId ? [state.dpThreadId] : []) ?? dpWithIcons(groupedItems), state.shortcutLabel)"
         ],
         [
           "withShortcutDetails(menuItems, state.shortcutLabel)",
           "withShortcutDetails((window as { __dpBridge?: { closingItems?: <T>(items: readonly T[], threadIds: readonly string[], counted?: boolean) => readonly T[] } }).__dpBridge?.closingItems?.(menuItems, state.dpThreadId ? [state.dpThreadId] : []) ?? menuItems, state.shortcutLabel)"
+        ],
+        [
+          "copyChildren(state.branch, resolve).map(({ icon: _icon, ...child }) => child)",
+          "copyChildren(state.branch, resolve)"
+        ],
+        [
+          "function withShortcutDetails(\n",
+          "/** dummyPlane: an icon on every row of the list's menu too, as the header's and a card's ⋯ have. */\nconst dpListIcons: Record<string, string> = {\n  pin: \"pin\",\n  unpin: \"pin-off\",\n  snooze: \"clock\",\n  unsnooze: \"clock\",\n  settle: \"circle-check\",\n  unsettle: \"circle-check\",\n  \"mark-unread\": \"mail-open\",\n  group: \"folder-plus\",\n  ungroup: \"ungroup\",\n  organize: \"folder\",\n  \"move-workspace\": \"folder\",\n  \"turn-into-project\": \"folder-plus\",\n  rename: \"pencil\",\n  \"regenerate-title\": \"refresh-cw\",\n  popout: \"monitor-up\",\n  copy: \"copy\",\n  archive: \"archive\",\n  delete: \"trash\",\n};\nconst dpWithIcons = <T extends { id: string; icon?: string | undefined }>(items: ReadonlyArray<T>): ReadonlyArray<T> =>\n  items.map((item) => (dpListIcons[item.id] ? { ...item, icon: dpListIcons[item.id] } : item));\n\nfunction withShortcutDetails(\n"
+        ],
+        [
+          "msg(\"Pin thread\")",
+          "msg(\"Pin\")"
+        ],
+        [
+          "msg(\"Unpin thread\")",
+          "msg(\"Unpin\")"
+        ],
+        [
+          "msg(\"Settle thread\")",
+          "msg(\"Settle\")"
+        ],
+        [
+          "msg(\"Un-settle thread\")",
+          "msg(\"Un-settle\")"
+        ],
+        [
+          "msg(\"Wake thread\")",
+          "msg(\"Wake\")"
+        ],
+        [
+          "msg(\"Rename thread\")",
+          "msg(\"Rename…\")"
+        ],
+        [
+          "msg(\"Archive thread\")",
+          "msg(\"Archive\")"
+        ],
+        [
+          "msg({ context: \"copy a link to the thread\" })`Thread link`",
+          "msg({ context: \"copy a link to the thread\" })`Copy link`"
+        ],
+        [
+          "      icon: \"message-square\",\n",
+          "      icon: \"link-2\",\n"
+        ],
+        [
+          "icon: \"text-search\"",
+          "icon: \"search\""
+        ],
+        [
+          "  \"regenerate-title\": \"thread.regenerateTitle\",\n",
+          "  \"regenerate-title\": \"thread.regenerateTitle\",\n  // dummyPlane: the card shows its key beside Find.\n  find: \"chat.find\",\n"
+        ],
+        [
+          "return label ? { ...item, detail: label } : item;",
+          "return label ? { ...item, detail: label, dpKey: true } : item;"
         ]
       ]
     },
@@ -4667,7 +4751,7 @@
         ],
         [
           "  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: null,\n",
-          "  // dummyPlane: a result says who needs the person, in the list's own words (t3/needsYou.ts).\n  const gt = useGT();\n  const dpStatus = resolveThreadListRowStatus(thread);\n  const dpNeeds =\n    dpStatus === \"approval\"\n      ? { label: gt({ context: \"thread status: needs approval\" })`Approval`, icon: \"approval\" as const, className: \"text-warning-foreground\" }\n      : dpStatus === \"input\"\n        ? { label: gt({ context: \"thread status: needs user input\" })`Input`, icon: \"input\" as const, className: \"text-warning-foreground\" }\n        : dpStatus === \"request\"\n          ? { label: gt({ context: \"thread status: guest request\" })`Request`, icon: \"request\" as const, className: \"text-guest-foreground\" }\n          : dpStatus === \"failed\"\n            ? { label: gt({ context: \"thread status\" })`Failed`, icon: \"failed\" as const, className: \"text-error-foreground\" }\n            : null;\n  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: dpNeeds?.label ?? null,\n"
+          "  // dummyPlane: a result says who needs the person, in the list's own words and marks (t3/needsYou.ts `standOf`).\n  const dpNeeds =\n    (window as unknown as { __dpBridge?: { rowNeeds: (id: string, status: string) => { label: string; icon: \"input\" | \"failed\"; className: string } | null } }).__dpBridge?.rowNeeds(\n      thread.id,\n      resolveThreadListRowStatus(thread),\n    ) ?? null;\n  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: dpNeeds?.label ?? null,\n"
         ],
         [
           "              <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />\n            </span>\n          </span>\n          {props.searchMatch ? (\n",
@@ -4728,6 +4812,10 @@
         [
           "        \"list-none py-0.5 [content-visibility:auto]\",\n",
           "        \"list-none py-0.5 [content-visibility:auto]\",\n        props.dpRoomAbove && \"pt-3\",\n"
+        ],
+        [
+          "  const topStatus =\n    status === \"connecting\" || status === \"reconnecting\" || status === \"offline\"\n      ? {\n          label:\n            status === \"connecting\"\n              ? gt`Connecting`\n              : status === \"reconnecting\"\n                ? gt`Reconnecting`\n                : gt`Offline`,\n          icon: \"connection\" as const,\n          className: \"text-muted-foreground\",\n        }\n      : runStatus;\n",
+          "  // dummyPlane: the app's word and mark for this chat (t3/needsYou.ts `standOf`); drawn anew as the app's word changes.\n  const dpBridge = (\n    window as unknown as {\n      __dpBridge?: {\n        subscribe: (listener: () => void) => () => void;\n        saidKey: (id: string) => string;\n        rowStand: <T>(id: string, status: string, theirs: T, said: string) => T;\n      };\n    }\n  ).__dpBridge;\n  const dpSaid = useSyncExternalStore(dpBridge?.subscribe ?? (() => () => {}), () => dpBridge?.saidKey(thread.id) ?? \"\");\n  const dpTheirs =\n    status === \"connecting\" || status === \"reconnecting\" || status === \"offline\"\n      ? {\n          label:\n            status === \"connecting\"\n              ? gt`Connecting`\n              : status === \"reconnecting\"\n                ? gt`Reconnecting`\n                : gt`Offline`,\n          icon: \"connection\" as const,\n          className: \"text-muted-foreground\",\n        }\n      : runStatus;\n  const topStatus = dpBridge ? dpBridge.rowStand(thread.id, status, dpTheirs, dpSaid) : dpTheirs;\n"
         ]
       ]
     },
@@ -4891,7 +4979,7 @@
     },
     "apps/web/src/components/chat/PanelLayoutControls.tsx": {
       "upstreamBlob": "75c51d6a429da5852c67cd42f608e9f8ddeae718",
-      "why": "dummyPlane's own controls stand in upstream's header, before its panel toggles and drawn as they are (where the agent's work stands, its notes, its boards, its Edit panel, its card, another agent that waits): the app draws no bar of its own over the page",
+      "why": "dummyPlane's own controls stand in upstream's header, before its panel toggles and drawn as they are (where the agent's work stands, its notes, its boards, its Edit panel, its card, another agent that waits): the app draws no bar of its own over the page; with the app's glyphs (src/commands/icons.ts): a notebook for Notes, Kanban for Board, the target for Show on canvas",
       "edits": [
         [
           "import { memo, type ReactNode, useLayoutEffect, useRef } from \"react\";",
@@ -4899,11 +4987,11 @@
         ],
         [
           "  SquareMenuIcon,",
-          "  SquareMenuIcon,\n  KanbanSquareIcon,\n  ListChecksIcon,\n  PencilIcon,\n  SquareDashedMousePointerIcon,\n  StickyNoteIcon,"
+          "  SquareMenuIcon,\n  KanbanIcon,\n  ListChecksIcon,\n  PencilIcon,\n  LocateIcon,\n  NotebookTextIcon,"
         ],
         [
           "/** Matches the right inset of `ThreadPanelHeaderControl`. */",
-          "/** dummyPlane: what the canvas shows around the agent of the thread on screen (t3/bridge.ts `around`). */\ntype DpAroundBridge = {\n  subscribe: (listener: () => void) => () => void;\n  version: () => number;\n  around: (version?: number) => {\n    step?: { at: string; title: string; failed?: string };\n    notes?: { label: string; count: number };\n    board?: { label: string; count: number };\n    edit?: { label: string };\n    open?: string | null;\n    waiting?: { label: string; hint: string };\n    canvas?: string;\n    hints?: { open: Record<string, string>; close: string };\n  } | null;\n  aroundPress: (what: string) => void;\n  aroundRoom: (at: HTMLElement) => () => void;\n};\nconst dpNoBridge = () => () => {};\nconst dpNoVersion = () => 0;\n\n/**\n * dummyPlane: where the agent's work stands, its notes and its boards, the way to its card and another agent that\n * waits, before the header's own toggles and drawn as they are. A press is the app's to answer: its panel stands\n * beside the page.\n */\nexport function DpAround() {\n  const bridge = (window as { __dpBridge?: DpAroundBridge }).__dpBridge;\n  const version = useSyncExternalStore(bridge?.subscribe ?? dpNoBridge, bridge?.version ?? dpNoVersion);\n  const around = bridge?.around(version) ?? null;\n  if (!bridge || !around) return null;\n  const hint = (tab: string) => (around.open === tab ? (around.hints?.close ?? \"\") : (around.hints?.open[tab] ?? \"\"));\n  return (\n    <div ref={bridge.aroundRoom} className=\"dp-around\" data-dp-around>\n      {around.waiting ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"dp-around-waiting shrink [-webkit-app-region:no-drag]\" pressed={false} onPressedChange={() => bridge.aroundPress(\"waiting\")} aria-label={around.waiting.label} variant=\"ghost\" size=\"sm\">\n              <span className=\"dp-around-dot\" />\n              <span>{around.waiting.label}</span>\n            </Toggle>\n          }\n          label={around.waiting.hint}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.step ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"dp-around-step shrink [-webkit-app-region:no-drag]\" pressed={around.open === \"steps\"} onPressedChange={() => bridge.aroundPress(\"steps\")} aria-label={`${around.step.at} ${around.step.title}`} variant=\"ghost\" size=\"sm\">\n              <ListChecksIcon className=\"size-4\" />\n              <span className=\"dp-around-word shrink-0 tabular-nums\">{around.step.at}</span>\n              <b>{around.step.title}</b>\n              {around.step.failed ? <span className=\"dp-around-failed shrink-0\">{around.step.failed}</span> : null}\n            </Toggle>\n          }\n          label={hint(\"steps\")}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.notes ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"shrink-0 [-webkit-app-region:no-drag]\" pressed={around.open === \"notes\"} onPressedChange={() => bridge.aroundPress(\"notes\")} aria-label={around.notes.label} variant=\"ghost\" size=\"sm\">\n              <StickyNoteIcon className=\"size-4\" />\n              <span className=\"dp-around-word\">{around.notes.label}</span>\n              {around.notes.count > 0 ? <span className=\"dp-around-count\">{around.notes.count}</span> : null}\n            </Toggle>\n          }\n          label={hint(\"notes\")}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.board ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"shrink-0 [-webkit-app-region:no-drag]\" pressed={around.open === \"board\"} onPressedChange={() => bridge.aroundPress(\"board\")} aria-label={around.board.label} variant=\"ghost\" size=\"sm\">\n              <KanbanSquareIcon className=\"size-4\" />\n              <span className=\"dp-around-word\">{around.board.label}</span>\n              {around.board.count > 0 ? <span className=\"dp-around-count\">{around.board.count}</span> : null}\n            </Toggle>\n          }\n          label={hint(\"board\")}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.edit ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"shrink-0 [-webkit-app-region:no-drag]\" pressed={around.open === \"edit\"} onPressedChange={() => bridge.aroundPress(\"edit\")} aria-label={around.edit.label} variant=\"ghost\" size=\"sm\">\n              <PencilIcon className=\"size-4\" />\n              <span className=\"dp-around-word\">{around.edit.label}</span>\n            </Toggle>\n          }\n          label={hint(\"edit\")}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.canvas ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"shrink-0 [-webkit-app-region:no-drag]\" pressed={false} onPressedChange={() => bridge.aroundPress(\"canvas\")} aria-label={around.canvas} variant=\"ghost\" size=\"sm\">\n              <SquareDashedMousePointerIcon className=\"size-4\" />\n              <span className=\"dp-around-word dp-around-canvas-word\">{around.canvas}</span>\n            </Toggle>\n          }\n          label={around.canvas}\n          side=\"bottom\"\n        />\n      ) : null}\n    </div>\n  );\n}\n\n/** Matches the right inset of `ThreadPanelHeaderControl`. */"
+          "/** dummyPlane: what the canvas shows around the agent of the thread on screen (t3/bridge.ts `around`). */\ntype DpAroundBridge = {\n  subscribe: (listener: () => void) => () => void;\n  version: () => number;\n  around: (version?: number) => {\n    step?: { at: string; title: string; failed?: string };\n    notes?: { label: string; count: number };\n    board?: { label: string; count: number };\n    edit?: { label: string };\n    open?: string | null;\n    waiting?: { label: string; hint: string };\n    canvas?: string;\n    hints?: { open: Record<string, string>; close: string };\n  } | null;\n  aroundPress: (what: string) => void;\n  aroundRoom: (at: HTMLElement) => () => void;\n};\nconst dpNoBridge = () => () => {};\nconst dpNoVersion = () => 0;\n\n/**\n * dummyPlane: where the agent's work stands, its notes and its boards, the way to its card and another agent that\n * waits, before the header's own toggles and drawn as they are. A press is the app's to answer: its panel stands\n * beside the page.\n */\nexport function DpAround() {\n  const bridge = (window as { __dpBridge?: DpAroundBridge }).__dpBridge;\n  const version = useSyncExternalStore(bridge?.subscribe ?? dpNoBridge, bridge?.version ?? dpNoVersion);\n  const around = bridge?.around(version) ?? null;\n  if (!bridge || !around) return null;\n  const hint = (tab: string) => (around.open === tab ? (around.hints?.close ?? \"\") : (around.hints?.open[tab] ?? \"\"));\n  return (\n    <div ref={bridge.aroundRoom} className=\"dp-around\" data-dp-around>\n      {around.waiting ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"dp-around-waiting shrink [-webkit-app-region:no-drag]\" pressed={false} onPressedChange={() => bridge.aroundPress(\"waiting\")} aria-label={around.waiting.label} variant=\"ghost\" size=\"sm\">\n              <span className=\"dp-around-dot\" />\n              <span>{around.waiting.label}</span>\n            </Toggle>\n          }\n          label={around.waiting.hint}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.step ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"dp-around-step shrink [-webkit-app-region:no-drag]\" pressed={around.open === \"steps\"} onPressedChange={() => bridge.aroundPress(\"steps\")} aria-label={`${around.step.at} ${around.step.title}`} variant=\"ghost\" size=\"sm\">\n              <ListChecksIcon className=\"size-4\" />\n              <span className=\"dp-around-word shrink-0 tabular-nums\">{around.step.at}</span>\n              <b>{around.step.title}</b>\n              {around.step.failed ? <span className=\"dp-around-failed shrink-0\">{around.step.failed}</span> : null}\n            </Toggle>\n          }\n          label={hint(\"steps\")}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.notes ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"shrink-0 [-webkit-app-region:no-drag]\" pressed={around.open === \"notes\"} onPressedChange={() => bridge.aroundPress(\"notes\")} aria-label={around.notes.label} variant=\"ghost\" size=\"sm\">\n              <NotebookTextIcon className=\"size-4\" />\n              <span className=\"dp-around-word\">{around.notes.label}</span>\n              {around.notes.count > 0 ? <span className=\"dp-around-count\">{around.notes.count}</span> : null}\n            </Toggle>\n          }\n          label={hint(\"notes\")}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.board ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"shrink-0 [-webkit-app-region:no-drag]\" pressed={around.open === \"board\"} onPressedChange={() => bridge.aroundPress(\"board\")} aria-label={around.board.label} variant=\"ghost\" size=\"sm\">\n              <KanbanIcon className=\"size-4\" />\n              <span className=\"dp-around-word\">{around.board.label}</span>\n              {around.board.count > 0 ? <span className=\"dp-around-count\">{around.board.count}</span> : null}\n            </Toggle>\n          }\n          label={hint(\"board\")}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.edit ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"shrink-0 [-webkit-app-region:no-drag]\" pressed={around.open === \"edit\"} onPressedChange={() => bridge.aroundPress(\"edit\")} aria-label={around.edit.label} variant=\"ghost\" size=\"sm\">\n              <PencilIcon className=\"size-4\" />\n              <span className=\"dp-around-word\">{around.edit.label}</span>\n            </Toggle>\n          }\n          label={hint(\"edit\")}\n          side=\"bottom\"\n        />\n      ) : null}\n      {around.canvas ? (\n        <SharedTooltipTrigger\n          render={\n            <Toggle className=\"shrink-0 [-webkit-app-region:no-drag]\" pressed={false} onPressedChange={() => bridge.aroundPress(\"canvas\")} aria-label={around.canvas} variant=\"ghost\" size=\"sm\">\n              <LocateIcon className=\"size-4\" />\n              <span className=\"dp-around-word dp-around-canvas-word\">{around.canvas}</span>\n            </Toggle>\n          }\n          label={around.canvas}\n          side=\"bottom\"\n        />\n      ) : null}\n    </div>\n  );\n}\n\n/** Matches the right inset of `ThreadPanelHeaderControl`. */"
         ],
         [
           "<div className=\"pointer-events-auto flex h-full items-center\">{props.children}</div>",
@@ -4985,7 +5073,7 @@
     },
     "apps/web/src/components/settings/SettingsSidebarNav.tsx": {
       "upstreamBlob": "40cdaab7f9ff47595674d6a55a7c2f7ffa53c317",
-      "why": "in the window, the menu ends on links to what dummyPlane sets itself",
+      "why": "in the window, the menu ends on links to what dummyPlane sets itself; General and Worktrees with the glyphs of the app's Settings",
       "edits": [
         [
           "                    </div>\n                  ))}\n                </div>\n              </div>\n            )}\n",
@@ -4993,7 +5081,19 @@
         ],
         [
           "export function SettingsSidebarNav({ pathname }: { pathname: string }) {\n",
-          "const DP_PLACE_ICONS: Record<string, ComponentType<{ className?: string }>> = {\n  agents: BotIcon,\n  themes: PaletteIcon,\n  plugins: PlugIcon,\n  worktrees: FolderTreeIcon,\n  \"web-access\": GlobeIcon,\n};\n\n/** dummyPlane: what it sets itself, one press away in its own Settings (t3/shown.ts). Nothing in a browser. */\nfunction DpPlaces({ compact }: { compact: boolean }) {\n  const dp = (window as { __dpBridge?: { places?: () => readonly { place: string; label: string }[]; openSettings: (place: string) => void } }).__dpBridge;\n  const places = dp?.places?.() ?? [];\n  if (places.length === 0) return null;\n  return (\n    <div className=\"flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4\">\n      <h3 id=\"settings-nav-group-dp\" className={cn(\"px-2 text-xs font-medium text-sidebar-muted-foreground/80\", compact && \"max-md:sr-only\")}>\n        In dummyPlane\n      </h3>\n      <div role=\"group\" aria-labelledby=\"settings-nav-group-dp\">\n        <SidebarMenu>\n          {places.map(({ place, label }) => {\n            const Icon = DP_PLACE_ICONS[place] ?? Settings2Icon;\n            return (\n              <SidebarMenuItem key={place}>\n                <SidebarMenuButton data-dp-place={place} onClick={() => dp?.openSettings(place)}>\n                  <Icon />\n                  <span className={cn(\"truncate\", compact && \"max-md:sr-only\")}>{label}</span>\n                </SidebarMenuButton>\n              </SidebarMenuItem>\n            );\n          })}\n        </SidebarMenu>\n      </div>\n    </div>\n  );\n}\n\nexport function SettingsSidebarNav({ pathname }: { pathname: string }) {\n"
+          "const DP_PLACE_ICONS: Record<string, ComponentType<{ className?: string }>> = {\n  agents: BotIcon,\n  themes: PaletteIcon,\n  plugins: PlugIcon,\n  worktrees: FolderGit2Icon,\n  \"web-access\": GlobeIcon,\n};\n\n/** dummyPlane: what it sets itself, one press away in its own Settings (t3/shown.ts). Nothing in a browser. */\nfunction DpPlaces({ compact }: { compact: boolean }) {\n  const dp = (window as { __dpBridge?: { places?: () => readonly { place: string; label: string }[]; openSettings: (place: string) => void } }).__dpBridge;\n  const places = dp?.places?.() ?? [];\n  if (places.length === 0) return null;\n  return (\n    <div className=\"flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4\">\n      <h3 id=\"settings-nav-group-dp\" className={cn(\"px-2 text-xs font-medium text-sidebar-muted-foreground/80\", compact && \"max-md:sr-only\")}>\n        In dummyPlane\n      </h3>\n      <div role=\"group\" aria-labelledby=\"settings-nav-group-dp\">\n        <SidebarMenu>\n          {places.map(({ place, label }) => {\n            const Icon = DP_PLACE_ICONS[place] ?? Settings2Icon;\n            return (\n              <SidebarMenuItem key={place}>\n                <SidebarMenuButton data-dp-place={place} onClick={() => dp?.openSettings(place)}>\n                  <Icon />\n                  <span className={cn(\"truncate\", compact && \"max-md:sr-only\")}>{label}</span>\n                </SidebarMenuButton>\n              </SidebarMenuItem>\n            );\n          })}\n        </SidebarMenu>\n      </div>\n    </div>\n  );\n}\n\nexport function SettingsSidebarNav({ pathname }: { pathname: string }) {\n"
+        ],
+        [
+          "  FolderTreeIcon,\n",
+          "  FolderTreeIcon,\n  FolderGit2Icon,\n  SettingsIcon,\n"
+        ],
+        [
+          "  \"/settings/general\": Settings2Icon,\n",
+          "  // dummyPlane: the glyphs of the app's own Settings (src/settings/sections.tsx).\n  \"/settings/general\": SettingsIcon,\n"
+        ],
+        [
+          "  \"/settings/worktrees\": FolderTreeIcon,\n",
+          "  \"/settings/worktrees\": FolderGit2Icon,\n"
         ]
       ]
     },
@@ -5405,7 +5505,7 @@
     },
     "apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx": {
       "upstreamBlob": "abcff6b4d82ef17b754fc1881ccd40f2153ba09b",
-      "why": "Skip in a word, as on the canvas card: it lets go of all the agent asked at once. And its choices, each of which answers, wait until the question can have been read (src/lib/answerHold.ts)",
+      "why": "a question looks as what waits does on the card: amber, with a question mark, \"Question 1 of 2\"; Skip in a word, Skip all of several, as on the canvas card: it lets go of all the agent asked at once. And its choices, each of which answers, wait until the question can have been read (src/lib/answerHold.ts)",
       "edits": [
         [
           "              render={<span role=\"button\" tabIndex={0} />}\n              aria-label={gt`Dismiss question without answering`}\n              title={gt`Dismiss question without answering`}\n",
@@ -5413,7 +5513,7 @@
         ],
         [
           "                event.stopPropagation();\n                onDismiss(prompt.requestId);\n              }}\n            />\n",
-          "                event.stopPropagation();\n                if (mayAnswer(prompt.requestId)) onDismiss(prompt.requestId);\n              }}\n            >\n              Skip\n            </ComposerBanner.Dismiss>\n"
+          "                event.stopPropagation();\n                if (mayAnswer(prompt.requestId)) onDismiss(prompt.requestId);\n              }}\n            >\n              {prompt.questions.length > 1 ? \"Skip all\" : \"Skip\"}\n            </ComposerBanner.Dismiss>\n"
         ],
         [
           "import ChatMarkdown from \"../ChatMarkdown\";\n",
@@ -5446,6 +5546,18 @@
         [
           "className=\"text-secondary-label text-2xs\"",
           "className=\"text-secondary-label text-xs\""
+        ],
+        [
+          "import { ComposerBanner } from \"./ComposerBanner\";\n",
+          "import { ComposerBanner } from \"./ComposerBanner\";\nimport { MessageCircleQuestionIcon } from \"lucide-react\";\n"
+        ],
+        [
+          "        <ComposerBanner.Content>\n          <span\n            className={cn(\n              \"min-w-0 text-muted-foreground\",\n",
+          "        {/* dummyPlane: amber with its mark, as what waits for the person on the card (src/chat/AskCard.tsx). */}\n        <ComposerBanner.Icon className=\"text-warning\">\n          <MessageCircleQuestionIcon />\n        </ComposerBanner.Icon>\n        <ComposerBanner.Content>\n          <span\n            className={cn(\n              \"min-w-0 font-medium text-warning-foreground\",\n"
+        ],
+        [
+          "              {questionIndex + 1}/{prompt.questions.length}\n",
+          "              Question {questionIndex + 1} of {prompt.questions.length}\n"
         ]
       ]
     },
@@ -5819,11 +5931,19 @@
     },
     "apps/web/src/contextMenuFallback.ts": {
       "upstreamBlob": "7ac9dbec761701bdf03548d6cfbca0b116a2211b",
-      "why": "the icon of Close in a chat's menu (t3/closing.ts)",
+      "why": "the icon of Close in a chat's menu (t3/closing.ts); Find's and Copy link's glyphs, and a mark on a key's detail",
       "edits": [
         [
           "  \"mail-open\": [\n",
           "  // dummyPlane: Close.\n  x: [{ tag: \"path\", attrs: { d: \"M18 6 6 18M6 6l12 12\" } }],\n  \"mail-open\": [\n"
+        ],
+        [
+          "  \"git-branch\": [\n",
+          "  // dummyPlane: the card's glyphs for Find and Copy link (src/commands/icons.ts).\n  search: [\n    { tag: \"path\", attrs: { d: \"m21 21-4.34-4.34\" } },\n    { tag: \"circle\", attrs: { cx: \"11\", cy: \"11\", r: \"8\" } },\n  ],\n  \"link-2\": [\n    { tag: \"path\", attrs: { d: \"M9 17H7A5 5 0 0 1 7 7h2\" } },\n    { tag: \"path\", attrs: { d: \"M15 7h2a5 5 0 1 1 0 10h-2\" } },\n    { tag: \"line\", attrs: { x1: \"8\", x2: \"16\", y1: \"12\", y2: \"12\" } },\n  ],\n  \"git-branch\": [\n"
+        ],
+        [
+          "          detail.textContent = item.detail;\n",
+          "          detail.textContent = item.detail;\n          // dummyPlane: a key is told apart from a time, to be set in mono (t3/parts.css).\n          if ((item as { dpKey?: boolean }).dpKey) detail.dataset.dpKey = \"\";\n"
         ]
       ]
     },
@@ -5857,15 +5977,23 @@
     },
     "apps/web/src/components/chat/ComposerFooterControls.tsx": {
       "upstreamBlob": "5aa9abeac3ccd1afa24b2265352ecfa9e9c7c82e",
-      "why": "see ChatComposer.tsx: while a looser mode waits for the next turn, the button's icon is of the one in force; the card's descriptions run to five lines, whose room is kept so that no mode moves from under the pointer",
+      "why": "see ChatComposer.tsx: while a looser mode waits for the next turn, the button's icon is of the one in force; the permission picker is the card's list, four named rows with what each does (src/chat/ModeChoice.tsx), not a strip of icons",
       "edits": [
         [
           "  const RuntimeModeIcon = runtimeModeOption.icon;\n",
           "  const RuntimeModeIcon = runtimeModeOption.nowIcon ?? runtimeModeOption.icon;\n"
         ],
         [
-          "<span className=\"min-h-8 text-muted-foreground text-xs leading-4\">",
-          "<span className=\"min-h-8 text-muted-foreground text-xs leading-4\" style={shown.nowIcon ? { minHeight: \"5rem\" } : undefined}>"
+          "import { T, useGT, useMessages } from \"gt-react\";\n",
+          "import { T, useGT, useMessages } from \"gt-react\";\nimport { CheckIcon } from \"lucide-react\";\n"
+        ],
+        [
+          "export function ComposerPermissionsSection(props: {\n",
+          "/** Upstream's strip, unused: dummyPlane's list stands in its place. */\nfunction dpUpstreamPermissionsSection(props: {\n"
+        ],
+        [
+          "export const ComposerFooterPrimaryActions = memo(",
+          "/**\n * dummyPlane: the card's list (src/chat/ModeChoice.tsx) in place of upstream's strip of icons: its heading, then every mode by\n * name with what it does, from the one that asks nothing. Each is a menu's radio item, as before: a pick closes the menu.\n */\nexport function ComposerPermissionsSection(props: {\n  runtimeMode: RuntimeMode;\n  runtimeModeOptions: ReadonlyArray<RuntimeModeOption>;\n  onRuntimeModeChange: (mode: RuntimeMode) => void;\n}) {\n  const gt = useGT();\n  // Mounted only while a picker is open, so this asks the server again each time one opens.\n  useProviderRuntimeModeLimits(use(RuntimeModeLimitsTargetContext), \"picker\");\n  return (\n    <div data-composer-permissions data-dp-permissions className=\"grid w-72 gap-0.5 p-1\">\n      <div className=\"px-2 py-1 font-medium text-muted-foreground text-xs\">What it does without asking</div>\n      <MenuPrimitive.RadioGroup\n        aria-label={gt`Permissions`}\n        value={props.runtimeMode}\n        onValueChange={(value: RuntimeMode) => {\n          if (value !== props.runtimeMode) props.onRuntimeModeChange(value);\n        }}\n      >\n        {[...props.runtimeModeOptions].reverse().map((option) => (\n          <MenuPrimitive.RadioItem\n            key={option.mode}\n            value={option.mode}\n            disabled={option.disabledReason !== undefined}\n            label={option.label}\n            closeOnClick\n            data-mode={option.mode}\n            className=\"flex w-full cursor-pointer select-none items-start gap-2 rounded-md px-2 py-1.5 outline-none data-disabled:cursor-not-allowed data-highlighted:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset\"\n          >\n            <span className=\"flex min-w-0 flex-1 flex-col gap-0.5\">\n              <span className={option.disabledReason === undefined ? \"text-foreground text-sm\" : \"text-muted-foreground text-sm\"}>{option.label}</span>\n              {(option.disabledReason ?? option.description).split(\". \").map((line) => (\n                <span key={line} className=\"text-muted-foreground text-xs leading-4\">\n                  {line}\n                </span>\n              ))}\n            </span>\n            <CheckIcon aria-hidden=\"true\" className={option.mode === props.runtimeMode ? \"mt-0.5 size-3.5 shrink-0\" : \"invisible mt-0.5 size-3.5 shrink-0\"} />\n          </MenuPrimitive.RadioItem>\n        ))}\n      </MenuPrimitive.RadioGroup>\n    </div>\n  );\n}\n\nexport const ComposerFooterPrimaryActions = memo("
         ]
       ]
     },
@@ -5979,7 +6107,7 @@
     },
     "apps/web/src/components/Sidebar.logic.ts": {
       "upstreamBlob": "53b0697d65047101a803ffcdf9b4984e85b30818",
-      "why": "search says Failed as the list and the card do, seen or not (t3/needsYou.ts) amber, not violet, for a chat that waits for an answer: one colour for every wait, as on the card",
+      "why": "search says Failed as the list and the card do, seen or not (t3/needsYou.ts) amber, not violet, for a chat that waits for an answer: one colour for every wait, as on the card; the pill says the state table's words (t3/needsYou.ts)",
       "edits": [
         [
           "  if (hasUnseenRunFailure(thread)) {\n",
@@ -5988,17 +6116,29 @@
         [
           "      colorClass: \"text-indigo-600 dark:text-indigo-300/90\",\n      dotClass: \"bg-indigo-500 dark:bg-indigo-300/90\",",
           "      colorClass: \"text-amber-600 dark:text-amber-300/90\",\n      dotClass: \"bg-amber-500 dark:bg-amber-300/90\","
+        ],
+        [
+          "label: msg(\"Pending Approval\"),",
+          "label: msg(\"Waiting\"),"
+        ],
+        [
+          "label: msg(\"Awaiting Input\"),",
+          "label: msg(\"Waiting\"),"
+        ],
+        [
+          "label: msg(\"Plan Ready\"),",
+          "label: msg(\"Waiting\"),"
+        ],
+        [
+          "label: msg(\"Completed\"),",
+          "label: msg(\"Ready\"),"
         ]
       ]
     },
     "apps/web/src/components/chat/ComposerPrimaryActions.tsx": {
       "upstreamBlob": "fe9f81e67c42ea83a275640bbd4e078b800c3fb3",
-      "why": "the Stop mark in the ground's colour in the dark theme, whose red is pale: white was 2.68:1 on it Stop stays while one types to an agent at work: Send comes beside it and never in its place. Send, Stop and the answers have the app's corners, not round ends. The button's hint says what a press does while the agent works, and what sends at once, in the card's words",
+      "why": "Stop is the card's quiet button with its word, not a red square: Stop stays while one types to an agent at work: Send comes beside it and never in its place. Send and the answers have the app's corners, not round ends. The button's hint says what a press does while the agent works, and what sends at once, in the card's words",
       "edits": [
-        [
-          "bg-destructive/90 text-white shadow-xs",
-          "bg-destructive/90 text-white dark:text-background shadow-xs"
-        ],
         [
           "      {action}\n      {stopPhase === \"pending\" ||",
           "      {action}\n      {/* dummyPlane: Stop keeps its place at the edge while words are typed, Send stands before it. */}\n      {canInterrupt || stopPhase === \"pending\" ||"
@@ -6006,10 +6146,6 @@
         [
           "whitespace-nowrap rounded-full bg-message-action",
           "whitespace-nowrap rounded-lg bg-message-action"
-        ],
-        [
-          "justify-center rounded-full bg-destructive/90",
-          "justify-center rounded-lg bg-destructive/90"
         ],
         [
           "overflow-hidden rounded-full shadow-xs",
@@ -6022,6 +6158,14 @@
         [
           "gt`Click to queue, ${{ modifier }}-click to steer`",
           "`Send next, after this work. ${modifier}-click: send now, in the work under way`"
+        ],
+        [
+          "  ListPlusIcon,\n} from \"lucide-react\";\n",
+          "  ListPlusIcon,\n  SquareIcon,\n} from \"lucide-react\";\n"
+        ],
+        [
+          "    <SharedTooltipTrigger\n      render={\n        <button\n          type=\"button\"\n          className={cn(\n            \"flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-destructive/90 text-white shadow-xs shadow-destructive/24 inset-shadow-control-highlight transition-colors duration-150 hover:bg-destructive active:inset-shadow-control-pressed active:shadow-none disabled:cursor-default disabled:opacity-64 disabled:hover:bg-destructive/90 [&_svg]:pointer-events-none\",\n            insidePendingAction ? \"size-8 sm:size-7\" : \"size-8 sm:h-8 sm:w-8\",\n          )}\n          onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}\n          disabled={!canOperateThread || isStopDisabled}\n          onClick={() => {\n            if (!canOperateThread || isStopDisabled) return;\n            onStopRequested();\n            onInterrupt();\n          }}\n          aria-label={stopPhase === \"pending\" ? gt`Stopping` : gt`Stop generation`}\n        />\n      }\n      label={\n        stopPhase === \"pending\"\n          ? gt`Stopping…`\n          : stopShortcutLabel\n            ? gt`Interrupt (${{ shortcut: stopShortcutLabel }})`\n            : gt({ context: \"verb, stops the running agent\" })`Interrupt`\n      }\n    >\n      <svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"currentColor\" aria-hidden=\"true\">\n        <rect x=\"2\" y=\"2\" width=\"8\" height=\"8\" rx=\"1.5\" />\n      </svg>\n    </SharedTooltipTrigger>\n",
+          "    <SharedTooltipTrigger\n      render={\n        <button\n          type=\"button\"\n          // dummyPlane: the card's quiet Stop, with its word (src/chat/ChatComposer.tsx).\n          data-dp-stop=\"\"\n          className={cn(\n            \"flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-foreground/5 px-2.5 dp-text-ui font-medium text-foreground outline-none transition-colors duration-150 hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-64 disabled:hover:bg-foreground/5 [&_svg]:pointer-events-none\",\n            insidePendingAction ? \"h-8 sm:h-7\" : \"h-8\",\n          )}\n          onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}\n          disabled={!canOperateThread || isStopDisabled}\n          onClick={() => {\n            if (!canOperateThread || isStopDisabled) return;\n            onStopRequested();\n            onInterrupt();\n          }}\n        />\n      }\n      label={\n        stopPhase === \"pending\"\n          ? \"Stopping…\"\n          : stopShortcutLabel\n            ? `Stop (${stopShortcutLabel})`\n            : \"Stop\"\n      }\n    >\n      <SquareIcon aria-hidden=\"true\" className=\"size-3.5\" />\n      {stopPhase === \"pending\" ? \"Stopping…\" : \"Stop\"}\n    </SharedTooltipTrigger>\n"
         ]
       ]
     },
@@ -6201,11 +6345,11 @@
     },
     "apps/web/src/components/chat/TimelinePendingApprovalRow.tsx": {
       "upstreamBlob": "efe25941349162f897034e4c19ad6229ae108b6c",
-      "why": "what waits for the person is said in amber, as on the card, and dummyPlane's guard's reason without its mark, its folders one a line",
+      "why": "what waits for the person is said as on the card (src/chat/ApprovalCard.tsx): no box, a hairline, amber 13px title with the icon of its kind, the request in a filled field, the reason after \"Why:\"; dummyPlane's guard's reason without its mark, its folders one a line",
       "edits": [
         [
           "className=\"min-w-0 text-sm font-medium text-foreground wrap-anywhere\"",
-          "className=\"min-w-0 text-sm font-medium text-warning-foreground wrap-anywhere\""
+          "className=\"min-w-0 dp-text-ui font-medium text-warning-foreground wrap-anywhere\""
         ],
         [
           "import { ComposerPendingApprovalActions } from \"./ComposerPendingApprovalActions\";",
@@ -6213,7 +6357,23 @@
         ],
         [
           "<p className=\"text-muted-foreground select-text wrap-anywhere\">{approval.reason}</p>",
-          "<p className=\"text-muted-foreground select-text whitespace-pre-line wrap-anywhere\">{readableReason(approval.reason)}</p>"
+          "<p className=\"text-muted-foreground select-text whitespace-pre-line wrap-anywhere\">{approval.reason.startsWith(\"[dummyPlane-guard\") ? \"\" : \"Why: \"}{readableReason(approval.reason)}</p>"
+        ],
+        [
+          "import { ShieldIcon } from \"lucide-react\";\n",
+          "import { FilePenIcon, ShieldQuestionIcon, SquareTerminalIcon } from \"lucide-react\";\n"
+        ],
+        [
+          "      className=\"my-1.5 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3 text-xs\"\n",
+          "      // dummyPlane: no box of its own, a hairline above it, as the card's (src/chat/AskCard.tsx).\n      className=\"my-1.5 flex min-w-0 flex-col gap-2 border-t border-border px-1.5 pt-3.5 pb-1 text-xs\"\n"
+        ],
+        [
+          "          <ShieldIcon aria-hidden className=\"mt-0.5 size-4 shrink-0 text-warning\" />\n",
+          "          {/* dummyPlane: the card's icon of each kind (src/chat/ApprovalCard.tsx). */}\n          {approval.requestKind === \"command\" ? (\n            <SquareTerminalIcon aria-hidden className=\"mt-0.5 size-4 shrink-0 text-warning\" />\n          ) : approval.requestKind === \"file-change\" ? (\n            <FilePenIcon aria-hidden className=\"mt-0.5 size-4 shrink-0 text-warning\" />\n          ) : (\n            <ShieldQuestionIcon aria-hidden className=\"mt-0.5 size-4 shrink-0 text-warning\" />\n          )}\n"
+        ],
+        [
+          "      <div className=\"flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background px-2.5 py-2\">\n",
+          "      <div className=\"flex min-w-0 flex-col gap-2 rounded-md bg-foreground/[0.06] px-2.5 py-2\">\n"
         ]
       ]
     },

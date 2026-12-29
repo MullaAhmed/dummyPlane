@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { SquareDashedMousePointer } from "lucide-react";
+import { Locate } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { DropVeil } from "@/components/DropVeil";
 import { SplitHandle } from "@/components/SplitHandle";
@@ -69,7 +69,7 @@ export function ChatView({ agent, state, folder, worktree, shown, actions, onSho
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {tools}
           <Button type="button" size="sm" variant="outline" onClick={onShowOnCanvas}>
-            <SquareDashedMousePointer aria-hidden />
+            <Locate aria-hidden />
             {t.showOnCanvas}
           </Button>
         </span>

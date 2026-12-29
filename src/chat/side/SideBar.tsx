@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useStore } from "zustand";
-import { KanbanSquare, Pencil, SquareDashedMousePointer, StickyNote, type LucideIcon } from "lucide-react";
+import { Kanban, Locate, NotebookText, Pencil, type LucideIcon } from "lucide-react";
 import { nextWaiting, useWaitingAgents } from "@/agents/waitingAgents";
 import { stateWords } from "@/agents/messages";
 import { useMessages } from "@/i18n";
@@ -54,8 +54,8 @@ export function SideBar({ nodeId, side, agent = false }: { nodeId: string | null
       <WaitingFor nodeId={nodeId} />
       {nodeId !== null && (
         <span className="flex shrink-0 items-center gap-1">
-          {opener("notes", StickyNote, notes.length, t.open.notes)}
-          {opener("board", KanbanSquare, boards.length > 1 ? boards.length : 0, t.open.board)}
+          {opener("notes", NotebookText, notes.length, t.open.notes)}
+          {opener("board", Kanban, boards.length > 1 ? boards.length : 0, t.open.board)}
           {opener("edit", Pencil, 0, edit)}
         </span>
       )}
@@ -112,7 +112,7 @@ function Agent({ nodeId }: { nodeId: string }) {
       )}
       <RamChip nodeId={nodeId} />
       <IconButton label={t.view.showOnCanvas} onClick={() => showOnCanvas(nodeId)}>
-        <SquareDashedMousePointer />
+        <Locate />
       </IconButton>
     </span>
   );

@@ -27,6 +27,7 @@ import { Button } from "~/components/ui/button";
 import { toastManager } from "~/components/ui/toast";
 import { closePreviewSession } from "~/components/preview/closePreviewSession";
 import { useClosedViewStore } from "~/closedViewStore";
+import { cn } from "~/lib/utils";
 import { readThreadPreviewState } from "~/previewStateStore";
 import { reopenClosedView } from "~/reopenClosedView";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
@@ -80,7 +81,7 @@ const none = () => () => undefined;
 const zero = () => 0;
 
 /** The page's own icons of its modes, and one for Plan only, which it has none for. */
-const MODE_ICONS: Record<Mode, LucideIcon> = { plan: NotebookPenIcon, asks: LockIcon, edits: PenLineIcon, auto: ShieldCheckIcon };
+const MODE_ICONS: Record<Mode, LucideIcon> = { plan: NotebookPenIcon, asks: ShieldCheckIcon, edits: PenLineIcon, auto: ShieldCheckIcon };
 const modesDrawn = new WeakMap<ModeShown, { mode: Mode; options: object[] }>();
 
 /**
@@ -183,6 +184,9 @@ function useComposerOff(off: boolean) {
 /** Without the app (a page not tied to it yet), the same words. */
 const ARCHIVED = { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" };
 
+/** A button in one of these bars: the app's 28 px one, with its corners and its 13 px (src/components/ui/button.tsx "sm"). */
+const BAR_BUTTON = "inline-flex h-7 cursor-pointer items-center rounded-lg px-2.5 dp-text-ui font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 /** Over an archived chat's conversation, in a browser too: it is read only, and one press takes it out. The app puts its card back (src/engine/archivedCards.ts). */
 function ArchivedSlot({ threadRef }: { threadRef: ScopedThreadRef }) {
   const b = bridge();
@@ -213,7 +217,7 @@ function ArchivedSlot({ threadRef }: { threadRef: ScopedThreadRef }) {
       <button
         type="button"
         disabled={going}
-        className="rounded bg-primary px-1.5 py-0.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+        className={cn(BAR_BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50")}
         onClick={() => void takeOut()}
       >
         {words.takeOut}
@@ -243,7 +247,7 @@ function AgentSlot({ threadId }: { threadId: string }) {
           type="button"
           data-dp-answer=""
           title="Answer it on its card in dummyPlane"
-          className="rounded px-1.5 py-0.5 font-medium text-warning underline-offset-2 hover:bg-accent hover:underline"
+          className={cn(BAR_BUTTON, "text-warning hover:bg-accent")}
           onClick={() => b.showOnCanvas(threadId)}
         >
           {agent.waiting} · Answer on its card
@@ -256,7 +260,7 @@ function AgentSlot({ threadId }: { threadId: string }) {
           data-dp-back=""
           aria-disabled={agent.back.why ? true : undefined}
           title={agent.back.why ?? undefined}
-          className="rounded bg-primary px-1.5 py-0.5 font-medium text-primary-foreground hover:bg-primary/90 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className={cn(BAR_BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90 aria-disabled:cursor-not-allowed aria-disabled:opacity-50")}
           onClick={() => (agent.back?.why ? undefined : b.backToChat?.(threadId))}
         >
           {agent.back.label}
@@ -327,10 +331,11 @@ function BlockedCard({ blocked, threadRef }: { blocked: Blocked; threadRef: Scop
     <ComposerBanner.Attachment>
       <ComposerBanner.Root variant="warning" role="group" aria-label={blocked.title} data-dp-blocked="">
         <ComposerBanner.Row>
-          <ComposerBanner.Icon>
+          {/* Amber, as the card's (src/chat/BlockedCard.tsx): the banner's own variant colours neither. */}
+          <ComposerBanner.Icon className="text-warning">
             <OctagonPauseIcon />
           </ComposerBanner.Icon>
-          <ComposerBanner.Content className="font-medium">{blocked.title}</ComposerBanner.Content>
+          <ComposerBanner.Content className="font-medium text-warning-foreground">{blocked.title}</ComposerBanner.Content>
         </ComposerBanner.Row>
         <ComposerBanner.Scroll>
           <ComposerBanner.Body className="pe-4 pb-1 wrap-anywhere">

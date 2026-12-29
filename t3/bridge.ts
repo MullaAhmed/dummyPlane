@@ -19,6 +19,7 @@ import { errorKind as readKind, sameWords as readSame } from "dp:errors";
 import "./cohesive.css";
 import "@fontsource-variable/jetbrains-mono";
 import "./framed.css";
+import "./parts.css";
 import { errorsOf, type ErrorWords } from "./errors";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";
@@ -45,7 +46,7 @@ import { watchSlot } from "./panelSlot";
 import { focusField } from "./focusField";
 import { holdRoom } from "./headerRoom";
 import { restOf, type Finishable } from "./finished";
-import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
+import { inkOf, markOf, needsYou, nowKey, rowStatus, standOf, STATE_WORDS, statusNow, stillFailed, waitsHeard, type Stand, type StateWords } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { takeToasts } from "./toasts";
 import { watchVeil } from "./veil";
@@ -113,6 +114,8 @@ type Agent = {
   fullAuto?: FullAutoLine[];
   /** What it is on, in its card's words (its step under way, else its task): the third line of its row in the list. */
   doing?: string;
+  /** Its state as its card says it (src/chat/client/said.ts): none for a chat of a canvas the app has not read. */
+  said?: Stand;
   /** Its agents' marks, as the card draws them (src/engine/together/sender.ts `agentMarks`). */
   marks?: Record<string, { initial: string; tint: string }>;
 };
@@ -150,7 +153,7 @@ type FromApp =
   | { dp: "dock"; open: boolean }
   | { dp: "engine"; said: boolean; back?: true }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; closed?: string; close?: string; finished?: string; archived?: { word: string; takeOut: string; failed: string } }
+  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; states?: StateWords; closed?: string; close?: string; finished?: string; archived?: { word: string; takeOut: string; failed: string } }
   | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "startsIn"; threadId: string }
   | { dp: "modeAnswer"; ask: number; why: string | null }
@@ -183,6 +186,7 @@ let version = 0;
 let around: Around | null = null;
 /** What the app says of each of its commands. */
 let commandWords: Record<string, string> = {};
+let stateWords: StateWords = STATE_WORDS;
 let closedWord = "Closed";
 let closeWord = "Close";
 /** `{count}`: how many finished sub-agents of a family stand under the line (`./finished.ts`). */
@@ -376,6 +380,7 @@ function take(message: FromApp) {
     for (const listener of listeners) listener();
   }
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = { ...words, ...message.sender };
+  if (message.dp === "words" && typeof message.states?.ready === "string") stateWords = { ...stateWords, ...message.states };
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
   if (message.dp === "words" && message.commands) commandWords = { ...message.commands };
@@ -584,6 +589,28 @@ const bridge = {
   rowStatus,
   stillFailed,
   needsYou,
+  /** The app's word for a thread's state as one string: it differs only when the word or its mark does. */
+  saidKey(threadId: string): string {
+    const said = bridge.agent(threadId)?.said;
+    return said ? `${said.dot} ${said.word}` : "";
+  },
+  /**
+   * What a row shows as its state (`standOf`, the SidebarThreadRow.tsx patch), in the place of `theirs`: the page's
+   * word and icon, which stay where the page says its own (a woken chat, its connection). A chat read and at rest shows
+   * its time, as in the page. `_said` (`saidKey`): as `withFullAuto`'s `_key`, what the answer hangs on.
+   */
+  rowStand<T extends { label: string; icon: string; className: string } | null>(threadId: string, status: string, theirs: T, _said?: string): T {
+    if (theirs?.icon === "woke") return theirs;
+    const stand = standOf(status, bridge.agent(threadId)?.said, stateWords);
+    if (!stand) return theirs;
+    if (!theirs && stand.dot === "idle" && stand.word === stateWords.ready) return theirs;
+    return { label: stand.word, icon: theirs?.icon ?? "done", className: `${inkOf(stand.dot)} ${markOf(stand.dot)}` } as T;
+  },
+  /** The same for a search result, which says only who needs the person: null for any other. */
+  rowNeeds(threadId: string, status: string) {
+    const stand = needsYou(status) ? standOf(status, bridge.agent(threadId)?.said, stateWords) : null;
+    return stand ? { label: stand.word, icon: stand.dot === "error" ? ("failed" as const) : ("input" as const), className: `${inkOf(stand.dot)} ${markOf(stand.dot)}` } : null;
+  },
   /** What a row of the list says its agent is on: null for a thread with no card, or an agent with nothing said. */
   doing(threadId: string, _version?: number): string | null {
     return agents.get(threadId)?.doing ?? null;
@@ -631,9 +658,11 @@ const bridge = {
   /** The Active rows with each family of agents in the order of its tree (`./families.ts`). */
   familyOrder: <T extends { id: string; group?: { id: string } | null; activeOrderKey?: string | null }>(rows: readonly T[]): readonly T[] =>
     listed ? inFamilyOrder(rows, listed.parents) : rows,
-  /** Where the finished sub-agents stand: under one line in their group, or in Settled with their main chat (`./finished.ts`). */
-  restOf: <T extends Finishable>(list: Parameters<typeof restOf<T>>[0], statusOf: (chat: T) => string, open: string | null) =>
-    listed ? restOf(list, { parents: listed.parents, carded: (id) => listed!.threads.has(id), statusOf, open }) : null,
+  /** What `restOf` hangs on besides the page's own chats: which the app says are at work, wait or failed. */
+  nowKey: () => nowKey(agents.values()),
+  /** Where the finished sub-agents stand: under one line in their group, or in Settled with their main chat (`./finished.ts`). `_now`: `nowKey`. */
+  restOf: <T extends Finishable>(list: Parameters<typeof restOf<T>>[0], statusOf: (chat: T) => string, open: string | null, _now?: string) =>
+    listed ? restOf(list, { parents: listed.parents, carded: (id) => listed!.threads.has(id), statusOf: (chat) => statusNow(statusOf(chat), bridge.agent(chat.id)?.said), open }) : null,
   finishedWord: (count: number): string => finishedWords.replace("{count}", String(count)),
   hiddenFrom(delegated: ReadonlySet<string>, _listed?: unknown): ReadonlySet<string> {
     if (hidden?.delegated !== delegated || hidden.listed !== listed) hidden = { delegated, listed, set: offCanvas(delegated, listed) };

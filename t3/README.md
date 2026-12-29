@@ -162,6 +162,7 @@ repository:
   engine's delete ends the session itself), and a message that would first decline an approval is judged before that (`maySend`).
 - Usage is read once the person said so: upstream's question in the window's page is answered to the app, which writes it on
   its own instances (`src/engine/usageRead.ts`), as the page has no right to change one. A browser is not asked.
+- The picker is the card's list, four named rows with what each does (the `ComposerFooterControls.tsx` patch).
 - How far a started chat goes without asking is the app's to say and to set (`t3/mode.ts`, `src/chat/client/modes.ts`): a pick does what
   the chat's card does (a stricter mode holds at once, a looser one waits for its next turn), the page shows what holds in the
   card's words, and no message carries a mode. A paired browser makes a chat stricter, never looser.
@@ -258,7 +259,10 @@ The room these controls take is
 measured (`t3/headerRoom.ts`): the chat's name, or the open panel's tabs, keep clear of it, and short of room the controls say
 less before the tabs lose any; in a narrow panel they stand on a line under its tabs.
 A chat that waits for the person or failed
-keeps its mark and full strength in the list until that is settled, seen or not, as its card does (`t3/needsYou.ts`).
+keeps its mark and full strength in the list until that is settled, seen or not, as its card does (`t3/needsYou.ts`). A row says
+its chat's state in the card's word with the card's mark, Done only after a report: the app sends it
+(`src/chat/client/said.ts`), one table chooses between it and what the page hears first (`standOf`, `t3/needsYou.ts`), and
+the marks are drawn by `t3/parts.css` in the app's colours (`src/chat/client/markColours.ts`).
 The finished sub-agents of a family (two or more) stand under one line at their group's end, "17 finished", which opens to a short line
 each; which are open is kept with the page's folded groups. Once the family's main chat is settled they stand in Settled beside it. Both
 are read from how the chats stand now (`t3/finished.ts`): nothing is sent to the engine, so a new message, or the main chat coming back,

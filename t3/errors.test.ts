@@ -22,8 +22,10 @@ describe("a failed turn in the page", () => {
   });
 
   it("is one row, with what happened, its own words and what to do next", () => {
-    expect(read().shown(SAID)).toEqual({ label: "This model cannot be used with your account", detail: `${SAID}\nPick another model under the message field, then send your message again` });
-    expect(read().shown("exit 1")).toEqual({ label: "The agent stopped on an error", detail: "exit 1\nSend a message to try again" });
+    const next = "Pick another model under the message field, then send your message again";
+    expect(read().shown(SAID)).toEqual({ label: "This model cannot be used with your account", detail: `${SAID}\n${next}`, next, known: true });
+    // One the app has no words for keeps its own in sight.
+    expect(read().shown("exit 1")).toEqual({ label: "The agent stopped on an error", detail: "exit 1\nSend a message to try again", next: "Send a message to try again", known: false });
   });
 
   it("stays the page's own row before the app gave its words", () => expect(errorsOf(errorKind, sameWords).shown(SAID)).toBeNull());

@@ -19,9 +19,9 @@ const ELSEWHERE: Readonly<Record<string, Place>> = {
 
 /** The links at the foot of the page's settings menu, in the window's page alone: a browser has no such Settings beside it. */
 export const PLACES: readonly { place: Place; label: string }[] = [
-  { place: "agents", label: "Agents and models" },
+  { place: "agents", label: "Agents" },
   { place: "themes", label: "Themes" },
-  { place: "plugins", label: "Plugins and servers" },
+  { place: "plugins", label: "Plugins" },
   { place: "worktrees", label: "Worktrees" },
   { place: "web-access", label: "Web access" },
 ];
