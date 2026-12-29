@@ -52,8 +52,9 @@ export function ChatSide({ nodeId, side }: { nodeId: string | null; side: Side }
         className="-left-1.5 z-10"
       />
       <PanelTabs value={side.tab} onValueChange={(tab) => side.show(tab as SideTab)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-12 shrink-0 items-center gap-1 border-b border-dp-line px-2">
-          <PanelTabsList>
+        {/* 44px, as the list's head beside the page: their hairlines run on from the chat header's. */}
+        <header className="flex h-11 shrink-0 items-center gap-1 border-b border-dp-line pr-2 pl-3">
+          <PanelTabsList bar={44}>
             {(["notes", "steps", "board", "edit"] as const).map((tab) => (
               <PanelTabsTrigger key={tab} value={tab}>
                 {t.tabs[tab]}

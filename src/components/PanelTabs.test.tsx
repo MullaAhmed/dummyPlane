@@ -80,6 +80,31 @@ it("draws line tabs on a hairline, the chosen one underlined in the accent, as w
   expect(classes(tab("One")).join(" ")).not.toContain("transition-all");
 });
 
+it("draws line tabs in a bar without a hairline of their own, the underline dropped onto the bar's by its height", async () => {
+  for (const [bar, drop] of [[36, "-3px"], [40, "-5px"], [44, "-7px"]] as const) {
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <PanelTabs value="one">
+          <PanelTabsList bar={bar}>
+            <PanelTabsTrigger value="one">One</PanelTabsTrigger>
+          </PanelTabsList>
+        </PanelTabs>,
+      ),
+    );
+    expect(classes(document.body.querySelector('[role="tablist"]')!)).not.toContain("border-b");
+    expect(classes(tab("One"))).toEqual(expect.arrayContaining(["h-7.75", "px-0", "after:bg-dp-accent", `group-data-horizontal/tabs:after:bottom-[${drop}]`]));
+    // One height and one drop: the bar's own.
+    expect(classes(tab("One")).filter((c) => /^h-|after:-?bottom/.test(c))).toEqual(["h-7.75", `group-data-horizontal/tabs:after:bottom-[${drop}]`]);
+    await act(async () => root.unmount());
+    host.remove();
+  }
+  // The shared afterEach unmounts one root.
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+});
+
 it("picks a tab on a bare click too, for assistive tech and scripts", async () => {
   const pick = await mount("soft");
   await act(async () => tab("Two").click());

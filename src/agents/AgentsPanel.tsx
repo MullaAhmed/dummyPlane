@@ -9,8 +9,9 @@ import { RoleMark } from "@/components/marks";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { PanelTabs, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { useMessages } from "@/i18n";
 import { formatDuration } from "@/lib/format";
 import { focusOpener, returnFocus, useOpener } from "@/lib/focusReturn";
@@ -180,22 +181,23 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
       // A dropdown: as tall as its content, down to the lane's foot at most, or one gap above the Resume offer.
       style={{ right: LANE_RIGHT, top: LANE_TOP, maxHeight: `calc(100% - ${LANE_TOP + (offerRoom === null ? LANE_BOTTOM : offerRoom + FLOAT_INSET)}px)` }}
     >
-      <Tabs value={view} onValueChange={(next) => setAgentsView(next as AgentsPanelView)} className="min-h-0 flex-1 gap-0">
-        <div className="flex shrink-0 items-center gap-1">
-          <TabsList aria-label={t.views} className="h-8 flex-1">
-            <TabsTrigger value="agents" data-view="agents">
+      <PanelTabs value={view} onValueChange={(next) => setAgentsView(next as AgentsPanelView)} className="min-h-0 flex-1">
+        {/* The two tabs underlined on their own rule, the close at its end. */}
+        <div className="-mx-2 -mt-2 flex h-10 shrink-0 items-center gap-1 border-b border-dp-line pr-2 pl-3">
+          <PanelTabsList bar={40} aria-label={t.views}>
+            <PanelTabsTrigger value="agents" data-view="agents">
               {t.hereView}
-            </TabsTrigger>
-            <TabsTrigger value="projects" data-view="projects">
+            </PanelTabsTrigger>
+            <PanelTabsTrigger value="projects" data-view="projects">
               {t.projectsView}
               {busyElsewhere > 0 && <span className="font-mono text-xs text-dp-text-3 tabular-nums">{busyElsewhere}</span>}
-            </TabsTrigger>
-          </TabsList>
-          <IconButton label={t.closePanel} onClick={closePanel}>
+            </PanelTabsTrigger>
+          </PanelTabsList>
+          <IconButton className="ml-auto" label={t.closePanel} onClick={closePanel}>
             <X />
           </IconButton>
         </div>
-        <div className="flex h-8 shrink-0 items-center gap-2 pl-2">
+        <div className="mt-1 flex h-8 shrink-0 items-center gap-2 pl-2">
           <span data-sidebar-lead className="min-w-0 truncate text-xs text-dp-text-2">
             <Figures text={t.active(view === "agents" ? tree.active : elsewhere.active)} />
           </span>
@@ -238,7 +240,7 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
         <TabsContent value="projects" className="flex min-h-0 flex-1 flex-col">
           <ProjectsList elsewhere={elsewhere} filter={filter} query={query} folded={folded} />
         </TabsContent>
-      </Tabs>
+      </PanelTabs>
       <footer className="mt-1 flex shrink-0 items-center gap-1 border-t border-dp-line pt-2">
         <AgentMenu
           side="left"

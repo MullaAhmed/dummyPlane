@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { userEvent } from "storybook/test";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger, PanelToggleItem } from "./PanelTabs";
 
 const VIEWS = ["Changes", "History", "Branches"];
+const BAR_HEIGHT = { 36: "h-9", 40: "h-10", 44: "h-11" } as const;
 
 /** A panel with its bar of views, the chosen one kept here. */
 function Panel({ look, views = VIEWS, disabled, toggle }: { look?: "soft" | "line"; views?: string[]; disabled?: string; toggle?: boolean }) {
@@ -60,6 +62,27 @@ export const Disabled: Story = { render: () => <Panel disabled="Branches" /> };
 
 /** The line look with a view out of reach. */
 export const LineDisabled: Story = { render: () => <Panel look="line" disabled="History" /> };
+
+/** In a bar that draws its own hairline (`bar`, by its height): the underline drops onto the bar's rule. */
+export const InBar: Story = {
+  render: () => (
+    <div className="flex w-96 flex-col gap-4">
+      {([36, 40, 44] as const).map((bar) => (
+        <PanelTabs key={bar} defaultValue="Changes" className="rounded-lg border border-dp-line bg-dp-surface">
+          <div className={cn("flex items-center border-b border-dp-line px-3", BAR_HEIGHT[bar])}>
+            <PanelTabsList bar={bar} aria-label={`A bar of ${bar}`}>
+              {VIEWS.map((name) => (
+                <PanelTabsTrigger key={name} value={name}>
+                  {name}
+                </PanelTabsTrigger>
+              ))}
+            </PanelTabsList>
+          </div>
+        </PanelTabs>
+      ))}
+    </div>
+  ),
+};
 
 /** The keyboard on the bar: the focus ring, on the keyboard only. */
 export const KeyboardFocus: Story = {

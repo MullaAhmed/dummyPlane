@@ -196,8 +196,8 @@ function GitDrawer({ path }: { path: string }) {
         </span>
       </header>
       <PanelTabs value={tab} onValueChange={(next) => setTab(next as typeof tab)} className="min-h-0 flex-1">
-        <div className="flex h-9 shrink-0 items-center border-b border-dp-line px-2">
-          <PanelTabsList>
+        <div className="flex h-9 shrink-0 items-center border-b border-dp-line px-3">
+          <PanelTabsList bar={36}>
             <PanelTabsTrigger value="changes">
               <ChangesName count={repo?.files.length ?? 0} />
             </PanelTabsTrigger>

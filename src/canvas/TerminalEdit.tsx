@@ -191,10 +191,14 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold?: () =
       <div className="flex min-h-0 flex-col">
         {tabbed && session ? (
           <PanelTabs value={shown} onValueChange={(value) => setTab(value as Tab)} className="min-h-0 flex-1 gap-3">
-            {/* The five labels on one hairline, never a scroller: they fit the panel's width (PANEL_WIDTH) with room to spare. */}
-            <PanelTabsList look="line" className="w-full shrink-0">
+            {/*
+              Never a scroller: the five labels fit the panel's width (PANEL_WIDTH). On the canvas they head the panel,
+              underlined. In the Chat view the side panel's tabs do, so these are the boxed ones, drawn close: five of
+              them in its narrowest width.
+            */}
+            <PanelTabsList look={onFold ? "line" : "soft"} className={cn("w-full shrink-0", !onFold && "justify-start gap-px")}>
               {(["general", ...(claude ? KINDS : CODEX_KINDS)] as const).map((value) => (
-                <PanelTabsTrigger key={value} value={value} onMouseDown={keepCanvasFocus}>
+                <PanelTabsTrigger key={value} value={value} onMouseDown={keepCanvasFocus} className={onFold ? undefined : "px-1.5"}>
                   {t.tabs[value]}
                 </PanelTabsTrigger>
               ))}
