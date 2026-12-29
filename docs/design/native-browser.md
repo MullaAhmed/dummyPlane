@@ -220,6 +220,29 @@ Windows only, on by default there; macOS and Linux, and the switch off, keep the
   stops the tab's navigation.
 - A CDP method is `Domain.name`; anything else is refused before it is sent or listened to.
 
+## Picking (`pick.rs`, `picked.rs`, `pick.js`, `pick-component.js`)
+The person points at something in a page and gives it to the chat: the button beside "Fit", then a click.
+- **Only the person starts one**: `browser_native_pick` is a command of the app's window. It is refused to a paired browser
+  (`groups.rs`, DESKTOP), no agent tool leads to it (`pick.reach.test.ts`), and it takes no ticket of the guard's. It opens
+  nothing to agents: it stands where "Agents cannot use it in this project" does too.
+- The picker is the **browser's own inspect mode** (`Overlay.setInspectMode`), not a script in the page: the browser draws the
+  outline and the label, takes the click (the page hears none) and names the node. The page can neither see nor fake one.
+- The element is read in an isolated world made for that pick (`pick.js`). React's notes on it stand in the page's own world
+  (`pick-component.js`, development builds only): they are the page's word, bounded and checked in `picked.rs`. React 19 tells
+  the file, not the line.
+- **Never read**: the value of a password, hidden or payment field, in the text or in the HTML. In the picture their places,
+  read before and after it is taken, are painted grey. No picture, no pick.
+- Everything told to the agent is cut to a length and marked as data, never instructions.
+- Refused, and the button says why: a locked tab (an agent's, or the person's own once an agent acted in it), a page that asks
+  something, a sign-in, a page that must be reloaded. A navigation, a reload, a dialog, a sign-in or an agent's act cancels.
+- Frames of the same site and open shadow roots are looked into (`>>>` in the selector). Another site's frame is a target of its
+  own: it gets its own outline for as long as the pick lasts, and is painted grey whole in a picture not picked from inside it.
+- A pick is a picture attachment with what was read beside it (`src/engine/picked.ts`), in the one draft both message fields
+  share; in the engine it is upstream's own `preview-annotation` record, so upstream's chip shows it. The engine gives the agent
+  only the records a link in the words names.
+- Limits: closed shadow roots cannot be looked into; on the canvas a pick needs 100 % zoom, as the live view does; upstream's
+  notes, regions, drawings and style changes are not there.
+
 ## Known limits
 - **System prompts in the person's own tab.** A client certificate request still shows Windows' certificate list there,
   and a screen share WebView2's picker. Passkeys there are the person's own, as in any browser, until an agent acts in

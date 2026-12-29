@@ -36,6 +36,7 @@ import { holdScheme } from "./scheme";
 import { offerWholeApp } from "./wholeApp";
 import { panelAsks } from "./panelAsks";
 import { watchSlot } from "./panelSlot";
+import { focusField } from "./focusField";
 import { holdRoom } from "./headerRoom";
 import { restOf, type Finishable } from "./finished";
 import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
@@ -408,7 +409,7 @@ function take(message: FromApp) {
     const { environmentId, threadId, runId } = message;
     panel.ask({ environmentId, threadId, runId });
   }
-  if (message.dp === "focus") (document.querySelector<HTMLElement>("[contenteditable=true]") ?? undefined)?.focus();
+  if (message.dp === "focus") focusField(document.querySelector<HTMLElement>("[contenteditable=true]"));
   // Ctrl+B pressed in the app's frame round the page: the page's own button is pressed (the one on screen: it has a hidden twin).
   if (message.dp === "sidebar") [...document.querySelectorAll<HTMLElement>("[data-sidebar-control] [data-slot=sidebar-trigger]")].find((button) => button.offsetWidth > 0)?.click();
   // A drag of the page's (its sidebar's edge) let go over the app, outside the frame: the page ends it here.

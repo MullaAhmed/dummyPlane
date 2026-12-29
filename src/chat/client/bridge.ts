@@ -327,6 +327,12 @@ export function tellClient(message: object) {
   frame?.window.postMessage(message, frame.origin);
 }
 
+/** The keyboard goes to the page's message field. */
+export function focusClientField() {
+  frame?.window.focus();
+  tellClient({ dp: "focus" });
+}
+
 /** The file or the turn's changes asked for from a card go to the page (`./files.ts`): at once, or as it comes. */
 function sendAsked() {
   const what = frame && takeAsked();

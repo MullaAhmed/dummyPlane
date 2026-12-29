@@ -42,12 +42,16 @@ interface Props {
   visible: boolean;
   /** Something the app cannot see lies over the view (the page's menus in the framed client): the picture shows. */
   covered?: boolean;
+  /** The person points at something in the page (`./picking.ts`): it is live, as if they had clicked into it. */
+  picking?: boolean;
+  /** The page waits for an answer: a question of its own, or a sign-in. */
+  onAsks?: (asks: boolean) => void;
   /** The chat's name and its project's, said with a page's sign-in request. */
   chat?: string;
   project?: string;
 }
 
-export function NativeView({ tab, place, visible, covered = false, chat = "", project = "" }: Props) {
+export function NativeView({ tab, place, visible, covered = false, picking = false, onAsks, chat = "", project = "" }: Props) {
   const t = useMessages(browserMessages);
   const n = t.native;
   const { tabId, threadId } = tab;
@@ -62,8 +66,8 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
 
   /** An agent drives the tab (it opened it) or it is loading: it keeps rendering while its picture shows. */
   const rest: "parked" | "hidden" = tab.automationOwner || tab.navStatus._tag === "Loading" ? "parked" : "hidden";
-  const now = useRef({ visible, zoom, rest, asks: false, url: tab.navStatus.url });
-  now.current = { visible, zoom, rest, asks: covered || dialog !== null || auth !== null || (download !== null && download.state !== "inProgress"), url: tab.navStatus.url };
+  const now = useRef({ visible, zoom, rest, picking, asks: false, url: tab.navStatus.url });
+  now.current = { visible, zoom, rest, picking, asks: covered || dialog !== null || auth !== null || (download !== null && download.state !== "inProgress"), url: tab.navStatus.url };
   /** Looks again at once: set by the effect that owns the view. */
   const look = useRef<() => void>(() => {});
   const refresh = useRef<() => void>(() => {});
@@ -95,6 +99,7 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
     /** Its node on the canvas: another one over it is drawn over the page, wherever the pointer is. */
     const nodeId = place === "node" ? area.closest(`[${NODE_ID_ATTRIBUTE}]`)?.getAttribute(NODE_ID_ATTRIBUTE) : null;
     let clicked = false;
+    let pointed = false;
     let token = 0;
     let moving = false;
     let restTimer: ReturnType<typeof setTimeout> | undefined;
@@ -104,7 +109,10 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
       const box = area.getBoundingClientRect();
       const ratio = window.devicePixelRatio || 1;
       const snapped = snapRect(box, ratio);
-      const { visible: seen, zoom: scale, rest: waits, asks } = now.current;
+      const { visible: seen, zoom: scale, rest: waits, asks, picking: points } = now.current;
+      // The keyboard goes to the page with it: its Escape ends it. The press on the button, outside of the page, does not.
+      if (points && !pointed) token += 1;
+      pointed = points;
       const exact = place === "pane" || Math.abs(scale - 1) < ZOOM_EPS;
       // The picture lies where the view will, on the same whole device pixels; scaled by the canvas, it fills its box.
       if (exact) {
@@ -119,7 +127,7 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
       }
       last = { x: snapped.x, y: snapped.y };
       const covered = seen && (asks || (!!nodeId && hasNodeOver(nodeId, box)) || coveredBy(area));
-      const live = wantsLive({ chatView: place === "pane", visible: seen, clicked, zoom: scale, covered, moving, inside: insideWindow(box) });
+      const live = wantsLive({ chatView: place === "pane", visible: seen, clicked: clicked || points, zoom: scale, covered, moving, inside: insideWindow(box) });
       swap.want({ live, rect: snapped, rest: waits, focus: token });
     };
     const settle = () => {
@@ -183,7 +191,12 @@ export function NativeView({ tab, place, visible, covered = false, chat = "", pr
   }, [tabId, place]);
 
   // What the pane knows changes what the view does: in sight or not, the zoom, an ask over it, where it waits.
-  useEffect(() => look.current(), [visible, zoom, rest, dialog, download, covered]);
+  useEffect(() => look.current(), [visible, zoom, rest, dialog, download, covered, picking]);
+  const asksNow = dialog !== null || auth !== null;
+  useEffect(() => {
+    onAsks?.(asksNow);
+    return () => onAsks?.(false);
+  }, [asksNow]);
 
   // A picture of a tab that loads, taken at a loading page's pace and once it has loaded; none for a page just shown.
   const loading = tab.navStatus._tag === "Loading";

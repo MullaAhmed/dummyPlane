@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
-import { attachFile, beginEdit, editOf, endEdit, filesToSend, removeEditFile, removeFile, retryFile } from "./chatFiles";
+import { attachFile, attachPicked, beginEdit, editOf, endEdit, filesToSend, removeEditFile, removeFile, retryFile } from "./chatFiles";
 import { closeChat, forgetWritten, openChat, sendAgain, sendDraft } from "./chatSession";
 import { chatOf, chatStore } from "./chatStore";
 import { EngineCallError } from "./connection";
@@ -117,6 +117,27 @@ describe("a file attached to a message", () => {
     await expect(sendDraft("n1")).resolves.toBe(true);
     expect(dispatched()[0]).toMatchObject({ text: "Look", attachments: [{ type: "image", id: "up-1", name: "shot.png", mimeType: "image/png", sizeBytes: 5 }] });
     expect(files()).toEqual([]);
+  });
+
+  it("goes with what it is a picture of, as the engine's record of it, when it was picked in the browser", async () => {
+    const pick = { id: "p1", label: "button “Buy”", pageUrl: "https://a.test/", pageTitle: null, tag: "button", selector: null, html: "<button>", looks: "", component: null, file: null, line: null };
+    chatStore.getState().setDraft("n1", "Fix");
+    attachPicked("n1", picture("button.png"), pick);
+    await vi.waitFor(() => expect(mocks.uploads).toHaveLength(1));
+    // The engine is told of a picture, and of nothing else yet.
+    expect(asked()).toEqual([["attachments.createUploadUrl", { type: "image", name: "button.png", mimeType: "image/png", sizeBytes: 5 }]]);
+    mocks.uploads[0].done();
+    await vi.waitFor(() => expect(files()[0].state.status).toBe("ready"));
+    expect(chatStore.getState().drafts.n1).toBe("Fix [Image 1] ");
+    await expect(sendDraft("n1")).resolves.toBe(true);
+    expect(dispatched()[0]).toMatchObject({
+      text: "Fix [button “Buy”](t3-context://v1/preview-annotation/preview-annotation_p1) ",
+      attachments: [{ type: "image", id: "up-1", name: "button.png", mimeType: "image/png", sizeBytes: 5 }],
+      context: { version: 1, records: [{ kind: "preview-annotation", annotationId: "p1" }, { kind: "image", attachmentId: "up-1" }] },
+    });
+    expect((dispatched()[0].attachments as object[])[0]).not.toHaveProperty("pick");
+    // Its row has the words and the name as the field had them.
+    expect(chatOf("n1").entries[0]).toMatchObject({ text: "Fix [Image 1] ", files: [{ pick }] });
   });
 
   it("may be all a message holds, and any kind of file is one", async () => {

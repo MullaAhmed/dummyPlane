@@ -1131,6 +1131,14 @@ fn raw(cmd: &str, a: Value) -> Value {
             app,
             text_arg(&a, "tabId"),
         ))),
+        "browser_native_pick" => answer(block(commands::browser_native_pick(
+            app,
+            text_arg(&a, "tabId"),
+        ))),
+        "browser_native_pick_cancel" => answer(block(commands::browser_native_pick_cancel(
+            app,
+            text_arg(&a, "tabId"),
+        ))),
         "browser_native_dialog" => answer(block(commands::browser_native_dialog(
             app,
             text_arg(&a, "tabId"),

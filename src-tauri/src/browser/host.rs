@@ -360,6 +360,15 @@ struct Tab {
     left: (usize, bool),
     /// The load that began after the lock was undone: its document has nothing of it.
     fresh: Option<u64>,
+    /// The person is picking something in the page (`super::pick`).
+    pick: Option<Picking>,
+}
+
+/// One pick, from the person's press on the button until it is given out or over.
+struct Picking {
+    turn: u64,
+    /// Who waits for the click; taken by the first word that ends the wait.
+    tell: Option<tauri::async_runtime::Sender<super::pick::Ended>>,
 }
 
 type EnvWaiter = Box<dyn FnOnce(Result<ICoreWebView2Environment, String>)>;
@@ -1061,6 +1070,7 @@ fn finish_tab(
                 barred: false,
                 left: (0, false),
                 fresh: None,
+                pick: None,
                 held_counted: false,
             },
         );
@@ -1862,6 +1872,8 @@ pub fn lock_now(tab: &str, reply: Reply<()>) {
     if late != Late::Not {
         return;
     }
+    // The tab is an agent's to work in from here: nothing is picked in it any more.
+    stop_pick(tab);
     let turn = with_tab(tab, |t| {
         t.late = Late::UnderWay { own: false };
         t.own_lock = Some(0);
@@ -1989,6 +2001,7 @@ fn wire(
 ) -> windows::core::Result<()> {
     let mut token = Default::default();
     watch_frames(id, webview)?;
+    super::pick::listen(id, webview)?;
     unsafe {
         let settings = webview.Settings()?;
         settings.SetIsWebMessageEnabled(false)?;
@@ -2100,6 +2113,7 @@ fn wire(
                 let Some(args) = args else { return Ok(()) };
                 let mut navigation = 0u64;
                 args.NavigationId(&mut navigation)?;
+                stop_pick(&loading_tab);
                 with_tab(&loading_tab, |t| {
                     // The frames of the document before are gone, with their loads.
                     t.frame_loads.clear();
@@ -2339,7 +2353,14 @@ fn wire(
                 let pressed = GetAsyncKeyState(key as i32) < 0;
                 #[cfg(feature = "browser-check")]
                 super::check::note_key(key, pressed);
-                if let Some(action) = rules::history_key(key, ctrl, alt).filter(|_| pressed) {
+                if key == VK_ESCAPE && is_picking(&tab) {
+                    // The page does not hear of it.
+                    args.SetHandled(true)?;
+                    if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                        end_pick(&tab, super::pick::Ended::Cancelled);
+                    }
+                } else if let Some(action) = rules::history_key(key, ctrl, alt).filter(|_| pressed)
+                {
                     // The person's own key, which no page can press: the same as the toolbar's button.
                     args.SetHandled(true)?;
                     if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
@@ -2448,6 +2469,7 @@ fn on_dialog(
         _ => "alert",
     };
     let dialog_id = next("d");
+    stop_pick(tab);
     let thread_id = with_tab(tab, |t| {
         t.dialogs
             .insert(dialog_id.clone(), (args.clone(), deferral.clone()));
@@ -2592,6 +2614,7 @@ fn on_auth(
     };
     let asked = pending.json(&auth_id);
     let kept = with_tab(tab, |t| t.auths.insert(auth_id.clone(), pending));
+    stop_pick(tab);
     if kept.is_none() {
         // The tab went meanwhile: the request ends refused.
         unsafe { args.SetCancel(true)? };
@@ -2700,6 +2723,7 @@ fn on_navigation_starting(
     };
     let local = rules::is_local_url(&uri);
     let mut vouch = None;
+    stop_pick(tab);
     if !redirected {
         with_tab(tab, |t| {
             t.chain_local = local;
@@ -3269,6 +3293,102 @@ pub fn focus(id: &str) -> Result<(), String> {
             .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
     }
     .map_err(|err| err.to_string())
+}
+
+/// The Escape key (`VK_ESCAPE`).
+const VK_ESCAPE: u32 = 0x1B;
+
+fn standing(t: &Tab) -> super::picked::Standing {
+    super::picked::Standing {
+        agents: t.agents || (t.opened_by_agent && !t.taken),
+        locked: t.locked || t.frames_locked || t.late != Late::Not,
+        barred: t.barred,
+        asks: !t.dialogs.is_empty() || !t.auths.is_empty(),
+        page: t.url.starts_with("http://") || t.url.starts_with("https://"),
+    }
+}
+
+/// The person asks to pick something in the tab: the pick's number, or why not (`picked::refusal`). One under way in it is
+/// over.
+pub(super) fn begin_pick(
+    id: &str,
+    tell: tauri::async_runtime::Sender<super::pick::Ended>,
+) -> Result<u64, String> {
+    rules::browser_off(super::native_on())?;
+    let stands = with_tab(id, |t| standing(t)).ok_or_else(|| format!("no tab {id}"))?;
+    if let Some(why) = super::picked::refusal(stands) {
+        return Err(why.to_string());
+    }
+    stop_pick(id);
+    let turn = COUNTER.fetch_add(1, Ordering::SeqCst);
+    with_tab(id, |t| {
+        t.pick = Some(Picking {
+            turn,
+            tell: Some(tell),
+        })
+    });
+    Ok(turn)
+}
+
+/// The wait for the person's click is over: with an element, or not. With no pick under way it says nothing to anyone.
+pub(super) fn end_pick(id: &str, how: super::pick::Ended) {
+    let tell = with_tab(id, |t| t.pick.as_mut().and_then(|pick| pick.tell.take())).flatten();
+    if let Some(tell) = tell {
+        let _ = tell.try_send(how);
+    }
+}
+
+/// The page goes, asks something, or an agent begins to work in it: a pick is over, one already clicked too.
+pub(super) fn stop_pick(id: &str) {
+    end_pick(id, super::pick::Ended::Cancelled);
+    with_tab(id, |t| t.pick = None);
+}
+
+/// The frames of other sites attached in the tab, each with the session it hangs from.
+pub(super) fn attached_pages(id: &str) -> Vec<(String, Option<String>)> {
+    with_tab(id, |t| t.frames.pages()).unwrap_or_default()
+}
+
+/// Whether the agents' tools follow the tab's frames: attached once, those are not told to them again.
+pub(super) fn frames_followed(id: &str) -> bool {
+    with_tab(id, |t| t.cdp_events.contains("Target.attachedToTarget")).unwrap_or(false)
+}
+
+fn is_picking(id: &str) -> bool {
+    with_tab(id, |t| t.pick.as_ref().is_some_and(|p| p.tell.is_some())).unwrap_or(false)
+}
+
+/// Whether pick `turn` is still the tab's own, or was the last one there.
+pub(super) fn pick_is(id: &str, turn: u64) -> bool {
+    with_tab(id, |t| t.pick.as_ref().is_none_or(|p| p.turn == turn)).unwrap_or(false)
+}
+
+/// The page's address and title, when pick `turn` may still be given out: nothing stopped it and nothing refuses it now.
+pub(super) fn pick_stands(id: &str, turn: u64) -> Result<(String, String), String> {
+    with_tab(id, |t| {
+        if t.pick.as_ref().is_none_or(|pick| pick.turn != turn) {
+            return Err("the page changed".to_string());
+        }
+        match super::picked::refusal(standing(t)) {
+            Some(why) => Err(why.to_string()),
+            None => Ok((t.url.clone(), t.title.clone())),
+        }
+    })
+    .ok_or_else(|| format!("no tab {id}"))?
+}
+
+/// Pick `turn` is over. The page had the keyboard for its Escape: the app has it again.
+pub(super) fn finish_pick(id: &str, turn: u64) {
+    if with_tab(id, |t| t.pick.take_if(|pick| pick.turn == turn).is_some()) != Some(true) {
+        return;
+    }
+    if let Some(window) = APP.get().and_then(|app| app.get_webview_window("main")) {
+        let _ = window.with_webview(|webview| unsafe {
+            let _ = webview
+                .controller()
+                .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+        });
+    }
 }
 
 /// Where a view is and how (see `Mode`). `radius`: the live view's bottom corners, in device pixels.
