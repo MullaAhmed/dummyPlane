@@ -74,7 +74,9 @@ answers a page what its browser may do: `{"rights": [...]}`, or 401 once it was 
   does not answer for three looks counts as gone. On macOS and Linux
   the router is not read, so it is pressed again at each start and after each change of address.
 - The first time, Windows Firewall asks whether dummyPlane may be reached. That is the person's to answer.
-- Over plain HTTP a page has no clipboard: its Copy buttons and copy on select do nothing there.
+- Over plain HTTP a page has no clipboard: its Copy buttons and copy on select do nothing there. Nor has it `crypto.randomUUID`,
+  without which it could start and change nothing: both pages import `src/lib/randomUuid.ts` first, which gives them one. A rig on
+  `localhost` never shows this, as browsers take that name for a secure one: open the page by another name.
 
 ## Tailscale
 - `tailscale serve --https=<port> http://127.0.0.1:<port>` in the foreground: the route ends with web access and with the

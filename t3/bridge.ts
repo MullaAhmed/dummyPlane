@@ -12,6 +12,8 @@
 // In a browser of the person's (web access) no app frames the page: it hears the same messages from its own server and
 // asks there (`./remote.ts`). What only a window beside it could do (a card shown, a terminal, a width kept) is not said.
 
+// First: over plain HTTP, the Wi-Fi's, the page has no ids of its own.
+import "../src/lib/randomUuid";
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reader (src/engine/together/sender.ts), or a stub.
 import { agentMark, whoSent as readWho } from "dp:sender";
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reading of a chat's errors (src/engine/errorKinds.ts).

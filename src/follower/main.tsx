@@ -1,4 +1,6 @@
 // The whole app in a browser of the person's: a follower of dummyPlane's window (docs/design/web-whole-app.md).
+// First: over plain HTTP, the Wi-Fi's, the page has no ids of its own.
+import "@/lib/randomUuid";
 import "@/app/assetPath";
 import React from "react";
 import ReactDOM from "react-dom/client";
