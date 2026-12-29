@@ -89,7 +89,7 @@ export async function turnTo(connection: EngineConnection, nodeId: string, paylo
     if (await claudeSessionLive(sessionId).catch(() => true)) throw new Held(t().why.live);
     const session = await claudeSessionInfo(sessionId);
     // Nothing said in it yet (`/clear`): an empty conversation, launched by its first message.
-    if (!session) {
+    if (!session || (!session.first && (await nothingSaid(sessionId)))) {
       return {
         payload: { cwd, engine: { ...kept, threadId: crypto.randomUUID(), mode, ...earlier } },
         done: () => putAway(connection, from),
@@ -168,6 +168,15 @@ export async function turnTo(connection: EngineConnection, nodeId: string, paylo
     await clean(false);
     throw error;
   }
+}
+
+/**
+ * No words of anyone's in session `sessionId`: `/clear` writes its transcript at once, holding the command alone, which
+ * the engine's import does not take. One that cannot be read is not said to be empty.
+ */
+async function nothingSaid(sessionId: string): Promise<boolean> {
+  const all = await claudeSessionTurns(sessionId, "").catch(() => null);
+  return all !== null && all.turns === 0 && !all.text;
 }
 
 /** The conversation the chat leaves: asking as it did, and archived, out of the list until it is opened again. */

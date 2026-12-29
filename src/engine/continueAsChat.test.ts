@@ -414,6 +414,17 @@ describe("Chat view, after its terminal turned to another conversation", () => {
     expect(commands()).toContain("thread.archive thread-bruce");
   });
 
+  it("is that new empty one when /clear has written its transcript already, holding the command alone", async () => {
+    await addBruce(inTerminal());
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-cleared");
+    vi.mocked(claudeSessionInfo).mockResolvedValueOnce({ id: "s-cleared", cwd: "C:/code/example-project", modifiedMs: 1, engine: false } as never);
+    vi.mocked(claudeSessionTurns).mockResolvedValueOnce({ turns: 0, from: null, to: null, text: "" } as never);
+    expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    expect(importSession).not.toHaveBeenCalled();
+    expect(payload().engine).toMatchObject({ earlier: { threadId: "thread-bruce" } });
+    expect(payload().engine!.launched).toBeUndefined();
+  });
+
   it("twice in a row leads each time to the one before", async () => {
     await addBruce(inTerminal({ chatAside: { ...aside, threadId: "import:claudeAgent:s-other", sessionId: "s-other", earlier: { threadId: "thread-bruce", at: 1 } }, sessionId: "s-third" }), false);
     await continueAsChat("bruce");
