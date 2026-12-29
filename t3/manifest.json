@@ -5691,11 +5691,11 @@
     },
     "apps/web/src/lib/readableSyntaxTheme.ts": {
       "upstreamBlob": "22d1eb7896a84c7c33bc0874b4ba4d9222285824",
-      "why": "code reads at 4.5:1 on dummyPlane's grounds: the light colours are fitted to the calm theme's cream, darker than upstream's white, and the dark ones, which upstream leaves faint, are lightened (t3/readableCode.ts)",
+      "why": "code reads at 4.5:1 on dummyPlane's grounds: the light colours are fitted to the calm theme's cream, darker than upstream's white, and the dark ones, which upstream leaves faint, are lightened (t3/readableCode.ts); in the app's window its parts take the app's six hues (t3/codeHues.ts)",
       "edits": [
         [
           "import { getResolvedOrResolveTheme, registerCustomTheme, type DiffsTheme } from \"@pierre/diffs\";\n",
-          "import { getResolvedOrResolveTheme, registerCustomTheme, type DiffsTheme } from \"@pierre/diffs\";\n// @ts-expect-error resolved by t3/vite.config.ts: t3/readableCode.ts.\nimport { readableOnDarkCode } from \"dp:code\";\n"
+          "import { getResolvedOrResolveTheme, registerCustomTheme, type DiffsTheme } from \"@pierre/diffs\";\n// @ts-expect-error resolved by t3/vite.config.ts: t3/readableCode.ts.\nimport { inAppHues, readableOnDarkCode } from \"dp:code\";\n"
         ],
         [
           "export const READABLE_LIGHT_THEME_NAME = \"t3-light\";\n",
@@ -5723,7 +5723,11 @@
         ],
         [
           "// Themes resolve on the main thread and reach the diff workers already resolved.\n",
-          "// Themes resolve on the main thread and reach the diff workers already resolved.\nregisterCustomTheme(\n  READABLE_DARK_THEME_NAME,\n  async () => {\n    const base = await getResolvedOrResolveTheme(\"pierre-dark\", \"highlights\");\n    if (!base.zed) throw new Error(\"pierre-dark has no Highlights palette\");\n    return withReadableSyntax(base.zed, READABLE_DARK_THEME_NAME, readableOnDarkCode);\n  },\n  \"zed\",\n);\n"
+          "// Themes resolve on the main thread and reach the diff workers already resolved.\nregisterCustomTheme(\n  READABLE_DARK_THEME_NAME,\n  async () => {\n    const base = await getResolvedOrResolveTheme(\"pierre-dark\", \"highlights\");\n    if (!base.zed) throw new Error(\"pierre-dark has no Highlights palette\");\n    return withReadableSyntax(inAppHues(base.zed, \"dark\"), READABLE_DARK_THEME_NAME, readableOnDarkCode);\n  },\n  \"zed\",\n);\n"
+        ],
+        [
+          "    return withReadableSyntax(base.zed);\n",
+          "    return withReadableSyntax(inAppHues(base.zed, \"light\"));\n"
         ]
       ]
     },

@@ -357,3 +357,8 @@ html[data-dp-framed] .chat-markdown-file-link > [data-slot="context-chip-label"]
   font-weight: 400;
   text-decoration-color: currentColor;
 }
+
+/* Code in the app's face. */
+html[data-dp-framed] {
+  --font-mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
+}

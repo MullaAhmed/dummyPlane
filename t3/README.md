@@ -136,6 +136,7 @@ repository:
   (`src/chat/client/colours.ts`); each rule starts with `html[data-dp-framed]`, so a paired browser keeps the page's own look.
   Its notices stand where the app's toasts do, above them while there are any (`t3/toasts.ts`, `src/chat/client/toasts.ts`, the `toast.tsx` patch).
   A dialog's veil is the whole window's: the page says how many are open (`t3/veil.ts`), and the app lays as many round it (`ChatVeil`).
+  Code is written in JetBrains Mono, in the six hues of the app's editor (`t3/codeHues.ts`).
 - Light or dark is the app's answer, never the system's: the page's own code asks the browser (`prefers-color-scheme`), and the bridge
   answers with the app's scheme, at the load and at each change (`t3/scheme.ts`). Code reads at 4.5:1 on our grounds in both
   (`t3/readableCode.ts`, the `readableSyntaxTheme.ts` patch).
