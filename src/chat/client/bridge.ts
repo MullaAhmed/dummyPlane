@@ -117,7 +117,7 @@ export function themeMessage(framed = false) {
   // For the outputs drawn there in the app's own parts (`@/outputPage`): its palette, and the text colours the person chose.
   const own = document.documentElement.style;
   const chosen = Object.fromEntries(Array.from(own).filter((name) => /^--dp-(?:text|accent-ink|selection)/.test(name)).map((name) => [name, own.getPropertyValue(name)]));
-  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim(), framed && hasPicture()), look: { palette: currentPalette(), vars: chosen } } as const;
+  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim(), !framed ? "browser" : hasPicture() ? "picture" : "window"), look: { palette: currentPalette(), vars: chosen } } as const;
 }
 
 /**

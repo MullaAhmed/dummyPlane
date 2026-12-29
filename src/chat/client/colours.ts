@@ -103,11 +103,35 @@ const ON_PICTURE: Record<string, Role> = {
   "sidebar-row-selected": over("--dp-glass-soft", "--dp-client-side"),
   "message-surface": CHOSEN,
 };
-/** What the page's own rules lay on that background (t3/cohesive.css, `data-dp-ground`): the list's tint, the plate code stands on, the message field. */
+/** What the page's own rules lay on that background (t3/cohesive.css, `data-dp-ground`): the list's tint and the plate code stands on. */
 const LAID: Record<string, Role> = {
   "--dp-side": ["--dp-client-side"],
   "--dp-plate": (token) => `color-mix(in srgb, ${token("--dp-canvas")} 55%, transparent)`,
+};
+/**
+ * The app's own tokens, for the page's parts that take its look in the app's window (t3/framed.css): what floats over the
+ * page, its fields, its marks. As the app's own menus and dialogs read them, on a plain background and on a picture.
+ */
+const OURS: Record<string, Role> = {
+  "--dp-over": ["--dp-glass-over"],
+  "--dp-over-blur": ["--dp-glass-blur"],
+  "--dp-over-hover": ["--dp-glass-hover"],
+  "--dp-over-chosen": CHOSEN,
+  "--dp-float-edge": ["--dp-float-edge"],
+  "--dp-float-shadow": (token) => `${token("--dp-glass-light")}, ${token("--dp-glass-shadow")}`,
+  "--dp-line": ["--dp-line"],
+  "--dp-line-strong": ["--dp-line-strong"],
   "--dp-field": ["--dp-glass-field"],
+  "--dp-field-edge": ["--dp-field-edge"],
+  "--dp-field-edge-hover": ["--dp-field-edge-hover"],
+  "--dp-scrim": ["--dp-scrim"],
+  "--dp-selection": ["--dp-selection"],
+  "--dp-ink": ["--dp-accent-ink"],
+  "--dp-text-3": ["--dp-text-3"],
+  "--dp-ok": ["--dp-ok"],
+  "--dp-wait": ["--dp-wait"],
+  "--dp-danger": ["--dp-danger"],
+  "--dp-danger-on-soft": ["--dp-danger-on-soft"],
 };
 /** The page's older names, read where no theme of its own is applied. */
 const PLAIN: Record<string, string> = {
@@ -129,8 +153,11 @@ const PLAIN: Record<string, string> = {
   "--sidebar-foreground": "sidebar-foreground",
 };
 
-/** Every colour the client is given, from the tokens `token` reads: the page's roles, then its older names. `picture`: the page stands on the app's background. */
-export function clientColours(token: (name: string) => string, picture = false): Record<string, string> {
+/** Where the page stands: in a browser of the person's, in the app's window, or there on the app's background, a picture. */
+export type PageAt = "browser" | "window" | "picture";
+
+/** Every colour the client is given, from the tokens `token` reads: the page's roles, then its older names; in the app's window, the app's own tokens too. */
+export function clientColours(token: (name: string) => string, at: PageAt = "browser"): Record<string, string> {
   const read = (all: Record<string, Role>) =>
     Object.fromEntries(
       Object.entries(all).flatMap(([role, ours]) => {
@@ -138,9 +165,10 @@ export function clientColours(token: (name: string) => string, picture = false):
         return value ? [[role, value]] : [];
       }),
     );
-  const roles = read(picture ? { ...ROLES, ...ON_PICTURE } : ROLES);
+  const roles = read({ ...ROLES, ...(at === "picture" ? ON_PICTURE : {}) });
   return {
-    ...(picture ? read(LAID) : {}),
+    ...(at === "browser" ? {} : read(OURS)),
+    ...(at === "picture" ? read(LAID) : {}),
     ...Object.fromEntries(Object.entries(roles).map(([role, value]) => [`--app-theme-${role}`, value])),
     ...Object.fromEntries(Object.entries(PLAIN).flatMap(([name, role]) => (roles[role] ? [[name, roles[role]]] : []))),
   };

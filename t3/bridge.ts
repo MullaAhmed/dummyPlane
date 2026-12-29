@@ -17,6 +17,7 @@ import { agentMark, whoSent as readWho } from "dp:sender";
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reading of a chat's errors (src/engine/errorKinds.ts).
 import { errorKind as readKind, sameWords as readSame } from "dp:errors";
 import "./cohesive.css";
+import "./framed.css";
 import { errorsOf, type ErrorWords } from "./errors";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";

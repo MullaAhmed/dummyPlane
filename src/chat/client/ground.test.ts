@@ -110,7 +110,10 @@ describe("the background the Chat view's page draws", () => {
     document.documentElement.style.setProperty("--dp-hover", "rgba(244,244,241,0.06)");
     document.documentElement.style.setProperty("--dp-glass-hover", "rgba(244,244,241,0.03)");
     const plain = themeMessage().vars;
-    expect(themeMessage(true).vars).toEqual(plain);
+    // On a plain background the app's own frame stands on the page's own grounds; it is given the app's tokens beside them.
+    const framed = themeMessage(true).vars;
+    expect(framed["--app-theme-sidebar-row-hover"]).toBe(plain["--app-theme-sidebar-row-hover"]);
+    expect([framed["--dp-over-hover"], plain["--dp-over-hover"]]).toEqual(["rgba(244,244,241,0.03)", undefined]);
     picture();
     expect(themeMessage().vars).toEqual(plain);
     expect(themeMessage(true).vars["--app-theme-sidebar-row-hover"]).toBe("rgba(244,244,241,0.03)");

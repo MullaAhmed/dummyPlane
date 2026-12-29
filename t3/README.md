@@ -131,6 +131,9 @@ repository:
 - The app's background, when it is a picture, stands under the page (`t3/ground.ts`, `src/chat/client/ground.ts`): sent as the pixels the app
   draws round the page, already dimmed, blurred and tinted, and the place they fill; `html[data-dp-ground]` clears the page's own grounds
   (`t3/cohesive.css`). Never on a plain background, nor to a paired browser.
+- The page's own parts take the app's look in the app's window, on any background (`t3/framed.css`): what floats over it, its fields, its
+  marks, its controls' states. Its layout stays upstream's. The values are the app's tokens, sent beside the page's roles
+  (`src/chat/client/colours.ts`); each rule starts with `html[data-dp-framed]`, so a paired browser keeps the page's own look.
 - Light or dark is the app's answer, never the system's: the page's own code asks the browser (`prefers-color-scheme`), and the bridge
   answers with the app's scheme, at the load and at each change (`t3/scheme.ts`). Code reads at 4.5:1 on our grounds in both
   (`t3/readableCode.ts`, the `readableSyntaxTheme.ts` patch).

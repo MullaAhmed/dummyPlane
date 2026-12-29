@@ -76,7 +76,7 @@ describe("the colours of the chat page on the app's background (./ground.ts)", (
       for (const dim of [dimMin, 0.6, 0.85])
         for (const opacity of OPACITY_STEPS) {
           const token = reader(palette, paletteLook(palette, DEFAULT_GLASS_FROST, opacity, false, dim).vars);
-          const colours = clientColours(token, true);
+          const colours = clientColours(token, "picture");
           const role = (name: string) => colours[`--app-theme-${name}`]!;
           for (const picture of ["#FFFFFF", "#000000", canvas]) {
             const pane = solid(token("--dp-glass-pane"), blend(picture, canvas, dim));
@@ -102,10 +102,12 @@ describe("the colours of the chat page on the app's background (./ground.ts)", (
 
   it("give the page a pane's roles on a picture alone, and the page's own rules what they lay", () => {
     const token = reader("expressive", {});
-    const [plain, picture] = [clientColours(token), clientColours(token, true)];
-    expect(Object.keys(plain).filter((name) => name.startsWith("--dp-"))).toEqual([]);
-    expect(Object.keys(picture).filter((name) => name.startsWith("--dp-")).sort()).toEqual(["--dp-field", "--dp-plate", "--dp-side"]);
-    expect(Object.keys(picture).filter((name) => !name.startsWith("--dp-")).sort()).toEqual(Object.keys(plain).sort());
+    const [browser, framed, picture] = (["browser", "window", "picture"] as const).map((at) => clientColours(token, at));
+    const ours = (vars: Record<string, string>) => Object.keys(vars).filter((name) => name.startsWith("--dp-"));
+    // A browser of the person's keeps the page's look: it is given none of the app's own tokens.
+    expect(ours(browser!)).toEqual([]);
+    expect(ours(picture!).filter((name) => !(name in framed!)).sort()).toEqual(["--dp-plate", "--dp-side"]);
+    for (const vars of [framed!, picture!]) expect(Object.keys(vars).filter((name) => !name.startsWith("--dp-")).sort()).toEqual(Object.keys(browser!).sort());
   });
 });
 
