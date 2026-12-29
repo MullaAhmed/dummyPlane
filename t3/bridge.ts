@@ -48,7 +48,7 @@ import { watchSlot } from "./panelSlot";
 import { focusField } from "./focusField";
 import { holdRoom } from "./headerRoom";
 import { restOf, type Finishable } from "./finished";
-import { inkOf, markOf, needsYou, nowKey, rowStatus, standOf, STATE_WORDS, statusNow, stillFailed, waitsHeard, type Stand, type StateWords } from "./needsYou";
+import { dotOf, inkOf, markOf, needsYou, nowKey, rowStatus, standOf, STATE_WORDS, statusNow, stillFailed, waitsHeard, type Stand, type StateWords } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { takeToasts } from "./toasts";
 import { watchVeil } from "./veil";
@@ -119,6 +119,8 @@ type Agent = {
   doing?: string;
   /** Its state as its card says it (src/chat/client/said.ts): none for a chat of a canvas the app has not read. */
   said?: Stand;
+  /** It is of another project than the one open in dummyPlane: its row says whose. */
+  away?: true;
   /** Its agents' marks, as the card draws them (src/engine/together/sender.ts `agentMarks`). */
   marks?: Record<string, { initial: string; tint: string }>;
 };
@@ -147,7 +149,7 @@ type FromApp =
   | { dp: "toasts"; room: number }
   | { dp: "outputs"; items: Record<string, string | null>; unread?: string[]; outputs: Record<string, OutputState> }
   | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
-  | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string>; others?: OtherRow[]; otherWords?: OtherWords }
+  | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string>; others?: OtherRow[]; otherWords?: OtherWords; open?: string }
   | { dp: "focus" }
   | { dp: "file"; environmentId: string; threadId: string; path: string; line?: number }
   | { dp: "changes"; environmentId: string; threadId: string; runId: string }
@@ -216,11 +218,14 @@ const browserListeners = new Set<() => void>();
 let guardCard: { threadId: string; height: number; shown: boolean } | null = null;
 /** The agents that are no chat (`./agentRows.ts`), and where the list draws them, with what its search seeks. */
 let others: OtherRow[] = [];
-let otherWords: OtherWords = { title: "", elsewhere: "" };
-let otherSlot: { at: HTMLElement; query: string } | null = null;
+let otherWords: OtherWords = { title: "", chats: "", elsewhere: "" };
+let otherSlot: { at: HTMLElement; query: string; chats: boolean } | null = null;
 const drawOthers = () => {
-  if (otherSlot) drawAgentRows(otherSlot.at, others, otherSlot.query, otherWords, inWindow ? (id) => tell({ canvas: id }) : null);
+  if (otherSlot) drawAgentRows(otherSlot.at, others, otherSlot.query, otherWords, inWindow ? (id) => tell({ canvas: id }) : null, otherSlot.chats);
 };
+/** The folder of the project open in dummyPlane. */
+let openFolder = "";
+const sameFolder = (a: string, b: string) => a.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase() === b.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
 /** The threads the canvas has a card for (`./listed.ts`): null until the app said, and then the page's lists show those alone. */
 let listed: Listed | null = null;
@@ -353,6 +358,7 @@ function take(message: FromApp) {
     drafts.again();
     others = message.others ?? [];
     otherWords = message.otherWords ?? otherWords;
+    openFolder = typeof message.open === "string" ? message.open : "";
     drawOthers();
     version += 1;
     for (const listener of listeners) listener();
@@ -603,20 +609,25 @@ const bridge = {
   },
   /**
    * What a row shows as its state (`standOf`, the SidebarThreadRow.tsx patch), in the place of `theirs`: the page's
-   * word and icon, which stay where the page says its own (a woken chat, its connection). A chat read and at rest shows
-   * its time, as in the page. `_said` (`saidKey`): as `withFullAuto`'s `_key`, what the answer hangs on.
+   * word and icon, which stay where the page says its own (a woken chat, its connection). A chat read and at rest says
+   * Ready, as its card does: every row has a word. No mark beside it, as the row starts with one (`rowDot`).
+   * `_said` (`saidKey`): as `withFullAuto`'s `_key`, what the answer hangs on.
    */
   rowStand<T extends { label: string; icon: string; className: string } | null>(threadId: string, status: string, theirs: T, _said?: string): T {
     if (theirs?.icon === "woke") return theirs;
     const stand = standOf(status, bridge.agent(threadId)?.said, stateWords);
     if (!stand) return theirs;
-    if (!theirs && stand.dot === "idle" && stand.word === stateWords.ready) return theirs;
-    return { label: stand.word, icon: theirs?.icon ?? "done", className: `${inkOf(stand.dot)} ${markOf(stand.dot)}` } as T;
+    return { label: stand.word, icon: theirs?.icon ?? "done", className: inkOf(stand.dot) } as T;
   },
-  /** The same for a search result, which says only who needs the person: null for any other. */
-  rowNeeds(threadId: string, status: string) {
+  /** The dot a row starts with, as its card's (`./needsYou.ts` `dotOf`): the classes that draw it (./parts.css). */
+  rowDot: (threadId: string, status: string, _said?: string): string => markOf(dotOf(status, bridge.agent(threadId)?.said, stateWords)),
+  /** Whether a chat, or the folder of an unsent one, is of another project than the one open in dummyPlane. */
+  away: (threadId: string): boolean => agents.get(threadId)?.away === true,
+  awayFolder: (folder: string | undefined): boolean => Boolean(openFolder && folder && !sameFolder(folder, openFolder)),
+  /** The same for a search result and the archive, which say only who needs the person: null for any other. `dotted`: the row starts with its dot. */
+  rowNeeds(threadId: string, status: string, dotted?: boolean) {
     const stand = needsYou(status) ? standOf(status, bridge.agent(threadId)?.said, stateWords) : null;
-    return stand ? { label: stand.word, icon: stand.dot === "error" ? ("failed" as const) : ("input" as const), className: `${inkOf(stand.dot)} ${markOf(stand.dot)}` } : null;
+    return stand ? { label: stand.word, icon: stand.dot === "error" ? ("failed" as const) : ("input" as const), className: dotted ? inkOf(stand.dot) : `${inkOf(stand.dot)} ${markOf(stand.dot)}` } : null;
   },
   /** What a row of the list says its agent is on: null for a thread with no card, or an agent with nothing said. */
   doing(threadId: string, _version?: number): string | null {
@@ -642,10 +653,13 @@ const bridge = {
   /** Up and Down between the details card's grips (`./grips.ts`). */
   gripKey,
   listed: () => listed,
-  /** The list's place for the agents that are no chat: a ref of the page's, drawn anew as they or the search change. */
-  agentRows(at: HTMLElement | null, query: string) {
+  /**
+   * The list's place for the agents that are no chat: a ref of the page's, drawn anew as they or the search change.
+   * `chats`: whether any chat is listed under them, for their "Chats" heading.
+   */
+  agentRows(at: HTMLElement | null, query: string, chats = true) {
     if (!at) return;
-    otherSlot = { at, query };
+    otherSlot = { at, query, chats };
     drawOthers();
   },
   /** Whether its search finds one of them: the page then does not say it found nothing. */

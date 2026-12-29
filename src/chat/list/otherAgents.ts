@@ -13,6 +13,7 @@ import { missionMessages } from "@/mission/messages";
 import { morningShown } from "@/mission/morning";
 import { missionWord } from "@/nodes/fleet/FleetStatusPill";
 import { pillActivity, pillOf, type Pill, type PillTone } from "@/nodes/terminal/pill";
+import { DOT_OF_TONE, type DotState } from "@/nodes/terminal/StatusDot";
 import { isAsleep, type TerminalPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import type { NodeRecord } from "@/store/nodes";
@@ -30,9 +31,13 @@ export interface OtherAgent {
   mark: string;
   state: string;
   tone: PillTone;
+  /** The dot its card shows for that state: the row's first mark. */
+  dot: DotState;
   doing?: string;
   /** The node of the agent that spawned it. */
   parent?: string;
+  /** Its project's name, said only of one of another project than the one open. */
+  project?: string;
 }
 
 const marks = new Map<string, string>();
@@ -57,11 +62,15 @@ export function otherAgents(
   workspaces: readonly Workspace[],
   statuses: Readonly<Record<string, TerminalStatus | undefined>>,
   activities: Readonly<Record<string, AgentActivity | undefined>>,
+  /** The name of the project of a canvas that is not the one open; undefined for the open one's. */
+  projectAway: (workspaceId: string) => string | undefined = () => undefined,
 ): OtherAgent[] {
   return Object.entries(nodes).flatMap(([id, record]): OtherAgent[] => {
     if (isClosed(id) || !workspaces.some((one) => one.id === record.workspaceId)) return [];
     const status = statuses[id] ?? { state: "stopped" };
     const activity = activities[id];
+    const away = projectAway(record.workspaceId);
+    const project = away ? { project: away } : {};
     if (record.kind === "fleet") {
       const { name, mission, session } = record.payload;
       // As its pill (`useFleetWord`): the mission's word while the Fleet itself rests.
@@ -69,7 +78,7 @@ export function otherAgents(
       const word = !own && mission ? missionWord(mission, undefined, messages(missionMessages), morningShown(mission, Date.now())) : null;
       const pill = word ?? ownPill(status, activity, session);
       const agent = session?.agent ?? "claude";
-      return [{ id, name, cli: AGENTS[agent].label, mark: markOf(agent), state: pill.label, tone: pill.tone, ...(mission?.name ? { doing: mission.name } : {}) }];
+      return [{ id, name, cli: AGENTS[agent].label, mark: markOf(agent), state: pill.label, tone: pill.tone, dot: DOT_OF_TONE[pill.tone], ...(mission?.name ? { doing: mission.name } : {}), ...project }];
     }
     if (record.kind !== "terminal" || !record.payload.agent || !listedTerminal(record.payload)) return [];
     const payload = record.payload;
@@ -83,7 +92,9 @@ export function otherAgents(
         mark: markOf(payload.agent),
         state: pill.label,
         tone: pill.tone,
+        dot: DOT_OF_TONE[pill.tone],
         ...(doing ? { doing } : {}),
+        ...project,
         ...(payload.spawnedBy ? { parent: payload.spawnedBy } : {}),
       },
     ];

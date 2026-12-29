@@ -5,7 +5,7 @@ import { defineMessages, plural } from "@/i18n";
 export const chatMessages = defineMessages({
   conversation: (name: string) => `Conversation with ${name}`,
   /** The list's rows of the agents that are no chat (t3/agentRows.ts), and what a press says in a browser. */
-  otherAgents: { title: "On the canvas", elsewhere: "Runs on your PC: open it in dummyPlane there" },
+  otherAgents: { title: "On the canvas", chats: "Chats", elsewhere: "Runs on your PC: open it in dummyPlane there" },
   /** An agent that runs in a terminal, opened from the list (`./TerminalAgentView.tsx`). */
   terminalAgent: {
     runs: "Runs in a terminal on the canvas",

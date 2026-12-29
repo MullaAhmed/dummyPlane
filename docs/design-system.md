@@ -292,6 +292,8 @@ Sentences:
 - A hint says what the person gets or risks in twelve words or fewer (D-1d): a key named `hint` or `…Hint`, or a string of a `hints:` object. The how, the mechanism and the tool's name go behind a "Why?" or in the hint's tooltip, never in the line. `src/i18n/wording.test.ts` holds it as a ratchet: a file not listed has none longer, and the list only shrinks.
 - Text of several sentences keeps the periods between its sentences, and the test leaves it alone: it does not ask for a last one. Text an agent reads keeps its periods whole (the MCP server's, in `src/mcp/`, the Notes tool's lines, a loop's prompts), and so do the clauses of a paragraph the app joins (the clean-up's report, a link's reason). The test lists each such exception by a fragment of its text.
 
+**One row in the Chat view's list**, for a canvas agent and a chat alike (the user, 2026-12-30): the state's dot, the agent's mark, the name (13 px medium) and, at the right, the state in a word (12 px) with no mark of its own; under it, from the name's left edge, the task (12 px, the second ink). The project's name stands at the right of that line only on an agent of another project than the one open. A pin, an unsent draft and the row's other marks stand before the word, and the hover controls take its place. "Chats" heads the chats where canvas agents stand above them. A layout saved in the list's row settings keeps its own places (`t3/agentRows.ts`; the patches of `threadRowLayout.ts`, `SidebarThreadRow.tsx` and `SidebarDraftBlock.tsx`).
+
 ## Marks
 
 What each small mark means is fixed, so the round dot stays the one signature of an agent.

@@ -231,7 +231,7 @@ function patchStylesPlugin(): Plugin {
         if (norm(id.split("?")[0]) !== sheet) return null;
         fs.mkdirSync(path.dirname(lines), { recursive: true });
         fs.writeFileSync(lines, Object.values(manifest.patches ?? {}).flatMap(({ edits }) => edits.map(([, ours]) => ours)).join("\n"));
-        return { code: `${code}\n${[lines, overridesDir].map((from) => `@source ${JSON.stringify(from.replace(/\\/g, "/"))};\n`).join("")}`, map: null };
+        return { code: `${code}\n${[lines, overridesDir, path.join(root!, "t3", "agentRows.ts")].map((from) => `@source ${JSON.stringify(from.replace(/\\/g, "/"))};\n`).join("")}`, map: null };
       },
     },
   };

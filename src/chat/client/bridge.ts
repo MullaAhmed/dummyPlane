@@ -60,8 +60,9 @@ import { workspacesStore } from "@/store/workspaces";
 import { chatViewStore, followChat, showOnCanvas } from "../chatViewStore";
 import { canvasAgentsStore, knownNode, knownNodes } from "@/agents/canvasAgents";
 import { centerOf, readCardsOf } from "@/engine/cardsAnywhere";
-import { everyWorkspace, workspacesBeside } from "@/store/places";
-import { screenTabId } from "@/store/screen";
+import { everyWorkspace, projectIdOf, projectPathOf, workspacesBeside } from "@/store/places";
+import { projectsStore } from "@/store/projects";
+import { screenProjectId, screenTabId } from "@/store/screen";
 import { chatChanges } from "@/engine/manage/live";
 import { placeCard } from "@/engine/archivedCards";
 import { cardsOfChats } from "../list/canvasChats";
@@ -185,6 +186,16 @@ export function agentsMessage() {
   const activities = agentActivityStore.getState().activities;
   const words = messages(stateWords);
   const { statuses } = terminalStatusStore.getState();
+  // The project open here: a chat of another one says whose it is, on its row in the page's list.
+  const open = screenProjectId();
+  const otherProject = (workspaceId: string) => {
+    const project = projectIdOf(workspaceId);
+    return open !== null && project !== null && project !== open ? project : null;
+  };
+  const projectAway = (workspaceId: string) => {
+    const project = otherProject(workspaceId);
+    return project === null ? undefined : projectsStore.getState().projects.find(({ id }) => id === project)?.name;
+  };
   const agents = Object.entries(nodes).flatMap(([nodeId, record]) => {
     const payload = terminalOf(record);
     if (!payload || !isEnginePayload(payload) || isClosed(nodeId) || !payload.engine) return [];
@@ -203,6 +214,7 @@ export function agentsMessage() {
         ...(said ? { said } : {}),
         // What it is on, for its row in the page's list: a name alone says nothing of the work.
         ...(doingOf(payload) ? { doing: doingOf(payload) } : {}),
+        ...(otherProject(record.workspaceId) === null ? {} : { away: true as const }),
         ...(guarded.length > 0 ? { guarded } : {}),
         // Its agents' marks, as the card draws them: two agents of one chat differ (`agentMarks`).
         ...(chat ? { marks: marksOf(chat.entries) } : {}),
@@ -255,8 +267,9 @@ export function agentsMessage() {
   // Who spawned whom: each family lists as its tree in its group (t3/families.ts).
   const parents = Object.fromEntries(Object.entries(cards).flatMap(([threadId, card]) => (card.parent ? [[threadId, card.parent]] : [])));
   // What is no chat: the terminal agents and the Fleets, listed under the chats' own rules (t3/agentRows.ts).
-  const others = otherAgents(nodes, isClosed, everyWorkspace(), statuses, activities);
-  return { dp: "agents", agents: [...agents, ...aside], terminals, listed, parents, others, otherWords: messages(chatMessages).otherAgents } as const;
+  const others = otherAgents(nodes, isClosed, everyWorkspace(), statuses, activities, projectAway);
+  // The open project's folder: an unsent new chat has no card, and says its project by its folder alone.
+  return { dp: "agents", agents: [...agents, ...aside], terminals, listed, parents, others, otherWords: messages(chatMessages).otherAgents, open: projectPathOf(open) } as const;
 }
 
 /** `{ threadId, text }`: a command of the app's typed in the page's field of that chat. */
@@ -558,7 +571,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   };
   const unsubscribe = [
     nodesStore.subscribe(sendAgents),
-    workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && sendAgents()),
+    workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held || state.projectId !== before.projectId) && sendAgents()),
+    projectsStore.subscribe((state, before) => state.projects !== before.projects && sendAgents()),
     canvasAgentsStore.subscribe(sendAgents),
     joiningStore.subscribe(sendAgents),
     agentActivityStore.subscribe(sendAgents),

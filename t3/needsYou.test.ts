@@ -5,7 +5,7 @@ import { stateWords } from "../src/agents/messages";
 import { messages } from "../src/i18n";
 import { DOT_OF_TONE } from "../src/nodes/terminal/StatusDot";
 import { restOf } from "./finished";
-import { inkOf, markOf, needsYou, nowKey, rowStatus, standOf, STATE_WORDS, statusNow, stillFailed, waitsHeard } from "./needsYou";
+import { dotOf, inkOf, markOf, needsYou, nowKey, rowStatus, standOf, STATE_WORDS, statusNow, stillFailed, waitsHeard } from "./needsYou";
 
 describe("a row says what the chat's card says", () => {
   const failed = { latestRun: { status: "failed" } };
@@ -88,6 +88,14 @@ describe("one table says a chat's state in both views", () => {
     expect([inkOf("waiting"), inkOf("error")]).toEqual(["text-warning-foreground", "text-error-foreground"]);
     for (const quiet of ["idle", "done", "working", "asleep", "stopped"] as const) expect(inkOf(quiet)).toBe("text-muted-foreground");
     expect(markOf("asleep")).toBe("dp-state dp-state-asleep");
+  });
+
+  it("gives every row one dot: the word's state, or the nearest shape for the page's own words", () => {
+    expect(dotOf("ready", undefined, words)).toBe("idle");
+    expect(dotOf("ready", { word: "Asleep", dot: "asleep" }, words)).toBe("asleep");
+    expect(dotOf("approval", { word: "Ready", dot: "idle" }, words)).toBe("waiting");
+    expect(dotOf("limited", undefined, words)).toBe("waiting");
+    for (const link of ["connecting", "reconnecting", "offline"]) expect(dotOf(link, undefined, words)).toBe("starting");
   });
 
   it("draws every mark the app has", () => {

@@ -16,6 +16,7 @@ import { webAccessSay } from "@/ipc/webAccess";
 import { agentActivityStore } from "@/store/agentActivity";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { nodesStore } from "@/store/nodes";
+import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { forgetPages, notePageThread } from "./pageThreads";
 
@@ -79,7 +80,8 @@ export function feedPages(): () => void {
   sayAgents();
   const off = [
     nodesStore.subscribe(queue),
-    workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && queue()),
+    workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held || state.projectId !== before.projectId) && queue()),
+    projectsStore.subscribe((state, before) => state.projects !== before.projects && queue()),
     canvasAgentsStore.subscribe(queue),
     agentActivityStore.subscribe(queue),
     terminalStatusStore.subscribe(queue),

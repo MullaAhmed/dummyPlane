@@ -54,6 +54,12 @@ export function standOf(status: string, said: Stand | undefined, words: StateWor
 }
 
 /**
+ * The one dot at the start of a row, as the card's: the state's shape, whatever word stands at the right. The page's own
+ * words (its connection's state, a usage limit) take the nearest of the card's shapes.
+ */
+export const dotOf = (status: string, said: Stand | undefined, words: StateWords): DotState => standOf(status, said, words)?.dot ?? (status === "limited" ? "waiting" : "starting");
+
+/**
  * Whether a chat may fold away as finished (`./finished.ts`) hangs on this: the page's status, or what the app alone knows
  * of it now. A sub-agent whose run ended well and whose report says it failed is not at rest: its row says Failed.
  */
@@ -66,7 +72,7 @@ export const nowKey = (agents: Iterable<{ threadId: string; said?: Stand }>): st
 /** Only what asks for the person takes a colour, as on the card (`wordInk`, src/nodes/terminal/pill.ts). */
 export const inkOf = (dot: DotState): string => (dot === "waiting" ? "text-warning-foreground" : dot === "error" ? "text-error-foreground" : "text-muted-foreground");
 
-/** The classes that draw a state's mark beside its word, in place of the page's icon (./parts.css). */
+/** The classes that draw a state's mark (./parts.css): a row's dot, and beside the word where a list has no dot. */
 export const markOf = (dot: DotState): string => `dp-state dp-state-${dot}`;
 
 /** What the page's rows know of a chat's last turn, and whether the person settled the chat. */
