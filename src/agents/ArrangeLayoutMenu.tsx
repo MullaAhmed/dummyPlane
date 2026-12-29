@@ -18,12 +18,12 @@ interface Asked {
 }
 
 /**
- * The list of layouts an "Arrange as…" offers (the palette's Arrange as… and Arrange the group as…): the seven of the
+ * The list of layouts a "Choose a layout" offers (the palette's Choose a layout and Choose a group layout): the seven of the
  * Settings, the one its target stands in ticked and under the keyboard (./groupLayoutNow.ts: the saved one for the
  * canvas or a selection; a group's own, none for a group that keeps none), at the point asked for. The rings' Arrange wedges offer the same
  * seven as an arc of their own (src/radial/petals.ts), the saved one marked, and a pick there arranges as one here does:
  * picked for the whole canvas, the layout becomes the setting too; for a group or a selection, it is used once. Up and Down move, Enter or a click
- * picks and arranges (./arrangeAs.ts), Escape closes and moves nothing. It is a PointMenu, like "Other agent…" (./OtherAgentMenu.tsx).
+ * picks and arranges (./arrangeAs.ts), Escape closes and moves nothing. It is a PointMenu, like "Start another agent" (./OtherAgentMenu.tsx).
  */
 export function ArrangeLayoutMenu() {
   const t = useMessages(shellMessages).settings;

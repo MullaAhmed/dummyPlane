@@ -1,7 +1,7 @@
 # Troubleshooting
 
 
-Start with the **Troubleshooting** dialog: Settings, Help (the gear's *All settings…*, or `Ctrl+,`), the command palette (`Ctrl+Shift+P`, then type "troubleshooting"), or the link at the bottom of the home screen. It shows dummyPlane's version, the agents it finds and where, Git, Git Bash and the local server, and gives you the diagnostics to copy into a bug report.
+Start with the **Troubleshooting** dialog: Settings, Help (the gear's *Settings*, or `Ctrl+,`), the command palette (`Ctrl+Shift+P`, then type "troubleshooting"), or the link at the bottom of the home screen. It shows dummyPlane's version, the agents it finds and where, Git, Git Bash and the local server, and gives you the diagnostics to copy into a bug report.
 
 ## Windows SmartScreen stops the installer
 
@@ -65,17 +65,17 @@ A cleanup keeps a worktree it cannot remove without losing something (a terminal
 
 - **Agents stopped early.** Under *Edit files*, the default, edits and simple file commands (`mkdir`, `mv`, `cp`) run unasked, and an agent stops at its first other command until you are back: the morning report shows those tasks as not finished. *Edit files and run commands* avoids that, but agents then run any command unasked, and the network and the accounts logged in on this PC are open to them. Choose it knowingly.
 - **Nothing started.** By default the plan waits for your go-ahead: check it in the Fleet's panel and click *Launch the mission*. To start without you, choose *As soon as the plan is ready* under *Start* in the overnight dialog.
-- **No tickets.** GitHub issues are read with `gh`, which must be installed and logged in, and only issues with the label you gave are read. `BACKLOG.md` must be at the project's root. Linear needs the Fleet connected to it (*Connect…*). Kanban is not a source yet.
+- **No tickets.** GitHub issues are read with `gh`, which must be installed and logged in, and only issues with the label you gave are read. `BACKLOG.md` must be at the project's root. Linear needs the Fleet connected to it (*Connect Linear*). Kanban is not a source yet.
 - **The run stopped in the night.** The PC stays awake during the mission, but closing the lid or asking for sleep still puts it to sleep.
 - **An agent pushed, or acted on GitHub.** The push block is not a security boundary. `git push` and the `gh` commands that reach the remote are denied by rules on the command's text and by a git setting in the terminal: they stop accidents, and an agent running commands can get past them, as a review did with `-c remote.origin.pushurl` and `GIT_CONFIG_COUNT=0`. If that matters, stay with *Files*, or use a repository and accounts you can afford to expose.
 
 ## A loop does not send
 
-A loop never writes to an agent that waits for you (a permission dialog included), is stopped or is still starting; such a turn is skipped and does not count. An agent that was closed is ignored, and a loop with no live target switches itself off. Every loop is off again after dummyPlane restarts: switch it on from the loops window (*Manage loops…* in the function palette). The pill at the bottom left, or *Loops: stop all*, stops them all.
+A loop never writes to an agent that waits for you (a permission dialog included), is stopped or is still starting; such a turn is skipped and does not count. An agent that was closed is ignored, and a loop with no live target switches itself off. Every loop is off again after dummyPlane restarts: switch it on from the loops window (*Manage loops* in the function palette). The pill at the bottom left, or *Loops: stop all*, stops them all.
 
 ## A Claude agent uses the wrong account
 
-A terminal keeps the profile it started with; changing the active one in *Claude accounts…* only affects the agents you launch afterwards. Close and relaunch the agent, or launch a new one. To sign in to a profile, use its *Log in* button: it opens a visible Claude terminal where you log in (or type `/login`). A profile whose folder is invalid makes the agent refuse to start, with a message, rather than fall back to another account. If you remove a profile, its folder stays on your disk and its old terminals restart with the default account.
+A terminal keeps the profile it started with; changing the active one in *Claude accounts* only affects the agents you launch afterwards. Close and relaunch the agent, or launch a new one. To sign in to a profile, use its *Log in* button: it opens a visible Claude terminal where you log in (or type `/login`). A profile whose folder is invalid makes the agent refuse to start, with a message, rather than fall back to another account. If you remove a profile, its folder stays on your disk and its old terminals restart with the default account.
 
 ## The git window will not commit, discard or push
 

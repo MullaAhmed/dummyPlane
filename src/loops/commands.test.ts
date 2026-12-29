@@ -25,9 +25,9 @@ beforeEach(() => {
   loopsStore.setState({ loops: [loop], loaded: true, runtime: {} });
 });
 
-it("lists Manage loops… in a project, and Stop all only while a loop runs, counting them", () => {
+it("lists Manage loops in a project, and Stop all only while a loop runs, counting them", () => {
   const [manage, stopAll] = loopCommands();
-  expect(labelOf(manage, project)).toBe("Manage loops…");
+  expect(labelOf(manage, project)).toBe("Manage loops");
   expect(sectionOf(manage, project)).toBe("Loops");
   expect(manage.available(project)).toBe(true);
   expect(manage.available(home)).toBe(false);

@@ -414,7 +414,7 @@ describe("arrange scope", () => {
   });
 });
 
-describe("an Arrange of a multi-selection (no scope given: the palette's Arrange, Arrange as…, a ring's)", () => {
+describe("an Arrange of a multi-selection (no scope given: the palette's Arrange, Choose a layout, a ring's)", () => {
   const parents: Record<string, string> = { b: "a" };
   const parentOf = (id: string) => parents[id] ?? null;
   /**

@@ -99,7 +99,7 @@ it("holds every setting the gear menu offered, each in its section", async () =>
       "Arrange layout",
       "Check automatically",
       "Check now",
-      "Troubleshooting…",
+      "Troubleshooting",
       "Open the logs folder",
     ],
     agents: ["New agents run on", "Fleets run on", "Sub-agents as terminals", "Stop finished agents", "Model router"],
@@ -236,7 +236,7 @@ describe("Themes", () => {
     });
   });
 
-  it("shows the background in every palette: Plain first and chosen by default, the built-in pictures, Choose image…; Dim for a picture; the picture, Remove and Blur once one is kept", async () => {
+  it("shows the background in every palette: Plain first and chosen by default, the built-in pictures, Choose picture; Dim for a picture; the picture, Remove and Blur once one is kept", async () => {
     themeStore.setState({ choice: "calm" });
     groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
     let content = await show("themes");
@@ -244,7 +244,7 @@ describe("Themes", () => {
     const grounds = () => [...content.querySelectorAll<HTMLElement>("[data-ground-choice]")];
     expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Plain", "Aurora", "Dusk", "Tide", "Graphite"]);
     expect(grounds().map((choice) => choice.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false"]);
-    expect(names(content)).toContain("Choose image…");
+    expect(names(content)).toContain("Choose picture");
     expect(content.querySelector('[data-ground-action="remove"]')).toBeNull();
     // Plain has no picture to veil or soften.
     expect(content.querySelector('[data-setting="ground-dim"]')).toBeNull();
@@ -262,7 +262,7 @@ describe("Themes", () => {
     content = await show("themes");
     expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Plain", "Aurora", "Dusk", "Tide", "Graphite", "Your picture"]);
     expect(grounds()[5].getAttribute("aria-checked")).toBe("true");
-    expect(names(content)).toEqual(expect.arrayContaining(["Choose another…", "Remove picture"]));
+    expect(names(content)).toEqual(expect.arrayContaining(["Replace picture", "Remove picture"]));
     expect(content.querySelector('[data-setting="ground-blur"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("8 px");
     await act(async () => groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS }));
     themeStore.setState({ choice: "expressive" });
@@ -355,7 +355,7 @@ describe("Agents", () => {
     const content = await show("agents");
     const tool = (id: string) => content.querySelector<HTMLElement>(`[data-advanced] [data-tool="${id}"]`)!;
     await vi.waitFor(() => expect(tool("claude").textContent).toContain("Installed"));
-    expect(tool("claude").textContent).toContain("Accounts…");
+    expect(tool("claude").textContent).toContain("Claude accounts");
     expect(tool("gemini").textContent).toContain("Not installed");
     expect(tool("gemini").querySelector("[data-tool-models]")).toBeNull();
     expect(tool("codex").querySelector("[data-tool-models]")!.textContent).toContain("Off: it follows the models above");

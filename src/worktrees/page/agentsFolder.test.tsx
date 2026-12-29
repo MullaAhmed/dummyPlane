@@ -62,7 +62,7 @@ describe("the agents' folder", () => {
     answer["plugin:dialog|open"] = () => "E:\\agents";
     answer.worktrees_folder_set = ({ folder }) => (folder ? chosen : base);
     await show(<AgentsFolder project={PROJECT} scope="project" />);
-    await click("Choose a folder…");
+    await click("Choose a folder");
     expect(of("worktrees_folder_set")).toEqual([{ project: PROJECT, everywhere: false, folder: "E:\\agents" }]);
     expect(inUse()).toBe("E:/agents/example-project-0a1b2c");
     expect(worktreesFolder("c:/code/example-project/")).toBe("E:/agents/example-project-0a1b2c");
@@ -77,7 +77,7 @@ describe("the agents' folder", () => {
       throw "A whole drive cannot be the agents' folder. Choose a folder on it";
     };
     await show(<AgentsFolder project={PROJECT} scope="project" />);
-    await click("Choose a folder…");
+    await click("Choose a folder");
     expect(document.body.textContent).toContain("This folder cannot be used");
     expect(document.body.textContent).toContain("A whole drive cannot be");
     expect(inUse()).toBe("C:/code/example-project/.dummyplane/worktrees");
@@ -86,7 +86,7 @@ describe("the agents' folder", () => {
   it("changes nothing when the picker is closed", async () => {
     answer["plugin:dialog|open"] = () => null;
     await show(<AgentsFolder project={PROJECT} scope="project" />);
-    await click("Choose a folder…");
+    await click("Choose a folder");
     expect(of("worktrees_folder_set")).toEqual([]);
   });
 
@@ -139,7 +139,8 @@ describe("the temporary files", () => {
     await click("Cancel");
     expect(of("worktrees_scratch_remove")).toEqual([]);
     await click("Remove rig");
-    await click("Remove");
+    // The row says Remove too: the question's own answer.
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((each) => each.textContent === "Remove")!.click());
     expect(of("worktrees_scratch_remove")).toEqual([{ project: PROJECT, path: `${DEFAULT}\\.scratch\\rig`, atWork: [] }]);
     expect([...document.querySelectorAll("[data-scratch]")].map((each) => each.getAttribute("data-scratch"))).toEqual(["logs"]);
   });

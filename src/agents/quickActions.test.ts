@@ -109,7 +109,7 @@ describe("a launch the user asks for", () => {
   });
 });
 
-describe("New terminal in folder…", () => {
+describe("New terminal in a folder", () => {
   it("asks for a folder, opened on the one in force, then starts the default agent there", async () => {
     vi.mocked(pickDirectory).mockResolvedValueOnce("D:\\other\\tool");
     await newTerminalInFolder({ x: 3, y: 4 });

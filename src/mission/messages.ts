@@ -23,7 +23,7 @@ export const missionMessages = defineMessages({
     launchFailed: {
       title: "The mission did not start",
       next: "The Fleet was told why: start again once it is fixed, or ask it for another plan",
-      // The refusal is a folder or branch an earlier mission left: the fix is the Fleet's "Clean up leftovers…".
+      // The refusal is a folder or branch an earlier mission left: the fix is the Fleet's "Clean up leftovers".
       inTheWay: "A folder or branch from an earlier mission is in the way",
     },
     // A mission ended by a stop, the user's or the Fleet's (`stopMission`), where one that finished says Finished.
@@ -179,7 +179,7 @@ export const missionMessages = defineMessages({
       left: "Dropped by the Manager",
       waiting: (tasks: string) => `Left in the queue: ${tasks}`,
     },
-    nightButton: "Overnight run…",
+    nightButton: "Overnight run",
     overnight: {
       title: "Overnight run",
       titleChange: "Change the night",
@@ -249,8 +249,8 @@ export const missionMessages = defineMessages({
         gh: "gh does not answer: install GitHub CLI and sign in, or choose another source",
         linear: "Linear is not connected to the Fleet yet",
       },
-      connectLinear: "Connect…",
-      linearAgain: "Sign in again…",
+      connectLinear: "Connect Linear",
+      linearAgain: "Sign in to Linear again",
       linearSteps: "Sign in to Linear in the terminal",
       linearStepsNext: "Type /mcp, pick linear, Authenticate, reopen Overnight run",
       linearStepsCodex: "Approve Codex's Linear sign-in in your browser",
@@ -264,7 +264,7 @@ export const missionMessages = defineMessages({
     },
     night: {
       title: "Overnight run",
-      edit: "Edit…",
+      edit: "Change the night",
       cancel: "Cancel the night",
       away: "Away",
       awayValue: (minutes: number) => (minutes % 60 === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`),
@@ -414,7 +414,7 @@ export const missionMessages = defineMessages({
     leftovers: {
       button: "Clean up leftovers",
       // The Fleet's ⋯ menu row that asks it: the question then stands in the panel's foot.
-      menu: "Clean up leftovers…",
+      menu: "Clean up leftovers",
       // The mission's status line while the question stands, beside the "waiting" dot.
       state: "Leftovers to clean up · waiting for your answer",
       hint: "Worktrees and branches that past missions left in this project",

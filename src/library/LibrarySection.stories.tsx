@@ -172,7 +172,7 @@ const COPY = {
 export const AddToMine: Story = { parameters: withFixtures(libraryWorld({ ...libraryIpc(), ...setupIpc(waitingOf([])), library_copy: COPY })), play: press(row("preset:design-reviewer"), "[data-add-to-mine]") };
 
 const arriving = (kind: string, key: string, name: string, over: object = {}) => ({ kind, key, name, description: "", files: [], held: null, there: "nothing", ...over });
-/** "Import…": what the file holds, and why some of it stays out. */
+/** "Import from a file": what the file holds, and why some of it stays out. */
 export const Import: Story = {
   parameters: withFixtures(
     libraryWorld({

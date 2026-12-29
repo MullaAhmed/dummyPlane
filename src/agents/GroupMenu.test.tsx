@@ -190,7 +190,7 @@ it("puts the frequent rows first, Remote Control in one row, then Fold and Ungro
     "Pause group",
     "Resume group",
     "Remote Control",
-    "Notes of the group…",
+    "Notes of the group",
     "Speciality",
     "Agent names",
     "Fold the group",
@@ -243,7 +243,7 @@ it("follows the person's layout: a hidden row is gone, a pinned one comes first,
     // Close the group is locked: pinned, it comes first; Rename, Notes, Speciality and Pantheon are gone.
     expect(rows.slice(0, 2)).toEqual(["Close the group", "Ungroup"]);
     expect(rows).not.toContain("Rename the group");
-    expect(rows).not.toContain("Notes of the group…");
+    expect(rows).not.toContain("Notes of the group");
     expect(rows).not.toContain("Speciality");
     expect(rows).toEqual(expect.arrayContaining(["Add an agent", "Arrange", "Pause group"]));
     await act(async () => root.unmount());

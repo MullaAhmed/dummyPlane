@@ -3,7 +3,7 @@
  * its terminal view, and `/resume` and `/clear` typed in the chat. The same node, so its name, wires, boards, sub-agents,
  * group and mode stay; its thread is the conversation's own (the one the engine has, else its session's import), gated as
  * every carried one (`./sessions.ts`), never above the chat's mode; an empty conversation is a thread not yet launched.
- * The conversation it was on is kept: its thread is archived, "Open a conversation…" finds it, and the chat says so in one
+ * The conversation it was on is kept: its thread is archived, "Open a conversation" finds it, and the chat says so in one
  * line that leads to it (`EngineChat.earlier`). Never two on one session: one a card or a running `claude` holds is refused.
  */
 import { isLaunching, markLaunching } from "@/agents/spawnFamily";

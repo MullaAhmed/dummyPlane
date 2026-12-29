@@ -202,7 +202,7 @@ describe("arrangeCoversCanvas", () => {
     expect(arrangeCoversCanvas("w", ["a", "b", "c", "d"])).toBe(false);
   });
 
-  it("never takes the whole canvas for a selection of several, even of one block: Arrange as… keeps the layout setting as it is", () => {
+  it("never takes the whole canvas for a selection of several, even of one block: Choose a layout keeps the layout setting as it is", () => {
     scene = looseTerminals();
     parents = { b: "a" };
     expect(arrangeCoversCanvas("w", ["a", "b"])).toBe(false);

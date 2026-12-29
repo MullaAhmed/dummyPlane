@@ -122,10 +122,10 @@ async function showEdit() {
   await act(async () => root!.render(<TerminalEdit nodeId="t1" onFold={() => undefined} />));
 }
 
-/** Presses "Change…" and lets the picker answer. */
+/** Presses "Change folder" and lets the picker answer. */
 async function pickFolder(answer: string) {
   open.mockResolvedValue(answer);
-  const change = host.querySelector<HTMLButtonElement>('button[aria-label="Change the folder"]')!;
+  const change = host.querySelector<HTMLButtonElement>('button[aria-label="Change folder"]')!;
   await act(async () => change.click());
 }
 

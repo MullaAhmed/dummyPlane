@@ -71,6 +71,34 @@ export const CARD_WORDS = new Map([
 ]);
 
 /**
+ * An option is named for what it does, with no "…" after it, as everywhere in dummyPlane (docs/design-system.md). Each is a
+ * whole string of the client's, and must be found as those above. Not here: "Custom…", which the snooze menus and the
+ * model editor both say (the menus' are patched, t3/manifest.json).
+ */
+export const OPTION_NAMES = new Map([
+  ["Files…", "Attach files"],
+  ["Folder…", "Attach a folder"],
+  ["Open in…", "Open in another app"],
+  ["New thread in...", "New chat in a project"],
+  ["Add project action…", "Add a project action"],
+  ["Add to group…", "Add to group"],
+  ["Move to group…", "Move to group"],
+  ["New group…", "New group"],
+  ["Rename…", "Rename"],
+  ["Delete…", "Delete"],
+  ["Save current view…", "Save current view"],
+  ["Rename view…", "Rename view"],
+  ["Configure…", "Configure"],
+  ["Other repositories...", "Other repositories"],
+  ["Choose machine…", "Choose machine"],
+  ["Review link…", "Review link"],
+  ["Another address…", "Another address"],
+]);
+
+/** A search box's hint says what it searches, with no "…": "Search models". Never "Searching…", which is work under way. */
+const SEARCH_HINT = /^(Search(?: [^.…]+)?)(?:\.\.\.|…)$/;
+
+/**
  * A chat is a chat: the client says "thread", which the card and the rest of dummyPlane never do. Only the word standing in
  * a sentence or alone as a label, never a name in code ("thread", "thread.settle", "/settings/threads").
  */
@@ -86,19 +114,19 @@ function chatIn(text) {
 
 /**
  * The client's own English in the words of dummyPlane's cards. Its strings alone, found by `parse` (the build's own): the
- * same words are names all over its code. `found` collects the CARD_WORDS that were there.
+ * same words are names all over its code. `found` collects the CARD_WORDS and OPTION_NAMES that were there.
  */
 export function sayAsCard(code, parse, found) {
-  if (!/thread|Steer|steer|approval/i.test(code)) return code;
+  if (!/thread|steer|approval|(?:…|\w\.\.\.)["'`]/i.test(code)) return code;
   const edits = [];
   const visit = (node) => {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) return void node.forEach(visit);
     const text = node.type === "TemplateElement" ? node.value.raw : node.type === "Literal" && typeof node.value === "string" ? code.slice(node.start + 1, node.end - 1) : null;
     if (text !== null) {
-      const card = CARD_WORDS.get(text);
+      const card = CARD_WORDS.get(text) ?? OPTION_NAMES.get(text);
       if (card !== undefined) found?.add(text);
-      const said = card ?? chatIn(text);
+      const said = card ?? chatIn(text).replace(SEARCH_HINT, "$1");
       // The element's own place differs between parsers (with or without its marks): its text is looked up from there.
       if (said !== text) edits.push([code.indexOf(text, node.start), text, said]);
       return;

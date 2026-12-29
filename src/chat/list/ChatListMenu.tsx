@@ -154,13 +154,14 @@ function Entry({ item, shown, change, ask }: { item: MenuItem; shown: Pick<ChatL
     );
   }
   const direct = DIRECT[item.id];
+  const name = item.id === "delete" && ids.length > 1 ? t.deleteSeveral : t.menu[item.id];
   return (
     <DropdownMenuItem
       variant={item.id === "delete" ? "destructive" : "default"}
       onSelect={() => (direct ? change(ids, direct) : ask({ about: item.id === "delete" ? "delete" : "rename", ids }))}
     >
       <Icon aria-hidden />
-      {t.menu[item.id]}
+      {name}
     </DropdownMenuItem>
   );
 }

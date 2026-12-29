@@ -64,8 +64,8 @@ it("holds the catalog, the terminal, Fleet, Kanban, Open a conversation and Mark
     [...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button')].map((b) => b.textContent ?? "");
   await act(async () => byLabel("Add to canvas").click());
   const entries = menuEntries();
-  // The launch folder comes first (its Change… button), then the agents.
-  expect(entries[0]).toBe("Change…");
+  // The launch folder comes first (its Change folder button), then the agents.
+  expect(entries[0]).toBe("Change folder");
   // Before the machine is looked at nothing is installed: no CLI leads, they come by name.
   expect(entries[1]).toContain("Aider");
   // After the agents: the one terminal row, then the Fleet, the board and an existing conversation, then the Markdown file.
@@ -94,7 +94,7 @@ it("launches the agent chosen in the ＋ menu where a request pointed (the scene
   await act(async () => agentsStore.setState({ agents: [{ id: "claude", available: true }] } as never));
   const menu = document.querySelector('[data-slot="popover-content"]')!;
   expect(menu.textContent).toContain("started where you clicked");
-  // The whole menu: the ring's "Other agent…" is its own list (src/agents/OtherAgentMenu.tsx), not this one.
+  // The whole menu: the ring's "Start another agent" is its own list (src/agents/OtherAgentMenu.tsx), not this one.
   for (const part of ["Agents", "Terminals", "Fleet", "Board"]) expect(menu.textContent, part).toContain(part);
   expect(menu.textContent).not.toContain("Start an agent");
   const claude = [...menu.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith("Claude"))!;

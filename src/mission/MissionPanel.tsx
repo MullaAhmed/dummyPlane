@@ -469,7 +469,7 @@ function NightBadge({ mission, now }: { mission: Mission; now: number }) {
   return <span className="font-mono text-dp-text-3 tabular-nums">{left === undefined || left <= 0 ? t.nightBadge : t.nightLeft(left)}</span>;
 }
 
-/** "Overnight run…": the other way to start a mission, at the end of its status line until it starts. */
+/** "Overnight run": the other way to start a mission, at the end of its status line until it starts. */
 function NightButton({ nodeId }: { nodeId: string }) {
   const t = useMessages(missionMessages);
   const [night, setNight] = useState(false);
@@ -749,7 +749,7 @@ function LandPrompt({ nodeId, landing }: { nodeId: string; landing: LandRequest 
 
 /**
  * A launch the Fleet refused: what failed, and what to do. When something from an earlier mission is in the way (a
- * folder or a branch that already exists), the way on is the panel's: "Clean up leftovers…", which asks the question.
+ * folder or a branch that already exists), the way on is the panel's: "Clean up leftovers", which asks the question.
  */
 function LaunchFailed({ nodeId, error }: { nodeId: string; error: string }) {
   const t = useMessages(missionMessages);

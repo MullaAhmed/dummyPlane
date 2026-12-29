@@ -20,7 +20,7 @@ it("Notes", () => {
 
 it("Team presets", () => {
   expect([1, 3].map((n) => messages(presetsMessages).deploy("Dev HQ", n))).toEqual(["Deploy team: Dev HQ (1 agent)", "Deploy team: Dev HQ (3 agents)"]);
-  expect(messages(presetsMessages).save).toBe("Save the team as a preset…");
+  expect(messages(presetsMessages).save).toBe("Save the team as a preset");
 });
 
 it("Agent install", () => {

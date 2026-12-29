@@ -683,7 +683,7 @@ describe("the levels of Arrange and Other agent, from the keyboard and by a slid
     key("ArrowLeft");
     expect(ring().hovered).toBe(6);
     key("Enter");
-    expect([ring().arc?.label, ring().arc?.slots.length, ring().item]).toEqual(["Other agent…", 2, 0]);
+    expect([ring().arc?.label, ring().arc?.slots.length, ring().item]).toEqual(["Start another agent", 2, 0]);
     key("ArrowRight");
     key("Enter");
     await nextFrame();

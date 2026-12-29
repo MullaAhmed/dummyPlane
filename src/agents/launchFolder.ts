@@ -85,7 +85,7 @@ interface LaunchFolderState extends Saved {
   choose: (path: string, workspaceId?: string) => Promise<void>;
   /** The workspace (`workspaceId`, else the active one) goes back to the project folder. */
   useProjectFolder: (workspaceId?: string) => Promise<void>;
-  /** A folder used once ("New terminal in folder…"): offered again, but the next launches stay where they were. */
+  /** A folder used once ("New terminal in a folder"): offered again, but the next launches stay where they were. */
   remember: (path: string) => void;
 }
 

@@ -87,7 +87,7 @@ export const worktreesMessages = defineMessages({
   commitsMark: (count: number) => `${plural(count, "commit", "commits")} only its history holds, kept under refs/dummyplane/kept`,
   picked: (count: number) => `${count} picked`,
   clear: "Clear",
-  remove: (count: number) => `Remove ${worktrees(count)}…`,
+  remove: (count: number) => `Remove ${worktrees(count)}`,
   confirm: {
     title: (count: number) => `Remove ${worktrees(count)}?`,
     body: "Their folders are deleted, for good. Their branches are kept.",

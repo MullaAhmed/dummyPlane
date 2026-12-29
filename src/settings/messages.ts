@@ -10,7 +10,7 @@ export const settingsMessages = defineMessages({
   /** The list of sections, for a screen reader. */
   sectionList: "Sections",
   /** The gear menu's way to the page. */
-  allSettings: "All settings…",
+  allSettings: "Settings",
   sections: {
     general: "General",
     themes: "Themes",
@@ -75,7 +75,6 @@ export const settingsMessages = defineMessages({
     notInstalled: "Not installed",
     signedIn: "Signed in",
     signedOut: "Not signed in",
-    accounts: "Accounts…",
     ownModels: "Its own models",
     ownOff: "Off: it follows the models above",
     ownOn: "Chosen below, for this tool alone",
@@ -180,9 +179,9 @@ export const settingsMessages = defineMessages({
     choices: "Background",
     names: { plain: "Plain", aurora: "Aurora", dusk: "Dusk", tide: "Tide", graphite: "Graphite", image: "Your picture" },
     preview: "How the background looks behind a pane",
-    choose: "Choose image…",
+    choose: "Choose picture",
     /** The same button once a picture is kept: it replaces it. */
-    replace: "Choose another…",
+    replace: "Replace picture",
     remove: "Remove picture",
     blur: "Blur",
     dim: "Dim",

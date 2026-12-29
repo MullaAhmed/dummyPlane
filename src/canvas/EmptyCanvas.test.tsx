@@ -40,7 +40,7 @@ it("says no coding agent was found, with a way to Home to install one; nothing o
   document.body.replaceChildren();
   programs(["shell", "custom"]);
   const host = await render(true);
-  expect(host.textContent).toBe("No coding agent foundInstall one…");
+  expect(host.textContent).toBe("No coding agent foundInstall an agent");
   const home = vi.fn();
   projectsStore.setState({ goHome: home });
   await act(async () => host.querySelector("button")!.click());

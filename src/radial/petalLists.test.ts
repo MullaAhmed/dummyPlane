@@ -57,7 +57,7 @@ describe("the group ring's Add agent opens a level of the agents", () => {
   it("adds the agent a pick names to the group, from the ring's press: no list opens at the pointer", async () => {
     open("group");
     chooseSlot(0, { keyboard: true });
-    expect(ring().arc?.label).toBe("Add an agent…");
+    expect(ring().arc?.label).toBe("Add an agent");
     expect(pendingUiRequest()).toBeNull();
     // The level took the ring's places: the pick is its second entry (Codex), after the click that opened it was let go.
     chooseSlot(1, { keyboard: true });

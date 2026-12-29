@@ -204,7 +204,7 @@ describe("a terminal's preset in its edit panel", () => {
     await vi.waitFor(() => expect(presetLine()).not.toBeNull());
     expect(presetLine()?.dataset.preset).toBe("deleted");
     // The choice stands open for another, and the row says what it does meanwhile: nothing acts on top of a gone preset.
-    expect(presetLine()?.textContent).toBe("Choose another…");
+    expect(presetLine()?.textContent).toBe("Choose a preset");
     expect(host.textContent).toContain("Preset deleted: it starts without one");
     expect(host.textContent).not.toContain("Frontend");
     expect(host.textContent).not.toContain("Its own settings here act on top of the preset");
@@ -215,14 +215,14 @@ describe("a terminal's preset in its edit panel", () => {
   it('offers another preset when the project\'s presets are read and lack it', async () => {
     await show(terminal({ presetId: "gone" }));
     await vi.waitFor(() => expect(presetLine()?.dataset.preset).toBe("deleted"));
-    expect(presetLine()?.textContent).toBe("Choose another…");
+    expect(presetLine()?.textContent).toBe("Choose a preset");
   });
 
   it('offers another preset as soon as the preset is deleted, the terminal still running', async () => {
     await show(terminal({ presetId: "p1" }));
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
     await act(async () => void (await agentPresetsStore.getState().delete(PROJECT, "p1")));
-    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Choose another…"));
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Choose a preset"));
   });
 
   it('counts what its last launch went without, "2 missing", each by name and why', async () => {

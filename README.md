@@ -56,9 +56,9 @@ Or download `dummyPlane_<version>_x64-setup.exe` from the [latest release](https
 
 **macOS (Apple Silicon, experimental).** Download `dummyPlane_<version>_aarch64.dmg`, open it and drag dummyPlane to Applications. Terminals run your login shell, and agents are found on the `PATH` that shell builds. The app is not signed or notarized yet, so macOS blocks the first launch: right-click dummyPlane in Applications, choose **Open**, then **Open** again (or run `xattr -dr com.apple.quarantine /Applications/dummyPlane.app`). Automatic updates are untested on macOS. Intel Macs are not covered.
 
-On first launch, the home screen walks you through installing an agent, adding a project and launching an agent. Something wrong? See the [troubleshooting guide](docs/troubleshooting.md), or open **Troubleshooting** from Settings, Help (the gear's *All settings…*).
+On first launch, the home screen walks you through installing an agent, adding a project and launching an agent. Something wrong? See the [troubleshooting guide](docs/troubleshooting.md), or open **Troubleshooting** from Settings, Help (the gear's *Settings*).
 
-**Updates.** dummyPlane looks for a new release on GitHub 10 seconds after it starts, then every 6 hours, and offers to install it. Your canvas and the terminals' history are saved first, and an update whose signature does not match is refused. This check is the only request dummyPlane makes on its own: to turn it off, untick **Check automatically** in Settings, Updates (the gear's *All settings…*).
+**Updates.** dummyPlane looks for a new release on GitHub 10 seconds after it starts, then every 6 hours, and offers to install it. Your canvas and the terminals' history are saved first, and an update whose signature does not match is refused. This check is the only request dummyPlane makes on its own: to turn it off, untick **Check automatically** in Settings, Updates (the gear's *Settings*).
 
 ## Build from source
 

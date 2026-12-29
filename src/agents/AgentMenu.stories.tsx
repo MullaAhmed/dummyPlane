@@ -53,7 +53,7 @@ type Story = StoryObj<typeof meta>;
 /** Every CLI found: the launch folder, the agents, the Shell, the Fleet, the board and the file, then the foot. */
 export const Default: Story = {};
 
-/** Three CLIs not on this PC: they are behind "Install another agent…", out of the list of what launches. */
+/** Three CLIs not on this PC: they are behind "Install another agent", out of the list of what launches. */
 export const SomeMissing: Story = { parameters: world({}, ["codex", "qwen", "opencode", "aider", "cursor"]) };
 
 /** No CLI that runs a Fleet: the Fleet row is greyed and says what it needs. */
@@ -89,10 +89,10 @@ export const ShellView: Story = { play: async () => press('[data-agent-pick="she
 /** The footer's Options: folder, shell and title of the next launches. */
 export const LaunchOptionsView: Story = { play: async () => press("[data-launch-options]") };
 
-/** "Start a custom agent…": its command first. Launch is greyed until there is one. */
+/** "Start a custom agent": its command first. Launch is greyed until there is one. */
 export const CustomView: Story = { render: () => <Opened view="options" /> };
 
-/** "Start Ollama…": the models installed, the field that pulls one, and suggestions. */
+/** "Start Ollama": the models installed, the field that pulls one, and suggestions. */
 export const OllamaView: Story = {
   render: () => <Opened view="ollama" />,
   parameters: world({ ipc: { list_ollama_models: ["llama3.2:3b", "qwen2.5-coder:7b"] } }),
@@ -104,7 +104,7 @@ export const OllamaServerDownView: Story = {
   parameters: world({ ipc: { list_ollama_models: fails("io", `could not connect to 127.0.0.1:11434: ${LONG_TEXT}`) } }),
 };
 
-/** "Install another agent…": the agents not on this PC. */
+/** "Install another agent": the agents not on this PC. */
 export const InstallListView: Story = {
   parameters: world({}, ["codex", "gemini", "qwen", "cursor", "grok", "opencode", "aider"]),
   play: async () => press("[data-install-list]"),

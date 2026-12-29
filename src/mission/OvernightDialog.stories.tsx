@@ -34,7 +34,7 @@ export const Checking: Story = { parameters: fleet(() => mission(), () => new Pr
 export const CheckFailed: Story = { parameters: fleet(() => mission(), fails("io", "The project folder could not be read.") as () => unknown) };
 /** A Codex Fleet: Codex's words for what agents may do. */
 export const Codex: Story = { parameters: fleet(() => mission(), { git: true, gh: true }, { agent: "codex" }) };
-/** Opened by the Fleet's ⋯ menu ("Overnight run…"): nothing until it is asked for. */
+/** Opened by the Fleet's ⋯ menu ("Overnight run"): nothing until it is asked for. */
 export const FromTheMenu: Story = {
   render: () => <OvernightRun nodeId={FLEET_ID} />,
   play: () => {

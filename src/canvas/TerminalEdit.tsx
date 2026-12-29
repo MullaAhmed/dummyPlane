@@ -84,7 +84,7 @@ export function selectedEditId(selectedIds: readonly string[], nodes: Record<str
 const FIELD = "h-7 rounded-md px-2";
 /** A select of the panel: as tall as its fields. */
 const CHOICE = "w-full rounded-md pl-2";
-/** A button beside a field (Edit, New, Change…, Restart now): as tall, its word at the meta step (12 px), quiet until pointed at. */
+/** A button beside a field (Edit, New, Change folder, Restart now): as tall, its word at the meta step (12 px), quiet until pointed at. */
 const SIDE_BUTTON = "text-xs font-normal text-dp-text-2 hover:text-dp-text";
 
 type Tab = "general" | ExtensionKind;
@@ -286,7 +286,7 @@ function General({
         </span>
       )}
       {otherFolder && !lock && (
-        // As quiet as "Change…"; its label wraps rather than lose the folder's name.
+        // As quiet as "Change folder"; its label wraps rather than lose the folder's name.
         <Hint label={<span className="font-mono break-all">{otherFolder}</span>}>
           <Button
             type="button"
@@ -1133,7 +1133,7 @@ function FolderMoveNotice({ move, onRestart }: { move: FolderMove; onRestart: ()
 
 /**
  * The folder of a terminal: its path, a copy of it and, unless it is fixed
- * (`FolderLock`), "Change…", which picks another one for the next launch. It
+ * (`FolderLock`), "Change folder", which picks another one for the next launch. It
  * is said when it happens (`announceFolderMove`): a running terminal stays in
  * its folder until it restarts, with the restart offered; a Claude terminal
  * that moves starts a new conversation (Claude keeps each one with its folder).
@@ -1212,7 +1212,7 @@ function FolderPath({ cwd, onChange }: { cwd: string; onChange?: () => void }) {
         </Tooltip>
       </div>
       {onChange && (
-        <Button type="button" variant="secondary" size="sm" aria-label={t.changeFolderLabel} onMouseDown={keepCanvasFocus} onClick={onChange} className={cn("px-2", SIDE_BUTTON)}>
+        <Button type="button" variant="secondary" size="sm" aria-label={t.changeFolder} onMouseDown={keepCanvasFocus} onClick={onChange} className={cn("px-2", SIDE_BUTTON)}>
           {t.changeFolder}
         </Button>
       )}

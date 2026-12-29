@@ -28,7 +28,7 @@ export const canvasMessages = defineMessages(
       rightClick: "Right-click to start an agent",
       palette: (keys: string) => `Or ${keys}, then type “start”`,
       noAgent: "No coding agent found",
-      install: "Install one…",
+      install: "Install an agent",
     },
     /** The ＋ menu's one row for the project's agent presets, and the list beside it. */
     presetsMenu: { row: "Your presets", notFound: (agent: string) => `${agent} is not installed` },
@@ -118,8 +118,7 @@ export const canvasMessages = defineMessages(
       copyPath: "Copy the path",
       pathCopied: "Path copied",
       copyPathFailed: "Could not copy the path",
-      changeFolder: "Change…",
-      changeFolderLabel: "Change the folder",
+      changeFolder: "Change folder",
       pickFolder: "Working folder",
       pickFolderFailed: "Could not open the folder picker",
       // Under the folder of a fleet or of a mission's agent, which cannot be moved.
@@ -303,7 +302,7 @@ export const canvasMessages = defineMessages(
       preset: "Preset",
       // Its preset was deleted since: it launches without one, and the choice stands open for another.
       presetDeleted: "Preset deleted: it starts without one",
-      presetChooseAnother: "Choose another…",
+      presetChooseAnother: "Choose a preset",
       // The choices of the Preset row: the repo's presets, and none.
       presetNone: "No preset",
       // Under the choice while its repo has no preset, and the button beside it that makes one (Library, Presets).

@@ -82,7 +82,7 @@ export function SettingsMenu({
   // Every switch's value is read at every render, in the catalog's order (a hook each).
   const values = GEAR_TOGGLES.map((toggle) => toggle.useValue());
   const entries = useMenuEntries("menu.gear");
-  // "All settings…" was chosen: the menu's close gives the keyboard to Settings, not back to the gear.
+  // "Settings" was chosen: the menu's close gives the keyboard to Settings, not back to the gear.
   const toPage = useRef(false);
   /** One key of the menu: the theme block, a switch, or the way to the page. */
   const render = (key: string): ReactNode => {

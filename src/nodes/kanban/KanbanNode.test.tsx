@@ -515,7 +515,7 @@ it("checks the GitHub link when a field is left or on Link, not at the first key
   const root = createRoot(host);
   await act(async () => root.render(<KanbanNode nodeId="link-board" />));
   await act(async () => press(host.querySelector('button[aria-label="Board menu"]')!, "Enter"));
-  const edit = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Edit the GitHub link…")!;
+  const edit = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Edit the GitHub link")!;
   await act(async () => edit.click());
   const repo = document.querySelector<HTMLInputElement>("#kanban-github-repo")!;
   const project = document.querySelector<HTMLInputElement>("#kanban-github-project")!;
@@ -565,8 +565,8 @@ it("starts the link mode from its menu: a click on an agent or a Fleet then wire
   await act(async () => press(host.querySelector('button[aria-label="Board menu"]')!, "Enter"));
   const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((i) => i.textContent);
   // First, before the GitHub link's entries, which stay as they were.
-  expect(items.slice(0, 2)).toEqual(["Link an agent…", "Link to GitHub…"]);
-  const link = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Link an agent…")!;
+  expect(items.slice(0, 2)).toEqual(["Link an agent", "Link to GitHub"]);
+  const link = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Link an agent")!;
   expect(uiStore.getState().linking).toBeNull();
   await act(async () => link.click());
   // The mode starts as the menu closes, so that its list can take the keyboard the menu held.

@@ -25,7 +25,7 @@ it("chooses a group's notes from its menu", async () => {
   canvasStore.setState({ frames: [{ id: "g1", name: "G", x: 0, y: 0, width: 1, height: 1, group: { role: "general", pantheon: "greek" }, memberIds: [] }] as never });
   await act(async () => root.render(<GroupMenu groupId="g1" />));
   await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "Notes of the group…");
+  const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "Notes of the group");
   await act(async () => item!.click());
   expect(notesStore.getState().attaching).toBe("g1");
   await act(async () => root.unmount());

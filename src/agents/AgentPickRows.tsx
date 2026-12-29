@@ -6,7 +6,7 @@ import { agentsMessages } from "./messages";
 import { POINT_MENU_ROW } from "./PointMenu";
 
 /**
- * The rows of an agent list that opens at a point (the "Other agent…" list, the "Add an agent" list of a group), in a
+ * The rows of an agent list that opens at a point (the "Start another agent" list, the "Add an agent" list of a group), in a
  * PointMenu: one radio row per agent, `selected` (the default agent) ticked. A pick, by click or Enter, calls `onPick`.
  */
 export function AgentPickRows({ ids, selected, onPick }: { ids: readonly AgentId[]; selected: AgentId; onPick: (agent: AgentId) => void }) {

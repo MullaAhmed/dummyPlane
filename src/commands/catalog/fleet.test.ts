@@ -35,11 +35,11 @@ describe("Fleet · <nom>", () => {
   it("is the radial menu's only: the palette never points at a fleet", () => {
     expect(FLEET.filter((c) => c.available(palette))).toEqual([]);
     expect(FLEET.map((c) => labelOf(c, ring))).toEqual([
-      "Overnight run…",
+      "Overnight run",
       "Board",
       "Manager",
       "Stop the mission",
-      "Loops…",
+      "Loops",
       "Write an instruction",
       "Rename",
       "Link",
@@ -50,7 +50,7 @@ describe("Fleet · <nom>", () => {
       "Pause all",
       "Resume all",
       "Remote Control for the team",
-      "Clean up leftovers…",
+      "Clean up leftovers",
       "Leave the group",
     ]);
     expect(sectionOf(find("fleet.rename"), ring)).toBe("Fleet · chef de backend");

@@ -91,9 +91,9 @@ describe("the rings", () => {
   });
 
   it("names each ring's positions clockwise from the top, More last", () => {
-    expect(labels("canvas")).toEqual(["Start Claude", "Start Terminal", "New terminal in folder…", "Fleet", "Paste", "Arrange", "Other agent…", "Board"]);
+    expect(labels("canvas")).toEqual(["Start Claude", "Start Terminal", "New terminal in a folder", "Fleet", "Paste", "Arrange", "Start another agent", "Board"]);
     expect(labels("terminal")).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note", "Pause", "More"]);
-    expect(labels("group")).toEqual(["Add an agent…", "Rename the group", "Link a Fleet", "Pause group", "Close the group", "Arrange the group", "Resume group", "More"]);
+    expect(labels("group")).toEqual(["Add an agent", "Rename the group", "Link a Fleet", "Pause group", "Close the group", "Arrange the group", "Resume group", "More"]);
     expect(labels("fleet")).toEqual(["Write an instruction", "Rename", "Close the Fleet", "Link", "Paste", "Quick note", "More"]);
     expect(labels("selection")).toEqual(["Copy", "Paste", "Duplicate", "Bring to front", "Delete", "Send to back", "Arrange the selection", "More"]);
   });
@@ -111,11 +111,11 @@ describe("the rings", () => {
   it("puts what the ring has no room for in its More arc, clockwise", () => {
     // The canvas ring has Kanban in More's place, and no arc (12 Nov).
     expect(arcLabels("canvas")).toEqual([]);
-    expect(arcLabels("terminal")).toEqual(["Copy", "Stop the process", "Duplicate", "Leave the group", "Arrange the group", "Add to a chat…"]);
+    expect(arcLabels("terminal")).toEqual(["Copy", "Stop the process", "Duplicate", "Leave the group", "Arrange the group", "Add to a chat"]);
     expect(arcLabels("group")).toEqual(["Ungroup", "Fold the group", "Zoom to group"]);
     expect(arcLabels("fleet")).toEqual(["Arrange", "Leave the group"]);
     // Excalidraw's own full menu last: nothing of it is lost.
-    expect(arcLabels("selection")).toEqual(["Lock", "More drawing options…"]);
+    expect(arcLabels("selection")).toEqual(["Lock", "Drawing options"]);
   });
 
   it("keeps every function the rings had before their arcs, on the ring or in its arc", () => {
@@ -149,7 +149,7 @@ describe("the rings", () => {
     }
   });
 
-  it("never puts the list of layouts on a ring: no slot of any ring or arc resolves to an Arrange as… command, in any context", () => {
+  it("never puts the list of layouts on a ring: no slot of any ring or arc resolves to a Choose a layout command, in any context", () => {
     const contexts: CommandContext[] = [ctx, { ...ctx, terminalId: "nobody", groupId: undefined }, { ...ctx, selectionIds: ["a", "b"] }, { ...ctx, selectionIds: [] }];
     for (const slot of [...Object.values(RINGS), ...Object.values(ARCS)].flat().filter((slot) => slot.command !== null)) {
       for (const context of contexts) expect(idOf(slot, context), String(slot.short)).not.toMatch(/arrangeAs$/);
@@ -160,7 +160,7 @@ describe("the rings", () => {
     const loose = { ...ctx, terminalId: "nobody", groupId: undefined };
     const arrangeSlot = (kind: RingKind) => ARCS[kind].find((slot) => slot.short === "arrange")!;
     const cases: [string, RingSlot, CommandContext, object][] = [
-      // The palette's Arrange as… target: the selection when it holds several elements (nothing here), else the canvas.
+      // The palette's Choose a layout target: the selection when it holds several elements (nothing here), else the canvas.
       ["canvas", RINGS.canvas[5]!, ctx, { kind: "scene", only: [] }],
       ["group", RINGS.group[5]!, ctx, { kind: "group", id: "g1" }],
       // The selection alone, never the whole canvas.
@@ -238,10 +238,10 @@ describe("the rings", () => {
     }
   });
 
-  it("keeps the list of layouts for the palette's Arrange as… and Arrange the group as…, which ask and arrange nothing", async () => {
+  it("keeps the list of layouts for the palette's Choose a layout and Choose a group layout, which ask and arrange nothing", async () => {
     const palette: CommandContext = { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, groupId: "g1" };
     const asking = (id: string) => COMMANDS.find((c) => c.id === id)!;
-    expect([labelOf(asking("scene.arrangeAs"), palette), labelOf(asking("group.arrangeAs"), palette)]).toEqual(["Arrange as…", "Arrange the group as…"]);
+    expect([labelOf(asking("scene.arrangeAs"), palette), labelOf(asking("group.arrangeAs"), palette)]).toEqual(["Choose a layout", "Choose a group layout"]);
     vi.mocked(arrangeWorkspace).mockClear();
     await asking("scene.arrangeAs").run(palette);
     expect(pendingUiRequest()).toMatchObject({ kind: "arrangeMenu", workspaceId: "w1", target: { kind: "scene" } });
@@ -353,7 +353,7 @@ describe("the wedges' short names", () => {
     // Any installed CLI is the Default agent before the Shell is (D-6): the Shell takes the second place.
     expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Qwen", "Terminal"], "Start Terminal"]);
     agentsStore.setState({ agents: [{ id: "shell", available: true }] } as never);
-    expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Terminal", "Custom"], "Start a custom agent…"]);
+    expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Terminal", "Custom"], "Start a custom agent"]);
     agentsStore.setState({ agents: [{ id: "claude", available: true }] } as never);
   });
 
@@ -520,7 +520,7 @@ describe("the canvas ring when the default agent is the Shell", () => {
     // Ollama starts with a model: it is no Default agent, so the Shell is, and the second place cannot be Ollama's.
     agentsStore.setState({ agents: [{ id: "shell", available: true }, { id: "ollama", available: true }] } as never);
     expect(canvas().filter((label) => label === "Start Terminal")).toHaveLength(1);
-    expect(canvas()[1]).toBe("Start a custom agent…");
+    expect(canvas()[1]).toBe("Start a custom agent");
     agentsStore.setState({ agents: [{ id: "shell", available: true }] } as never);
     expect(canvas().filter((label) => label === "Start Terminal")).toHaveLength(1);
     expect(canvas()[1]).not.toBe("Start Terminal");
@@ -534,7 +534,7 @@ describe("the canvas ring's « In folder » (plan folders)", () => {
     const place = RINGS.canvas.findIndex((slot) => slot.command === "agent.inFolder");
     expect(place).toBe(2);
     const line = lineOf(RINGS.canvas[place]!, ctx)!;
-    expect([line.label, line.short, line.enabled]).toEqual(["New terminal in folder…", "In folder", true]);
+    expect([line.label, line.short, line.enabled]).toEqual(["New terminal in a folder", "In folder", true]);
     expect(RINGS.canvas.length).toBeLessThanOrEqual(8);
   });
 });
@@ -546,7 +546,7 @@ describe("the canvas ring's Other agent", () => {
 
   it("opens an arc of the agents its list offers, in its order, the Shell left out, the default one marked", () => {
     agents("shell", "custom", "gemini", "codex", "claude", "qwen");
-    expect(lineOf(other(), ctx)).toMatchObject({ label: "Other agent…", short: "Other agent", opens: true, enabled: true });
+    expect(lineOf(other(), ctx)).toMatchObject({ label: "Start another agent", short: "Other agent", opens: true, enabled: true });
     const lines = petalLines(other());
     expect(lines.map((line) => line.label)).toEqual(["Claude", "Codex", "Gemini", "Qwen Code", "Custom"]);
     expect(lines.map((line) => line.short)).toEqual(["Claude", "Codex", "Gemini", "Qwen", "Custom"]);

@@ -113,7 +113,7 @@ export const nodesMessages = defineMessages(
       /** A chat's agent mark, where a terminal has its switch to another CLI: a chat keeps the agent it started with. */
       chatAgent: (agent: string) => `${agent}, in a chat: a chat keeps its agent`,
       current: "current",
-      options: "Options…",
+      options: "Start options",
       doubleClickRename: "Double-click to rename",
     },
     /** An agent's memory, in its header, and the processes it opens (./terminal/RamChip.tsx). */

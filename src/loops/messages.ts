@@ -11,7 +11,7 @@ export type LoopProblem = "noTargets" | "noAgents" | "noAgent";
 export const loopsMessages = defineMessages({
     section: "Loops",
     notRead: "The list of loops could not be read: nothing changed",
-    manage: "Manage loops…",
+    manage: "Manage loops",
     manageKeywords: ["loop", "loops", "recurring", "repeat", "automatic"],
     stopAll: (running: number) => `Loops: stop all (${running})`,
     stopAllKeywords: ["loop", "stop", "all", "emergency"],

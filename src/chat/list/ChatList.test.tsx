@@ -142,7 +142,7 @@ describe("the chat list", () => {
   it("asks before it deletes, and says the card goes too", async () => {
     await draw();
     await act(async () => void row("a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
-    await press("Delete…");
+    await press("Delete chat");
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Its card on the canvas closes too. This cannot be undone");
     expect(actions.change).not.toHaveBeenCalled();

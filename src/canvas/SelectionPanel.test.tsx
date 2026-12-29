@@ -1557,12 +1557,12 @@ it("renames a fleet on its node; its X closes the panel, not the fleet", async (
 
 it("keeps a fleet in its project: its folder has no Change button, and says why", async () => {
   await mountFleet();
-  expect(button("Change the folder")).toBeNull();
+  expect(button("Change folder")).toBeNull();
   expect(host.textContent).toContain("Missions branch from this project");
   expect(button("Copy the path")).not.toBeNull();
   await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, selectedIds: ["t1"] } }));
   await act(async () => editTab()!.click());
-  expect(button("Change the folder")).not.toBeNull();
+  expect(button("Change folder")).not.toBeNull();
 });
 
 it("sends a fleet's model back to the default on its session, not on the node", async () => {
@@ -1677,8 +1677,8 @@ it("offers a running Fleet to restart on the choice it was changed to, in its ow
   expect(resumeTerminal).toHaveBeenCalledWith("f1");
 });
 
-const changeButton = () => button("Change the folder");
-/** Presses "Change…" and lets the picker answer. */
+const changeButton = () => button("Change folder");
+/** Presses "Change folder" and lets the picker answer. */
 async function pickFolder(answer: string | null) {
   open.mockResolvedValue(answer);
   await act(async () => changeButton()!.click());
@@ -1686,7 +1686,7 @@ async function pickFolder(answer: string | null) {
 
 it("changes a terminal's folder with the native picker, from where it is now", async () => {
   await mountTerminal(terminal({ model: "claude-haiku-5-5", permission: "edits", sessionId: "old-conversation" }));
-  expect(changeButton()!.textContent).toBe("Change…");
+  expect(changeButton()!.textContent).toBe("Change folder");
   await pickFolder("D:\\work\\web");
   expect(open).toHaveBeenCalledWith({ directory: true, defaultPath: "D:/work/api", title: "Working folder" });
   expect(payloadOf().cwd).toBe("D:\\work\\web");

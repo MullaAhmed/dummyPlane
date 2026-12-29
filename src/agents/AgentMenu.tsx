@@ -43,7 +43,7 @@ import type { Point } from "./terminals";
  * palette's "Launch a custom agent…" asks for it by that name. "launch" is the
  * folder, shell and title of the next agents, the footer's "Options". "shell" is the shells a Shell terminal opens.
  * "fleet" is the fleet types a Fleet can be made from, offered only when the repo has one.
- * "installs" is the agents not on this PC, behind the one row "Install another agent…"; an Install there opens its prompt.
+ * "installs" is the agents not on this PC, behind the one row "Install another agent"; an Install there opens its prompt.
  */
 type View = "agents" | "options" | "launch" | "ollama" | "shell" | "fleet" | "installs" | { install: AgentId };
 
@@ -295,14 +295,14 @@ export function AgentMenu({
     );
   };
 
-  /** The agents known not to be on this PC: behind "Install another agent…", never in the list of what launches. */
+  /** The agents known not to be on this PC: behind "Install another agent", never in the list of what launches. */
   const toInstall = launchOrder(agents).filter((id) => id !== "shell" && missing(id));
 
   const entries = useMenuEntries("menu.add");
   const presets = useMenuPresets();
   const sectionTitle = (id: string) => (t.agentMenu.sections as Record<string, string>)[id] ?? id;
   const agentOf = (key: string): AgentId | null => (key === "agent.custom" ? "custom" : key.startsWith("agent.launch.") ? (key.slice("agent.launch.".length) as AgentId) : null);
-  /** Whether a key of the menu shows now: an agent known not to be installed is behind "Install another agent…", not here. */
+  /** Whether a key of the menu shows now: an agent known not to be installed is behind "Install another agent", not here. */
   const shows = (key: string) => {
     if (key === "agent.install") return toInstall.length > 0;
     if (key === "agent.presets") return presets.length > 0;
@@ -470,7 +470,7 @@ export function AgentMenu({
         // A column: capped at the room under the title bar, its rows scroll and the folder bar and the Options footer stay.
         className="flex w-72 flex-col p-1"
         onOpenAutoFocus={(event) => {
-          // The launch folder's Change… comes first, but the first thing to reach is an agent: Enter launches it, not the picker.
+          // The launch folder's Change folder comes first, but the first thing to reach is an agent: Enter launches it, not the picker.
           const first = agentRows.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
           if (!first) return;
           event.preventDefault();

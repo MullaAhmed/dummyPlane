@@ -1,5 +1,6 @@
 import { useEffect, useId } from "react";
 import { toast } from "sonner";
+import { accountsMessages } from "@/accounts/messages";
 import { openAccounts } from "@/accounts/store";
 import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
 import { isAgentCli } from "@/agents/capabilities";
@@ -102,7 +103,7 @@ export function AdvancedGroup() {
 }
 
 function Tool({ agent, installed }: { agent: AgentId; installed: boolean | null }) {
-  const s = useMessages(settingsMessages);
+  const accounts = useMessages(accountsMessages);
   const p = useMessages(modelProxyMessages);
   const own = useModelRouter((state) => hasOwnLadder(agent, state.levels));
   const signedIn = useModelProxy((state) => state.signedIn[agent]);
@@ -119,7 +120,7 @@ function Tool({ agent, installed }: { agent: AgentId; installed: boolean | null 
       action={
         agent === "claude" ? (
           <Button type="button" variant="outline" size="sm" onClick={openAccounts}>
-            {s.tools.accounts}
+            {accounts.title}
           </Button>
         ) : undefined
       }

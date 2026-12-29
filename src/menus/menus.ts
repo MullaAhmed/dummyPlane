@@ -106,7 +106,7 @@ const launchKey = (id: AgentId) => (id === "custom" ? "agent.custom" : `agent.la
 function addAgentKeys(): string[] {
   const agents = agentsStore.getState().agents ?? [];
   return launchOrder(agents)
-    // As the menu draws them: the agents known not to be installed are behind "Install another agent…".
+    // As the menu draws them: the agents known not to be installed are behind "Install another agent".
     .filter((id) => id !== "shell" && !agents.some((a) => a.id === id && !a.available))
     .map(launchKey);
 }

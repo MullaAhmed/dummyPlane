@@ -15,7 +15,7 @@ import { tickOf } from "./view";
 /** Can come in: whole, and nothing of that name is here. */
 const comes = (item: Arriving) => item.held === null && item.there === "nothing";
 
-/** "Import…": asks for the file, shows what it holds, and brings in what is ticked. `onBrought`: the first that came. */
+/** "Import from a file": asks for the file, shows what it holds, and brings in what is ticked. `onBrought`: the first that came. */
 export function ImportButton({ projectId, className, onBrought }: { projectId: string; className?: string; onBrought: (first: ItemRef | undefined) => void }) {
   const t = useMessages(libraryMessages);
   const [shown, setShown] = useState<(ImportLook & { path: string }) | null>(null);

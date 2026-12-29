@@ -121,7 +121,7 @@ export const memoryMessages = defineMessages({
     move: (name: string) => `Move the fact ${name}`,
     remove: (name: string) => `Delete the fact ${name}`,
     moveTo: "Move to",
-    newSubject: "New subject…",
+    newSubject: "New subject",
     textLabel: "The fact",
     aboutLabel: "Subject",
     aboutPlaceholder: "tooling, tests, routing…",
@@ -136,7 +136,7 @@ export const memoryMessages = defineMessages({
     removeFailed: "Could not delete the fact",
     undoFailed: "Could not put the fact back",
     subjectMenu: (about: string) => `Subject ${about}`,
-    rename: "Rename…",
+    rename: "Rename",
     renameLabel: (about: string) => `New name for ${about}`,
     mergeInto: (about: string, facts: number) => `Merges into ${about}, which holds ${plural(facts, "fact", "facts")}`,
     /** A move's toast: how many facts went where. */

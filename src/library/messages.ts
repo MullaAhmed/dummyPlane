@@ -40,7 +40,7 @@ export const libraryMessages = defineMessages({
   conflict: "This item changed in the project's files. Look at it again before you replace it.",
   unshare: "Stop sharing",
   unshareChanged: "Still shared: this item changed in the project's files. Look at it again first.",
-  export: "Export…",
+  export: "Export to a file",
   exported: (count: number) => `${plural(count, "item", "items")} exported`,
   exportHint: "One file to send someone, who brings it in with Import",
 
@@ -147,7 +147,7 @@ export const libraryMessages = defineMessages({
   },
 
   /* Importing. */
-  import: "Import…",
+  import: "Import from a file",
   importYes: "Import",
   importTitle: "Import into the Library",
   importWaits: "Nothing of it is used until you approve it",

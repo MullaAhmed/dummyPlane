@@ -15,7 +15,7 @@ const MENU: Record<MenuId, string> = {
   snooze: "Snooze",
   unsnooze: "Wake",
   markUnread: "Mark unread",
-  rename: "Rename…",
+  rename: "Rename",
   tag: "Tags",
   group: "Group",
   ungroup: "Take out of its group",
@@ -23,7 +23,7 @@ const MENU: Record<MenuId, string> = {
   autoSettleOff: "Never settle by itself",
   archive: "Archive",
   unarchive: "Take out of the archive",
-  delete: "Delete…",
+  delete: "Delete chat",
 };
 
 const GREYED: Record<NonNullable<MenuItem["disabled"]>, string> = {
@@ -56,6 +56,8 @@ export const chatListMessages = defineMessages({
   found: { chats: "Chats", messages: "In messages" },
   pick: "Pick a chat, or start a new one",
   sections: SECTIONS,
+  /** The menu's Delete over several chats. */
+  deleteSeveral: "Delete chats",
   /** What a chat does, under its title. `name` is its agent's, when it has a card. */
   state: {
     working: stateWords.working,
@@ -91,7 +93,7 @@ export const chatListMessages = defineMessages({
     tomorrow: "Tomorrow",
     day: (name: string) => `Next ${name}`,
     indefinite: "Until you wake it",
-    custom: "Pick a time…",
+    custom: "Pick a time",
     early: "Comes back early if it needs you",
     title: "Snooze until",
     date: "Day",
@@ -100,8 +102,8 @@ export const chatListMessages = defineMessages({
     confirm: "Snooze",
   },
   rename: { title: "Rename the chat", label: "Title", confirm: "Rename" },
-  tag: { add: "New tag…", title: "New tag", label: "Tag", confirm: "Add" },
-  group: { add: "New group…", title: "New group", label: "Name", confirm: "Make" },
+  tag: { add: "New tag", title: "New tag", label: "Tag", confirm: "Add" },
+  group: { add: "New group", title: "New group", label: "Name", confirm: "Make" },
   cancel: "Cancel",
   delete: {
     title: (count: number) => (count === 1 ? "Delete the chat?" : `Delete ${chats(count)}?`),

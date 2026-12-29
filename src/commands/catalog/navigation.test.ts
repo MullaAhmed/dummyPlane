@@ -126,7 +126,7 @@ describe("Navigation", () => {
       "Next agent",
       "Previous agent",
       "Go to the next waiting agent",
-      "Go to…",
+      "Find an agent, tab or file",
       "Overview",
       "Give control back to the canvas",
       "Fit to scene",
@@ -138,7 +138,7 @@ describe("Navigation", () => {
       "Git window",
       "Home",
       "Close the project",
-      "Go to line…",
+      "Go to line",
     ]);
   });
 
@@ -175,7 +175,7 @@ describe("Navigation", () => {
     expect(goToNextWaiting).toHaveBeenCalledWith("batman");
   });
 
-  it("offers nothing but « Go to… » outside a project", () => {
+  it("offers nothing but « Find an agent, tab or file » outside a project", () => {
     expect(NAVIGATION.filter((c) => c.available(home)).map((c) => c.id)).toEqual(["palette.goTo", "palette.functions"]);
   });
 });
@@ -311,7 +311,7 @@ describe("Projets, Fenêtre, Aide", () => {
   it("opens the window of a new chat in a worktree, in a project only", async () => {
     const make = find(APP, "project.worktreeChat");
     expect(make.available(home)).toBe(false);
-    expect(labelOf(make, busy)).toBe("New chat in a worktree…");
+    expect(labelOf(make, busy)).toBe("New chat in a worktree");
     await make.run(busy);
     expect(freshStore.getState().shown).toBe(true);
     freshStore.setState({ state: null, shown: false });
@@ -422,10 +422,10 @@ describe("Settings", () => {
   });
 
   describe("app.settings.fleetAgent opens Settings at the Fleets' tool", () => {
-    it("is « Fleet agent… » in the Help section with the other settings, in a project only", () => {
+    it("is « Settings: Fleet agent » in the Help section with the other settings, in a project only", () => {
       const link = find(APP, "app.settings.fleetAgent");
       expect(link.shortcut).toBeUndefined();
-      expect(labelOf(link, busy)).toBe("Fleet agent…");
+      expect(labelOf(link, busy)).toBe("Settings: Fleet agent");
       expect(sectionOf(link, busy)).toBe("Help");
       expect(link.keywords).toEqual(["fleet", "cli", "agent", "codex", "claude", "settings"]);
       expect(link.available(home)).toBe(false);

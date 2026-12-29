@@ -394,7 +394,7 @@ async function pointMenu(menu: React.ReactNode, request: UiRequest): Promise<str
 }
 const AT = { x: 120, y: 80 };
 
-/** The ＋ menu's "Install another agent…" view: the agents not on this machine, one Install each (`data-install`). */
+/** The ＋ menu's "Install another agent" view: the agents not on this machine, one Install each (`data-install`). */
 async function plusInstalls(): Promise<string[]> {
   const agents = AGENT_IDS.map((id) => ({ id, available: id === "claude" || id === "shell" || id === "custom" }));
   mockIPC((cmd) => (cmd === "list_agents" ? agents : cmd === "list_shells" ? ["powershell"] : cmd === "npm_available" ? true : cmd === "list_ollama_models" ? [] : null));
@@ -409,7 +409,7 @@ async function plusInstalls(): Promise<string[]> {
   return rows;
 }
 
-/** The settings menu a click on the gear opens: the palettes, the switches (the model router's among them), All settings…. */
+/** The settings menu a click on the gear opens: the palettes, the switches (the model router's among them), Settings. */
 async function settingsMenu(): Promise<string[]> {
   mockIPC((cmd) => (cmd === "get_setting" ? null : undefined));
   const host = await mount(<SettingsMenu trigger={<button type="button">Settings</button>} />);
@@ -489,11 +489,11 @@ const REACT_MENUS: [name: string, read: () => Promise<string[]>][] = [
   ["＋ menu (every agent installed)", () => plusMenu(ALL_AGENTS)],
   ["＋ menu (claude alone installed)", () => plusMenu(AGENT_IDS.map((id) => ({ id, available: id === "claude" || id === "shell" || id === "custom" })))],
   ["group menu (every agent installed, no repo fleet type)", groupMenu],
-  ["＋ menu, Install another agent… (claude alone installed)", plusInstalls],
-  // The lists the registry and the rings open at a point of the canvas ("Arrange as…", "Other agent…", the group's "Add an agent…").
-  ["list Arrange as… (a scene)", () => pointMenu(<ArrangeLayoutMenu />, { kind: "arrangeMenu", workspaceId: "w1", target: { kind: "scene", only: [] }, at: AT })],
-  ["list Other agent… (every agent installed)", () => pointMenu(<OtherAgentMenu />, { kind: "otherAgentMenu", at: AT, place: undefined })],
-  ["list Add an agent… of a group (every agent installed)", () => pointMenu(<GroupAgentMenu />, { kind: "groupAgentMenu", id: "g1", at: AT })],
+  ["＋ menu, Install another agent (claude alone installed)", plusInstalls],
+  // The lists the registry and the rings open at a point of the canvas ("Choose a layout", "Start another agent", the group's "Add an agent").
+  ["list Choose a layout (a scene)", () => pointMenu(<ArrangeLayoutMenu />, { kind: "arrangeMenu", workspaceId: "w1", target: { kind: "scene", only: [] }, at: AT })],
+  ["list Start another agent (every agent installed)", () => pointMenu(<OtherAgentMenu />, { kind: "otherAgentMenu", at: AT, place: undefined })],
+  ["list Add an agent of a group (every agent installed)", () => pointMenu(<GroupAgentMenu />, { kind: "groupAgentMenu", id: "g1", at: AT })],
   ["settings menu", settingsMenu],
 ];
 

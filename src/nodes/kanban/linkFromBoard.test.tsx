@@ -53,7 +53,7 @@ afterEach(async () => {
 
 const startFromMenu = async () => {
   await press(menuButton(), "Enter");
-  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Link an agent…")!;
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Link an agent")!;
   await act(async () => item.click());
   // The menu hands the keyboard back to its button as it closes: the list must still have it after.
   await settle();

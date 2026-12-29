@@ -484,6 +484,6 @@ it("says no coding agent was found when there is no program to start one, with t
   expect(field().placeholder).not.toBe("No coding agent found");
   await act(async () => agentsStore.setState({ loaded: true, agents: [] }));
   expect(field().placeholder).toBe("No coding agent found");
-  expect(host.querySelector("[data-install-agent]")?.textContent).toBe("Install one…");
+  expect(host.querySelector("[data-install-agent]")?.textContent).toBe("Install an agent");
   await act(async () => agentsStore.setState(before));
 });

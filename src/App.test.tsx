@@ -34,7 +34,7 @@ it("says the start failed instead of loading forever", async () => {
   expect(host.querySelector('[role="alert"] p')!.textContent).toBe("dummyPlane could not start");
   expect(host.textContent).toContain("local server refused");
   // No dead end: the screen offers to try again, the logs and the troubleshooting dialog.
-  for (const action of ["Try again", "Open the logs folder", "Troubleshooting…"]) {
+  for (const action of ["Try again", "Open the logs folder", "Troubleshooting"]) {
     expect([...host.querySelectorAll("button")].some((b) => b.textContent === action)).toBe(true);
   }
   expect(host.textContent).not.toContain("Chargement…");

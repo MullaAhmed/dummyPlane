@@ -57,7 +57,7 @@ describe("Model proxy", () => {
     await open(none);
     expect(toggle().disabled).toBe(true);
     expect(button("Test")!.disabled).toBe(true);
-    expect(button("Forget…")).toBeUndefined();
+    expect(button("Forget the proxy")).toBeUndefined();
   });
 
   it("sends the key once, then holds it nowhere", async () => {

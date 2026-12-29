@@ -61,7 +61,7 @@ export const NoTabYet: Story = { ...on({ tabs: [] }) };
 export const LettingAgentsIn: Story = {
   ...on(),
   play: async ({ canvasElement }) => {
-    await userEvent.click(await waitFor(() => within(canvasElement).getByRole("button", { name: "Let them…" })));
+    await userEvent.click(await waitFor(() => within(canvasElement).getByRole("button", { name: "Allow agents" })));
   },
 };
 export const APageAsks: Story = { ...on({ dialog: { type: "confirm", message: "Delete this task? It cannot be undone.", defaultValue: "", dialogId: "d1" } }) };

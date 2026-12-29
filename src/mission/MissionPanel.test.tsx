@@ -242,8 +242,8 @@ it("shows the group a new agent will join", async () => {
 
 it("opens Night mission from its settings, and marks a night", async () => {
   await show();
-  expect(host.textContent).toContain("Overnight run…");
-  await act(async () => button("Overnight run…").click());
+  expect(host.textContent).toContain("Overnight run");
+  await act(async () => button("Overnight run").click());
   expect(document.body.textContent).toContain("Prepare the night");
   await act(async () => root.unmount());
   host.remove();
@@ -262,14 +262,14 @@ it("keeps the night's choices in view, to change or call off until its team is f
   // A night sets its own team size, so no Settings fold is left: the router stays in view on its own row.
   expect(settingsToggle()).toBeNull();
   expect(routerSwitch()?.getAttribute("aria-checked")).toBe("false");
-  await act(async () => button("Edit…").click());
+  await act(async () => button("Change the night").click());
   expect(document.body.textContent).toContain("Change the night");
   expect(document.querySelector<HTMLInputElement>('[aria-label="Time away (hours)"]')!.value).toBe("8");
   await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click());
   await act(async () => button("Cancel the night").click());
   expect(missionOf(nodesStore.getState().nodes.chef)).toMatchObject({ overnight: undefined, budgetMin: undefined, tickets: undefined, permission: undefined });
   expect(host.querySelector("[data-night]")).toBeNull();
-  expect(button("Overnight run…")).toBeDefined();
+  expect(button("Overnight run")).toBeDefined();
 });
 
 it("shows a running night read-only, with the time it still has", async () => {
@@ -468,7 +468,7 @@ it("leads with the mission's status line: its dot, its state, and how to start i
   expect(header.textContent).toContain("Ready for a goal");
   expect(header.querySelector("[data-status]")!.getAttribute("data-status")).toBe("idle");
   // The other way to start, at the end of the line, until a night is set.
-  expect(header.contains(button("Overnight run…"))).toBe(true);
+  expect(header.contains(button("Overnight run"))).toBe(true);
   await act(async () => root.unmount());
   host.remove();
   await show({ state: "plan", plan: [{ title: "Login", brief: "b", agent: "Batman", budgetMin: 20 }] });
@@ -483,7 +483,7 @@ it("leads with the mission's status line: its dot, its state, and how to start i
   expect(host.querySelector("header")!.textContent).toContain("Not started");
   expect(host.querySelector("header")!.textContent).not.toContain("Stopped on an error");
   expect(host.querySelector("header")!.textContent).not.toContain("In progress");
-  expect(host.querySelector("header")!.textContent).not.toContain("Overnight run…");
+  expect(host.querySelector("header")!.textContent).not.toContain("Overnight run");
 });
 
 it("says on its status line what it waits on, from the source the waiting notice reads: Land and the leftovers ask the user", async () => {
@@ -572,12 +572,12 @@ it("states the plan's total on its status line, the night's time away with it: t
   expect(statusText()).not.toContain("agent minutes");
 });
 
-it("points a launch refused for an earlier mission's folder at Clean up leftovers…, which asks its question", async () => {
+it("points a launch refused for an earlier mission's folder at Clean up leftovers, which asks its question", async () => {
   const error = "The folder C:/code/acme.worktrees/auth-superman already exists.";
   await show({ state: "plan", name: "Auth", plan: planOf65, error });
   const problem = foot().querySelector<HTMLElement>('[role="alert"][data-problem="error"]')!;
   expect([...problem.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["The mission did not start", "A folder or branch from an earlier mission is in the way", error]);
-  await act(async () => [...problem.querySelectorAll("button")].find((b) => b.textContent === "Clean up leftovers…")!.click());
+  await act(async () => [...problem.querySelectorAll("button")].find((b) => b.textContent === "Clean up leftovers")!.click());
   expect(askLeftovers).toHaveBeenCalledWith("chef");
 });
 
@@ -774,15 +774,15 @@ it("says the header's word on a Fleet that cannot start, and no longer tells it 
 
 it("offers nothing to set up on a Fleet that cannot start: no Overnight run, no Link, no router, no settings", async () => {
   await show({ state: "redaction" });
-  expect(button("Overnight run…")).toBeDefined();
+  expect(button("Overnight run")).toBeDefined();
   expect(host.textContent).toContain("agents linked");
   await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
-  expect(button("Overnight run…")).toBeUndefined();
+  expect(button("Overnight run")).toBeUndefined();
   expect(host.textContent).not.toContain("agents linked");
   expect(routerSwitch()).toBeNull();
   expect(host.querySelector("[data-mission-body] button[aria-expanded]")).toBeNull();
   await act(async () => terminalStatusStore.getState().set("chef", { state: "running" }));
-  expect(button("Overnight run…")).toBeDefined();
+  expect(button("Overnight run")).toBeDefined();
   terminalStatusStore.getState().remove("chef");
 });
 

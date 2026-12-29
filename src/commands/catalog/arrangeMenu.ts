@@ -4,7 +4,7 @@ import { requestUi } from "../uiRequests";
 import { windowPointOf } from "./menuPoint";
 
 /**
- * Asks for the list of layouts of an "Arrange as…" (src/agents/ArrangeLayoutMenu.tsx) for `target`: at the point of the
+ * Asks for the list of layouts of a "Choose a layout" (src/agents/ArrangeLayoutMenu.tsx) for `target`: at the point of the
  * radial menu's press, else the middle of the canvas. Nothing is arranged until a layout is picked.
  */
 export function askArrangeLayout(ctx: CommandContext, target: ArrangeTarget) {

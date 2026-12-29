@@ -5,7 +5,7 @@ import { plural } from "@/lib/format";
 export const folderMessages = defineMessages({
   title: "Agents' folder",
   hint: "Agents put their worktrees and temporary files here, not elsewhere on your disk",
-  choose: "Choose a folder…",
+  choose: "Choose a folder",
   open: "Show",
   reset: "Use the default",
   resetShared: "Use every project's",
@@ -32,7 +32,7 @@ export const folderMessages = defineMessages({
     size: (size: string, atLeast: boolean) => (atLeast ? `at least ${size}` : size),
     more: (count: number) => `Show ${count} more`,
     open: (name: string) => `Show ${name}`,
-    remove: "Remove…",
+    remove: "Remove",
     removeOf: (name: string) => `Remove ${name}`,
     removing: "Removing…",
     ask: (name: string) => `Remove ${name}?`,

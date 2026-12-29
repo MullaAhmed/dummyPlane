@@ -44,7 +44,7 @@ it("is no dead end when the start failed: it tries again, opens the logs, offers
   expect(retry).toHaveBeenCalledTimes(1);
   await act(async () => button("Open the logs folder").click());
   expect(commands).toContain("open_log_dir");
-  await act(async () => button("Troubleshooting…").click());
+  await act(async () => button("Troubleshooting").click());
   expect(troubleshootStore.getState().open).toBe(true);
   await act(async () => root.unmount());
   host.remove();
@@ -57,7 +57,7 @@ it("leads with what to do, then the actions, and the error's own words last", as
   await act(async () => root.render(<StatusScreen failed message="dummyPlane could not start" detail="local server refused" />));
   const alert = host.querySelector('[role="alert"]')!;
   const parts = [...alert.querySelectorAll("p, button")].map((e) => e.textContent);
-  expect(parts).toEqual(["dummyPlane could not start", "Try again; if it keeps failing, the logs say why", "Try again", "Open the logs folder", "Troubleshooting…", "local server refused"]);
+  expect(parts).toEqual(["dummyPlane could not start", "Try again; if it keeps failing, the logs say why", "Try again", "Open the logs folder", "Troubleshooting", "local server refused"]);
   await act(async () => root.unmount());
   host.remove();
 });

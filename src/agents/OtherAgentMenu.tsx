@@ -19,8 +19,8 @@ interface Asked {
 }
 
 /**
- * The list of agents the palette's "Other agent…" offers, at the point asked for, in the same menu as the layouts of
- * "Arrange as…" (./PointMenu.tsx): the agents found on this machine, and no more (./otherAgents.ts; an agent that is not
+ * The list of agents the palette's "Start another agent" offers, at the point asked for, in the same menu as the layouts of
+ * "Choose a layout" (./PointMenu.tsx): the agents found on this machine, and no more (./otherAgents.ts; an agent that is not
  * installed is not listed: the ＋ menu and the palette's "Install …" offer it). The canvas ring's "Other agent" opens
  * the same agents as an arc of its own (src/radial/petals.ts). The default agent, the one of
  * "New agent", is ticked and under the keyboard first. Up and Down move, Enter or a click launches the agent where the

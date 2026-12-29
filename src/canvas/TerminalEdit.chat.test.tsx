@@ -75,7 +75,7 @@ describe("a chat's Edit panel: what it runs with is the engine's", () => {
     // Remote Control, the account, the shell and a move to another folder act on a process: a chat has none.
     expect(text()).not.toContain("Remote Control");
     expect(select("Shell")).toBeNull();
-    expect(host.querySelector('button[aria-label="Change the folder"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="Change folder"]')).toBeNull();
     expect(text()).toContain("Manager");
   });
 

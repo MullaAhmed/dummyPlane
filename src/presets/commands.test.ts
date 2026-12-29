@@ -44,7 +44,7 @@ describe("the lines of the palette", () => {
     const commands = presetCommands([preset("Dev HQ", "1"), preset("Tests", "2")]);
     expect(commands.map((c) => c.id)).toEqual(["presets.save", "presets.deploy.1", "presets.remove.1", "presets.deploy.2", "presets.remove.2"]);
     expect(commands.map((c) => labelOf(c, project))).toEqual([
-      "Save the team as a preset…",
+      "Save the team as a preset",
       "Deploy team: Dev HQ (3 agents)",
       "Delete saved team: Dev HQ",
       "Deploy team: Tests (3 agents)",

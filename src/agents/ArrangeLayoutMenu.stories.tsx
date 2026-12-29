@@ -24,7 +24,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** "Arrange as…" for the canvas: the seven layouts, the saved one ticked. */
+/** "Choose a layout" for the canvas: the seven layouts, the saved one ticked. */
 export const Canvas: Story = {};
 
 /** Another saved layout is the one ticked. */

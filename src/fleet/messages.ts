@@ -7,7 +7,7 @@ export const fleetMessages = defineMessages({
     cannotYet: "Cannot run a Fleet yet",
     /** On a Fleet entry that is greyed: no installed CLI can run one. `clis` is "Claude or Codex", from the table. */
     needs: (clis: string) => `Needs a CLI that runs Fleets: ${clis}`,
-    menu: (agent: string) => `Fleet agent: ${agent}…`,
+    menu: (agent: string) => `Fleet agent: ${agent}`,
     notSaved: "Could not save the Fleet's agent",
     /** Chosen on screen, not on disk. */
     forNow: "It applies until dummyPlane restarts",

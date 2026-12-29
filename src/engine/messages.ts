@@ -156,10 +156,10 @@ export const engineMessages = defineMessages({
   outOfReach: "The engine is out of reach for a moment: nothing was changed",
   /** The Add menu's row (src/agents/AgentMenu.tsx). */
   menu: {
-    openConversation: "Open a conversation…",
+    openConversation: "Open a conversation",
     openConversationHint: "Go on with an earlier one",
   },
-  /** The picker of "Open a conversation…" (`@/agents/ConversationPicker`). */
+  /** The picker of "Open a conversation" (`@/agents/ConversationPicker`). */
   picker: {
     title: "Open a conversation",
     description: "Your chats and the conversations saved on this PC. One opens on the canvas with its history.",

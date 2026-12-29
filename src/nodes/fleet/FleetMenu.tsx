@@ -6,9 +6,9 @@ import { useMenuEntries } from "@/menus/useMenuEntries";
 import { HeaderMenu, keepFocusAfterMenu } from "../terminal/NodeHeader";
 
 /**
- * The Fleet's "⋯": the mission's own actions first (Overnight run…, Board, Manager, Stop the mission, Loops…, D-15),
+ * The Fleet's "⋯": the mission's own actions first (Overnight run, Board, Manager, Stop the mission, Loops, D-15),
  * then the chores (Rename, Quick note, Copy link), its agents (Pause all, Resume all, Remote Control), and last what it
- * needs now and then (Clean up leftovers…, Leave the group). Every row is a command of the registry
+ * needs now and then (Clean up leftovers, Leave the group). Every row is a command of the registry
  * (src/commands/catalog/fleet.ts) for this Fleet; a row that does not apply is not drawn, nor a separator with nothing
  * after it.
  */

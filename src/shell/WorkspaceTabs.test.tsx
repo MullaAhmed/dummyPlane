@@ -299,7 +299,7 @@ it("closes a canvas from its ×, asks nothing when nothing would stop, and never
 it("deletes a canvas from the last row of its menu, after the app's own question", async () => {
   await act(async () => void tabs()[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const rows = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
-  expect(rows.slice(-2).map((row) => row.textContent)).toEqual(["Close", "Delete…"]);
+  expect(rows.slice(-2).map((row) => row.textContent)).toEqual(["Close", "Delete the canvas"]);
   await act(async () => rows[rows.length - 1].click());
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Delete “Workspace 1” for good?"), { timeout: 30_000 });
   // Asked in the app's dialog, in its look: never the system's message box.
@@ -417,7 +417,7 @@ describe("the folder of a workspace", () => {
   const openMenu = async (id: string) => {
     await act(async () => void host.querySelector(`[data-tab="${id}"]`)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   };
-  // A row by its label; the Folder… row carries the folder in force after it.
+  // A row by its label; the Canvas folder row carries the folder in force after it.
   const item = (text: string) => {
     const rows = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
     return rows.find((e) => e.textContent === text) ?? rows.find((e) => e.textContent?.startsWith(text) && e.querySelector("[data-folder-value]"));
@@ -435,9 +435,9 @@ describe("the folder of a workspace", () => {
   it("is picked from the tab's menu, for that tab's workspace even when it is not the active one", async () => {
     await withFolder(null);
     await openMenu("w1");
-    expect(item("Folder…")).toBeTruthy();
+    expect(item("Canvas folder")).toBeTruthy();
     picked = "D:/work/picked";
-    await act(async () => item("Folder…")!.click());
+    await act(async () => item("Canvas folder")!.click());
     expect(folderWrites).toEqual([{ id: "w1", folder: "D:/work/picked" }]);
     expect(folderTag("w1")).toBe("picked");
     expect(workspacesStore.getState().activeId).toBe("w2");
@@ -446,7 +446,7 @@ describe("the folder of a workspace", () => {
   it("changes nothing when the picker is cancelled", async () => {
     await withFolder(null);
     await openMenu("w1");
-    await act(async () => item("Folder…")!.click());
+    await act(async () => item("Canvas folder")!.click());
     expect(folderWrites).toEqual([]);
     expect(folderTag("w1")).toBeNull();
   });
@@ -472,19 +472,19 @@ describe("the folder of a workspace", () => {
     expect(left!.hasAttribute("data-disabled")).toBe(true);
     expect(await reasonOf(left)).toBe("Already the first tab");
     expect(item("Move right")!.hasAttribute("data-disabled")).toBe(false);
-    expect(item("Delete…")!.hasAttribute("data-disabled")).toBe(false);
+    expect(item("Delete the canvas")!.hasAttribute("data-disabled")).toBe(false);
   });
 
-  it("shows the folder in force on the Folder… row, and no sentence in the menu", async () => {
+  it("shows the folder in force on the Canvas folder row, and no sentence in the menu", async () => {
     await withFolder("D:/work/lib");
     await openMenu("w1");
-    expect(item("Folder…")!.querySelector("[data-folder-value]")?.textContent).toBe("lib");
-    expect(item("Folder…")!.querySelector("[data-folder-value]")?.getAttribute("title")).toBe("D:/work/lib");
+    expect(item("Canvas folder")!.querySelector("[data-folder-value]")?.textContent).toBe("lib");
+    expect(item("Canvas folder")!.querySelector("[data-folder-value]")?.getAttribute("title")).toBe("D:/work/lib");
     await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await withFolder(null);
     await openMenu("w1");
     // The project's own folder, until one is picked.
-    expect(item("Folder…")!.querySelector("[data-folder-value]")?.textContent).toBe("api");
+    expect(item("Canvas folder")!.querySelector("[data-folder-value]")?.textContent).toBe("api");
     expect(document.body.textContent).not.toContain("terminals already open");
     // Every row is a label: nothing in the menu is a paragraph.
     for (const row of document.body.querySelectorAll('[role="menuitem"]')) expect((row.textContent ?? "").split(/\s+/).length).toBeLessThan(6);
@@ -494,9 +494,9 @@ describe("the folder of a workspace", () => {
     await withFolder(null, [{ kind: "code", name: "Code" }]);
     await openMenu("w1");
     expect([...document.body.querySelectorAll<HTMLElement>("[data-scene-action]")].map((e) => e.textContent)).toEqual([
-      "Export the canvas…",
-      "Import a canvas…",
-      "Export as image…",
+      "Export the canvas",
+      "Import a canvas",
+      "Export as image",
     ]);
     await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await openMenu("x0");
@@ -507,7 +507,7 @@ describe("the folder of a workspace", () => {
     await withFolder(null, [{ kind: "code", name: "Code" }]);
     await openMenu("x0");
     expect(item("Rename")).toBeTruthy();
-    expect(item("Folder…")).toBeUndefined();
+    expect(item("Canvas folder")).toBeUndefined();
     expect(folderTag("x0")).toBeNull();
   });
   it("is not offered on the notes tab either, which shows its own icon and closes without the erase question", async () => {
@@ -515,7 +515,7 @@ describe("the folder of a workspace", () => {
     const notes = tabs().find((t) => t.dataset.tab === "x0")!;
     expect(notes.querySelector("[data-notes-icon]")).not.toBeNull();
     await openMenu("x0");
-    expect(item("Folder…")).toBeUndefined();
+    expect(item("Canvas folder")).toBeUndefined();
     await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await act(async () => notes.querySelector<HTMLButtonElement>('[aria-label="Close the tab"]')!.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -584,7 +584,7 @@ describe("+", () => {
     const rows = [...document.querySelectorAll<HTMLElement>("[data-closed-row]")];
     expect(rows.map((row) => row.dataset.closedRow)).toEqual(["a", "b", "c"]);
     expect(rows[0].textContent).toBe("Canvas aClosed just now · 1 agent");
-    expect(document.querySelector("[data-closed-all]")?.textContent).toBe("All closed canvases…4");
+    expect(document.querySelector("[data-closed-all]")?.textContent).toBe("All closed canvases4");
     await act(async () => workspacesStore.setState({ closed: [] }));
   });
 

@@ -8,7 +8,7 @@ import { launchAt } from "./quickActions";
 import type { Point } from "./terminals";
 
 /**
- * What an "Other agent…" offers, its list (./OtherAgentMenu.tsx) and the canvas ring's arc alike: the agents found on
+ * What a "Start another agent" offers, its list (./OtherAgentMenu.tsx) and the canvas ring's arc alike: the agents found on
  * this machine, and no more (one that is not installed is offered by the ＋ menu and the palette's "Install …"). The
  * Shell is the ring's and the palette's own.
  */
@@ -25,7 +25,7 @@ export function noAgentFound(listed: readonly AgentId[]): boolean {
 }
 
 /**
- * Starts the agent picked in an "Other agent…" at the scene point `place` (the ring's press). A Custom command and
+ * Starts the agent picked in a "Start another agent" at the scene point `place` (the ring's press). A Custom command and
  * Ollama, which need a command or a model first, go on in the ＋ menu's own view for them. From the palette (no
  * place), the agent follows the pointer until the canvas is clicked.
  */

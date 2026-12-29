@@ -11,7 +11,7 @@ interface PaletteState {
   context: CommandContext | null;
   /** Where the keyboard was when it opened, and goes back when it closes. */
   returnFocus: HTMLElement | null;
-  /** Counts openings: a palette closed then reopened at once ("Go to…" from the functions) is a new one, with the keyboard. */
+  /** Counts openings: a palette closed then reopened at once ("Find an agent, tab or file" from the functions) is a new one, with the keyboard. */
   openings: number;
 }
 

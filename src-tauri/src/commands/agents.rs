@@ -1886,7 +1886,7 @@ pub fn set_subagent_terminals(on: bool) {
     hooks_server::set_subagent_terminals(on);
 }
 
-/// "Connect…" for a Codex fleet's Linear: Codex's own sign-in, in the browser.
+/// "Connect Linear" for a Codex fleet's Linear: Codex's own sign-in, in the browser.
 #[tauri::command]
 pub async fn codex_linear_login() -> AppResult<()> {
     let codex = which_locate("codex")

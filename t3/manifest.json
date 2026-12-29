@@ -4301,7 +4301,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts); the agents that are no chat are listed above the chats (t3/agentRows.ts); an empty list says how to start, with the button that does it; a family's finished sub-agents fold into one line at its group's end, and stand in Settled with its main chat once that is settled (t3/finished.ts); a group's tree line ends at the last row it shows, folded or not, and a chat of no group under it stands clear of it",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); with no PC name the rows' second line held the agent's icon alone: the default row layout puts the icons on the title's line (a layout the person saves in Settings still wins); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts); the agents that are no chat are listed above the chats (t3/agentRows.ts); an empty list says how to start, with the button that does it; a family's finished sub-agents fold into one line at its group's end, and stand in Settled with its main chat once that is settled (t3/finished.ts); a group's tree line ends at the last row it shows, folded or not, and a chat of no group under it stands clear of it; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…'",
       "edits": [
         [
           "                <T>No threads yet</T>\n",
@@ -4438,6 +4438,10 @@
         [
           "                          items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));\n",
           "                          items.push(renderThreadRow(threadByKey.get(item.key)!, item.section, undefined, dpUnderGroup));\n"
+        ],
+        [
+          "label: gt`Custom…`,",
+          "label: gt`Pick a time`,"
         ]
       ]
     },
@@ -4563,7 +4567,7 @@
     },
     "apps/web/src/components/threadActionMenu.logic.ts": {
       "upstreamBlob": "cf9d0cbce05fc7635ca0e8a6aa0289f3c68333c8",
-      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts); an icon on every row of the list's menu, as in the header's and a card's ⋯; one name per action in the list, the header and on a card (Find in this chat with its key, Copy link, Rename…), with the card's glyphs for Find and Copy link",
+      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts); an icon on every row of the list's menu, as in the header's and a card's ⋯; one name per action in the list, the header and on a card (Find in this chat with its key, Copy link, Rename), with the card's glyphs for Find and Copy link; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…'",
       "edits": [
         [
           "  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
@@ -4619,7 +4623,7 @@
         ],
         [
           "msg(\"Rename thread\")",
-          "msg(\"Rename…\")"
+          "msg(\"Rename\")"
         ],
         [
           "msg(\"Archive thread\")",
@@ -4644,6 +4648,10 @@
         [
           "return label ? { ...item, detail: label } : item;",
           "return label ? { ...item, detail: label, dpKey: true } : item;"
+        ],
+        [
+          "msg(\"Custom…\")",
+          "msg(\"Pick a time\")"
         ]
       ]
     },
@@ -4723,7 +4731,7 @@
     },
     "apps/web/src/components/sidebar/SidebarThreadRow.tsx": {
       "upstreamBlob": "7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477",
-      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name; a chat that failed or waits for an approval has its name at full strength, seen or not, and a search result says so where its time stood (t3/needsYou.ts); a finished sub-agent under its group's fold is one short line, its name and its task (t3/finished.ts); a chat of no group under one has a little room above",
+      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name; a chat that failed or waits for an approval has its name at full strength, seen or not, and a search result says so where its time stood (t3/needsYou.ts); a finished sub-agent under its group's fold is one short line, its name and its task (t3/finished.ts); a chat of no group under one has a little room above; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…'",
       "edits": [
         [
           "variant === \"outline\" && (token.id === \"pullRequest\" || token.id === \"agents\");",
@@ -4816,6 +4824,10 @@
         [
           "  const topStatus =\n    status === \"connecting\" || status === \"reconnecting\" || status === \"offline\"\n      ? {\n          label:\n            status === \"connecting\"\n              ? gt`Connecting`\n              : status === \"reconnecting\"\n                ? gt`Reconnecting`\n                : gt`Offline`,\n          icon: \"connection\" as const,\n          className: \"text-muted-foreground\",\n        }\n      : runStatus;\n",
           "  // dummyPlane: the app's word and mark for this chat (t3/needsYou.ts `standOf`); drawn anew as the app's word changes.\n  const dpBridge = (\n    window as unknown as {\n      __dpBridge?: {\n        subscribe: (listener: () => void) => () => void;\n        saidKey: (id: string) => string;\n        rowStand: <T>(id: string, status: string, theirs: T, said: string) => T;\n      };\n    }\n  ).__dpBridge;\n  const dpSaid = useSyncExternalStore(dpBridge?.subscribe ?? (() => () => {}), () => dpBridge?.saidKey(thread.id) ?? \"\");\n  const dpTheirs =\n    status === \"connecting\" || status === \"reconnecting\" || status === \"offline\"\n      ? {\n          label:\n            status === \"connecting\"\n              ? gt`Connecting`\n              : status === \"reconnecting\"\n                ? gt`Reconnecting`\n                : gt`Offline`,\n          icon: \"connection\" as const,\n          className: \"text-muted-foreground\",\n        }\n      : runStatus;\n  const topStatus = dpBridge ? dpBridge.rowStand(thread.id, status, dpTheirs, dpSaid) : dpTheirs;\n"
+        ],
+        [
+          "<T>Custom…</T>",
+          "<T>Pick a time</T>"
         ]
       ]
     },
@@ -6271,7 +6283,7 @@
     },
     "apps/web/src/components/sidebar/SidebarThreadGroup.tsx": {
       "upstreamBlob": "2e6b6582fb8c1a201f2dad3e2c6b48ed3d947b35",
-      "why": "a group of chats with cards has no 'Rename group' nor 'Ungroup': it is the canvas's group, changed there, and the gate refuses both here; the finished sub-agents' line at a group's end, and which of them are open, kept over a start as the folded groups are (t3/finished.ts). 'New chat in group' in the app's window alone: the app puts the chat in it, and a browser has none beside it to tell (t3/groupStart.ts)",
+      "why": "a group of chats with cards has no 'Rename group' nor 'Ungroup': it is the canvas's group, changed there, and the gate refuses both here; the finished sub-agents' line at a group's end, and which of them are open, kept over a start as the folded groups are (t3/finished.ts). 'New chat in group' in the app's window alone: the app puts the chat in it, and a browser has none beside it to tell (t3/groupStart.ts); the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…'",
       "edits": [
         [
           "          <MenuSeparator />\n          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"rename\")}>\n            <PencilIcon />\n            <T>Rename group</T>\n          </MenuItem>\n          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"dissolve\")}>\n            <UngroupIcon />\n            <T>Ungroup threads</T>\n          </MenuItem>\n",
@@ -6308,6 +6320,10 @@
         [
           "          <MenuSeparator />\n          {pinnable ? (\n",
           "          {(window as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow === false ? null : <MenuSeparator />}\n          {pinnable ? (\n"
+        ],
+        [
+          "<T>Custom…</T>",
+          "<T>Pick a time</T>"
         ]
       ]
     },
@@ -6598,6 +6614,16 @@
         [
           "    await cancel({\n      environmentId: props.environmentId,\n      input: { threadId: props.threadId, runId },\n    });\n    setBusyRunId(null);\n",
           "    const result = await cancel({\n      environmentId: props.environmentId,\n      input: { threadId: props.threadId, runId },\n    });\n    setBusyRunId(null);\n    if (result._tag === \"Failure\" && !isAtomCommandInterrupted(result)) {\n      toastManager.add({\n        type: \"error\",\n        title: \"The message still waits\",\n        description: errorDisplayMessage(squashAtomCommandFailure(result), m) ?? m(msg(\"An error occurred.\")),\n      });\n    }\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/SnoozePresetsSettings.tsx": {
+      "upstreamBlob": "c724202a72f610f6da18ec21b9ed99286d905983",
+      "why": "the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…'",
+      "edits": [
+        [
+          "Menus offer only Custom…",
+          "Menus offer only Pick a time"
         ]
       ]
     }

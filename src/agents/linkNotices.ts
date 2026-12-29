@@ -14,7 +14,7 @@ import { takesCommands } from "./slashCommands";
 import { hasReported, isLaunching } from "./spawnFamily";
 
 /**
- * A wire made to an agent, by the user ("+ Link", a board's "Link an agent…", a Fleet's "+ Link") or by another agent
+ * A wire made to an agent, by the user ("+ Link", a board's "Link an agent", a Fleet's "+ Link") or by another agent
  * (link_agent): the agent is told, in one `[dummyPlane]` line typed into its terminal (`notify`), what it was linked
  * to, the group that holds it now, and which tool reads the rest (linked_agents shows its links and its group,
  * linked_boards a board's cards). Told at the gesture, never from the scene: a scene loaded, an undo or a wire the

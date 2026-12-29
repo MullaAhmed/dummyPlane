@@ -54,7 +54,7 @@ it("the project picker menu speaks English", async () => {
   expect(host.querySelector("button")!.textContent).toBe("Project");
   await open(host.querySelector("button")!);
   // No project open: nothing to close, the home screen and a new project are the rows.
-  expect(menuItems().map((i) => i.textContent)).toEqual(["All projects…", "Add a project…"]);
+  expect(menuItems().map((i) => i.textContent)).toEqual(["All projects", "Add a project"]);
 });
 
 it("the home screen speaks English", async () => {
@@ -99,10 +99,10 @@ it("sentences with a count follow English grammar", () => {
   expect(t.removeWorkspace.title("API")).toBe("Delete “API” for good?");
   const board = { title: "Sign-in", cards: 4 };
   expect(t.removeWorkspace.description({ boards: [board], notes: 1, chats: 6 }, ["Batman"], false)).toBe(
-    "Gone: the board “Sign-in” with its 4 cards, 1 note, the drawings and the layout. Batman stops.\n\nKept: the 6 chats, under “Open a conversation…”. To keep the rest too, close the canvas instead.",
+    "Gone: the board “Sign-in” with its 4 cards, 1 note, the drawings and the layout. Batman stops.\n\nKept: the 6 chats, under “Open a conversation”. To keep the rest too, close the canvas instead.",
   );
   expect(t.removeWorkspace.description({ boards: [board, { title: "", cards: 1 }], notes: 0, chats: 1 }, [], true)).toBe(
-    "Gone: 2 boards with their 5 cards, the drawings and the layout.\n\nKept: the chat, under “Open a conversation…”.",
+    "Gone: 2 boards with their 5 cards, the drawings and the layout.\n\nKept: the chat, under “Open a conversation”.",
   );
   const none = { working: [], waiting: [], behind: [], typed: [], consoles: [], missions: [], loops: [] };
   expect(t.closeCanvas.description({ ...none, working: ["Batman"], waiting: ["Robin", "Flash"] })).toBe(

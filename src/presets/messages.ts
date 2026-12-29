@@ -6,7 +6,7 @@ import type { DeployResult } from "./deploy";
 export const presetsMessages = defineMessages({
   section: "Teams",
   notRead: "The list of presets could not be read: nothing changed",
-  save: "Save the team as a preset…",
+  save: "Save the team as a preset",
   saveKeywords: ["team", "preset", "save", "topology"],
   deploy: (name: string, agents: number) => `Deploy team: ${name} (${plural(agents, "agent", "agents")})`,
   deployKeywords: (name: string) => ["team", "preset", "deploy", "place", "launch", name],

@@ -389,7 +389,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "terminal.review",
   ],
   "terminal Agent menu": [
-    "Options…",
+    "Start options",
     "agent aider",
     "agent claude",
     "agent codex",
@@ -425,7 +425,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "agents › agent qwen",
     "agents › manager",
     "boards › Board",
-    "boards › Open a conversation…",
+    "boards › Open a conversation",
     "boards › fleet",
     "files › markdown",
     "footer › launch options",
@@ -437,7 +437,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "agents › install another agent",
     "agents › manager",
     "boards › Board",
-    "boards › Open a conversation…",
+    "boards › Open a conversation",
     "boards › fleet",
     "files › markdown",
     "footer › launch options",
@@ -486,7 +486,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "group.resume",
     "group.ungroup",
   ],
-  "＋ menu, Install another agent… (claude alone installed)": [
+  "＋ menu, Install another agent (claude alone installed)": [
     "install aider",
     "install codex",
     "install cursor",
@@ -496,7 +496,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "install opencode",
     "install qwen",
   ],
-  "list Arrange as… (a scene)": [
+  "list Choose a layout (a scene)": [
     "layout column",
     "layout columns-2",
     "layout columns-3",
@@ -505,7 +505,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "layout row",
     "layout tree",
   ],
-  "list Other agent… (every agent installed)": [
+  "list Start another agent (every agent installed)": [
     "agent aider",
     "agent claude",
     "agent codex",
@@ -517,7 +517,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "agent opencode",
     "agent qwen",
   ],
-  "list Add an agent… of a group (every agent installed)": [
+  "list Add an agent of a group (every agent installed)": [
     "agent aider",
     "agent claude",
     "agent codex",
@@ -529,12 +529,12 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "agent shell",
   ],
   "settings menu": [
-    "All settings…",
     "Auto-arrange",
     "Calm and Playful",
     "Dark and Expressive",
     "Go to agents that ask",
     "Model router",
+    "Settings",
     "Windows notifications",
   ],
 };

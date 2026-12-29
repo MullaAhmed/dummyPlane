@@ -250,7 +250,7 @@ it("reads Linear in one team and with a label, once Linear is connected to the F
   await act(async () => type(field("Linear team key or name"), "ENG"));
   expect(button("Prepare the night").disabled).toBe(true);
   // Connecting gives the Fleet Linear's server; signing in is the user's, in its terminal.
-  await act(async () => button("Connect…").click());
+  await act(async () => button("Connect Linear").click());
   expect(sessionOf(nodesStore.getState().nodes.chef)?.linear).toBe(true);
   expect(vi.mocked(toast.info).mock.calls[0]).toEqual(["Sign in to Linear in the terminal", expect.objectContaining({ description: "Type /mcp, pick linear, Authenticate, reopen Overnight run" })]);
   await act(async () => root.unmount());

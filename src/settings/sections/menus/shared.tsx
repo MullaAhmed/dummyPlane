@@ -36,7 +36,7 @@ export function Group({ label, children }: { label: string; children: React.Reac
 /** The column an editor's groups stand in. */
 export const EDITOR_COLUMN = "flex min-w-0 flex-1 flex-col";
 
-/** "Reset this menu" (at once, with an Undo) and "Reset all menus…" (asks first), under any menu's editor. */
+/** "Reset this menu" (at once, with an Undo) and "Reset all menus" (asks first), under any menu's editor. */
 export function ResetBar({ menu }: { menu: MenuId }) {
   const t = useMessages(menusMessages);
   const layouts = useMenuLayouts();

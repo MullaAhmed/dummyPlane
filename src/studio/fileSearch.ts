@@ -1,6 +1,6 @@
 import { normalize } from "@/commands/search";
 
-/** What "Go to…" reads as a file search: `App.tsx:42` is App.tsx at line 42. */
+/** What "Find an agent, tab or file" reads as a file search: `App.tsx:42` is App.tsx at line 42. */
 export interface FileQuery {
   text: string;
   line?: number;

@@ -128,16 +128,16 @@ export const shellMessages = defineMessages(
       fallbackName: "this agent",
       /** "Close N finished" of the Agents list: every one is at rest, its work done. */
       finished: (names: string[], kept: string[]) =>
-        `Finished: ${names.join(", ")}. ${names.length === 1 ? "The conversation is" : "Their conversations are"} kept, under “Open a conversation…”.` +
+        `Finished: ${names.join(", ")}. ${names.length === 1 ? "The conversation is" : "Their conversations are"} kept, under “Open a conversation”.` +
         (kept.length > 0 ? ` Left open, since work ${kept.length === 1 ? "it" : "they"} started may still run: ${kept.join(", ")}` : ""),
       several: (names: string[]) => `These agents are still running; closing them stops them: ${names.join(", ")}`,
       inMission: (name: string) =>
         `${name} is leading a mission in progress. Closing it stops it; its agents keep going, but nobody will read their reports. The mission's worktrees and branches stay on disk.`,
       fleet: (name: string) => `${name} is still running. Closing it stops it.`,
       agent: (name: string) => `${name} is still running. Closing it stops it.`,
-      /** A chat: its conversation stays with the engine, and "Open a conversation…" brings it back. */
-      chatWorking: (name: string) => `${name} is working: closing it stops the work. The conversation is kept, under “Open a conversation…”.`,
-      chatReady: (name: string) => `The conversation is kept, under “Open a conversation…”. Anything ${name} left running, such as a dev server, stops.`,
+      /** A chat: its conversation stays with the engine, and "Open a conversation" brings it back. */
+      chatWorking: (name: string) => `${name} is working: closing it stops the work. The conversation is kept, under “Open a conversation”.`,
+      chatReady: (name: string) => `The conversation is kept, under “Open a conversation”. Anything ${name} left running, such as a dev server, stops.`,
       agentWorking: (name: string) => `${name} is working. Closing it stops it.`,
       agentReady: (name: string) => `${name} is ready. Closing it stops it.`,
       fleetWorking: (name: string) => `${name} is working. Closing it stops it.`,
@@ -194,10 +194,10 @@ export const shellMessages = defineMessages(
       reload: "Reload the interface",
     },
     /** The start-up error screen: what failed, then the ways out. */
-    statusScreen: { next: "Try again; if it keeps failing, the logs say why", tryAgain: "Try again", openLogs: "Open the logs folder", troubleshooting: "Troubleshooting…" },
+    statusScreen: { next: "Try again; if it keeps failing, the logs say why", tryAgain: "Try again", openLogs: "Open the logs folder", troubleshooting: "Troubleshooting" },
     modeExit: { zen: "Leave zen mode", reading: "Leave reading mode" },
     /** The open project's row holds Close: its visible word, its name ("Close the project"), and what the row is called. */
-    projectPicker: { project: "Project", allProjects: "All projects…", add: "Add a project…", working: agentsWorking, openFailed: "Could not open the project", folderMissing: "Folder not found" },
+    projectPicker: { project: "Project", allProjects: "All projects", add: "Add a project", working: agentsWorking, openFailed: "Could not open the project", folderMissing: "Folder not found" },
     searchField: { project: "Search for a project", inProject: (name: string) => `Search in ${name}`, shortcut: "Ctrl+P" },
     settings: {
       theme: "Theme",
@@ -232,13 +232,13 @@ export const shellMessages = defineMessages(
       // On, every agent's sub-agents, hand_off tasks and mission agents take the model of their level; a node's switch set off still vetoes it.
       modelRouter: "Model router",
       // One noun, the tab's: a workspace (the palette says the same: commands/catalog/messages.ts).
-      exportScene: "Export the canvas…",
-      importScene: "Import a canvas…",
-      exportPng: "Export as image…",
+      exportScene: "Export the canvas",
+      importScene: "Import a canvas",
+      exportPng: "Export as image",
       autoUpdates: "Check automatically",
       checkUpdates: "Check now",
       openLogs: "Open the logs folder",
-      troubleshoot: "Troubleshooting…",
+      troubleshoot: "Troubleshooting",
     },
     /** "Models by level", under the Model router on the Settings page: what each level picks, on Claude and on the CLIs the user maps. */
     modelLevels: {
@@ -366,16 +366,16 @@ export const shellMessages = defineMessages(
       alreadyFirst: "Already the first tab",
       alreadyLast: "Already the last tab",
       onlyCanvas: "The project's only canvas",
-      folder: "Folder…",
+      folder: "Canvas folder",
       useProjectFolder: "Use the project folder",
       folderOf: (path: string) => `Works in ${path}`,
-      delete: "Delete…",
+      delete: "Delete the canvas",
       closedCanvases: "Closed canvases",
-      allClosed: "All closed canvases…",
+      allClosed: "All closed canvases",
       /** "+" and its menu: every kind a tab can hold. */
       newTab: "Open a tab",
       newCanvas: "Canvas",
-      newCanvasIn: "Canvas in a folder…",
+      newCanvasIn: "Canvas in a folder",
       newCode: "Code",
       newMemory: "Memory",
       newLibrary: "Library",
@@ -403,7 +403,7 @@ export const shellMessages = defineMessages(
       description: (lost: { boards: readonly { title: string; cards: number }[]; notes: number; chats: number }, stopped: readonly string[], closed: boolean) => {
         const gone = [...boardsGone(lost.boards), ...(lost.notes > 0 ? [plural(lost.notes, "note", "notes")] : []), "the drawings"].join(", ");
         const stops = stopped.length > 0 ? `. ${listed(stopped)} ${stopped.length === 1 ? "stops" : "stop"}` : "";
-        const kept = lost.chats > 0 ? `Kept: the ${lost.chats === 1 ? "chat" : `${lost.chats} chats`}, under “Open a conversation…”` : "";
+        const kept = lost.chats > 0 ? `Kept: the ${lost.chats === 1 ? "chat" : `${lost.chats} chats`}, under “Open a conversation”` : "";
         const instead = closed ? "" : `To keep ${lost.chats > 0 ? "the rest too" : "it all"}, close the canvas instead`;
         const last = [kept, instead].filter(Boolean).join(". ");
         return `Gone: ${gone} and the layout${stops}.${last ? `\n\n${last}.` : ""}`;

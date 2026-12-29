@@ -27,7 +27,7 @@ const engine = () => import("@/engine/conversations");
 const QUIET_MS = 250;
 
 /**
- * "Open a conversation…" (the ＋ menu, the palette): the engine's chats, then the conversations terminals saved, by words;
+ * "Open a conversation" (the ＋ menu, the palette): the engine's chats, then the conversations terminals saved, by words;
  * a pick opens it as a chat with its history where the menu was opened (`@/engine/conversations`), or shows the card that
  * has it already.
  */

@@ -65,7 +65,7 @@ export function OvernightDialog({ nodeId, open, onOpenChange, instant }: { nodeI
 }
 
 /**
- * The same dialog, opened by the Fleet's ⋯ menu ("Overnight run…", a command of the registry): the menu's closing would
+ * The same dialog, opened by the Fleet's ⋯ menu ("Overnight run", a command of the registry): the menu's closing would
  * take a dialog it holds with it, so the Fleet's header keeps this, which answers the command's request and shows the
  * dialog at once.
  */

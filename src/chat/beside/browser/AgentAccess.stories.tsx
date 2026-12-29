@@ -24,6 +24,6 @@ export const Off: Story = {};
 export const On: Story = { beforeEach: () => browserScene({ agents: true }) };
 export const Asking: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(await waitFor(() => within(canvasElement).getByRole("button", { name: "Let them…" })));
+    await userEvent.click(await waitFor(() => within(canvasElement).getByRole("button", { name: "Allow agents" })));
   },
 };

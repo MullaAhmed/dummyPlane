@@ -174,7 +174,7 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     // A choice of Generic or the repo's fleet types: a level; with no type, Generic starts at once.
     { command: "agent.fleet", short: "fleet", icon: ICONS.fleet, arc: fleetPetals, look: lookForFleetTypes, waiting: fleetTypesPending },
     { command: "drawing.paste", short: "paste", icon: ICONS.paste },
-    // Its layouts arrange what the palette's Arrange as… would: the selection when it holds several elements, else the canvas.
+    // Its layouts arrange what the palette's Choose a layout would: the selection when it holds several elements, else the canvas.
     { command: "scene.arrange", short: "arrange", icon: ICONS.arrange, arc: arrangePetals((ctx) => ({ kind: "scene", only: selectionOf(ctx) })) },
     { command: "agent.other", short: "otherAgent", icon: ICONS.otherAgent, arc: agentPetals, look: lookForAgents, waiting: waitingForAgents },
     // A board in More's place (12 Nov): the canvas ring has no More. Overview, export, import and PNG are the palette's.

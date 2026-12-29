@@ -49,7 +49,7 @@ const LAYOUT_ICONS: Record<ArrangeLayout, RingSlot["icon"]> = {
  * in marked (src/agents/groupLayoutNow.ts): for the canvas or a selection the saved one, for a group its own (the
  * layout its Arrange gave it, or the tree for a family, who opened whom), none for a group that keeps none; the hub says
  * which, and names the saved one when the group's differs. A pick arranges `targetOf` its context in that layout
- * (src/agents/arrangeAs.ts), as the palette's Arrange as… does: picked for the whole canvas, the layout is the setting
+ * (src/agents/arrangeAs.ts), as the palette's Choose a layout does: picked for the whole canvas, the layout is the setting
  * too; for a group or a selection, it is used once.
  */
 export function arrangePetals(targetOf: (ctx: CommandContext) => ArrangeTarget | null): (ctx: CommandContext) => RingSlot[] {
@@ -135,7 +135,7 @@ function addToGroup(groupId: string | null | undefined, agent: AgentId, at?: Poi
 /**
  * The level of the group ring's Add agent: the agents the group menu's list offers (the agents found, the Shell with them,
  * in its order, the default agent marked), each started in the group by the list's own routine. As Other agent's, a greyed
- * entry first says when no agent of a program was found. The palette's "Add an agent…" keeps its list.
+ * entry first says when no agent of a program was found. The palette's "Add an agent" keeps its list.
  */
 export function groupAgentPetals(): RingSlot[] {
   const { agents } = agentsStore.getState();

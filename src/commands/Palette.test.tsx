@@ -123,7 +123,7 @@ describe("the palette", () => {
     expect(input().value).toBe("> ");
     const rows = items().map((i) => i.textContent);
     expect(rows).toContain("Next agentCtrl+Tab");
-    expect(rows).toContain("Go to…Ctrl+P");
+    expect(rows).toContain("Find an agent, tab or fileCtrl+P");
     expect(rows.some((r) => r?.startsWith("Rechercher une fonction"))).toBe(false);
   });
 
@@ -140,14 +140,14 @@ describe("the palette", () => {
     document.body.append(xterm);
     xterm.focus();
     await act(async () => openPalette("functions", busy));
-    await act(async () => setPaletteQuery("> go to"));
+    await act(async () => setPaletteQuery("> find an agent"));
     await act(async () => press("Enter"));
     expect(paletteStore.getState()).toMatchObject({ open: true, query: "" });
     expect(document.activeElement).toBe(input());
   });
 
   it("lists every project at home, the one just left included", async () => {
-    // All projects… keeps the last project's id: it is no longer open.
+    // All projects keeps the last project's id: it is no longer open.
     projectsStore.setState({ view: "home", activeId: "p1" } as never);
     await act(async () => openPalette("goTo", home));
     expect(items().map((i) => i.textContent)).toEqual(["apiC:/code/api", "mk-webappC:/code/mk-webapp"]);
@@ -195,7 +195,7 @@ describe("the palette", () => {
     agentsStore.setState({ agents: [{ id: "claude", available: false }], loaded: true } as never);
     await act(async () => openPalette("functions", busy));
     await act(async () => setPaletteQuery("> install claude"));
-    const line = items().find((i) => i.textContent?.startsWith("Install Claude…"))!;
+    const line = items().find((i) => i.textContent?.startsWith("Install Claude"))!;
     expect(line.getAttribute("data-disabled")).not.toBe("true");
   });
 
@@ -379,10 +379,10 @@ describe("the fleet types in the functions list", () => {
 });
 
 describe("the loops in the functions list", () => {
-  it("lists Manage loops… in a project, under Loops", async () => {
+  it("lists Manage loops in a project, under Loops", async () => {
     await act(async () => openPalette("functions", busy));
     await act(async () => setPaletteQuery("> loops"));
-    expect(items().map((i) => i.textContent)).toContain("Manage loops…");
+    expect(items().map((i) => i.textContent)).toContain("Manage loops");
     expect(document.body.textContent).toContain("Loops");
   });
 });

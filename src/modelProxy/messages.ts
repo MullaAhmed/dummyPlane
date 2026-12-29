@@ -51,7 +51,7 @@ export const modelProxyMessages = defineMessages({
   save: "Save",
   test: "Test",
   testing: "Testing…",
-  forget: "Forget…",
+  forget: "Forget the proxy",
   forgetTitle: "Forget the proxy?",
   forgetText: "Its address and key are removed from this PC. New agents use your own accounts.",
   forgetYes: "Forget",

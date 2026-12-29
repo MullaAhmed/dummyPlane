@@ -296,8 +296,8 @@ describe("its header, the same chrome as a terminal's", () => {
     await openMenu();
     expect(rows()).toEqual([
       // The mission's own actions come first: it is being set up, so the overnight run is there, and no board, Manager or Stop yet.
-      "Overnight run…",
-      "Loops…",
+      "Overnight run",
+      "Loops",
       "—",
       "Rename",
       "Quick note",
@@ -307,7 +307,7 @@ describe("its header, the same chrome as a terminal's", () => {
       "Resume allno agent linked",
       "Remote Control for the team",
       "—",
-      "Clean up leftovers…",
+      "Clean up leftovers",
     ]);
     // As wide as its longest row, never cut (audit 3 R-2): a width from content, between the old 224 px and the house's widest menu.
     const menu = document.querySelector<HTMLElement>("[data-slot=dropdown-menu-content]")!;
@@ -414,7 +414,7 @@ describe("its header, the same chrome as a terminal's", () => {
       await openMenu();
       const shown = rows();
       expect(shown.some((text) => text?.includes("Remote Control"))).toBe(false);
-      expect(shown).toEqual(["Overnight run…", "Loops…", "—", "Rename", "Quick note", "Copy link", "—", "Pause allno agent working", "Resume allno agent paused", "—", "Clean up leftovers…"]);
+      expect(shown).toEqual(["Overnight run", "Loops", "—", "Rename", "Quick note", "Copy link", "—", "Pause allno agent working", "Resume allno agent paused", "—", "Clean up leftovers"]);
     });
 
     /** The one checked row, and whether it is ticked. */
@@ -458,13 +458,13 @@ describe("its header, the same chrome as a terminal's", () => {
     menuLayoutStore.setState({ layouts: { "menu.fleet": { pinned: ["fleet.loops"], order: [], hidden: ["fleet.copyLink", "fleet.note", "fleet.overnight"] } } });
     try {
       await openMenu();
-      expect(rows()).toEqual(["Loops…", "—", "Rename", "—", "Pause allno agent linked", "Resume allno agent linked", "Remote Control for the team", "—", "Clean up leftovers…"]);
+      expect(rows()).toEqual(["Loops", "—", "Rename", "—", "Pause allno agent linked", "Resume allno agent linked", "Remote Control for the team", "—", "Clean up leftovers"]);
     } finally {
       menuLayoutStore.setState({ layouts: {} });
     }
   });
 
-  describe("Clean up leftovers…", () => {
+  describe("Clean up leftovers", () => {
     beforeEach(() => {
       vi.mocked(askLeftovers).mockClear();
       vi.mocked(toastError).mockClear();
@@ -472,7 +472,7 @@ describe("its header, the same chrome as a terminal's", () => {
 
     it("asks the question of the panel's foot, for this Fleet", async () => {
       await openMenu();
-      await act(async () => row("Clean up leftovers…")!.click());
+      await act(async () => row("Clean up leftovers")!.click());
       expect(askLeftovers).toHaveBeenCalledWith("chef");
       expect(toastError).not.toHaveBeenCalled();
     });
@@ -480,21 +480,21 @@ describe("its header, the same chrome as a terminal's", () => {
     it("says so when the question was refused", async () => {
       vi.mocked(askLeftovers).mockResolvedValueOnce({ text: "git said no", refused: true, why: { error: "git said no" } });
       await openMenu();
-      await act(async () => row("Clean up leftovers…")!.click());
+      await act(async () => row("Clean up leftovers")!.click());
       expect(toastError).toHaveBeenCalledWith("Could not clean up the leftovers", { error: "git said no" });
     });
 
     it.each<MissionState>(["redaction", "plan", "en_cours", "terminee"])("is there while the mission is %s", async (state) => {
       await setMission(state);
       await openMenu();
-      expect(rows()).toContain("Clean up leftovers…");
+      expect(rows()).toContain("Clean up leftovers");
     });
 
     it("is not there while the team forms, and no separator is left hanging at the menu's end", async () => {
       await setMission("lancement");
       await openMenu();
       const shown = rows();
-      expect(shown).not.toContain("Clean up leftovers…");
+      expect(shown).not.toContain("Clean up leftovers");
       // Remote Control for the team, a Claude Fleet's last row: nothing hangs after it.
       expect(shown[shown.length - 1]).not.toBe("—");
       expect(shown[shown.length - 1]).toContain("Remote Control");
@@ -512,7 +512,7 @@ describe("its header, the same chrome as a terminal's", () => {
         await openMenu();
         expect(rows().slice(-2)).toEqual(["—", "Leave the group"]);
         await setMission("en_cours");
-        expect(rows().slice(-3)).toEqual(["—", "Clean up leftovers…", "Leave the group"]);
+        expect(rows().slice(-3)).toEqual(["—", "Clean up leftovers", "Leave the group"]);
       } finally {
         canvasStore.setState({ api: null });
       }

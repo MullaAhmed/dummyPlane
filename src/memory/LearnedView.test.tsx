@@ -290,7 +290,7 @@ describe("what agents learned", () => {
   it("keeps a fact's subject when the new one is left blank", async () => {
     await mount();
     await openMenu(button("Move the fact level-keys"));
-    await act(async () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent === "New subject…")!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent === "New subject")!.click());
     await settle();
     await press(row("level-keys").querySelector<HTMLInputElement>('input[aria-label="Subject"]')!, "Enter");
     await settle();
@@ -308,7 +308,7 @@ describe("what agents learned", () => {
   it("files a fact under a new subject: the edit opens on its subject, empty", async () => {
     await mount();
     await openMenu(button("Move the fact level-keys"));
-    await act(async () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent === "New subject…")!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent === "New subject")!.click());
     await settle();
     const about = row("level-keys").querySelector<HTMLInputElement>('input[aria-label="Subject"]')!;
     expect(about.value).toBe("");

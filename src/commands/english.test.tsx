@@ -39,7 +39,7 @@ describe("the palette's catalogs in English", () => {
     expect(labelOf(find("terminal.next"), busy)).toBe("Next agent");
     expect(labelOf(find("agent.nextWaiting"), busy)).toBe("Go to the next waiting agent");
     expect(labelOf(find("agent.launch.claude"), busy)).toBe("Start Claude");
-    expect(labelOf(find("agent.launch.ollama"), busy)).toBe("Install Ollama…");
+    expect(labelOf(find("agent.launch.ollama"), busy)).toBe("Install Ollama");
     expect(labelOf(find("tool.rectangle"), busy)).toBe("Rectangle");
     expect(labelOf(find("tool.freedraw"), busy)).toBe("Pen");
     expect(sectionOf(find("app.logs"), busy)).toBe("Help");

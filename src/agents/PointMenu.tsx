@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { Point } from "./terminals";
 
-/** One row of a list that opens at a point (the layouts of "Arrange as…", the agents of "Other agent…" and of a group's "Add an agent"): the menu primitive's own row (32 px, the UI step, an 8 px gap), with room for the tick at the right. */
+/** One row of a list that opens at a point (the layouts of "Choose a layout", the agents of "Start another agent" and of a group's "Add an agent"): the menu primitive's own row (32 px, the UI step, an 8 px gap), with room for the tick at the right. */
 export const POINT_MENU_ROW = "pr-8 pl-2";
 
 /**

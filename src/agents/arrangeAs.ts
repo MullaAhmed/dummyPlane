@@ -3,7 +3,7 @@ import { arrangeCoversCanvas, arrangeWorkspace } from "./arrangeCanvas";
 import type { ArrangeLayout } from "./arrangeLayout";
 
 /**
- * What an "Arrange as…" is asked of: the scene (the selection `only` when it holds several elements or lies in one group,
+ * What a "Choose a layout" is asked of: the scene (the selection `only` when it holds several elements or lies in one group,
  * else the canvas), one group, or the selection `only` alone and never the whole canvas (the selection ring's Arrange).
  */
 export type ArrangeTarget = { kind: "scene"; only: readonly string[] } | { kind: "group"; id: string } | { kind: "selection"; only: readonly string[] };

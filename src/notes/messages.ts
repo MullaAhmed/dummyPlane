@@ -34,7 +34,7 @@ export const notesMessages = defineMessages({
   graphLabel: "Graph of the notes and their links",
   graphEmpty: "The graph will appear with the first notes",
   group: {
-    entry: "Notes of the group…",
+    entry: "Notes of the group",
     title: "Notes of the group",
     description: "Its agents see them marked as attached when they look at the project's notes",
     missing: "note missing",

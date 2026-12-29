@@ -145,7 +145,7 @@ export const agentsMessages = defineMessages({
       nextStartFor: "Remote Control at next start",
       failedFor: (name: string, on: boolean) => `Could not turn ${on ? "on" : "off"} Remote Control for ${clip(name, 30)}`,
     },
-    /** The list of agents an "Other agent…" opens (./OtherAgentMenu.tsx): only those found on this machine. */
+    /** The list of agents a "Start another agent" opens (./OtherAgentMenu.tsx): only those found on this machine. */
     otherAgentMenu: {
       label: "Start an agent",
       /** When no agent was found (the first look failed or found none), in the list's place. */
@@ -158,7 +158,7 @@ export const agentsMessages = defineMessages({
     agentMenu: {
       notFound: (binary: string) => `${binary} was not found on this PC`,
       /** The one row after the agents that launch: it opens the ones that are not on this PC, each with its Install. */
-      installAnother: "Install another agent…",
+      installAnother: "Install another agent",
       /** Under it: which ones, cut at the row's edge. */
       installAnotherHint: (names: readonly string[]) => names.join(", "),
       /** In the hint of an agent whose commands dummyPlane does not read (`DELETES_NOT_BLOCKED`), and under it in the Install list. */
@@ -190,9 +190,9 @@ export const agentsMessages = defineMessages({
     launchFolder: {
       label: "Folder to start in",
       pickTitle: "Choose the folder to start in",
-      change: "Change…",
-      chooseFolder: "Choose a folder…",
-      newWorktree: "New worktree…",
+      change: "Change folder",
+      chooseFolder: "Choose a folder",
+      newWorktree: "New worktree",
       changeTooltip: "Choose another folder for this canvas's next agents",
       projectFolder: "Project folder",
       backToProject: "Back to the project folder",
@@ -268,7 +268,7 @@ export const agentsMessages = defineMessages({
       // Beside their keycaps, while the field is empty: what @, / and ↑ do.
       keys: { target: "target", command: "command", history: "history" },
     },
-    /** The list of layouts an "Arrange as…" opens (./ArrangeLayoutMenu.tsx); the layouts' names are the Settings'. */
+    /** The list of layouts a "Choose a layout" opens (./ArrangeLayoutMenu.tsx); the layouts' names are the Settings'. */
     arrangeMenu: { label: "Arrange as" },
     groupMenu: {
       speciality: "Speciality",

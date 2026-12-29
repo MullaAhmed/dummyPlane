@@ -59,7 +59,7 @@ const key = (target: Element, name: string) =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-describe("the list of Other agent…", () => {
+describe("the list of Start another agent", () => {
   it("opens where it is asked, with the agents this machine has in the menu's order, and neither the Shell nor a missing agent", async () => {
     expect(menu()).toBeNull();
     await ask();

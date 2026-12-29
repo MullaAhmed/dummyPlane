@@ -59,7 +59,7 @@ it("holds seven rows: the two palettes, four switches, then the way to the page;
     ["menuitemcheckbox", "Go to agents that ask"],
     ["menuitemcheckbox", "Windows notifications"],
     ["menuitemcheckbox", "Model router"],
-    ["menuitem", "All settings…"],
+    ["menuitem", "Settings"],
   ]);
   expect(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]')).toBeNull();
   // The theme keeps its label; the switches are one unlabelled group.
@@ -78,7 +78,7 @@ it("turns a switch in place, the menu staying open on its new state", async () =
   expect(document.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
 });
 
-it("opens the floating Settings page from All settings…, with no project open, and closes", async () => {
+it("opens the floating Settings page from Settings, with no project open, and closes", async () => {
   await openMenu();
   const all = document.querySelector<HTMLElement>("[data-all-settings]")!;
   await act(async () => all.click());
@@ -86,7 +86,7 @@ it("opens the floating Settings page from All settings…, with no project open,
   await vi.waitFor(() => expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull());
 });
 
-it("opens the project's Settings tab from All settings…, and the chosen row gets the keyboard once the menu has gone", async () => {
+it("opens the project's Settings tab from Settings, and the chosen row gets the keyboard once the menu has gone", async () => {
   const created: unknown[] = [];
   mockIPC((cmd, raw) => {
     if (cmd === "get_setting") return null;
@@ -137,14 +137,14 @@ it("marks its open content for the toasts to lift clear of, in a portal right un
   expect([...content.classList]).toContain("max-h-(--radix-dropdown-menu-content-available-height)");
 });
 
-it("follows the person's layout: the theme block hidden, a pinned switch first, a hidden one gone, All settings… always last", async () => {
+it("follows the person's layout: the theme block hidden, a pinned switch first, a hidden one gone, Settings always last", async () => {
   menuLayoutStore.setState({
     layouts: { "menu.gear": { pinned: ["gear.modelRouter"], order: ["gear.followWaiting", "gear.autoArrange", "gear.nativeNotifications"], hidden: ["gear.theme", "gear.nativeNotifications", "gear.allSettings"] } },
   });
   try {
     await openMenu();
     const names = rows().map((row) => row.textContent?.trim());
-    expect(names).toEqual(["Model router", "Go to agents that ask", "Auto-arrange", "All settings…"]);
+    expect(names).toEqual(["Model router", "Go to agents that ask", "Auto-arrange", "Settings"]);
     expect(document.querySelector("[data-all-settings]")).not.toBeNull();
   } finally {
     menuLayoutStore.setState({ layouts: {} });

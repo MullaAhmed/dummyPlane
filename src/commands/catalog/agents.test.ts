@@ -36,25 +36,25 @@ describe("Agents", () => {
   it("lists the functions, in their fixed order", () => {
     expect(AGENT_COMMANDS.map((c) => labelOf(c, busy))).toEqual([
       "Start Claude",
-      "Install Codex…",
-      "Install Gemini…",
-      "Install Qwen Code…",
-      "Install Cursor (legacy CLI)…",
-      "Install Grok Build…",
-      "Install OpenCode…",
-      "Install Aider…",
-      "Install Ollama…",
+      "Install Codex",
+      "Install Gemini",
+      "Install Qwen Code",
+      "Install Cursor (legacy CLI)",
+      "Install Grok Build",
+      "Install OpenCode",
+      "Install Aider",
+      "Install Ollama",
       "Start Terminal",
       "Start a Manager",
-      "Start a custom agent…",
-      "Other agent…",
-      "Claude accounts…",
+      "Start a custom agent",
+      "Start another agent",
+      "Claude accounts",
       "New agent",
-      "New terminal in folder…",
+      "New terminal in a folder",
       "Fleet",
       "Board",
       "Chat",
-      "Open a conversation…",
+      "Open a conversation",
       "Open a link",
       "Pause all",
       "Resume all",
@@ -63,7 +63,7 @@ describe("Agents", () => {
 
   it("offers to install a missing agent, through the menu's confirmation", async () => {
     const codex = find("agent.launch.codex");
-    expect(labelOf(codex, busy)).toBe("Install Codex…");
+    expect(labelOf(codex, busy)).toBe("Install Codex");
     expect(codex.disabled!(busy)).toBeNull();
     expect(codex.keywords).toContain("install");
     await codex.run(busy);
@@ -78,7 +78,7 @@ describe("Agents", () => {
   });
 
   it("speaks English when it offers an install", () => {
-    expect(labelOf(find("agent.launch.codex"), busy)).toBe("Install Codex…");
+    expect(labelOf(find("agent.launch.codex"), busy)).toBe("Install Codex");
     expect(find("agent.launch.codex").keywords).toContain("install");
   });
 
@@ -128,7 +128,7 @@ describe("Agents", () => {
     expect(pendingUiRequest()).toEqual({ kind: "agentMenu", view: "ollama", at });
   });
 
-  it("asks for the list of agents (Other agent…) at the radial menu's point, the agent to start at the scene point, else in the middle of the canvas", async () => {
+  it("asks for the list of agents (Start another agent) at the radial menu's point, the agent to start at the scene point, else in the middle of the canvas", async () => {
     vi.mocked(launchAt).mockClear();
     const view = { ...canvasStore.getState().view, width: 1000, height: 600, offsetLeft: 40, offsetTop: 30, scrollX: 5, scrollY: 7, zoom: 2 };
     canvasStore.setState({ view });

@@ -25,7 +25,7 @@ function PathHint({ path, above }: { path: string; above?: string }) {
 
 /**
  * Where the next terminals of the workspace start (the "Launch folder"): its name in one field-like row with
- * Change… inside it, its full path in the app's hint (on hover, and on Change… for the keyboard), the recent
+ * Change folder inside it, its full path in the app's hint (on hover, and on Change folder for the keyboard), the recent
  * ones as chips under it, and the way back to the project's own.
  * The choice is the workspace's: it holds until it is changed, and terminals already started stay where they are.
  */
@@ -35,7 +35,7 @@ export function LaunchFolderBar({
 }: {
   /** The group's window: the folder and its button only. */
   compact?: boolean;
-  /** A new worktree is a place to start in too: given, Change… offers it beside the folder picker. */
+  /** A new worktree is a place to start in too: given, Change folder offers it beside the folder picker. */
   onNewWorktree?: () => void;
 }) {
   const t = useMessages(agentsMessages).launchFolder;
@@ -74,9 +74,9 @@ export function LaunchFolderBar({
           </Hint>
         )}
       </div>
-      {/* One field: the folder's name, and Change… inside it at its right. */}
+      {/* One field: the folder's name, and Change folder inside it at its right. */}
       <div data-launch-folder-box className="flex h-8 min-w-0 items-center gap-2 rounded-md border border-dp-field-edge bg-dp-field pr-1 pl-2">
-        {/* The full path on hover: the name alone is what fits. Change… says it too, for the keyboard. */}
+        {/* The full path on hover: the name alone is what fits. Change folder says it too, for the keyboard. */}
         <Hint label={<PathHint path={folder} />}>
           <span className="flex min-w-0 flex-1 items-center gap-2">
             <FolderOpen className="size-4 shrink-0 text-dp-text-2" aria-hidden />

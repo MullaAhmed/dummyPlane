@@ -193,7 +193,7 @@ describe("removing worktrees", () => {
   async function ask() {
     await open(list(offer("merged"), SAFE));
     await pick("safe");
-    await click(button("Remove 1 worktree…"));
+    await click(button("Remove 1 worktree"));
   }
 
   it("asks first, with the safe answer under the keyboard, naming those picked alone and all that git does not have of them", async () => {
@@ -420,7 +420,7 @@ describe("what a removal keeps", () => {
     await open(list(offer("safe")));
     await pick("safe");
     app.remove.mockResolvedValue({ removed: ["safe"], kept: [], moved: [], keptRefs: [["safe", ["refs/dummyplane/kept/safe/0123456789ab"]]] });
-    await click(button("Remove 1 worktree…"));
+    await click(button("Remove 1 worktree"));
     await click(button("Remove 1 worktree", document.querySelector("[role=dialog]")!));
     expect(query('[data-removal="ended"]')!.textContent).toContain("A commit only safe's history held, kept under refs/dummyplane/kept/safe/0123456789ab");
     expect(query('[data-removal="ended"]')!.textContent).toContain("git branch rescued-safe-0123456789ab refs/dummyplane/kept/safe/0123456789ab");

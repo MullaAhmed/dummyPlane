@@ -38,7 +38,7 @@ export async function newManager(at?: Point) {
 }
 
 /**
- * "New terminal in folder…": asks for a folder, then starts the default agent there. A one-off: the
+ * "New terminal in a folder": asks for a folder, then starts the default agent there. A one-off: the
  * folder is offered again among the recent ones, but the next launches stay where they were.
  */
 export async function newTerminalInFolder(at?: Point) {

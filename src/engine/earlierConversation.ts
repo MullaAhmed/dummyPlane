@@ -1,6 +1,6 @@
 /**
  * The line a chat says after it turned to another conversation (`./switchConversation.ts`), and where it leads: the one
- * it was on, opened as "Open a conversation…" opens it, beside the card.
+ * it was on, opened as "Open a conversation" opens it, beside the card.
  */
 import type { FullAutoLine } from "@/agents/fullAutoLines";
 import { messages } from "@/i18n";

@@ -73,7 +73,7 @@ describe("a level opened by the pointer", () => {
     pointTo(6, { x: 214, y: 322 });
     await new Promise((resolve) => setTimeout(resolve, 0));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(ring().arc?.label).toBe("Other agent…");
+    expect(ring().arc?.label).toBe("Start another agent");
     // Unarmed under where the pointer is now: it lights only once the pointer has moved away from there.
     expect(ring().arc!.under).toEqual({ x: 214, y: 322 });
   });

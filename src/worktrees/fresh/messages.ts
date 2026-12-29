@@ -2,7 +2,7 @@ import { defineMessages } from "@/i18n";
 
 /** A new chat in a worktree of its own, and the question before the project's commands run in it. */
 export const freshMessages = defineMessages({
-  menu: "New chat in a worktree…",
+  menu: "New chat in a worktree",
   title: "New chat in a worktree",
   body: "It works in a folder and on a branch of its own",
   about: "What is it for?",

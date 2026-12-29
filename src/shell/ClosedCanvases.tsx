@@ -19,7 +19,7 @@ const matches = (canvas: ClosedCanvas, query: string) => {
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 };
 
-/** "All closed canvases…" (the tab bar's +, the palette): every one, by name or by an agent on it; a pick opens it again. */
+/** "All closed canvases" (the tab bar's +, the palette): every one, by name or by an agent on it; a pick opens it again. */
 export function ClosedCanvases() {
   const t = useMessages(shellMessages);
   const closed = useWorkspaces((s) => s.closed);

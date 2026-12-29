@@ -14,7 +14,7 @@ export type UiRequest =
   /** The ＋ menu opened by a command, on one of its views; `at`, a scene point, is where its agent starts. */
   | { kind: "agentMenu"; view: "agents" | "options" | "ollama" | { install: AgentId }; at?: Point }
   /**
-   * The list of the agents an "Other agent…" offers (src/agents/OtherAgentMenu.tsx), at `at`, a point of the window.
+   * The list of the agents a "Start another agent" offers (src/agents/OtherAgentMenu.tsx), at `at`, a point of the window.
    * `place`, a scene point, is where the picked agent starts: the radial menu's press; none from the palette, where the
    * agent follows the pointer until a click on the canvas places it.
    */
@@ -27,13 +27,13 @@ export type UiRequest =
    * picked starts in the group `id`, in its free cell nearest `place` (a scene point) when one is given.
    */
   | { kind: "groupAgentMenu"; id: string; at: Point; place?: Point }
-  /** The list of layouts of an "Arrange as…", at `at`, a point of the window. */
+  /** The list of layouts of a "Choose a layout", at `at`, a point of the window. */
   | { kind: "arrangeMenu"; workspaceId: string; target: ArrangeTarget; at: Point }
   /** The chats the text selected in a terminal can go to (src/chat/terminal/AddToChatMenu.tsx), at `at`, a point of the window. */
   | { kind: "addToChat"; text: string; at: Point }
   /** Every closed canvas (src/shell/ClosedCanvases.tsx). */
   | { kind: "closedCanvases" }
-  /** The picker of "Open a conversation…" (src/agents/ConversationPicker.tsx); `at`, a scene point, is where its chat opens; `words`, what it searches first. */
+  /** The picker of "Open a conversation" (src/agents/ConversationPicker.tsx); `at`, a scene point, is where its chat opens; `words`, what it searches first. */
   | { kind: "openConversation"; at?: Point; link?: true; words?: string; forChat?: string };
 
 type RequestOf<K extends UiRequest["kind"]> = Extract<UiRequest, { kind: K }>;

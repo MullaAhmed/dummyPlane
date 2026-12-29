@@ -103,7 +103,7 @@ const openInstalls = () => act(async () => installRow()!.click());
 /** The agents' rows with Claude alone installed: the Default agent, Custom last, then the one row that leads to the rest. */
 const ROWS = ["claude", "custom", "manager", "install"];
 
-it("lists the installed agents and one row, Install another agent…, that opens the others with their Install", async () => {
+it("lists the installed agents and one row, Install another agent, that opens the others with their Install", async () => {
   await openMenu();
   const picks = [...document.body.querySelectorAll<HTMLElement>("[data-agent-pick]")].map((el) => el.dataset.agentPick);
   expect(picks).toEqual(["claude", "custom", "shell"]);
@@ -363,10 +363,10 @@ const inProject = async (path = "D:\\code\\api", folder: string | null = null) =
 const folderBar = () => document.body.querySelector<HTMLElement>("[data-launch-folder]")!;
 const folderShown = () => folderBar().querySelector("[data-launch-folder-name]")!.textContent;
 const pickNext = (path: string | null) => vi.mocked(pickDirectory).mockResolvedValueOnce(path);
-/** Change…, then "Choose a folder…" in what it opens. */
+/** Change folder, then "Choose a folder" in what it opens. */
 const chooseFolder = async () => {
-  await act(async () => button("Change…")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  await act(async () => menuItem("Choose a folder…").click());
+  await act(async () => button("Change folder")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  await act(async () => menuItem("Choose a folder").click());
 };
 const menuItem = (label: string) => [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === label)!;
 const recentShown = () => [...document.body.querySelectorAll<HTMLElement>("[data-recent-folder]")].map((b) => b.textContent);
@@ -377,15 +377,15 @@ it("shows the folder the next terminals start in at the top of the menu, its ful
   const popover = document.body.querySelector("[data-slot='popover-content']")!;
   expect(popover.firstElementChild).toBe(folderBar());
   expect(folderShown()).toBe("api");
-  // No native title: the app's hint, which the keyboard reaches on Change….
+  // No native title: the app's hint, which the keyboard reaches on Change folder.
   expect(folderBar().querySelector("[title]")).toBeNull();
-  await act(async () => tabTo(button("Change…")!));
+  await act(async () => tabTo(button("Change folder")!));
   expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("D:\\code\\api");
-  expect(button("Change…")).toBeTruthy();
+  expect(button("Change folder")).toBeTruthy();
   expect(button("Project folder")).toBeUndefined();
 });
 
-it("starts the agents it launches in the folder picked with Change…, and keeps it for the next ones", async () => {
+it("starts the agents it launches in the folder picked with Change folder, and keeps it for the next ones", async () => {
   await inProject();
   await openMenu();
   expect(placing()).toBeNull();
@@ -404,8 +404,8 @@ it("starts the agents it launches in the folder picked with Change…, and keeps
 it("offers a new worktree where the folder is chosen, and closes the menu for its window", async () => {
   await inProject();
   await openMenu();
-  await act(async () => button("Change…")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  await act(async () => menuItem("New worktree…").click());
+  await act(async () => button("Change folder")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  await act(async () => menuItem("New worktree").click());
   expect(freshStore.getState()).toMatchObject({ shown: true, state: { step: "asked" } });
   expect(folderBar()).toBeNull();
   freshStore.setState({ shown: false, state: null });
@@ -502,7 +502,7 @@ it("follows a folder changed at the top of the menu after the Options were touch
   expect(placing()).toMatchObject({ options: { title: "API", cwd: "D:\\work\\lib" } });
 });
 
-it("opens on the first agent, not on Change…: Enter launches it rather than opening the picker", async () => {
+it("opens on the first agent, not on Change folder: Enter launches it rather than opening the picker", async () => {
   await inProject();
   // The agents are known, as they are once the app has started.
   agentsStore.setState({ agents, shells: ["powershell"], loaded: true });
@@ -640,7 +640,7 @@ it("keeps the launch folder on top and the place hint with Options at the bottom
   await openMenu();
   const content = document.body.querySelector<HTMLElement>('[data-slot="popover-content"]')!;
   const buttons = [...content.querySelectorAll<HTMLButtonElement>("button")];
-  expect(buttons[0].textContent).toBe("Change…");
+  expect(buttons[0].textContent).toBe("Change folder");
   expect(buttons[buttons.length - 1].textContent).toBe("Options");
   expect(content.textContent).toContain("Click the canvas to place it");
 });
@@ -652,11 +652,11 @@ it("takes the keyboard on the first usable agent, and Tab follows the sections",
   const content = document.body.querySelector<HTMLElement>('[data-slot="popover-content"]')!;
   const tabbable = [...content.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].map((b) => b.textContent ?? "");
   const at = (text: string) => tabbable.findIndex((label) => label.startsWith(text));
-  expect(at("Change…")).toBe(0);
+  expect(at("Change folder")).toBe(0);
   expect([at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Board"), at("Markdown"), at("Options")]).toEqual(
     [at("Claude"), at("dummyPlane terminal"), at("Fleet"), at("Board"), at("Markdown"), at("Options")].sort((a, b) => a - b),
   );
-  expect(at("Claude")).toBeGreaterThan(at("Change…"));
+  expect(at("Claude")).toBeGreaterThan(at("Change folder"));
   expect(at("Options")).toBe(tabbable.length - 1);
   // Escape closes it.
   await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
@@ -755,7 +755,7 @@ describe("the whole menu, whatever a request asked for", () => {
   const goBack = () => act(async () => content().querySelector<HTMLButtonElement>("button")!.click());
   const whole = ["§Agents", ...agentsOnly, "§Terminals", "shell", "§Fleet and boards", "Fleet", "Board", "§Files", "Markdown"];
 
-  it("opens whole on a request for the agents, where the radial menu was pressed: the \"Other agent…\" list is OtherAgentMenu's, not this menu's", async () => {
+  it("opens whole on a request for the agents, where the radial menu was pressed: the \"Start another agent\" list is OtherAgentMenu's, not this menu's", async () => {
     agentsStore.setState({ agents, shells: ["powershell"], loaded: true });
     await mount();
     await act(async () => requestUi({ kind: "agentMenu", view: "agents", at: { x: 5, y: 6 } }));
@@ -776,7 +776,7 @@ describe("the whole menu, whatever a request asked for", () => {
     agentsStore.setState({ agents, shells: ["powershell"], loaded: true });
     await mount();
     await act(async () => requestUi({ kind: "agentMenu", view: "agents" }));
-    // Still open: another request, the palette's "Start a custom agent…", for the Custom form.
+    // Still open: another request, the palette's "Start a custom agent", for the Custom form.
     await act(async () => requestUi({ kind: "agentMenu", view: "options" }));
     expect(content().textContent).toContain("Start the custom command");
     await goBack();
@@ -866,7 +866,7 @@ it("follows the person's layout: a hidden row is gone, a pinned one comes first 
     // Pinned: the board's row leads, under "Pinned", and leaves its own section.
     const headings = [...document.body.querySelectorAll("[data-section]")].map((el) => el.textContent);
     expect(headings).toEqual(["Pinned", "Agents", "Terminals", "Fleet and boards"]);
-    // Install another agent… is locked: it stays though the layout hides it.
+    // Install another agent is locked: it stays though the layout hides it.
     expect(installRow()).not.toBeNull();
   } finally {
     menuLayoutStore.setState({ layouts: {} });

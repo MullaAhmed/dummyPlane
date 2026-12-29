@@ -6,7 +6,7 @@ import { agentsMessages } from "./messages";
 import { brandTile, MenuBack, META, NAME, SUB, TILE } from "./menuRows";
 
 /**
- * The ＋ menu's "Install another agent…": the agents known not to be on this PC, each with its Install, which opens the
+ * The ＋ menu's "Install another agent": the agents known not to be on this PC, each with its Install, which opens the
  * command to read before anything runs. An agent dummyPlane does not guard says so here, where it is a reason to think twice.
  */
 export function InstallAgentList({ ids, onBack, onInstall }: { ids: readonly AgentId[]; onBack: () => void; onInstall: (agent: AgentId) => void }) {

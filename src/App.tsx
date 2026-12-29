@@ -135,15 +135,15 @@ export default function App() {
         <LoopsDialog />
         <LoopsIndicator />
       </QuietBoundary>
-      {/* The layouts of an "Arrange as…" (a ring's Arrange, the palette's): its next opening tries it again. */}
+      {/* The layouts of a "Choose a layout" (a ring's Arrange, the palette's): its next opening tries it again. */}
       <QuietBoundary scope="arrange layouts" useResetKey={usePaletteOpenings}>
         <ArrangeLayoutMenu />
       </QuietBoundary>
-      {/* The agents of an "Other agent…" (the canvas ring's wedge, the palette's): its next opening tries it again. */}
+      {/* The agents of a "Start another agent" (the canvas ring's wedge, the palette's): its next opening tries it again. */}
       <QuietBoundary scope="other agents" useResetKey={usePaletteOpenings}>
         <OtherAgentMenu />
       </QuietBoundary>
-      {/* "Open a conversation…" (the ＋ menu's, the palette's): its next opening tries it again. */}
+      {/* "Open a conversation" (the ＋ menu's, the palette's): its next opening tries it again. */}
       <QuietBoundary scope="open a conversation" useResetKey={usePaletteOpenings}>
         <ConversationPicker />
         <HomeThreadDialog />

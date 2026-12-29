@@ -6,7 +6,7 @@ import { parseAst } from "vite";
 import { afterAll, describe, expect, it } from "vitest";
 import { ownLinks } from "./links.mjs";
 import { chatMessages } from "@/chat/messages";
-import { rewritePhrases, rewriteTranslation, sayAsCard, t3WordsIn } from "./words.mjs";
+import { OPTION_NAMES, rewritePhrases, rewriteTranslation, sayAsCard, t3WordsIn } from "./words.mjs";
 
 const check = (folder: string) => {
   try {
@@ -49,13 +49,19 @@ describe("the Chat view's client shows no T3 brand", () => {
 
   it("calls a chat a chat, and leaves the names in the code alone", () => {
     expect(card('a("New thread");b("Threads");c(["Thread ",["id"]]);d(`this thread’s ${n} threads. Threads: two`)')).toBe('a("New chat");b("Chats");c(["Chat ",["id"]]);d(`this chat’s ${n} chats. Chats: two`)');
-    expect(card('x("Search chat threads...","Failed: thread gone")')).toBe('x("Search chats...","Failed: chat gone")');
+    expect(card('x("Search chat threads...","Failed: thread gone")')).toBe('x("Search chats","Failed: chat gone")');
     for (const code of ['const thread = { kind: "thread", threads: 1 };', 'go("thread.settle", `thread:${id}`, "thread.", "/settings/threads", "group/thread")', "/Exception in thread /.test(x)", "for (const one of threads ) use(thread , one)"]) expect(card(code), code).toBe(code);
   });
 
   it("says the card's words for the same things", () => {
     const { approval, queue } = chatMessages;
     expect(card('x("Command approval", "File change approval", "App permission approval", `Steer message`)')).toBe(`x("${approval.command}", "${approval.fileChange}", "${approval.other}", \`${queue.steer}\`)`);
+  });
+
+  it("names an option with no dots after it, and a search box's hint, and leaves work under way as it is", () => {
+    expect(card('m("Rename…");m("Files…");m("New thread in...");p("Search models...");p(`Search files…`);p("Search...")')).toBe('m("Rename");m("Attach files");m("New chat in a project");p("Search models");p(`Search files`);p("Search")');
+    for (const code of ['m("Loading…","Searching files...","Stopping...")', "m(`Search ${name}...`)", 'm("…","Custom…")', "f(...a)"]) expect(card(code), code).toBe(code);
+    for (const name of OPTION_NAMES.values()) expect(name).not.toMatch(/…|\.\.\./);
   });
 
   it("finds a link to T3's sites or its repository, not the schema's name nor a pattern that only reads one", () => {

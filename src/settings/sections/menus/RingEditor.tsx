@@ -23,8 +23,10 @@ const SAMPLE: CommandContext = { project: true, workspaceId: null, terminalCount
 
 type Where = "ring" | "more" | "hidden";
 
-/** Whether a chip's full name already ends on its ring word ("Other agent…" and "Other agent", "New agent" and "Console"): said again beside it, the word told nothing (COPY-03). */
-const saysTheWord = (name: string, word: string): boolean => name.replace(/…$/, "").trim().toLowerCase().endsWith(word.trim().toLowerCase());
+/** A name with its case and its articles aside. */
+const bare = (text: string): string => text.trim().toLowerCase().replace(/\b(?:an?|the) /g, "");
+/** Whether a chip's full name already ends on its ring word ("Start another agent" and "Other agent", "New terminal in a folder" and "In folder"): said again beside it, the word told nothing (COPY-03). */
+const saysTheWord = (name: string, word: string): boolean => bare(name).endsWith(bare(word));
 
 /** One chip of a ring: its name, its ring word or the rule it follows, and what can be done to it. A component of its own: a row defined inside the editor would be built anew each render and lose the keyboard's place. */
 function RingRow({ menu, kind, ring, k, where, apply }: { menu: MenuId; kind: RingKind; ring: ResolvedRing; k: string; where: Where; apply: (step: RingStep) => void }) {

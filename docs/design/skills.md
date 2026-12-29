@@ -112,7 +112,7 @@ Beside Presets and Fleet types, in their layout (docs/design-system.md, Library)
 other copies under "Advanced" on its page; each row a skill's name and the first line of its description; a readable detail beside it: the
 description, the instructions rendered as text, the files beside SKILL.md. dummyPlane's own skills are edited in place
 (name, description, instructions; the other keys of its front matter, such as `allowed-tools` or `license`, are
-kept as they are) and deleted; any skill is copied to another folder ("Copy to…"), which never
+kept as they are) and deleted; any skill is copied to another folder ("Copy to a folder"), which never
 overwrites. "New skill" starts an empty one in `.dummyplane/skills`. An empty project says what a skill is and how one
 is made.
 

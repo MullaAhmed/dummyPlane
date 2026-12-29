@@ -54,7 +54,7 @@ afterEach(async () => {
 it("is off until turned on: the rules are asked first, Cancel holding the keyboard, and nothing changes on Cancel", async () => {
   await draw();
   expect(host.textContent).toContain("Agents cannot use it in example-project");
-  await click("Let them…");
+  await click("Allow agents");
   expect(dialog()!.querySelectorAll("li")).toHaveLength(6);
   expect(dialog()!.textContent).toContain("A chat gets it when its agent next starts");
   expect(document.activeElement).toBe(button("Cancel"));
@@ -65,7 +65,7 @@ it("is off until turned on: the rules are asked first, Cancel holding the keyboa
 
 it("is turned on by the person's click alone, and off again at once", async () => {
   await draw();
-  await click("Let them…");
+  await click("Allow agents");
   await click("Turn on");
   expect(engine.set).toHaveBeenCalledWith({}, "p1", true);
   expect(host.textContent).toContain("Agents can use it in example-project");
@@ -79,7 +79,7 @@ it("shows what the engine says, not what was clicked", async () => {
   // The engine keeps it off.
   engine.set.mockResolvedValue(false);
   await draw();
-  await click("Let them…");
+  await click("Allow agents");
   await click("Turn on");
   expect(host.textContent).toContain("Agents cannot use it");
 });
@@ -89,7 +89,7 @@ it("stays as it was when the change fails, and says why", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   engine.set.mockRejectedValue(new Error("the guard was not told"));
   await draw();
-  await click("Let them…");
+  await click("Allow agents");
   await click("Turn on");
   expect(host.textContent).toContain("Agents cannot use it in example-project");
   expect(host.textContent).toContain("Could not change the setting");
@@ -102,7 +102,7 @@ it("makes the engine's project on Turn on alone, never to read", async () => {
   expect(host.textContent).toContain("Agents cannot use it");
   expect(engine.read).not.toHaveBeenCalled();
   expect(engine.ensure).not.toHaveBeenCalled();
-  await click("Let them…");
+  await click("Allow agents");
   await click("Turn on");
   expect(engine.ensure).toHaveBeenCalledWith({}, "/work/example-project");
   expect(engine.set).toHaveBeenCalledWith({}, "p1", true);
@@ -122,7 +122,7 @@ it("stands in Settings › Agents for the project open, with the same dialog", a
   expect(engine.want).toHaveBeenCalled();
   expect(host.textContent).toContain("Browser for agents");
   expect(host.textContent).toContain("Agents cannot use it in example-project");
-  await click("Let them…");
+  await click("Allow agents");
   await click("Turn on");
   expect(host.textContent).toContain("Agents can use it in example-project");
   await act(async () => projectsStore.setState({ view: "home", activeId: null }));

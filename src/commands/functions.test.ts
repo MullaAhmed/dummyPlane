@@ -18,7 +18,7 @@ describe("functionSections", () => {
     command("workspace.new", "New canvas", "Tabs"),
     command("terminal.pause", "Pause", "Terminal · Batman", false),
     command("canvas.overview", "Overview", "Navigation"),
-    command("palette.functions", "Search for an action…", "Navigation"),
+    command("palette.functions", "Search for an action", "Navigation"),
   ];
 
   it("lists the available functions by section, in the registry's order, without itself", () => {

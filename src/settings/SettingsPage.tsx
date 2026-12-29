@@ -104,7 +104,7 @@ export function FloatingPage({ title, icon: Icon, closeLabel, close, enter, home
   children: ReactNode;
 } & { [key: `data-${string}`]: string | undefined }) {
   const place = useWorkWindowPlace();
-  // What opened it (the gear menu's "All settings…", the palette, a link): Escape and Close give the keyboard back to it.
+  // What opened it (the gear menu's "Settings", the palette, a link): Escape and Close give the keyboard back to it.
   const opener = useOpener();
   const frame = useRef<HTMLElement>(null);
   // A work window the toasts keep off (shell/toastLift.ts): spanning the work area, it sends them to the bottom band.

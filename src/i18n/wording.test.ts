@@ -24,7 +24,7 @@ it("names one action with one word across the menus and the palette (final revie
   expect(labels["group.linkFleet"].label).toBe("Link a Fleet");
   expect(labels["fleet.link"].label).toBe("Link");
   expect(labels["project.close"].label).toBe("Close the project");
-  expect(labels["workspace.delete"].label).toBe("Delete the canvas…");
+  expect(labels["workspace.delete"].label).toBe("Delete the canvas");
   expect(labels["workspace.close"].label).toBe("Close the canvas");
   expect(labels["group.close"].label).toBe("Close the group");
   expect(labels["group.rename"].label).toBe("Rename the group");
@@ -91,6 +91,28 @@ describe("one-sentence UI strings end without a period", () => {
       });
     }
     expect(found).toEqual([]);
+  });
+});
+
+describe("an option is named for what it does, with no dots after it", () => {
+  /** What ends on "…" and is no option: work under way (a word in -ing), and the example a text field or a hint holds. */
+  const isNoOption = (key: string, text: string) => /\b\p{L}+ing\b/iu.test(text) || /placeholder|hint|next$/i.test(key);
+
+  function dotted(source: string): string[] {
+    return source.split("\n").flatMap((line) => {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line)) return [];
+      return [...line.matchAll(/([\w.]+)"?:\s*(?:\([^)]*\)\s*=>\s*|e\()?(["`])((?:(?!\2)[^\\]|\\.)*?)(?:…|\.\.\.)\2/g)].filter(([, key, , text]) => !isNoOption(key, text)).map(([, key, , text]) => `${key}: ${text}`);
+    });
+  }
+
+  it("keeps the dots for work under way and a field's example", () => {
+    const found = Object.entries(sourceFiles()).flatMap(([path, text]) => (/(^|\/)\w*[mM]essages\w*\.ts$/.test(path) && !path.startsWith("mcp/") ? dotted(text).map((one) => `${path} ${one}`) : []));
+    expect(found).toEqual([]);
+  });
+
+  it("sees an option in each way the messages write one", () => {
+    const sample = ['  allSettings: "All settings…",', '  add: { row: "New tag…", placeholder: "Write a note…" },', "  remove: (count: number) => `Remove ${count}…`,", '  "scene.png": e("Export as image…", "png"),', '  reading: "Reading the notes…",'].join("\n");
+    expect(dotted(sample)).toEqual(["allSettings: All settings", "row: New tag", "remove: Remove ${count}", "scene.png: Export as image"]);
   });
 });
 

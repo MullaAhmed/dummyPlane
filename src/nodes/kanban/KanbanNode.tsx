@@ -260,7 +260,7 @@ export function KanbanNode({ nodeId, beside, head }: { nodeId: string; beside?: 
   const scroller = useRef<HTMLDivElement>(null);
   const stacked = useStacked(rootRef, paned);
   const [folds, setFolds] = useState(() => foldsOf.get(nodeId) ?? {});
-  // "Link an agent…" was picked: the link mode starts as the menu closes.
+  // "Link an agent" was picked: the link mode starts as the menu closes.
   const linkAfterMenu = useRef(false);
   // "Delete board" was picked: the board goes as its menu closes, as the menu goes with it.
   const deleteAfterMenu = useRef(false);

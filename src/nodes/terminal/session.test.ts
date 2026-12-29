@@ -422,7 +422,7 @@ it("restarts a running Claude terminal moved to another folder in that folder, o
   await nodesStore.getState().create("m", { workspaceId: "w", kind: "terminal", payload: claude });
   calls.length = 0;
   terminalStatusStore.getState().set("m", { state: "running" });
-  // What the edit panel does on "Change…", then on "Restart now" (`resumeTerminal` reads the stored session).
+  // What the edit panel does on "Change folder", then on "Restart now" (`resumeTerminal` reads the stored session).
   updateSession("m", folderChange(claude, "C:\code\web")!);
   const stored = sessionOf(nodesStore.getState().nodes.m)!;
   await relaunchSession("m", fakeTerm(), stored, relaunchMode(stored));

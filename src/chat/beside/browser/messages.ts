@@ -86,7 +86,7 @@ export const browserMessages = defineMessages({
   chooseFile: "Choose file",
   chooseFiles: "Choose files",
   uploadFailed: "Could not send the files",
-  save: "Save…",
+  save: "Save file",
   discard: "Discard",
   downloadFailed: "Could not save the file",
   openFailed: "Could not open the tab",
@@ -133,7 +133,7 @@ export const browserMessages = defineMessages({
   access: {
     cannot: (project: string) => `Agents cannot use it in ${project}`,
     can: (project: string) => `Agents can use it in ${project}`,
-    letThem: "Let them…",
+    letThem: "Allow agents",
     turnOff: "Turn off",
     turnOn: "Turn on",
     cancel: "Cancel",
