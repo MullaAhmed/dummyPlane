@@ -6,6 +6,7 @@ import { OptionItem, OptionList } from "@/components/OptionList";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { FIELD_LABEL } from "@/components/ui/label";
 import { showNode } from "@/canvas/arrive";
 import { useUiRequest } from "@/commands/uiRequests";
 import { messages, useMessages } from "@/i18n";
@@ -275,7 +276,7 @@ function Risk({ children }: { children: ReactNode }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="dp-label mb-2">{title}</legend>
+      <legend className={cn(FIELD_LABEL, "mb-2")}>{title}</legend>
       {children}
     </fieldset>
   );

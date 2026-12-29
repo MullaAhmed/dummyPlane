@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FIELD_LABEL } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { agentCanRead, answerSecret, secretCard, secretFailed, secretInputs, type SecretRequest } from "@/engine/secretRequest";
 import { useMessages } from "@/i18n";
 import { AskAnswers, AskCard, Sending } from "./AskCard";
@@ -34,7 +36,7 @@ export function SecretCard({ request, more, send }: { request: SecretRequest; mo
       <form onSubmit={submit} autoComplete="off" className="flex min-w-0 flex-col gap-2.5">
         {request.reason && <p className="text-(length:--text-ui) leading-5 break-words text-dp-text">{request.reason}</p>}
         {inputs.map((input) => (
-          <label key={input.key} className="flex min-w-0 flex-col gap-1 text-xs text-dp-text-2">
+          <label key={input.key} className={cn(FIELD_LABEL, "flex min-w-0 flex-col gap-1")}>
             {input.label}
             <Input
               type={input.masked ? "password" : "text"}

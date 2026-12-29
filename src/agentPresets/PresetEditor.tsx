@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { FIELD_LABEL } from "@/components/ui/label";
 import { useMessages } from "@/i18n";
 import type { Permission } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
@@ -109,7 +110,7 @@ function Advanced({ projectId, preset }: { projectId: string; preset: AgentPrese
       <div id={body} hidden={!open} className="flex flex-col gap-2 pt-2">
         {/* Another tool clears the model and the effort, which are the old one's. */}
         <span data-preset-agent={preset.agent} className="flex items-center gap-2 pl-[18px]">
-          <label htmlFor={agentId} className="text-xs text-dp-text-2">
+          <label htmlFor={agentId} className={FIELD_LABEL}>
             {g.agent}
           </label>
           <Choice
@@ -375,7 +376,7 @@ function Field({
   const hintId = useId();
   return (
     <div {...data} className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-xs leading-4 text-dp-text-2">
+      <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
       {children({ id, describedBy: hint ? hintId : undefined })}

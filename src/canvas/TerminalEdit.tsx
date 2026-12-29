@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { FIELD_LABEL } from "@/components/ui/label";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { GeneratedText } from "@/openui/GeneratedText";
@@ -657,14 +658,14 @@ function Rows({ children }: { children: ReactNode }) {
 }
 
 /**
- * One setting: its label in a column of labels (72 px, the longest of them, "Output style" and "Permissions", whole at
- * 12 px), its control beside it, and under both, the panel's whole width, a quiet line when there is something to know
+ * One setting: its label in a column of labels (84 px, the longest of them, "Output style" and "Permissions", whole),
+ * its control beside it, and under both, the panel's whole width, a quiet line when there is something to know
  * (`noteId`: what the control is described by). Whole width, a note keeps to a line or two: the rows keep one rhythm.
  */
 function Row({ label, htmlFor, note, noteId, children }: { label: string; htmlFor?: string; note?: ReactNode; noteId?: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1">
-      <label htmlFor={htmlFor} className="truncate text-xs leading-7 text-dp-text-2">
+    <div className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1">
+      <label htmlFor={htmlFor} className={cn(FIELD_LABEL, "truncate leading-7")}>
         {label}
       </label>
       <div className="grid min-w-0 grid-cols-1 gap-1">{children}</div>
