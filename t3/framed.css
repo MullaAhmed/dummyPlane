@@ -427,3 +427,38 @@ html[data-dp-framed] :is(.bg-primary, .bg-message-action):is(button, a):is(:disa
   color: var(--dp-text-3);
   opacity: 1;
 }
+
+/*
+ * Where the keyboard is: two pixels round the control, in the ink at 70 %, as everywhere in the app. The page draws it inside a
+ * button, half of it over the button's own edge, and gives Send, the settings' fields and the message field their own.
+ */
+html[data-dp-framed] :is([class*="[--control-icon-color:"], [data-chat-header] button, .bg-message-action, [data-slot="toggle"], [data-slot="switch"], [data-slot="select-trigger"], [data-slot="checkbox"], [data-slot="radio"]):focus-visible {
+  --tw-ring-inset: initial;
+  --tw-ring-offset-width: 0px;
+  --tw-ring-color: var(--dp-ring);
+}
+
+/* The search (Ctrl+K) has the keyboard for as long as it is open: its caret says it, as in the app's. */
+html[data-dp-framed] [data-slot="command-dialog-popup"] :is([data-slot="input-control"], [data-slot="input-group"], [data-slot="autocomplete-input"]) {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-dp-framed] :is([data-slot="select-trigger"]:focus-visible, [data-slot="input-control"]:has(:focus-visible), [data-slot="textarea-control"]:has(:focus-visible), [data-slot="input-group"]:has(input:focus-visible, textarea:focus-visible)) {
+  border-color: var(--dp-field-edge);
+  box-shadow: 0 0 0 2px var(--dp-ring);
+}
+
+html[data-dp-framed] [data-slot="composer-shell"] button.rounded-full:is(.bg-message-action, [type="submit"]) {
+  scale: none;
+}
+
+html[data-dp-framed] [data-slot="composer-shell"] button.rounded-full:is(.bg-message-action, [type="submit"]):focus-visible {
+  outline: 2px solid var(--dp-ring);
+}
+
+/* The message field has the keyboard: the same ring, round the whole of it; under a question or a banner, round the field alone. */
+html[data-dp-framed] [data-slot="composer-shell"]:not(:has([data-composer-banner-surface="attached"])):has([contenteditable="true"]:focus-visible) [data-slot="composer-host"],
+html[data-dp-framed] [data-slot="composer-shell"]:has([data-composer-banner-surface="attached"]):has([contenteditable="true"]:focus-visible) [data-chat-composer-main-surface] {
+  outline: 2px solid var(--dp-ring);
+}
