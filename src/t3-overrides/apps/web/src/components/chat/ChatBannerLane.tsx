@@ -293,10 +293,11 @@ function BlockedCard({ blocked, threadRef }: { blocked: Blocked; threadRef: Scop
     <ComposerBanner.Attachment>
       <ComposerBanner.Root variant="warning" role="group" aria-label={blocked.title} data-dp-blocked="">
         <ComposerBanner.Row>
-          <ComposerBanner.Icon>
+          {/* Amber, as the card's (src/chat/BlockedCard.tsx): the banner's own variant colours neither. */}
+          <ComposerBanner.Icon className="text-warning">
             <OctagonPauseIcon />
           </ComposerBanner.Icon>
-          <ComposerBanner.Content className="font-medium">{blocked.title}</ComposerBanner.Content>
+          <ComposerBanner.Content className="font-medium text-warning-foreground">{blocked.title}</ComposerBanner.Content>
         </ComposerBanner.Row>
         <ComposerBanner.Scroll>
           <ComposerBanner.Body className="pe-4 pb-1 wrap-anywhere">
