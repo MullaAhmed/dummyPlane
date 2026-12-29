@@ -675,19 +675,19 @@ describe("a group's Arrange makes room", () => {
   });
 });
 
-describe("Arrange of a selection makes room", () => {
+describe("Arrange of a selection moves nothing else (the user, 2026-12-30)", () => {
   /** Three terminals one under the other at x 0, a terminal beside the first, and one far off; reading order a, u, b, c. */
   const scene = () => [node("a", 0, 0), node("b", 0, H + ROW_GAP), node("c", 0, 2 * (H + ROW_GAP)), node("u", W + GROUP_GAP, 0), node("far", 9000, 9000)];
   const same = (result: ReturnType<typeof arrangedElements>, id: string, elements: readonly ExcalidrawElement[]) =>
     expect(result!.elements.find((e) => e.id === id), id).toBe(elements.find((e) => e.id === id));
 
   for (const scope of ["auto", "selection"] as const) {
-    it(`pushes the terminal left out that One row now covers past the row, a node's gap from it (${scope})`, () => {
+    it(`goes to the free place nearest when One row would cover a terminal left out, which stays (${scope})`, () => {
       const elements = scene();
       const result = arrangedElements(input(elements, { only: ["a", "b", "c"], scope, layout: "row" }));
-      [0, 1, 2].forEach((i) => expect(at(result, "abc"[i])).toMatchObject({ x: i * (W + NODE_GAP), y: 0 }));
-      // It stood right of them: it goes right, past c, the last one to cover it.
-      expect(at(result, "u")).toMatchObject({ x: 3 * (W + NODE_GAP), y: 0 });
+      // From a's corner the row would cover u: it stands right under it.
+      [0, 1, 2].forEach((i) => expect(at(result, "abc"[i])).toMatchObject({ x: i * (W + NODE_GAP), y: H + ROW_GAP }));
+      same(result, "u", elements);
       same(result, "far", elements);
       expect(arrangedElements(input(result!.elements, { only: ["a", "b", "c"], scope, layout: "row" }))).toBeNull();
     });

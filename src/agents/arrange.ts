@@ -10,7 +10,7 @@ import { columnHeightsOf, DEFAULT_ARRANGE_LAYOUT, perRowOf, type ArrangeLayout }
 import { apartMade, roomMade } from "./arrangeRoom";
 import { treesLaidBack, treesLaidDown, treesOf, wireParents } from "./arrangeTree";
 import { isKeptOut, strandedItems, type Attachment } from "./attachments";
-import { isByHand } from "./familyLayout";
+import { byHandData, isByHand } from "./familyLayout";
 import { gatheredForArrange } from "./groupGather";
 import { COLUMN_GAP, FAR, freeSpot, GROUP_GAP, MAX_ROWS, NODE_GAP, overlap, PADDING, PADDING_BOTTOM, PADDING_TOP, ROW_GAP } from "./groupLayout";
 import { isDownTree, isPinned, type ParentOf } from "./spawnLayout";
@@ -45,12 +45,17 @@ import { isWire } from "./wires";
  * flowchart wins). A group's Arrange (the group alone) tidies it where it
  * stands, each of its agents a piece of its own (the family an "X's
  * sub-agents" group holds would else be one piece, the same in every layout),
- * the group keeping that layout for the next sub-agent, close, expand or minimize (./spawnTree.ts);
- * a selection is laid out from the corner of where its blocks stood. When
- * either now covers blocks it left out (a frame grown by a layout that
- * changes its shape, a selection in one long row), those move out of its
- * way, right or down, whole (./arrangeRoom.ts). Pure: the caller writes the
- * scene.
+ * the group keeping that layout for the next sub-agent, close, expand or minimize (./spawnTree.ts). When
+ * its frame, grown by a layout that changes its shape, now covers blocks left out, those move out of its
+ * way, right or down, whole (./arrangeRoom.ts). A selection is laid out from the corner of where its blocks
+ * stood, or, where it would cover what it leaves out, in the free place nearest: nothing else moves. Pure: the
+ * caller writes the scene.
+ *
+ * Several picked in a group, and not all of it (the user, 2026-12-30: "should only arrange the selected and its connected
+ * nodes and not all"): they are laid out inside their frame, from the corner of where they stood or in the free place
+ * nearest it, with what hangs from them (`pickedWith`); every other member stays exactly where it is, and the frame only
+ * grows, to hold them (`arrangePicked`). Picked in several groups, or in a group and outside one: each lot where it
+ * stands (`splitSelection`). All of a group picked is the group.
  *
  * That is the `grid` layout, the default. The others (./arrangeLayout.ts) keep
  * all of the above but the shape: the blocks go in one row, in one column, or
@@ -89,8 +94,9 @@ export interface ArrangeInput {
   attachedTo?: (element: ExcalidrawElement) => string | Attachment | null | undefined;
   /**
    * A selection to arrange instead of the whole canvas: nodes, frames and what a group holds (drawings outside groups are ignored).
-   * One group, or members of one group: that group is tidied inside. Several elements selected: their blocks alone, even when
-   * they make one block (it stays where it stands) or none (nothing moves). A single element: the whole canvas (see `scope`).
+   * One group, one member of it or all of them: that group is tidied inside. Several members of a group: those alone, the
+   * rest of it left where it is. Several elements selected: their blocks alone, even when they make one block (it stays
+   * where it stands) or none (nothing moves). A single element: the whole canvas (see `scope`).
    */
   only?: readonly string[];
   /** What is arranged: see `ArrangeScope`. `auto` when absent. */
@@ -407,6 +413,8 @@ interface GroupScene {
   followsLayout: boolean;
   /** A strip the user dragged stays where they put it: not in their own Arrange, which places everything. */
   keepsStripPlaces: boolean;
+  /** The members to lay out (`pickedWith`), the others left where they stand; all of them when absent. `outside`: what stands around the group. */
+  picked?: { ids: ReadonlySet<string>; outside: readonly Rect[] };
 }
 
 /** Members of a group laid out together, and the room they take. */
@@ -439,6 +447,9 @@ interface Piece {
  * (a quick note), it is laid out with it; but an output or a board of one of
  * its terminals that stands in no frame is taken into the group before the
  * layout (`strandedTakenIn`), unless the user took it out (`isKeptOut`).
+ *
+ * With `picked`, the pieces that hold one of those alone, from the corner of where they stood, or where there is room
+ * (`spotInFrame`): the others stay, and the frame grows if it has to, never shrinks.
  */
 function tidyGroup(
   frame: ExcalidrawElement,
@@ -450,7 +461,8 @@ function tidyGroup(
   const anchorOf = (e: ExcalidrawElement) => attachmentOf(e)?.anchor ?? null;
   // Wires are routed again between their ends once these stand where they go.
   const kept = members.filter((m) => !isWire(m));
-  if (!layable(kept, nodeIds, liveParent, (id) => outOfGroup(byId.get(id)))) return null;
+  const { picked } = scene;
+  if (!picked && !layable(kept, nodeIds, liveParent, (id) => outOfGroup(byId.get(id)))) return null;
   const inGroup = new Set(kept.map((m) => m.id));
   // Outside the frame, kept beside a member: laid out with it, the grid making room for it, still no member of the frame.
   const besides = scene.live.filter((e) => {
@@ -534,7 +546,10 @@ function tidyGroup(
     const root = pieces.find(m.id);
     grouped.set(root, [...(grouped.get(root) ?? []), m]);
   }
-  const all: Piece[] = [...grouped.values()].map((elements) => ({ elements, box: boundsOf(elements.map(boxOf)) }));
+  const standing: Piece[] = [...grouped.values()].map((elements) => ({ elements, box: boundsOf(elements.map(boxOf)) }));
+  const isPicked = (p: Piece) => !picked || p.elements.some((e) => picked.ids.has(e.id));
+  const all = standing.filter(isPicked);
+  if (all.length === 0) return null;
   // Its nodes, not counting what is attached to another of them (a note beside a minimized terminal is a tab's).
   const nodesOf = (p: Piece) => hostsIn(p.elements, nodeIds, anchorOf);
   const boxOfPiece = (p: Piece) => p.box;
@@ -568,8 +583,9 @@ function tidyGroup(
   const placeOf = (p: Piece) => (scene.keepsStripPlaces ? stripPlaceOf(byId.get(stripOf(p)!)) : null);
 
   const at = new Map<Piece, Point>();
-  const left = frame.x + PADDING;
-  const top = frame.y + PADDING_TOP;
+  const corner = picked ? boundsOf(all.map(boxOfPiece)) : { x: frame.x + PADDING, y: frame.y + PADDING_TOP };
+  const left = corner.x;
+  const top = corner.y;
   let width = 0;
   let bottom = top;
   // Each band starts under the one above it: its friezes, then air.
@@ -645,6 +661,14 @@ function tidyGroup(
     bottom = bandTop + layout.height;
   }
 
+  // The picked ones, whole, off the members left where they stand.
+  let shift: Point = { x: 0, y: 0 };
+  if (picked) {
+    const spot = spotInFrame({ x: left, y: top, width, height: bottom - top }, frame, standing.filter((p) => !isPicked(p)).map(boxOfPiece), picked.outside);
+    shift = { x: spot.x - left, y: spot.y - top };
+    for (const [piece, to] of at) at.set(piece, { x: to.x + shift.x, y: to.y + shift.y });
+  }
+
   // A strip the user dragged: where they put it from its parent, clear of the rest and inside the frame's padding.
   for (const piece of folded) {
     const place = placeOf(piece);
@@ -652,11 +676,11 @@ function tidyGroup(
     if (!place || !parent) continue;
     const root = byId.get(stripOf(piece)!)!;
     const to = at.get(parent)!;
-    const corner = { x: to.x + root.x - parent.box.x, y: to.y + root.y - parent.box.y };
-    const wanted = { x: Math.max(left, corner.x + place.x), y: Math.max(top, corner.y + place.y), width: piece.box.width, height: piece.box.height };
+    const host = { x: to.x + root.x - parent.box.x, y: to.y + root.y - parent.box.y };
+    const wanted = { x: Math.max(left, host.x + place.x), y: Math.max(top, host.y + place.y), width: piece.box.width, height: piece.box.height };
     const taken = [...at].map(([p, spot]) => ({ ...p.box, ...spot }));
     // Right of it or under it, never over the frame's left or top edge.
-    const spot = freeSpot(wanted, [...taken, { x: left - NODE_GAP - FAR, y: top - FAR, width: FAR, height: 2 * FAR }, { x: left - FAR, y: top - ROW_GAP - FAR, width: 2 * FAR, height: FAR }]);
+    const spot = freeSpot(wanted, [...taken, ...beforeCorner({ x: left, y: top })]);
     at.set(piece, { x: spot.x, y: spot.y });
     width = Math.max(width, spot.x + spot.width - left);
     bottom = Math.max(bottom, spot.y + spot.height);
@@ -668,7 +692,9 @@ function tidyGroup(
     const dy = to.y - piece.box.y;
     for (const e of piece.elements) targets.set(e.id, { x: e.x + dx, y: e.y + dy, width: e.width, height: e.height });
   }
-  const fitted = { x: frame.x, y: frame.y, width: 2 * PADDING + width, height: PADDING_TOP + (bottom - top) + PADDING_BOTTOM };
+  const fitted = picked
+    ? holding(frame, { x: left + shift.x, y: top + shift.y, width, height: bottom - top })
+    : { x: frame.x, y: frame.y, width: 2 * PADDING + width, height: PADDING_TOP + (bottom - top) + PADDING_BOTTOM };
   targets.set(frame.id, fitted);
 
   // Attached to a member but outside the frame (not kept beside it): it stays outside, moved with the side of the frame it stands by.
@@ -692,6 +718,47 @@ function tidyGroup(
   }
   return { targets, followers, apart, order: grid.map(keyOf) };
 }
+
+/** Where a lot arranged alone goes, whole: `wanted` when it covers none of the `others`, which stay, else the free place nearest it, out of `walls` too. */
+const clearSpot = (wanted: Rect, others: readonly Rect[]): Rect => (others.some((o) => overlap(wanted, o) > 0) ? freeSpot(wanted, others) : wanted);
+
+/** A group's frame grown to hold `lot`, its corner and its padding kept; never shrunk. */
+const holding = (frame: Rect, lot: Rect): Rect => ({
+  x: frame.x,
+  y: frame.y,
+  width: Math.max(frame.width, lot.x + lot.width + PADDING - frame.x),
+  height: Math.max(frame.height, lot.y + lot.height + PADDING_BOTTOM - frame.y),
+});
+
+/**
+ * Where `lot`, some members of the group `frame` arranged alone, goes: off the `others` of the group, and so that the frame,
+ * grown to hold it, reaches nothing that stands `outside`, as only what is picked moves. The first of these with room: the
+ * place nearest where the lot stood; one inside the frame as it is; one the frame grows down for; one it grows right for.
+ * With none of them, the nearest: what the frame then covers makes room.
+ */
+function spotInFrame(lot: Rect, frame: Rect, others: readonly Rect[], outside: readonly Rect[]): Rect {
+  const edge = { x: frame.x + PADDING, y: frame.y + PADDING_TOP };
+  const end = { x: frame.x + frame.width - PADDING, y: frame.y + frame.height - PADDING_BOTTOM };
+  const wanted = { ...lot, x: Math.max(lot.x, edge.x), y: Math.max(lot.y, edge.y) };
+  const wide = (r: Rect): Rect => ({ x: r.x - NODE_GAP, y: r.y - NODE_GAP, width: r.width + 2 * NODE_GAP, height: r.height + 2 * NODE_GAP });
+  const reaches = (spot: Rect) => outside.some((o) => overlap(wide(holding(frame, spot)), o) > overlap(wide(frame), o) + 0.5);
+  const right = { x: end.x + NODE_GAP, y: edge.y - FAR, width: FAR, height: 2 * FAR };
+  const under = { x: edge.x - FAR, y: end.y + ROW_GAP, width: 2 * FAR, height: FAR };
+  const spotWith = (walls: readonly Rect[], maxX: number, maxY: number): Rect | null => {
+    const fits = (r: Rect) => r.x >= edge.x - 0.5 && r.y >= edge.y - 0.5 && r.x + r.width <= maxX + 0.5 && r.y + r.height <= maxY + 0.5 && others.every((o) => overlap(r, o) === 0);
+    if (fits(wanted)) return wanted;
+    const spot = freeSpot(wanted, [...others, ...beforeCorner(edge), ...walls]);
+    return fits(spot) ? spot : null;
+  };
+  const spots = [spotWith([], Infinity, Infinity), spotWith([right, under], end.x, end.y), spotWith([right], end.x, Infinity), spotWith([under], Infinity, end.y)].filter((spot) => spot !== null);
+  return spots.find((spot) => !reaches(spot)) ?? spots[0] ?? wanted;
+}
+
+/** For `freeSpot`: all that lies left of `corner` or above it, a node's gap aside, where nothing goes. */
+const beforeCorner = (corner: Point): Rect[] => [
+  { x: corner.x - NODE_GAP - FAR, y: corner.y - FAR, width: FAR, height: 2 * FAR },
+  { x: corner.x - FAR, y: corner.y - ROW_GAP - FAR, width: 2 * FAR, height: FAR },
+];
 
 /**
  * Whether a layout places `element`, attached to `attachment.anchor` (an output to its agent, a board to the agent that
@@ -847,7 +914,18 @@ const differs = (a: Rect, b: Rect) => Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y 
  * moved, for their wires to be routed again. Null when nothing moves.
  */
 export function arrangedElements(input: ArrangeInput): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
-  return arrange(input, false);
+  const split = splitSelection(input);
+  if (!split) return arrange(input, false);
+  let elements = input.elements;
+  const movedNodeIds = new Set<string>();
+  const take = (result: ReturnType<typeof arrange>) => {
+    if (!result) return;
+    elements = result.elements;
+    for (const id of result.movedNodeIds) movedNodeIds.add(id);
+  };
+  for (const [frameId, ids] of split.inGroups) take(arrangePicked({ ...input, elements }, frameId, ids));
+  if (split.rest.length > 0) take(arrange({ ...input, elements, only: split.rest, scope: "selection" }, false));
+  return elements === input.elements ? null : { elements: [...elements], movedNodeIds };
 }
 
 /**
@@ -1090,6 +1168,13 @@ export function arrangesWholeCanvas(input: ArrangeInput): boolean {
  * a nest's own Arrange, which moves its groups whole. Their work is gathered first (./workGather.ts).
  */
 export function agentsArranged(input: ArrangeInput): string[] {
+  const split = splitSelection(input);
+  if (split) {
+    const reading = readScene({ ...input, scope: "canvas" });
+    const inGroups = [...split.inGroups].flatMap(([frameId, ids]) => [...pickedWith(reading, frameId, ids).ids]);
+    const rest = split.rest.length > 0 ? agentsArranged({ ...input, only: split.rest, scope: "selection" }) : [];
+    return [...inGroups.filter((id) => nodeKindOf(reading.byId.get(id)!) === "terminal"), ...rest];
+  }
   const { nodes, insideOne, alone, selected, scope, nests, groupFrameOf, unitOf } = readScene(input, true);
   if ((input.scope ?? "auto") !== "canvas" && input.only?.length === 1 && nests.has(input.only[0])) return [];
   if (alone && selected.length === 0) return [];
@@ -1307,9 +1392,12 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
           ? shelves(tabs, size, Math.max(main.width, ...tabs.map((t) => t.rect.width)), () => NODE_GAP, () => ROW_GAP)
           : bestShelves(tabs, size, aspect, () => NODE_GAP, () => ROW_GAP);
     const placed = [...main.placed, ...tabRows.placed.map((p) => ({ ...p, y: p.y + tabTop }))];
+    // A selection goes where it covers nothing left out: only what is picked moves (the user, 2026-12-30).
+    const lot = boundsOf(placed.map(({ item, x, y }) => ({ x: origin.x + x, y: origin.y + y, width: item.rect.width, height: item.rect.height })));
+    const spot = alone ? clearSpot(lot, leftOut(reading, scope)) : lot;
     for (const { item, x, y } of placed) {
-      const dx = origin.x + x - item.rect.x;
-      const dy = origin.y + y - item.rect.y;
+      const dx = origin.x + x + spot.x - lot.x - item.rect.x;
+      const dy = origin.y + y + spot.y - lot.y - item.rect.y;
       if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) continue;
       for (const id of item.ids) {
         const e = byId.get(id);
@@ -1324,6 +1412,13 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   makeRoom(reading, isMinimized, scope, targets, boxOf, input.view ?? null);
   nestsFitted(reading, targets);
   return written(elements, reading, targets, followers, data);
+}
+
+/** The boxes of the blocks a selection (`scope`) leaves out: each frame, and what stands in none. Not the groups of a group of groups it reaches into. */
+function leftOut(reading: SceneReading, scope: ReadonlySet<string>): Rect[] {
+  const { unitMembers, unitOf, groupFrameOf, inFrame, nests } = reading;
+  const reached = new Set([...nests.values()].filter((children) => children.some((c) => scope.has(unitOf(c.id)))).flatMap((children) => children.map((c) => unitOf(c.id))));
+  return [...unitMembers].flatMap(([unit, members]) => (scope.has(unit) || reached.has(unit) ? [] : members.filter((m) => !(groupFrameOf(m) ?? inFrame(m))).map(boxOf)));
 }
 
 /**
@@ -1433,6 +1528,121 @@ function arrangeNest(input: ArrangeInput, reading: SceneReading, nestId: string)
 }
 
 type SceneReading = ReturnType<typeof readScene>;
+
+/**
+ * What goes with the members `picks` of the group `frameId` when they are arranged and the rest of it is not: their quick
+ * notes, what they made (outputs, boards, drawings), what is drawn with them, and the sub-agents of a picked agent, with
+ * theirs, which keep their place from it (`carried`). Not its sub-agents when some of them are picked too: those are the
+ * ones the user chose. Never who opened it.
+ */
+function pickedWith(reading: SceneReading, frameId: string, picks: readonly string[]): { ids: Set<string>; carried: Set<string> } {
+  const { live, nodes, liveParent, anchorOf, groupFrameOf, inFrame } = reading;
+  const chosen = new Set(picks);
+  const here = (e: ExcalidrawElement) => groupFrameOf(e) === frameId;
+  const carried = new Set<string>();
+  for (const pick of picks) {
+    const under = nodes.filter((n) => here(n) && hasAncestor(n.id, pick, liveParent));
+    if (!under.some((n) => chosen.has(n.id))) for (const n of under) carried.add(n.id);
+  }
+  const ids = new Set([...chosen, ...carried]);
+  // What is attached to one, drawn by one or drawn with one, on to what hangs from that in turn. A quick note stands in no frame.
+  const rest = live.filter((e) => e.id !== frameId && !ids.has(e.id) && !isWire(e) && (here(e) || inFrame(e) === null));
+  const goes = (e: ExcalidrawElement): boolean => {
+    if (here(e) || reading.attachmentOf(e)?.beside === true) {
+      if (ids.has(anchorOf(e) ?? "") || ids.has(containerOf(e) ?? "")) return true;
+    }
+    if (!here(e) || reading.nodeIds.has(e.id)) return false;
+    if (ids.has(e.frameId ?? "") || ids.has(drawingMarkOf(e)?.drawnBy ?? "")) return true;
+    const { start, end } = endsOf(e);
+    if (start || end) return (!start || ids.has(start)) && (!end || ids.has(end));
+    return (e.groupIds ?? []).some((g) => live.some((o) => ids.has(o.id) && (o.groupIds ?? []).includes(g)));
+  };
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const e of rest) {
+      if (ids.has(e.id) || !goes(e)) continue;
+      ids.add(e.id);
+      grew = true;
+    }
+  }
+  return { ids, carried };
+}
+
+/**
+ * A selection of several elements that holds some members of a group and not all of it: those of each such group, to be
+ * laid out inside it (`arrangePicked`), and the rest (loose nodes, whole groups, which count as picked when all they hold
+ * is), to be laid out as a selection. Null for any other: a group or one member of it, a whole group picked by its
+ * members, nothing of a group, the whole canvas. An agent folded in a strip cannot be picked: it is not missed.
+ */
+function splitSelection(input: ArrangeInput): { inGroups: Map<string, string[]>; rest: string[] } | null {
+  if ((input.scope ?? "auto") === "canvas" || (input.only?.length ?? 0) < 2) return null;
+  const reading = readScene(input, true);
+  const { selected, frameIds, byId, live, groupFrameOf } = reading;
+  if (selected.length < 2) return null;
+  const inGroups = new Map<string, string[]>();
+  const rest: string[] = [];
+  for (const id of selected) {
+    const frameId = frameIds.has(id) ? null : groupFrameOf(byId.get(id)!);
+    if (!frameId || groupInfoOf(byId.get(frameId)!)?.folded || selected.includes(frameId)) rest.push(id);
+    else inGroups.set(frameId, [...(inGroups.get(frameId) ?? []), id]);
+  }
+  for (const [frameId, picks] of inGroups) {
+    const { ids } = pickedWith(reading, frameId, picks);
+    const missed = live.some((e) => e.id !== frameId && !isWire(e) && groupFrameOf(e) === frameId && !ids.has(e.id) && foldedInOf(e) === null);
+    if (missed) continue;
+    rest.push(frameId);
+    inGroups.delete(frameId);
+  }
+  return inGroups.size > 0 ? { inGroups, rest } : null;
+}
+
+/**
+ * Some members of the group `frameId` laid out inside it, with what goes with them (`pickedWith`), the rest of the group
+ * left where it is. They are the user's to place then, as after a drag (./spawnTree.ts): a sub-agent among them keeps
+ * its place when the family is laid out again, and a layout the group's own Arrange gave it gives way, its other
+ * sub-agents pinned where they stand. What the frame now covers, grown to hold them, moves out of its way.
+ */
+function arrangePicked(input: ArrangeInput, frameId: string, picks: readonly string[]): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
+  const { elements, isMinimized } = input;
+  const reading = readScene({ ...input, only: picks, scope: "selection" }, true);
+  const { live, byId, nodeIds, liveParent, attachmentOf, groupFrameOf, inFrame, aspect, layout, unitOf } = reading;
+  const frame = byId.get(frameId)!;
+  const { ids, carried } = pickedWith(reading, frameId, picks);
+  const tidy = tidyGroup(
+    frame,
+    live.filter((e) => e.id !== frameId && groupFrameOf(e) === frameId),
+    {
+      live,
+      byId,
+      nodeIds,
+      isMinimized,
+      liveParent,
+      attachmentOf,
+      loose: (e) => inFrame(e) === null,
+      aspect,
+      layout,
+      withSpawner: (id) => carried.has(id),
+      followsLayout: true,
+      keepsStripPlaces: true,
+      picked: { ids, outside: live.filter((e) => e.id !== frameId && (nodeIds.has(e.id) || reading.frameIds.has(e.id)) && !groupFrameOf(e) && !inFrame(e) && attachmentOf(e)?.beside !== true).map(boxOf) },
+    },
+  );
+  if (!tidy) return null;
+  const targets = new Map([...tidy.targets].filter(([id, rect]) => differs(rectOf(byId.get(id)!), rect)));
+  if (targets.size === 0) return null;
+  const followers = new Set([...tidy.followers].filter((id) => Object.values(endsOf(byId.get(id)!)).some((end) => end !== null && targets.has(end))));
+  const data = new Map<string, ExcalidrawElement["customData"]>();
+  const released = arrangedLayoutOf(frame) !== null;
+  if (released) data.set(frameId, withArrangedLayout(frame.customData, null));
+  for (const e of live) {
+    if (nodeKindOf(e) !== "terminal" || groupFrameOf(e) !== frameId || liveParent(e.id) === null || carried.has(e.id)) continue;
+    if (ids.has(e.id)) data.set(e.id, { ...byHandData(e.customData), pinned: true });
+    else if (released && !isPinned(e)) data.set(e.id, { ...e.customData, pinned: true });
+  }
+  makeRoom(reading, isMinimized, new Set([unitOf(frameId)]), targets, boxOf, input.view ?? null);
+  nestsFitted(reading, targets);
+  return written(elements, reading, targets, followers, data);
+}
 
 /** Where the elements of the scene stand once `targets` (where an arrange takes them) is applied, and the blocks they make. */
 function standingOf(reading: SceneReading, isMinimized: (nodeId: string) => boolean, targets: ReadonlyMap<string, Rect>) {
