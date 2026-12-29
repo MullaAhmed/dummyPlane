@@ -127,7 +127,7 @@ pub fn settings_json(url: &str, role: Role) -> Value {
                 // The commands of an agent, read for deletes (`delete_guard`): the folder it was
                 // started in travels in the URL.
                 { "matcher": guard_matcher(), "hooks": [hook] },
-                // The agent's own question: refused with "decide yourself" while Full auto applies, else left alone.
+                // The agent's own question: heard, never judged. It goes to the person, under Full auto too.
                 { "matcher": full_auto::QUESTION_TOOL, "hooks": [hook] },
             ],
         },
@@ -442,7 +442,7 @@ fn keep_guard(settings: &mut Value, url: &str, grants: Grants) {
     // Every `PreToolUse` hook judges a call.
     let entries = settings["hooks"]["PreToolUse"].as_array_mut();
     for entry in entries.into_iter().flatten() {
-        // The agent's own question is heard for Full auto alone: a hook that fails leaves it as it was.
+        // The agent's own question is heard, never judged: a hook that fails leaves it as it was.
         if entry["matcher"] == full_auto::QUESTION_TOOL {
             continue;
         }
@@ -809,7 +809,7 @@ mod tests {
         for role in [Role::Agent, Role::Fleet, Role::Manager] {
             let read = guarded(role, Some((2, 1, 353)), false);
             for entry in read["hooks"]["PreToolUse"].as_array().unwrap() {
-                // The agent's own question is heard for Full auto alone: a hook that fails leaves it as it was.
+                // The agent's own question is heard, never judged: a hook that fails leaves it as it was.
                 if entry["matcher"] == full_auto::QUESTION_TOOL {
                     continue;
                 }

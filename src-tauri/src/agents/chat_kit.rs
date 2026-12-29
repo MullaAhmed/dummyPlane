@@ -543,7 +543,7 @@ pub fn settings(guard_url: &str, role: KitRole, added: Option<&Value>) -> Value 
         .into_iter()
         .flatten()
     {
-        // The agent's own question is heard for Full auto alone: a hook that fails leaves it as it was.
+        // The agent's own question is heard, never judged: a hook that fails leaves it as it was.
         if entry["matcher"] == full_auto::QUESTION_TOOL {
             continue;
         }

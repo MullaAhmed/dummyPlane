@@ -181,7 +181,7 @@ fn what_goes_on_is_written_down_and_kept_to_a_limit() {
 }
 
 #[test]
-fn every_question_left_becomes_a_refusal_and_the_agents_own_question_is_told_to_decide() {
+fn every_question_left_becomes_a_refusal() {
     let mut decision = json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "[dummyPlane-guard] something asks" } });
     refuse_asks(&mut decision);
     let said = &decision["hookSpecificOutput"];
@@ -193,15 +193,6 @@ fn every_question_left_becomes_a_refusal_and_the_agents_own_question_is_told_to_
     let mut deny = full_auto_deny("no");
     refuse_asks(&mut deny);
     assert_eq!(deny, full_auto_deny("no"));
-    let question = question(&json!({ "tool_name": "AskUserQuestion", "tool_input": {} })).unwrap();
-    assert_eq!(question["hookSpecificOutput"]["permissionDecision"], "deny");
-    let words = question["hookSpecificOutput"]["permissionDecisionReason"]
-        .as_str()
-        .unwrap();
-    assert!(
-        words.contains("decide yourself") && words.contains("say in your answer what you chose")
-    );
-    assert!(super::question(&json!({ "tool_name": "Bash" })).is_none());
 }
 
 fn full_auto_deny(reason: &str) -> Value {

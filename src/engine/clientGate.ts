@@ -53,6 +53,7 @@ import { shellStore } from "./roster";
 import { connected } from "./sessions";
 import { sessionOfImport, terminalOfImport } from "./terminalImports";
 import { Undecided, personSendsOn } from "./undecided";
+import { noteTold, withOwedNote } from "./unheardCalls";
 import { isKnownFolder } from "./clientRoots";
 import { asideNodeOf, refusedAside } from "./chatAside";
 import { respondable } from "./clientGateRequests";
@@ -162,7 +163,14 @@ async function send(ask: GateAsk): Promise<GateAnswer> {
   if (isImported(threadId) && !chatOfThread(threadId)) return refuse(words().importFirst);
   const nodeId = await liveCard(threadId);
   if (!nodeId) return refuse(words().noCard);
-  return (await turnReady(nodeId)) ? pass : refuse(words().held);
+  if (!(await turnReady(nodeId))) return refuse(words().held);
+  // A turn dummyPlane stopped: the first message after it says so, as one from the card does. Sent on without it, the note
+  // would wait and come before a later one, about a turn nobody stopped.
+  const written = ask.payload.type === "message.dispatch" ? text(ask.payload.text) : undefined;
+  if (written === undefined) return pass;
+  const said = withOwedNote(nodeId, written);
+  noteTold(nodeId, written);
+  return said === written ? pass : { kind: "payload", payload: { ...ask.payload, text: said } };
 }
 
 function mode(ask: GateAsk): GateAnswer {
