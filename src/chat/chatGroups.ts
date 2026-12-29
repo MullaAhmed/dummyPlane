@@ -85,6 +85,8 @@ export function installChatGroups(unnamed = "Group"): () => void {
   const standing = (workspaceId: string): Standing | undefined => {
     const elements = cachedElements(workspaceId);
     if (!elements) return stored.get(workspaceId);
+    // Open, it moves on from how it was stored: closed and opened again, it is read afresh.
+    stored.delete(workspaceId);
     let known = read.get(workspaceId);
     if (!known) read.set(workspaceId, (known = standingOf(elements)));
     return known;

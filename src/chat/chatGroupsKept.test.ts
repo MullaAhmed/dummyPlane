@@ -216,6 +216,21 @@ it("puts right after a restart what is stale on a canvas nobody opened, without 
   expect(nodesStore.getState().nodes).toEqual({});
 });
 
+it("reads a canvas afresh once it was opened, changed and closed again", async () => {
+  stored.scenes.w1 = [group("g1"), card("n1", "g1")];
+  start();
+  await settle();
+  scene("w1", group("g1"), card("n1", null));
+  await settle();
+  expect(engine.groups.t1).toBeNull();
+  stored.scenes.w1 = [group("g1"), card("n1", null)];
+  forgetScene("w1");
+  news();
+  await settle();
+  expect(engine.asked).toEqual([["t1", null]]);
+  expect(stored.read).toEqual(["w1", "w1"]);
+});
+
 it("moves no chat of a canvas that cannot be read, and tries it a few times only", async () => {
   nodesStore.setState({ nodes: {} });
   canvasAgentsStore.setState({ byProject: { p: { n1: record("w1", "t1") } } });
