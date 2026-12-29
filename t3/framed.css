@@ -316,3 +316,24 @@ html[data-dp-framed] ::selection {
   background: var(--dp-selection);
   color: var(--dp-ink);
 }
+
+/* Done, failed, what waits, and how many lines changed: the app's green, red and amber. */
+html[data-dp-framed][data-theme-id] {
+  --success: var(--dp-ok);
+  --success-foreground: var(--dp-ok);
+  /* The changed lines of a diff keep their grounds: its code is fitted to them (./readableCode.ts). */
+  --diff-addition: var(--color-emerald-500);
+}
+
+html[data-dp-framed][data-theme-id]:not([data-diff-color-scheme="blue-orange"]) {
+  --diff-addition-foreground: var(--dp-ok);
+  --diff-deletion-foreground: var(--dp-danger);
+}
+
+/* On a chosen row the red goes toward the ink, as the app's does there; the green and the amber a little. */
+html[data-dp-framed] :is(.bg-sidebar-row-active, .bg-sidebar-row-selected) {
+  --destructive-foreground: var(--dp-danger-on-soft);
+  --error-foreground: var(--dp-danger-on-soft);
+  --success-foreground: color-mix(in srgb, var(--dp-ok) 75%, var(--dp-ink));
+  --warning-foreground: color-mix(in srgb, var(--dp-wait) 75%, var(--dp-ink));
+}

@@ -138,6 +138,13 @@ const OURS: Record<string, Role> = {
   "--dp-danger": ["--dp-danger"],
   "--dp-danger-on-soft": ["--dp-danger-on-soft"],
 };
+/** In the app's window, the page's status words are the app's own, not drawn toward the ink. */
+const IN_WINDOW: Record<string, Role> = {
+  "error-foreground": ["--dp-danger"],
+  "error-surface": mix("--dp-danger", 10, "--dp-canvas"),
+  "warning-foreground": ["--dp-wait"],
+  "warning-surface": mix("--dp-wait", 10, "--dp-canvas"),
+};
 /** The page's older names, read where no theme of its own is applied. */
 const PLAIN: Record<string, string> = {
   "--background": "canvas",
@@ -170,7 +177,7 @@ export function clientColours(token: (name: string) => string, at: PageAt = "bro
         return value ? [[role, value]] : [];
       }),
     );
-  const roles = read({ ...ROLES, ...(at === "picture" ? ON_PICTURE : {}) });
+  const roles = read({ ...ROLES, ...(at === "browser" ? {} : IN_WINDOW), ...(at === "picture" ? ON_PICTURE : {}) });
   return {
     ...(at === "browser" ? {} : read(OURS)),
     ...(at === "picture" ? read(LAID) : {}),
