@@ -1,14 +1,13 @@
 import { createStore, useStore } from "zustand";
 import type { KeptComment } from "./view";
 
-/** What the changes pane keeps while the app runs, across panes, chats and views: the comments not sent yet, and "Hide spaces". */
+/** What the changes pane keeps while the app runs, across panes, chats and views: the comments not sent yet. */
 interface ChangesState {
-  hideSpaces: boolean;
   /** By chat (node id). */
   comments: Readonly<Record<string, readonly KeptComment[]>>;
 }
 
-export const changesStore = createStore<ChangesState>()(() => ({ hideSpaces: false, comments: {} }));
+export const changesStore = createStore<ChangesState>()(() => ({ comments: {} }));
 
 export const useChangesStore = <T,>(selector: (state: ChangesState) => T): T => useStore(changesStore, selector);
 

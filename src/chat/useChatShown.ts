@@ -42,6 +42,8 @@ import { answerRefusal, useRefusal } from "./refusal";
 import { forgetImageUrl } from "./sentImageUrl";
 import type { ChatActions, ChatShown, LiveWords, RequestOutcome, ShownApproval } from "./shown";
 import { turnLines } from "./turnLines";
+import { rowsShown } from "./shownRows";
+import { useChatSetting } from "@/settings/chatSettings";
 
 /** How a request ended: one let go unanswered (its run stopped) is neither allowed nor denied. */
 export function requestOutcome(chat: ChatState, requestId: string): RequestOutcome {
@@ -91,7 +93,9 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const start = chat.more ? startOfRead(chat) : "";
   const visits = useMemo(() => (start ? saved?.filter((visit) => visit.from >= start) : saved), [saved, start]);
   const fullAuto = useMemo(() => (start ? lineList.filter((line) => line.at >= Date.parse(start)) : lineList), [lineList, start]);
-  const rows = useMemo(() => withFullAutoLines(withTask(withVisits(engineRows, chat, visits), spawned), fullAuto, chat), [engineRows, chat, visits, spawned, fullAuto]);
+  // Settings > Chat > "Tool calls", before the lines under the turns are placed (`./shownRows.ts`).
+  const tools = useChatSetting("toolCallVisibility");
+  const rows = useMemo(() => rowsShown(withFullAutoLines(withTask(withVisits(engineRows, chat, visits), spawned), fullAuto, chat), tools, (id) => stepFailed(chat, id)), [engineRows, chat, visits, spawned, fullAuto, tools]);
   const link = useChatLink(nodeId);
   const draft = useChatDraft(nodeId);
   const files = useChatFiles(nodeId);

@@ -5,6 +5,7 @@ import { triggerAt, type Trigger } from "@/engine/composerTrigger";
 import { fileLink, nameOfPath, type ProjectFile } from "@/engine/projectFiles";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { useChatSetting } from "@/settings/chatSettings";
 import { chatMessages } from "./messages";
 
 /** The list's height at most, and the least it is worth: a low card gives it what stands over its field. */
@@ -57,6 +58,7 @@ interface CommandMenu {
  */
 export function useCommandMenu(fieldRef: RefObject<HTMLTextAreaElement | null>, draft: string, setDraft: (text: string) => void, { commands: load, files: find }: MenuSources): CommandMenu {
   const t = useMessages(chatMessages).commands;
+  const skillsToo = useChatSetting("showSkillsInSlashMenu");
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [focused, setFocused] = useState(false);
   const [closed, setClosed] = useState(false);
@@ -73,8 +75,9 @@ export function useCommandMenu(fieldRef: RefObject<HTMLTextAreaElement | null>, 
     if (kind === "file") return files.state === "ready" ? files.found.map(({ path, folder }) => ({ key: path, name: nameOfPath(path), detail: path.slice(0, Math.max(0, path.lastIndexOf("/"))), ...(folder ? { tag: t.folder } : {}), writes: fileLink(path) })) : [];
     if (!kind || commands.state !== "ready") return [];
     const sign = kind === "skill" ? "$" : "/";
-    return matching(query, kind === "skill" ? commands.found.filter((one) => one.skill) : commands.found).map(({ name, description, skill }) => ({ key: name, name: sign + name, detail: description, ...(skill && kind === "command" ? { tag: t.skill } : {}), writes: sign + name }));
-  }, [kind, query, commands, files, t]);
+    // After a "$", the skills; after a "/", the commands, and the skills unless Settings > Chat leaves them out.
+    return matching(query, kind === "skill" ? commands.found.filter((one) => one.skill) : skillsToo ? commands.found : commands.found.filter((one) => !one.skill)).map(({ name, description, skill }) => ({ key: name, name: sign + name, detail: description, ...(skill && kind === "command" ? { tag: t.skill } : {}), writes: sign + name }));
+  }, [kind, query, commands, files, t, skillsToo]);
   const row = Math.min(active, Math.max(0, shown.length - 1));
   const open = wanted && (read.state !== "ready" || shown.length > 0);
 

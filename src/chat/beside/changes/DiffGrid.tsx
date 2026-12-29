@@ -176,7 +176,7 @@ export function DiffGrid({ path, lines, comments, onKeep, onRemove, onWriting }:
         className="@container min-w-0 flex-1 overflow-auto font-mono text-xs leading-normal"
       >
         {/* As wide as the longest line, so a line's tint and its comments reach the end of a sideways scroll. */}
-        <div className="w-max min-w-full">
+        <div data-diff-sheet="" className="w-max min-w-full">
           {shown.map((line, row) => (
             <Fragment key={keys[row]}>
               <div

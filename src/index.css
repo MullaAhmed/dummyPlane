@@ -1344,3 +1344,27 @@
   cursor: default;
   opacity: 0.5;
 }
+
+/*
+ * diff-look: Settings > Chat > "Wrap long lines" and Themes > "Diff colours" (src/settings/diffLook.ts), on every diff the app
+ * draws: its lines, and the figures marked `data-diff-tint`. Blue and orange suit eyes that do not part red from green.
+ */
+:root[data-diff-wrap] [data-diff-sheet] {
+  width: auto;
+}
+
+:root[data-diff-wrap] [data-diff-line] > span:last-child {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+:root[data-diff-colors="blue-orange"] :is([data-diff-line], [data-diff-tint]) {
+  --dp-ok: #7cb8ff;
+  --dp-danger: #f2a65a;
+}
+
+:root[data-theme="light"][data-diff-colors="blue-orange"] :is([data-diff-line], [data-diff-tint]) {
+  --dp-ok: #0b5fa5;
+  --dp-danger: #94480a;
+}

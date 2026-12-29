@@ -6,6 +6,7 @@ import { readyToSend } from "@/engine/attachments";
 import { useMessages } from "@/i18n";
 import { useFileTaker } from "@/lib/fileTaker";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
+import { useChatSetting } from "@/settings/chatSettings";
 import { useProxyModels } from "@/modelProxy/models";
 import { HintedButton } from "@/shell/buttons";
 import { isPicture } from "@/engine/chatFiles";
@@ -83,15 +84,21 @@ export function ChatComposer(props: Props) {
   // A file dropped anywhere on the chat is attached as a pasted one is (`@/canvas/fileDrop`).
   useFileTaker(box, { take: attachHere, refuses: online || starting ? null : f.away });
 
+  const sendShortcut = useChatSetting("sendShortcut");
+
   useNativeKeyDown(fieldRef, (event) => {
     if (event.isComposing || commands.onKey(event)) return;
     if (event.key === "Escape") {
       fieldRef.current?.blur();
       leave?.();
-    } else if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
+    } else if (event.key === "Enter" && !event.altKey) {
+      const held = event.ctrlKey || event.metaKey;
+      // As the Chat view's field (Settings > Chat > "Send with"): where Ctrl+Enter sends, a bare Enter is a new line.
+      const needsHeld = sendShortcut === "mod-enter" || (sendShortcut === "mod-enter-multiline" && /[\r\n]/.test(draft));
+      if (needsHeld ? !held : event.shiftKey) return;
       event.preventDefault();
-      // With Ctrl or Meta it hands the words to the work under way; with none, it is no send.
-      const steers = event.ctrlKey || event.metaKey;
+      // Handed to the work under way: Ctrl or Meta, and Shift too where those already send; with none, it is no send.
+      const steers = needsHeld ? event.shiftKey : held;
       if (ready && (!steers || phase === "running")) send(steers ? { steer: true } : undefined);
     }
   });

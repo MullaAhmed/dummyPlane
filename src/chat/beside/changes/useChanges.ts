@@ -7,6 +7,7 @@ import type { Changes } from "@/engine/code/changes";
 import { turnsOf } from "@/engine/code/changes";
 import { allChangesOfChat, turnChangesOfChat } from "@/engine/code/chat";
 import { commentsMessage } from "@/engine/code/comments";
+import { setChatSetting, useChatSetting } from "@/settings/chatSettings";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { besideStore, useBeside } from "../besideStore";
 import { changesStore, dropComments, keepComment, NO_COMMENTS, removeComment, useChangesStore } from "./changesStore";
@@ -34,7 +35,8 @@ export function useChanges(nodeId: string): { shown: ChangesShown; actions: Chan
   }, [nodeId, partly, online]);
   const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
   const asked = useBeside((s) => s.turn);
-  const hideSpaces = useChangesStore((s) => s.hideSpaces);
+  // Settings > Chat > "Hide spaces", one with the Chat view's (`@/settings/chatSettings`).
+  const hideSpaces = useChatSetting("diffIgnoreWhitespace");
   const comments = useChangesStore((s) => s.comments[nodeId] ?? NO_COMMENTS);
 
   const turns = useMemo(() => turnsOf(chat), [chat]);
@@ -89,7 +91,7 @@ export function useChanges(nodeId: string): { shown: ChangesShown; actions: Chan
   const actions = useMemo<ChangesActions>(
     () => ({
       pickTurn: (next) => besideStore.setState({ turn: next }),
-      setHideSpaces: (hide) => changesStore.setState({ hideSpaces: hide }),
+      setHideSpaces: (hide) => setChatSetting("diffIgnoreWhitespace", hide),
       refresh: () => setRefresh((n) => n + 1),
       setWriting,
       keep: (fileId, comment) => keepComment(nodeId, { comment, fileId, scope }),

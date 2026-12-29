@@ -49,6 +49,7 @@ import { errorDetail } from "@/lib/errorToast";
 import { freshStore } from "@/worktrees/fresh/freshStore";
 import { SetupApproval } from "@/worktrees/fresh/SetupApproval";
 import { installSelectCopy } from "@/app/selectCopySetting";
+import { wearDiffLook } from "@/settings/diffLook";
 
 // With the code that makes the worktree and its chat: nothing the app needs before it is asked for.
 const FreshChatDialog = lazy(() => import("@/worktrees/fresh/FreshChatDialog"));
@@ -98,6 +99,8 @@ export default function App() {
   }, []);
   // Text selected with the mouse in a chat is copied once let go (`@/app/selectCopySetting`).
   useEffect(() => installSelectCopy(), []);
+  // Every diff wraps and takes its colours as Settings says (`@/settings/diffLook`).
+  useEffect(() => wearDiffLook(), []);
 
   return (
     <TooltipProvider delayDuration={HINT_DELAY_MS}>

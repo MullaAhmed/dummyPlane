@@ -7,6 +7,7 @@ import { chatStore } from "@/engine/chatStore";
 import type { Read } from "@/engine/code/calls";
 import { changesOf, type Changes } from "@/engine/code/changes";
 import { emptyChat } from "@/engine/reducer";
+import { rereadChatSettings } from "@/settings/chatSettings";
 import { nodesStore } from "@/store/nodes";
 import { besideStore } from "../besideStore";
 import ChangesPane from "./ChangesPane";
@@ -63,7 +64,9 @@ beforeEach(() => {
   engine.turn.mockReset().mockResolvedValue(ok(NEW_FILE));
   engine.send.mockReset().mockResolvedValue(true);
   besideStore.setState({ pane: "changes", turn: null });
-  changesStore.setState({ hideSpaces: false, comments: {} });
+  localStorage.clear();
+  rereadChatSettings();
+  changesStore.setState({ comments: {} });
   chatStore.setState({ chats: { n: emptyChat }, links: { n: { state: "ready" } } });
   nodesStore.setState({ nodes: { n: { workspaceId: "w", kind: "terminal", payload: { name: "Quill", agent: "claude", title: "Quill", cwd: "C:/example-project", shell: "default", command: "" } } } });
   host = document.createElement("div");

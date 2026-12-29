@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useId, useState } from "react";
 import { ChevronDown, Info } from "lucide-react";
 import { agentMark, type AgentMark as Mark, type Sender } from "@/engine/together/sender";
 import { useMessages } from "@/i18n";
+import { timeOfDay } from "@/i18n/format";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/openui/plainParts";
 import { useSought } from "./find/sought";
@@ -34,7 +35,7 @@ export const ChatMarks = createContext<Readonly<Record<string, Mark>>>({});
 /** A message's time, as the feed writes it under the words ("10:42"); none when the engine gave none. */
 export function timeOf(at: string | undefined): string | null {
   const date = at ? new Date(at) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+  return date && !Number.isNaN(date.getTime()) ? timeOfDay(date) : null;
 }
 
 /**

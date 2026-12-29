@@ -239,8 +239,8 @@ function ChangesTab({ cwd, base, refresh }: { cwd: string; base: string | null; 
                     </span>
                   ) : (
                     <span className="shrink-0 font-mono tabular-nums">
-                      <span className={current ? "text-dp-text-2" : "text-dp-ok"}>+{file.added}</span>{" "}
-                      <span className={current ? "text-dp-text-2" : "text-dp-danger"}>−{file.removed}</span>
+                      <span data-diff-tint="" className={current ? "text-dp-text-2" : "text-dp-ok"}>+{file.added}</span>{" "}
+                      <span data-diff-tint="" className={current ? "text-dp-text-2" : "text-dp-danger"}>−{file.removed}</span>
                     </span>
                   )}
                 </button>

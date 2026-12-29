@@ -6,6 +6,7 @@ import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { presetsKey } from "@/agentPresets/types";
 import { agentsStore } from "@/agents/agentsStore";
+import { setHourFormat } from "@/i18n/format";
 import { openMemory } from "@/memory/memoryStore";
 import { goToPlane } from "@/notifications/go";
 import { AGENT_IDS } from "@/ipc/pty";
@@ -34,6 +35,8 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  // The clock's shape is the person's own: these read a 24-hour one.
+  setHourFormat("24-hour");
   projects = [project];
   settings = {};
   git = "git version 2.47.0";

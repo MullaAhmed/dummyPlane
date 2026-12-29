@@ -39,8 +39,8 @@ export function ChangesView({ shown, actions }: { shown: ChangesShown; actions: 
         aside={
           shown.state === "ready" && sum.files > 0 ? (
             <span data-changes-figures="">
-              <Figures text={t.figures(sum.files)} /> <span className="font-mono text-dp-ok tabular-nums">+{sum.additions}</span>{" "}
-              <span className="font-mono text-dp-danger tabular-nums">−{sum.deletions}</span>
+              <Figures text={t.figures(sum.files)} /> <span data-diff-tint="" className="font-mono text-dp-ok tabular-nums">+{sum.additions}</span>{" "}
+              <span data-diff-tint="" className="font-mono text-dp-danger tabular-nums">−{sum.deletions}</span>
             </span>
           ) : undefined
         }
@@ -225,7 +225,7 @@ function FileMark({ file, current }: { file: ShownFile; current: boolean }) {
 function Counts({ file, current }: { file: ShownFile; current: boolean }) {
   return (
     <span className="shrink-0 font-mono text-xs tabular-nums">
-      <span className={current ? "text-dp-text-2" : "text-dp-ok"}>+{file.additions}</span> <span className={current ? "text-dp-text-2" : "text-dp-danger"}>−{file.deletions}</span>
+      <span data-diff-tint="" className={current ? "text-dp-text-2" : "text-dp-ok"}>+{file.additions}</span> <span data-diff-tint="" className={current ? "text-dp-text-2" : "text-dp-danger"}>−{file.deletions}</span>
     </span>
   );
 }

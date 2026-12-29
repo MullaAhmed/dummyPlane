@@ -1,5 +1,6 @@
 import { createStore, useStore } from "zustand";
 import { keepFields, keptFields, keptSettings, onKept, T3_SETTINGS_KEY } from "@/chat/client/pageSettings";
+import { setHourFormat } from "@/i18n/format";
 
 /*
  * The one value of each setting a chat has, for both views (one Settings, 2026-12-30): the app owns it, the Chat view's page
@@ -120,6 +121,8 @@ function read(): ChatSettings {
 
 adopt();
 export const chatSettingsStore = createStore<ChatSettings>()(read);
+setHourFormat(chatSettingsStore.getState().timestampFormat);
+chatSettingsStore.subscribe((s) => setHourFormat(s.timestampFormat));
 
 /** Read again: what is kept changed. Nothing redraws unless a value did. */
 export function rereadChatSettings() {
