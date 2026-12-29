@@ -7,9 +7,9 @@ import { cssBlock, readSource, sourceFiles } from "./cssBlocks";
 import { displayColorFor } from "./sceneColors";
 import { PALETTES as SCHEMES, type ThemeChoice } from "@/app/theme";
 import { GROUND_TOKENS, PROGRESS_TOKEN, TEXT_TOKENS, TONES, TONE_FILL, TONE_SOFT_ALPHA, TONE_TOKEN } from "@/openui/tones";
-import { dialGround, TEXT_SCHEMES } from "./textInk";
+import { TEXT_SCHEMES } from "./textInk";
 import { TOAST_CLASSES, TOAST_TONES } from "@/components/ui/sonner";
-import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, GLASS_SCHEMES, LIFTED_ROLES, MARK_TOKENS, OPACITY_STEPS, PAGE_VARS, pageOpacity, paletteLook } from "./glass";
+import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, GLASS_SCHEMES, LIFTED_ROLES, MARK_TOKENS, OPACITY_STEPS, hex, PAGE_VARS, pageOpacity, paletteLook } from "./glass";
 
 const tokens = readSource("theme/tokens.css");
 
@@ -47,41 +47,39 @@ it("writes on the accent at 4.5:1, and reads the accent as text through its ink 
   }
 });
 
-it("writes on the danger fill at 4.5:1: the radial dial's chip that ends something, lit, reads in each palette", () => {
+it("reads on the radial wheel, the panes' own glass, over anything, at every Opacity, plain or over a picture", () => {
+  const shared = cssBlock(tokens, ":root");
   for (const [palette, selector] of Object.entries(PALETTES)) {
-    const t = cssBlock(tokens, selector);
-    expect(contrast(t["--dp-on-accent"], t["--dp-danger"]), `${palette} on-accent on danger`).toBeGreaterThanOrEqual(4.5);
-  }
-});
-
-it("writes on the radial dial's glass at 4.5:1 over what may lie behind it, and a greyed wedge's tint stands quieter on the canvas than one that runs", () => {
-  for (const [palette, selector] of Object.entries(PALETTES)) {
-    const t = cssBlock(tokens, selector);
-    const glass = (ground: string) => dialGround(ground, TEXT_SCHEMES[palette as keyof typeof TEXT_SCHEMES].dial);
-    // Glass: each tint is measured over what its filter and the disc's tint make of what lies behind it. Over the palette's own grounds (the canvas, a
-    // node's surface, a card, a terminal and its head), every ink the dial writes: at rest the name in the ink and the
-    // glyph in text-2 (a level's chevron, an icon, in text-3 at 3:1), greyed both in text-3 on the quieter tint, greyed
-    // and pointed text-2 on the selection's tint over it, the hub the ink and text-2.
-    const own: Record<string, string> = { canvas: t["--dp-canvas"], surface: t["--dp-surface"], card: t["--dp-card"], terminal: t["--dp-terminal"], "terminal head": t["--dp-terminal-head"] };
-    for (const [ground, raw] of Object.entries(own)) {
-      const hex = glass(raw);
-      for (const ink of ["--dp-text", "--dp-text-2"]) {
-        for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t[ink], over(hex, t[bg])), `${palette} ${ink} on ${bg} over the ${ground}`).toBeGreaterThanOrEqual(4.5);
+    const t = { ...shared, ...cssBlock(tokens, selector) };
+    const scheme = GLASS_SCHEMES[palette as ThemeChoice];
+    const share = (name: string) => parseFloat(t[name]) / 100;
+    for (const plain of [true, false]) {
+      for (const opacity of OPACITY_STEPS) {
+        const vars = paletteLook(palette as ThemeChoice, DEFAULT_GLASS_FROST, opacity, plain).vars;
+        // What index.css lays: the pane, the hold (the pane's opaque reading, thin), then a state's further hold and its veil.
+        const states = (ground: string) => {
+          const rest = blend(blend(ground, hex(scheme.pane), opacity), vars["--dp-glass-solid"], share("--dp-dial-hold"));
+          const more = blend(rest, vars["--dp-glass-solid"], share("--dp-dial-hold-more"));
+          return { rest, off: more, lit: blend(more, scheme.ink, share("--dp-dial-veil")), danger: blend(more, t["--dp-danger-mark"], share("--dp-dial-veil-danger")), held: blend(more, scheme.ink, share("--dp-dial-veil-held")) };
+        };
+        const where = `${palette} at ${opacity}${plain ? "" : " over a picture"}`;
+        // The names and the hub's words, in the ink, over anything: black and white hold every other colour between them.
+        for (const [name, ground] of Object.entries({ canvas: scheme.canvas, terminal: TEXT_SCHEMES[palette as ThemeChoice].terminal, black: "#000000", white: "#FFFFFF" })) {
+          const on = states(ground);
+          for (const state of ["rest", "lit", "danger"] as const) expect(contrast(scheme.ink, on[state]), `${where}: ${state} over ${name}`).toBeGreaterThanOrEqual(4.5);
+        }
+        // The quieter inks: a level's chevron and the hub's cross are icons, 3:1; a greyed name reads at 4.5:1 on the palette's
+        // grounds, and never under 3:1 over a terminal.
+        for (const [name, ground, words] of [["canvas", scheme.canvas, 4.5], ["surface", t["--dp-surface"], 4.5], ["terminal", TEXT_SCHEMES[palette as ThemeChoice].terminal, 3]] as const) {
+          const on = states(ground);
+          expect(contrast(vars["--dp-text-2"], on.rest), `${where}: a chevron over the ${name}`).toBeGreaterThanOrEqual(3);
+          expect(contrast(vars["--dp-text-3"], on.off), `${where}: greyed over the ${name}`).toBeGreaterThanOrEqual(words);
+          expect(contrast(vars["--dp-text-2"], on.held), `${where}: greyed and pointed at over the ${name}`).toBeGreaterThanOrEqual(words);
+        }
       }
-      expect(contrast(t["--dp-text-3"], over(hex, t["--dp-dial-wedge"])), `${palette} a level's chevron over the ${ground}`).toBeGreaterThanOrEqual(3);
-      const off = over(hex, t["--dp-dial-wedge-off"]);
-      expect(contrast(t["--dp-text-3"], off), `${palette} text-3 on a greyed wedge over the ${ground}`).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(t["--dp-text-2"], over(off, t["--dp-accent-soft"])), `${palette} text-2 on a pointed greyed wedge over the ${ground}`).toBeGreaterThanOrEqual(4.5);
     }
-    // Over anything else, black, white, a block of the ink itself, or a picture's purest colours, which the filter makes stronger still: the names, in the ink, on the wedges and the hub.
-    for (const [ground, raw] of Object.entries({ black: "#000000", white: "#ffffff", ink: t["--dp-text"], red: "#ff0000", green: "#00ff00", blue: "#0000ff", yellow: "#ffff00", cyan: "#00ffff", magenta: "#ff00ff" })) {
-      const hex = glass(raw);
-      for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t["--dp-text"], over(hex, t[bg])), `${palette} the ink on ${bg} over ${ground}`).toBeGreaterThanOrEqual(4.5);
-      // And it is glass: the thin tint leaves half or more of what the filter lets through.
-      for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(Number(/([\d.]+)\)$/.exec(t[bg])![1]), `${palette} ${bg}`).toBeLessThanOrEqual(0.55);
-    }
-    const canvas = glass(t["--dp-canvas"]);
-    expect(contrast(over(canvas, t["--dp-dial-wedge-off"]), canvas), `${palette} greyed wedge quieter than a running one`).toBeLessThan(contrast(over(canvas, t["--dp-dial-wedge"]), canvas));
+    // And it is the bars' glass: the hold is a thin wash, not a second pane.
+    expect(share("--dp-dial-hold"), palette).toBeLessThanOrEqual(0.3);
   }
 });
 

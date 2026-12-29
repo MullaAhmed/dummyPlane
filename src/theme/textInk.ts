@@ -57,8 +57,7 @@ export interface TextScheme {
   soft: Tint;
   /** How far text-2 and text-3 step from the ink toward the canvas: the palette's own steps. */
   quiet: readonly [number, number];
-  /** The radial dial's glass: what its filter makes of a colour (each channel, 0 to 1, times `gain` and no more than 1, then `scale` times that plus `lift`, then saturated), the tint over that; then its fills' tints, and the terminal's body it may open over. */
-  dial: { lens: readonly [gain: number, scale: number, lift: number, saturation: number]; disc: Tint; wedge: Tint; off: Tint; hub: Tint };
+  /** A terminal's body, which a pane may lie over. */
   terminal: string;
 }
 
@@ -69,7 +68,6 @@ export const TEXT_SCHEMES: Record<ThemeChoice, TextScheme> = {
     hover: ["#173F32", 0.06],
     soft: ["#173F32", 0.12],
     quiet: [0.12, 0.25],
-    dial: { lens: [1, 0.5, 0.5, 1.8], disc: ["#FFFDF8", 0.1], wedge: ["#FFFFFF", 0.4], off: ["#F4EEE0", 0.84], hub: ["#F2EBDB", 0.55] },
     terminal: "#0F2921",
   },
   expressive: {
@@ -78,23 +76,12 @@ export const TEXT_SCHEMES: Record<ThemeChoice, TextScheme> = {
     hover: ["#F4F4F1", 0.06],
     soft: ["#F4F4F1", 0.12],
     quiet: [0.19, 0.31],
-    dial: { lens: [1.6, 0.37, 0, 1.8], disc: ["#0E0E11", 0.06], wedge: ["#E4E8FF", 0.1], off: ["#FFFFFF", 0.03], hub: ["#0E0E11", 0.4] },
     terminal: "#0B0B0E",
   },
 };
 
-/** What the dial's fills lie on over `ground`: its glass (`--dp-dial-glass`, the blur aside) under its tint. */
-export function dialGround(ground: string, { lens: [gain, scale, lift, saturation], disc }: Pick<TextScheme["dial"], "lens" | "disc">): string {
-  const clip = (tone: number) => Math.min(1, Math.max(0, tone));
-  const [r, g, b] = [1, 3, 5].map((at) => clip(clip((parseInt(ground.slice(at, at + 2), 16) / 255) * gain) * scale + lift));
-  // CSS's saturate(): each channel's distance from the colour's grey, by the filter's own weights.
-  const grey = 0.213 * r + 0.715 * g + 0.072 * b;
-  const seen = [r, g, b].map((tone) => Math.round(clip(grey + saturation * (tone - grey)) * 255));
-  return blend(`#${seen.map((tone) => tone.toString(16).padStart(2, "0")).join("")}`, ...disc);
-}
-
 /** What a chosen text colour writes on <html>; with none chosen they are the tokens' own (tokens.css, glass.ts). */
-export const TEXT_VARS = ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-dial-text", "--dp-dial-text-2", "--dp-dial-text-3"] as const;
+export const TEXT_VARS = ["--dp-text", "--dp-text-2", "--dp-text-3"] as const;
 export type TextVar = (typeof TEXT_VARS)[number];
 
 export interface AppInk extends FittedInk {
@@ -104,12 +91,12 @@ export interface AppInk extends FittedInk {
 /**
  * The app's text in the colour chosen, in a palette whose panes are `panes` (glass.ts).
  *
- * Two grounds lie darker than the panes' own under calm's ink. A pane over a terminal (the Settings page, a menu) lets its
- * dark body through: the text reads there as far as the palette's ink does, 4.5:1 at the panes' default. The dial opens
- * over anything, a terminal under its light wedges included: its words are fitted on its own tints, further than the app's.
+ * One ground lies darker than the panes' own under calm's ink. A pane over a terminal (the Settings page, a menu, the radial
+ * wheel, which is held firmer still) lets its dark body through: the text reads there as far as the palette's ink does,
+ * 4.5:1 at the panes' default.
  */
 export function appInk(palette: ThemeChoice, chosen: string, { grounds: panes, opacity }: Pick<GlassLook, "grounds" | "opacity">): AppInk {
-  const { way, grounds, hover, soft, quiet, dial, terminal } = TEXT_SCHEMES[palette];
+  const { way, grounds, hover, soft, quiet, terminal } = TEXT_SCHEMES[palette];
   const over = (ground: string, [color, alpha]: Tint) => blend(ground, color, alpha);
   const { canvas, ink: own, pane, terminalOpacityMin } = GLASS_SCHEMES[palette];
   const rest = [...panes.plain, ...grounds];
@@ -122,18 +109,12 @@ export function appInk(palette: ThemeChoice, chosen: string, { grounds: panes, o
   const text2 = fitInk(second, way, onPanes).color;
   const text3 = fitInk(third, way, readsOn(rest)).color;
 
-  const under = [...grounds, terminal];
-  const lit = (behind: readonly string[]) => behind.map((ground) => dialGround(ground, dial)).flatMap((ground) => [over(ground, dial.wedge), over(ground, dial.hub)]);
-  const off = under.map((ground) => over(dialGround(ground, dial), dial.off));
   return {
     ...ink,
     vars: {
       "--dp-text": ink.color,
       "--dp-text-2": text2,
       "--dp-text-3": text3,
-      "--dp-dial-text": fitInk(ink.color, way, readsOn(lit([...under, "#000000", "#FFFFFF"]))).color,
-      "--dp-dial-text-2": fitInk(text2, way, readsOn([...lit(under), ...off.map((ground) => over(ground, soft))])).color,
-      "--dp-dial-text-3": fitInk(text3, way, readsOn(off)).color,
     },
   };
 }

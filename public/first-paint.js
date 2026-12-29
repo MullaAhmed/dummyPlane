@@ -35,9 +35,6 @@
     "--dp-wait": true,
     "--dp-danger": true,
     "--dp-text": true,
-    "--dp-dial-text": true,
-    "--dp-dial-text-2": true,
-    "--dp-dial-text-3": true,
   };
   var safe = /^(#[0-9A-Fa-f]{6}|rgba\(\d{1,3},\d{1,3},\d{1,3},[0-9.]{1,5}\)|[0-9.]{1,5})$/;
   var has = function (object, key) {
