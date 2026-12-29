@@ -6383,7 +6383,7 @@
         ],
         [
           "  background-color: var(--diffs-bg) !important;\n  color: var(--code-foreground) !important;\n}\n",
-          "  background-color: var(--diffs-bg) !important;\n  color: var(--code-foreground) !important;\n}\n\n/* dummyPlane: in the app's window the words of an added or removed line are in one ink, as its Review panel writes them. */\n[data-line][data-line-type^=\"change-\"] span {\n  color: var(--dp-diff-words, light-dark(var(--diffs-token-light, var(--diffs-light)), var(--diffs-token-dark, var(--diffs-dark)))) !important;\n}\n"
+          "  background-color: var(--diffs-bg) !important;\n  color: var(--code-foreground) !important;\n}\n\n/* dummyPlane: in the app's window the words of an added or removed line are in one ink, as its Review panel writes them. */\n[data-line][data-line-type^=\"change-\"] span {\n  color: var(--dp-diff-words, light-dark(var(--diffs-token-light, var(--diffs-light)), var(--diffs-token-dark, var(--diffs-dark)))) !important;\n}\n\n/* dummyPlane: the library mixes the ground it is given thinly into the code's; in the app's window it is taken as given (--dp-diff-mix: 0%). */\n[data-line][data-line-type^=\"change-\"] {\n  --mix-light: var(--dp-diff-mix, 88%);\n  --mix-dark: var(--dp-diff-mix, 80%);\n}\n[data-column-number][data-line-type^=\"change-\"] {\n  --mix-light: var(--dp-diff-mix, 91%);\n  --mix-dark: var(--dp-diff-mix, 85%);\n}\n"
         ]
       ]
     },

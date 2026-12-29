@@ -383,6 +383,7 @@ html[data-dp-framed]:not([data-diff-color-scheme="blue-orange"]) {
   --dp-diff-del-hover: color-mix(in srgb, var(--dp-danger) 19%, var(--app-theme-code-background));
   --dp-diff-del-words: color-mix(in srgb, var(--dp-danger) 10%, transparent);
   --dp-diff-words: var(--app-theme-text);
+  --dp-diff-mix: 0%;
 }
 
 /* A changed line's number in the gutter is in the second ink, as the app's: the line's ground says what it is. */

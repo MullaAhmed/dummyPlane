@@ -44,6 +44,13 @@ describe("a diff's changed lines in the app's window", () => {
     for (const [, selector] of rules) expect(selector).toContain(':not([data-diff-color-scheme="blue-orange"])');
   });
 
+  it("reach the line as given: the library's own thinning of a ground is switched off, in the app's window alone", () => {
+    expect(css).toContain("--dp-diff-mix: 0%;");
+    const patch = JSON.parse(readFileSync("t3/manifest.json", "utf8")).patches["apps/web/src/lib/diffRendering.ts"].edits.map(([, to]: [string, string]) => to).join("");
+    // Without the variable the library's own shares stand: 88 and 80 on a line, 91 and 85 in the gutter.
+    for (const share of [88, 80, 91, 85]) expect(patch).toContain(`var(--dp-diff-mix, ${share}%)`);
+  });
+
   for (const palette of ["calm", "expressive"] as const)
     it(`read at 4.5:1, the words and the numbers, on a changed line, its changed words and under the pointer, plain and over a picture down to the least Opacity and Dim: ${palette}`, () => {
       const block: Record<string, string> = { ...cssBlock(tokens, ":root"), ...cssBlock(tokens, PALETTES[palette]) };
