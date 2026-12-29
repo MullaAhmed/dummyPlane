@@ -306,7 +306,7 @@ One meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line t
 | Meaning | Glyph | Meaning | Glyph |
 |---|---|---|---|
 | Copy · Paste · Duplicate · Add to a chat | `Copy` · `ClipboardPaste` · `CopyPlus` · `MessageCirclePlus` | Close (a terminal, a group, a Fleet), in danger ink | `X` |
-| Rename · Quick note · Write an instruction | `Pencil` · `StickyNote` · `MessageSquare` | Delete (a drawing only) | `Trash2` |
+| Rename · Quick note · Write an instruction | `Pencil` · `StickyNote` · `MessageSquare` | Delete (gone for good: a drawing, a note, a board, a column, a canvas) · Off a list | `Trash2` · `ListX` |
 | Review changes · Zoom to group | `FileDiff` · `Focus` | Stop · Pause · Resume · Restart | `Square` · `Pause` · `Play` · `RotateCw` |
 | Arrange | `LayoutGrid` | Bring to front · Send to back | `BringToFront` · `SendToBack` |
 | Group · Ungroup · Fold · Unfold · Leave the group | `Group` · `Ungroup` · `FoldVertical` · `UnfoldVertical` · `LogOut` | Lock · Unlock | `Lock` · `LockOpen` |
@@ -314,9 +314,13 @@ One meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line t
 | Fleet, and Link a Fleet (an alias) | `Network` | Link (a Fleet to an agent) · Kanban | `Link` · `Kanban` |
 | More · Options · No agent found · Opens a level (on a ring chip) | `Ellipsis` · `SlidersHorizontal` · `SearchX` · `ChevronRight` | Layouts: Grid · One row · One column | `Grid2x2` · `StretchVertical` · `StretchHorizontal` |
 | Layouts: 2, 3, 4 columns · Tree | `Columns2` · `Columns3` · `Columns4` · `ListTree` | Overview | `Scan` |
-| Find in a chat | `Search` | | |
+| Find in a chat | `Search` | Back to the default (model, zoom, folder) | `Undo2` |
+| An output as it shows · its source · Zoom in · Zoom out | `Eye` · `Code` · `ZoomIn` · `ZoomOut` | A board's GitHub repository · Unlink it · Open outside | `Cable` · `Unlink` · `ExternalLink` |
+| Add a column · Move to · Send to | `ListPlus` · `ArrowRightLeft` · `Send` | Move up · down · left · right | `ArrowUp` · `ArrowDown` · `ArrowLeft` · `ArrowRight` |
+| Export the canvas · Import · Export as image | `FileOutput` · `FileInput` · `ImageDown` | | |
 
-- Close is a cross and Delete is a bin: a node is closed, never deleted, so a Fleet's ring says Close with the cross; the bin stays for a drawing.
+- Close is a cross and Delete is a bin: a node with a process is closed, never deleted, so a Fleet's ring says Close with the cross; the bin is for what is gone for good.
+- Every row of a ⋯ menu and of a tab's menu has its glyph; the targets listed under a row (a column, a Fleet) have none.
 - The Fleet's glyph is the Fleet's alone: the Tree layout is a tree (`ListTree`), the Grid layout a grid (`Grid2x2`), and Arrange keeps `LayoutGrid`.
 - Play is Resume. The canvas ring's launch chips show the agent's own mark, never a Play.
 

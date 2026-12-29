@@ -1,4 +1,5 @@
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
+import { ICONS } from "@/commands/icons";
 import { useMessages } from "@/i18n";
 import { planWithFleet } from "@/kanban/fleetBoards";
 import { isFleetClosed } from "@/mission/store";
@@ -46,6 +47,7 @@ export function PlanMenu({ boardId, columnId }: { boardId: string; columnId: str
     return (
       // Greyed by its ink, not by the menu's opacity-50: the reason beside it stays at text-3's 4.5:1.
       <DropdownMenuItem disabled className="text-dp-text-3 data-disabled:opacity-100">
+        <ICONS.fleet />
         {t.plan}
         <span className="ml-auto text-xs text-dp-text-3">{t.noCards}</span>
       </DropdownMenuItem>
@@ -53,7 +55,10 @@ export function PlanMenu({ boardId, columnId }: { boardId: string; columnId: str
   }
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger>{t.plan}</DropdownMenuSubTrigger>
+      <DropdownMenuSubTrigger>
+        <ICONS.fleet />
+        {t.plan}
+      </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-52">
         {fleets.map(({ nodeId }, i) => (
           <DropdownMenuItem key={nodeId} onSelect={() => void planWithFleet(boardId, columnId, nodeId)}>

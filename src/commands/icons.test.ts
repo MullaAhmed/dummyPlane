@@ -47,7 +47,7 @@ describe("the icon map", () => {
     expect(outside.map(({ where }) => where).filter((where) => !/^canvas\[[01]\] \(of the moment\)$|arc\[\d+\]$/.test(where))).toEqual([]);
   });
 
-  it("keeps the Fleet's glyph for the Fleet, Close for closing and Trash for deleting a drawing only", () => {
+  it("keeps the Fleet's glyph for the Fleet, Close for closing and, on the rings, Trash for deleting a drawing only", () => {
     expect(ICONS.fleet).toBe(ICONS.linkFleet);
     expect(RINGS.canvas.find((s) => s.short === "fleet")?.icon).toBe(ICONS.fleet);
     expect(RINGS.fleet.find((s) => s.short === "close")?.icon).toBe(ICONS.close);
