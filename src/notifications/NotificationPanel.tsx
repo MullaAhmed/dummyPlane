@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
-import { Bell, ChevronLeft, Scale, X } from "lucide-react";
+import { Bell, ChevronLeft, Scale } from "lucide-react";
 import { undoChange, useChangeUndo } from "@/agents/agentChanges";
 import { useWaitingAgents, type WaitingAgent } from "@/agents/waitingAgents";
 import { Figures } from "@/components/Figures";
 import { SectionHead } from "@/components/SectionCard";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PanelHead } from "@/components/PanelHead";
 import { messages, useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/useNow";
 import { nodesMessages } from "@/nodes/messages";
-import { IconButton, ToolButton } from "@/shell/buttons";
+import { ToolButton } from "@/shell/buttons";
 import { shellMessages } from "@/shell/messages";
 import { useWaitsToSay } from "@/shell/useWaitVoice";
 import { agentActivityStore, useActivities } from "@/store/agentActivity";
@@ -248,9 +249,41 @@ function Panel({ onGo, onLive, onClose }: { onGo: (entry: NotificationEntry) => 
 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
-        <Bell aria-hidden className="size-4 shrink-0 text-dp-text-2" />
-        <span className="shrink-0 text-sm font-medium">{t.title}</span>
+      <PanelHead
+        icon={Bell}
+        title={t.title}
+        close={{ label: t.close, "data-close": true, onClick: onClose }}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={unread === 0}
+              onClick={() => {
+                notificationsStore.getState().markAllRead();
+                keepFocus();
+              }}
+              className="text-dp-text-2 hover:text-dp-text"
+            >
+              {t.markAllRead}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={entries.length === 0}
+              onClick={() => {
+                notificationsStore.getState().clear();
+                keepFocus();
+              }}
+              className="text-dp-text-2 hover:text-dp-text"
+            >
+              {t.clear}
+            </Button>
+          </>
+        }
+      >
         {(changes > 0 || filter === "changes") && (
           <Button
             type="button"
@@ -274,38 +307,7 @@ function Panel({ onGo, onLive, onClose }: { onGo: (entry: NotificationEntry) => 
             )}
           </Button>
         )}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={unread === 0}
-            onClick={() => {
-              notificationsStore.getState().markAllRead();
-              keepFocus();
-            }}
-            className="text-dp-text-2 hover:text-dp-text"
-          >
-            {t.markAllRead}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={entries.length === 0}
-            onClick={() => {
-              notificationsStore.getState().clear();
-              keepFocus();
-            }}
-            className="text-dp-text-2 hover:text-dp-text"
-          >
-            {t.clear}
-          </Button>
-          <IconButton label={t.close} data-close onClick={onClose}>
-            <X />
-          </IconButton>
-        </div>
-      </header>
+      </PanelHead>
       {/* A native scroller, like the agents panel's: the panel has only a max-height. */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {shown === 0 ? (

@@ -51,15 +51,15 @@ it("sizes Remote Control's phone like the header's other icon buttons: the Butto
   expect(/\bsize-5\b/.test(remote), "a hand-sized 20 px phone").toBe(false);
 });
 
-it("gives the floating panels one header: an icon, a title in text-sm medium, the actions after, 40 px high", () => {
+it("gives the side panels one head: PanelHead, 40 px over a rule, a mark, a title or tabs, the actions, the close", () => {
   const files = sourceFiles();
-  const header = "flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3";
-  for (const file of ["git/GitWindow.tsx", "review/ReviewPanel.tsx"]) {
-    expect(files[file], `${file}: the panel header`).toContain(header);
+  expect(files["components/PanelHead.tsx"]).toContain("flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3");
+  for (const file of ["git/GitWindow.tsx", "review/ReviewPanel.tsx", "notifications/NotificationPanel.tsx", "agentPresets/PresetsPanel.tsx", "canvas/TerminalEdit.tsx", "chat/beside/ChatBeside.tsx", "agents/AgentsPanel.tsx"]) {
+    expect(files[file], `${file}: the panel head`).toContain("<PanelHead");
+    expect(files[file], `${file}: no head of its own`).not.toContain("<header className=\"flex h-10");
   }
-  // The Agents dropdown is no panel of that kind: its two tabs underlined on a rule of their own, what runs and its actions.
+  // The Agents dropdown is named by its two tabs, underlined on the head's rule.
   expect(files["agents/AgentsPanel.tsx"]).toContain("<PanelTabsList bar={40} aria-label={t.views}>");
-  expect(files["agents/AgentsPanel.tsx"]).toContain("label={t.closePanel}");
 });
 
 it("ends a dialog's footer on the dialogs' kit: Quiet to dismiss, the accent (size lg) to confirm", () => {

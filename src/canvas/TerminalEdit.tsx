@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { open } from "@/host";
-import { Check, ChevronDown, ClipboardCopy, Folder, RotateCw, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ClipboardCopy, Folder, Pencil, RotateCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FIELD_LABEL } from "@/components/ui/label";
+import { PanelHead } from "@/components/PanelHead";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { GeneratedText } from "@/openui/GeneratedText";
@@ -164,31 +165,18 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold?: () =
 
   const general = <General nodeId={nodeId} record={record} session={session} liveFolder={claude ? live : null} preset={session?.extras ? undefined : preset.preset} inChat={!onFold} />;
   return (
-    <section aria-label={t.edit} className="flex min-h-0 flex-col gap-3">
-      {/* The panel's head: its title in the primary text, a step above the field labels; the X quiet until pointed at. */}
+    <section aria-label={t.edit} className="flex min-h-0 flex-col">
       {onFold && (
-        <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-(length:--text-ui) leading-6 font-medium text-dp-text">{t.editTerminal(name || (fleet ? t.thisFleet : t.thisTerminal))}</p>
-          {/* Says what it does in the app's hint (a group's chevron, over the canvas, keeps a native title). */}
-          <Hint label={t.closePanel}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t.closePanel}
-              // Where the keyboard lands when the panel opens from the keyboard (SelectionPanel).
-              data-fold
-              onMouseDown={keepCanvasFocus}
-              onClick={onFold}
-              // Its glyph stands 4 px from the panel's edge, over the switches' column (-mr-1).
-              className="-mr-1 text-dp-text-3 hover:text-dp-text"
-            >
-              <X className="size-3.5" />
-            </Button>
-          </Hint>
-        </div>
+        <PanelHead
+          icon={Pencil}
+          title={t.editTerminal(name || (fleet ? t.thisFleet : t.thisTerminal))}
+          cut
+          // `data-fold`: where the keyboard lands when the panel opens from the keyboard (SelectionPanel).
+          close={{ label: t.closePanel, "data-fold": true, onMouseDown: keepCanvasFocus, onClick: onFold }}
+        />
       )}
-      <div className="flex min-h-0 flex-col">
+      {/* On the canvas the body keeps the panel's padding, the tabs as far under the panel's top as with no rule over them. */}
+      <div className={cn("flex min-h-0 flex-col", onFold && "px-4 pt-3 pb-4")}>
         {tabbed && session ? (
           <PanelTabs value={shown} onValueChange={(value) => setTab(value as Tab)} className="min-h-0 flex-1 gap-3">
             {/*

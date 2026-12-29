@@ -150,7 +150,7 @@ function EditPanel({ ref, open, shown, onFold }: { ref: Ref<HTMLDivElement>; ope
       data-state={open ? "open" : "closed"}
       data-instant={(open ? openedAtOnce : unpointed()) ? "" : undefined}
       inert={!open}
-      className={cn("z-10 flex w-84 flex-col overflow-hidden rounded-xl p-4 dp-glass-strong absolute", PANEL_MOTION, !place && "top-1/2 left-[70px] max-h-[calc(100%-120px)] -translate-y-1/2")}
+      className={cn("z-10 flex w-84 flex-col overflow-hidden rounded-xl dp-glass-strong absolute", PANEL_MOTION, !place && "top-1/2 left-[70px] max-h-[calc(100%-120px)] -translate-y-1/2")}
       style={place}
     >
       <TerminalEdit nodeId={nodeId} onFold={onFold} />

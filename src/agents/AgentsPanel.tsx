@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { TabsContent } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { PanelHead } from "@/components/PanelHead";
 import { PanelTabs, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { useMessages } from "@/i18n";
 import { formatDuration } from "@/lib/format";
@@ -177,13 +178,12 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
       data-instant={(open ? openedAtOnce : unpointed()) ? "" : undefined}
       inert={!open}
       aria-label={t.title}
-      className={cn("dp-glass-strong absolute z-30 flex w-84 origin-top-right flex-col overflow-hidden rounded-xl p-2", PANEL_MOTION)}
+      className={cn("dp-glass-strong absolute z-30 flex w-84 origin-top-right flex-col overflow-hidden rounded-xl", PANEL_MOTION)}
       // A dropdown: as tall as its content, down to the lane's foot at most, or one gap above the Resume offer.
       style={{ right: LANE_RIGHT, top: LANE_TOP, maxHeight: `calc(100% - ${LANE_TOP + (offerRoom === null ? LANE_BOTTOM : offerRoom + FLOAT_INSET)}px)` }}
     >
       <PanelTabs value={view} onValueChange={(next) => setAgentsView(next as AgentsPanelView)} className="min-h-0 flex-1">
-        {/* The two tabs underlined on their own rule, the close at its end. */}
-        <div className="-mx-2 -mt-2 flex h-10 shrink-0 items-center gap-1 border-b border-dp-line pr-2 pl-3">
+        <PanelHead close={{ label: t.closePanel, onClick: closePanel }}>
           <PanelTabsList bar={40} aria-label={t.views}>
             <PanelTabsTrigger value="agents" data-view="agents">
               {t.hereView}
@@ -193,11 +193,9 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
               {busyElsewhere > 0 && <span className="font-mono text-xs text-dp-text-3 tabular-nums">{busyElsewhere}</span>}
             </PanelTabsTrigger>
           </PanelTabsList>
-          <IconButton className="ml-auto" label={t.closePanel} onClick={closePanel}>
-            <X />
-          </IconButton>
-        </div>
-        <div className="mt-1 flex h-8 shrink-0 items-center gap-2 pl-2">
+        </PanelHead>
+        {/* Under the head, as far in from the panel's edges as its foot: what runs and its actions, the filters, the list. */}
+        <div className="mx-2 mt-1 flex h-8 shrink-0 items-center gap-2 pl-2">
           <span data-sidebar-lead className="min-w-0 truncate text-xs text-dp-text-2">
             <Figures text={t.active(view === "agents" ? tree.active : elsewhere.active)} />
           </span>
@@ -211,7 +209,7 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
           </span>
         </div>
         {searching && (
-          <div className="flex shrink-0 items-center gap-1 pt-1">
+          <div className="mx-2 flex shrink-0 items-center gap-1 pt-1">
             <Input
               autoFocus
               // Text, not "search": the field's own clear button would stand beside the close.
@@ -234,14 +232,14 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
             </IconButton>
           </div>
         )}
-        <TabsContent value="agents" className="flex min-h-0 flex-1 flex-col">
+        <TabsContent value="agents" className="flex min-h-0 flex-1 flex-col px-2">
           <AgentsTree tree={tree} filter={filter} query={query} folded={folded} />
         </TabsContent>
-        <TabsContent value="projects" className="flex min-h-0 flex-1 flex-col">
+        <TabsContent value="projects" className="flex min-h-0 flex-1 flex-col px-2">
           <ProjectsList elsewhere={elsewhere} filter={filter} query={query} folded={folded} />
         </TabsContent>
       </PanelTabs>
-      <footer className="mt-1 flex shrink-0 items-center gap-1 border-t border-dp-line pt-2">
+      <footer className="mx-2 mt-1 mb-2 flex shrink-0 items-center gap-1 border-t border-dp-line pt-2">
         <AgentMenu
           side="left"
           trigger={() => (

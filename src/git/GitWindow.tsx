@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
-import { Check, ChevronDown, FileCode2, GitBranch, Undo2, X } from "lucide-react";
+import { Check, ChevronDown, FileCode2, GitBranch, Undo2 } from "lucide-react";
 import { ICONS } from "@/commands/icons";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { PanelHead } from "@/components/PanelHead";
 import { useMessages } from "@/i18n";
 import { repoBranches, repoCommit, repoDiscard, repoPush, repoState, repoSwitch, type RepoState } from "@/ipc/repo";
 import type { ChangedFile } from "@/ipc/review";
@@ -179,22 +180,23 @@ function GitDrawer({ path }: { path: string }) {
       className="dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text"
       style={{ top: LANE_TOP, bottom: LANE_BOTTOM, right: place.right, width: place.width }}
     >
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
-        <GitBranch className="size-4 shrink-0 text-dp-text-2" />
-        <span className="shrink-0 text-sm font-medium">{t.title}</span>
+      <PanelHead
+        icon={GitBranch}
+        title={t.title}
+        close={{ label: t.close, onClick: dismiss }}
+        actions={
+          <>
+            {/* After a refused push, Push is not the way on: the problem's "Pull and push again" is, and Push steps back to the outline. */}
+            {repo && <PushButton repo={repo} pushing={pushing} quiet={failure?.pullFirst === true} onPush={() => void push()} />}
+            <IconButton label={t.refresh} onClick={() => void again()}>
+              <ICONS.refresh />
+            </IconButton>
+          </>
+        }
+      >
         {repo && <BranchMenu path={path} branch={repo.branch} onSwitched={again} onFailure={setFailure} />}
         {repo && <Distance repo={repo} />}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
-          {/* After a refused push, Push is not the way on: the problem's "Pull and push again" is, and Push steps back to the outline. */}
-          {repo && <PushButton repo={repo} pushing={pushing} quiet={failure?.pullFirst === true} onPush={() => void push()} />}
-          <IconButton label={t.refresh} onClick={() => void again()}>
-            <ICONS.refresh />
-          </IconButton>
-          <IconButton label={t.close} onClick={dismiss}>
-            <X />
-          </IconButton>
-        </span>
-      </header>
+      </PanelHead>
       <PanelTabs value={tab} onValueChange={(next) => setTab(next as typeof tab)} className="min-h-0 flex-1">
         <div className="flex h-9 shrink-0 items-center border-b border-dp-line px-3">
           <PanelTabsList bar={36}>

@@ -8,6 +8,7 @@ import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger, PanelTogg
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { PanelHead } from "@/components/PanelHead";
 import { sendToAgents } from "@/agents/broadcast";
 import { AGENTS } from "@/agents/catalog";
 import { reviewChanges, reviewDefaultBase, reviewFileDiff, reviewFiles, reviewReadFile, type ChangedFile, type FileText } from "@/ipc/review";
@@ -138,21 +139,20 @@ function ReviewDrawer({ nodeId }: { nodeId: string }) {
       className="dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text"
       style={{ top: LANE_TOP, bottom: LANE_BOTTOM, right: place.right, width: place.width }}
     >
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
-        <FileDiff className="size-4 shrink-0 text-dp-text-2" />
-        <span className="shrink-0 text-sm font-medium">{t.title(name)}</span>
-        <span className="min-w-0 truncate font-mono text-xs text-dp-text-3" title={cwd}>
-          {cwd}
-        </span>
-        <span className="ml-auto flex shrink-0 items-center gap-1">
+      <PanelHead
+        icon={FileDiff}
+        title={t.title(name)}
+        close={{ label: t.close, onClick: dismiss }}
+        actions={
           <IconButton label={t.refresh} onClick={() => setRefresh((n) => n + 1)}>
             <ICONS.refresh />
           </IconButton>
-          <IconButton label={t.close} onClick={dismiss}>
-            <X />
-          </IconButton>
+        }
+      >
+        <span className="min-w-0 truncate font-mono text-xs text-dp-text-3" title={cwd}>
+          {cwd}
         </span>
-      </header>
+      </PanelHead>
       <PanelTabs value={tab} onValueChange={(next) => setTab(next as typeof tab)} className="min-h-0 flex-1">
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-dp-line pr-2 pl-3">
           <PanelTabsList bar={36}>

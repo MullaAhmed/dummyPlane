@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from "react";
-import { X } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
+import { PanelHead } from "@/components/PanelHead";
 import { useMessages } from "@/i18n";
 import { IconButton } from "@/shell/buttons";
 import { chatMessages } from "../messages";
@@ -55,15 +55,8 @@ function close(id: PaneId) {
 export function PaneHead({ id, aside, children }: { id: PaneId; aside?: ReactNode; children?: ReactNode }) {
   const t = useMessages(chatMessages).beside;
   return (
-    <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line pr-2 pl-3">
-      <h3 className="shrink-0 text-(length:--text-ui) font-medium text-dp-text">{t[id]}</h3>
+    <PanelHead icon={PANES.find((pane) => pane.id === id)?.icon} title={t[id]} titleAs="h3" actions={children} close={{ label: t.close, onClick: () => close(id) }}>
       {aside && <span className="min-w-0 truncate text-xs text-dp-text-2">{aside}</span>}
-      <span className="ml-auto flex shrink-0 items-center gap-1">
-        {children}
-        <IconButton label={t.close} onClick={() => close(id)}>
-          <X />
-        </IconButton>
-      </span>
-    </header>
+    </PanelHead>
   );
 }

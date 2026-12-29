@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, Settings2, SlidersHorizontal, TriangleAlert, X } from "lucide-react";
+import { Plus, Settings2, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
 import { AGENTS } from "@/agents/catalog";
 import { requestUi } from "@/commands/uiRequests";
@@ -8,10 +8,11 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PanelHead } from "@/components/PanelHead";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
-import { IconButton, ToolButton } from "@/shell/buttons";
+import { ToolButton } from "@/shell/buttons";
 import { CrashNotice } from "@/shell/CrashNotice";
 import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
@@ -219,15 +220,7 @@ function PresetsPanel(props: { onLeave: () => void; onDrag: (on: boolean) => voi
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* The header of the other panels: icon, title, then the close. Presets are made from the foot, the one way to add. */}
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
-        <SlidersHorizontal aria-hidden className="size-4 shrink-0 text-dp-text-2" />
-        <span className="shrink-0 text-sm font-medium">{p.title}</span>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <IconButton label={p.close} data-close onClick={onClose}>
-            <X />
-          </IconButton>
-        </div>
-      </header>
+      <PanelHead icon={SlidersHorizontal} title={p.title} close={{ label: p.close, "data-close": true, onClick: onClose }} />
       {/* Agents' proposals wait for the user's answer in the Library: one line, and Review opens the first. */}
       {projectId && proposals.length > 0 && (
         <div data-presets-proposals className="flex shrink-0 items-center gap-2 border-b border-dp-line px-3 py-2">
