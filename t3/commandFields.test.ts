@@ -15,8 +15,7 @@ const gate = read<{ commands: Record<string, string>; commandFields: Fields; pro
 const REFUSED: Record<string, string[]> = {
   // A guest's message answered, a share: no guests here (thread.guest-share.* is refused).
   // The page's own /clear (freshContext): every message after it is refused until its banner is closed.
-  // The /compact before a message in a large chat left for an hour (idleCompaction): refused, and the message with it.
-  "message.dispatch": ["freshContext", "guestMessageId", "idleCompaction"],
+  "message.dispatch": ["freshContext", "guestMessageId"],
   "thread.guest-message.dismiss": ["*"],
   "thread.guest-share.close": ["*"],
   // A chat is made by a launch, which the app is asked: no button of the page sends this one.

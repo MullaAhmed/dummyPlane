@@ -5231,7 +5231,7 @@
     },
     "packages/client-runtime/src/operations/commands.ts": {
       "upstreamBlob": "f26c862191d1fe08946c3b6f58cf71e69cc83c8d",
-      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts). A change to a waiting message never names a model: the gate refuses the whole command for it, as such a change is not asked of the app (t3/gate.json), and the message keeps the model it waits with",
+      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts). A change to a waiting message never names a model: the gate refuses the whole command for it, as such a change is not asked of the app (t3/gate.json), and the message keeps the model it waits with. The /compact that 'Compact and send' puts before a message goes as one that is typed: the mark of who asked for it (idleCompaction) only names its row, and the gate refuses it, so nothing could be sent to a large chat left for an hour",
       "edits": [
         [
           "      answers: input.answers,\n",
@@ -5240,6 +5240,14 @@
         [
           "    ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),\n    ...(attachments === undefined ? {} : { attachments }),\n",
           "    ...(attachments === undefined ? {} : { attachments }),\n"
+        ],
+        [
+          "\n        ...(input.message.idleCompaction === undefined\n          ? {}\n          : { idleCompaction: input.message.idleCompaction }),\n",
+          "\n"
+        ],
+        [
+          "\n      ...(input.message.idleCompaction === undefined\n        ? {}\n        : { idleCompaction: input.message.idleCompaction }),\n",
+          "\n"
         ]
       ]
     },

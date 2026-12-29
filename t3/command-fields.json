@@ -3,7 +3,7 @@
   "madeOf": {
     "contracts": "3367892b4a0298663383f4819d1d5a6429c6ca054f9d165adecc7f29ed39f6ee",
     "sender": "f26c862191d1fe08946c3b6f58cf71e69cc83c8d",
-    "edits": "7afc3800bfdd5baf5072e52ca3d87a96e83d9946c98cbf34373416b3e0ae2aff"
+    "edits": "12cfb7f9a96517ae96d92c4c7fcaafbab765322447581cbe51b8466ae3b111c8"
   },
   "launch": [
     "commandId",
@@ -91,7 +91,6 @@
       "dispatchMode",
       "freshContext",
       "guestMessageId",
-      "idleCompaction",
       "manualContinuationOfRunId",
       "messageId",
       "modelSelection",
