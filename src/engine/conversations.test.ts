@@ -16,7 +16,7 @@ const connection = {
     if (tag === "orchestration.getArchivedShellSnapshot") return { threads: engine.archived };
     if (tag === "orchestration.getThreadProjection") {
       const nativeId = engine.native[payload.threadId as string];
-      return { providerThreads: nativeId ? [{ nativeThreadRef: { nativeId } }] : [] };
+      return { providerThreads: nativeId ? [{ driver: "claudeAgent", nativeThreadRef: { nativeId } }] : [] };
     }
     if (tag === "orchestration.dispatchCommand") engine.commands.push(payload);
     return {};
@@ -95,7 +95,7 @@ describe("chats that bear one name", () => {
     engine.threads = [thread("t-one", { title: "Robin" }), thread(`import:claudeAgent:${OTHER}`, { modelSelection: on("dp-kit"), title: "Robin" }), thread("t-new", { title: "Robin" })];
     engine.native = { "t-one": SESSION };
     vi.mocked(claudeSessionInfo).mockImplementation(async (id) => session(id));
-    const found = await conversations({ began: true });
+    const found = (await conversations({ began: true })).filter(({ kind }) => kind === "chat");
     expect(Object.fromEntries(found.map(({ id, line }) => [id, line]))).toEqual({ "t-one": "about 1111", [`import:claudeAgent:${OTHER}`]: "about cccc", "t-new": undefined });
     expect((await conversations()).every(({ line }) => line === undefined)).toBe(true);
   });
