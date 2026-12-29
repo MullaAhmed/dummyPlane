@@ -403,7 +403,7 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
         <ul
           id={listId}
           role="listbox"
-          className={cn("dp-glass-strong dp-float absolute bottom-full left-0 z-10 mb-2 overflow-hidden rounded-lg p-1", parts ? "w-72" : "w-96 max-w-full")}
+          className={cn("dp-glass-strong dp-float absolute bottom-full left-0 z-10 mb-2 overflow-hidden rounded-lg p-1", parts ? "w-72" : "w-full")}
         >
           {suggestions.map((suggestion, i) => (
             <li
@@ -416,12 +416,12 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
                 suggestion.pick();
               }}
               onMouseMove={() => i !== row && setActive(i)}
-              // No transition: the highlight follows the arrow keys at once. A long detail takes a second line, never a native title.
-              className={cn("flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-(length:--text-ui)", i === row ? "bg-dp-hover text-dp-text" : "text-dp-text-2")}
+              // No transition: the highlight follows the arrow keys at once. The chat card's row: the name, what it does beside it on one line.
+              className={cn("flex min-h-7 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-(length:--text-ui) leading-5", i === row ? "bg-dp-hover text-dp-text" : "text-dp-text-2")}
             >
               {suggestion.target && <TargetIcon target={suggestion.target} />}
-              <span className="shrink-0 font-mono text-dp-text">{suggestion.label}</span>
-              <span className="ml-auto line-clamp-2 min-w-0 text-right text-xs">{suggestion.detail}</span>
+              <span className="max-w-[60%] shrink-0 truncate font-mono text-dp-text">{suggestion.label}</span>
+              <span className="min-w-0 flex-1 truncate text-xs">{suggestion.detail}</span>
               {suggestion.target?.kind === "agent" && <AgentStatusDot id={suggestion.target.id} />}
             </li>
           ))}
