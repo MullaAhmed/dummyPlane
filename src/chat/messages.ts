@@ -119,7 +119,6 @@ export const chatMessages = defineMessages({
     finished: (count: number | string) => `${count} finished`,
     /** An MCP server's sign-in, pressed in the full view: done in the terminal, where Claude signs in to its servers. */
     signIn: { title: "Sign in from the terminal", next: "Press Terminal on this card, then type /mcp" },
-    usageNotSaved: "Your answer on usage was not saved",
     /** "N files changed", pressed for a turn that was undone or whose changes were not kept. */
     changesGone: { title: "The changes of that turn are gone", next: "The turn was undone, or its changes were not kept" },
   },

@@ -5193,23 +5193,21 @@
         ]
       ]
     },
-    "apps/web/src/state/usage.ts": {
-      "upstreamBlob": "c6dcbff4a0fa214ffb3b3f95968377219cd280c2",
-      "why": "in the window the person may answer whether usage is read: the app writes it",
-      "edits": [
-        [
-          "                canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope),\n",
-          "                canAnswer: sessionHasScope(sessionResult, AuthProvidersManageScope) || Boolean((window as { __dpBridge?: { allowUsage?: ((answer: \"allowed\" | \"denied\") => void) | null } }).__dpBridge?.allowUsage),\n"
-        ]
-      ]
-    },
     "apps/web/src/components/chat/ThreadDetailsUsage.tsx": {
       "upstreamBlob": "661987ce51d3c934470eb1a1f125f32cde49bd1f",
-      "why": "in the window the person may answer whether usage is read: the app writes it",
+      "why": "the limits of a chat whose usage may not be read yet: the question stands on dummyPlane's Usage page, which the window opens; a bar turns orange from 70 % used, as in dummyPlane",
       "edits": [
         [
           "  const canAnswer = useEnvironmentScope(environmentId, AuthProvidersManageScope);\n",
-          "  const mayManage = useEnvironmentScope(environmentId, AuthProvidersManageScope);\n  const canAnswer = mayManage || Boolean((window as { __dpBridge?: { allowUsage?: ((answer: \"allowed\" | \"denied\") => void) | null } }).__dpBridge?.allowUsage);\n"
+          "  const mayManage = useEnvironmentScope(environmentId, AuthProvidersManageScope);\n  const canAnswer = mayManage || (globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow === true;\n"
+        ],
+        [
+          "<Button size=\"micro\" variant=\"outline\" onClick={() => setOpen(true)}>",
+          "<Button size=\"micro\" variant=\"outline\" onClick={() => (globalThis as { __dpBridge?: { opensInApp?: (options: unknown) => boolean } }).__dpBridge?.opensInApp?.({ to: \"/usage\" }) || setOpen(true)}>"
+        ],
+        [
+          "  if (left <= 20) return \"warning\";\n",
+          "  if (left <= 30) return \"warning\";\n"
         ]
       ]
     },
@@ -5239,15 +5237,11 @@
     },
     "apps/web/src/components/usage/UsageAccessDialog.tsx": {
       "upstreamBlob": "467ba3890d06fedd5f5e38e59c6ff46aba1429cf",
-      "why": "the answer goes to the app, which writes it on its instances: the page has no right to change one",
+      "why": "what is read is read by dummyPlane, whose one question stands on its Usage page",
       "edits": [
         [
-          "  const answer = async (allowSelected: boolean) => {\n",
-          "  const answer = async (allowSelected: boolean) => {\n    // dummyPlane: written by the app (src/engine/usageRead.ts).\n    const allowUsage = (window as { __dpBridge?: { allowUsage?: ((answer: \"allowed\" | \"denied\") => void) | null } }).__dpBridge?.allowUsage;\n    if (allowUsage) {\n      allowUsage(allowSelected && prompts.some((prompt) => !declined.has(promptKey(prompt))) ? \"allowed\" : \"denied\");\n      return onAnswered();\n    }\n"
-        ],
-        [
           "<T>T3 Code reads these from each agent, system-wide. Pick which agents to allow.</T>",
-          "<T>dummyPlane reads these from this PC. You can change it in Settings, under Agents.</T>"
+          "<T>dummyPlane reads these from this PC. You can change it on its Usage page.</T>"
         ]
       ]
     },
@@ -6624,6 +6618,36 @@
         [
           "Menus offer only Custom…",
           "Menus offer only Pick a time"
+        ]
+      ]
+    },
+    "apps/web/src/components/sidebar/mainAppLocation.ts": {
+      "upstreamBlob": "f5309e680852a5ff7b6a3198ce98896df5b1dc72",
+      "why": "a page that is dummyPlane's own in its window (t3/inApp.ts: Usage) opens there, whatever led to it: every link, button and shortcut goes through the router",
+      "edits": [
+        [
+          "export function startMainAppLocationTracking(router: AnyRouter): () => void {\n",
+          "export function startMainAppLocationTracking(router: AnyRouter): () => void {\n  const navigate = router.navigate;\n  router.navigate = ((options: Parameters<typeof navigate>[0]) =>\n    (globalThis as { __dpBridge?: { opensInApp?: (options: unknown) => boolean } }).__dpBridge?.opensInApp?.(options)\n      ? Promise.resolve()\n      : navigate(options)) as typeof navigate;\n"
+        ]
+      ]
+    },
+    "packages/contracts/src/settings.ts": {
+      "upstreamBlob": "e37a63ec8fa947fdf4a1a7de98a4b2dae1409ce7",
+      "why": "a limit counts what is used, never what is left, as dummyPlane counts it everywhere",
+      "edits": [
+        [
+          "  usageLimitsShowUsed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),\n",
+          "  usageLimitsShowUsed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),\n"
+        ]
+      ]
+    },
+    "apps/web/src/clientPersistenceStorage.ts": {
+      "upstreamBlob": "5e3c97649fd065fd0bec72bc9b94b20eef884b0a",
+      "why": "the same for a page that had kept the other way: its switch is not drawn (t3/shown.ts)",
+      "edits": [
+        [
+          "  return getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, ClientSettingsSchema);\n",
+          "  const kept = getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, ClientSettingsSchema);\n  return kept && { ...kept, usageLimitsShowUsed: true };\n"
         ]
       ]
     }

@@ -53,6 +53,7 @@ import { waitingLine } from "@/engine/agentState";
 import type { SettingsSectionId } from "@/settings/sectionIds";
 import { openSettings } from "@/settings/settingsStore";
 import { openLibrary } from "@/libraryPage/libraryPageStore";
+import { openUsage } from "@/usagePage/usagePageStore";
 import { terminalOfImport } from "@/engine/terminalImports";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
@@ -75,7 +76,6 @@ import { backendStore } from "@/engine/browser/backend";
 import { judge } from "@/engine/clientGate";
 import { retryEngine } from "@/engine/trouble";
 import { requestCloseChats } from "../closeCards";
-import { takeUsageAnswer } from "../usageAnswer";
 import { answerAsk, askOf, onAsks } from "./asks";
 import { modeFor, onModes, pickMode } from "./modes";
 import { blockedFor, hearThread } from "./needs";
@@ -90,7 +90,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -521,7 +521,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     const place = PLACES.find((one) => one === message.settings);
     if (place) void openSettings(place);
     else if (message.settings === "plugins") openLibrary("plugins");
-    if (message.usage !== undefined) void takeUsageAnswer(message.usage);
+    // The Chat view has no Usage of its own in this window: its button, its shortcut and its links lead to the one there is.
+    if (message.open === "usage") openUsage();
     if (message.engine === "retry") retryEngine();
     if (message.signIn !== undefined) signInOnCard(message.signIn);
     if (message.close !== undefined) requestCloseChats(message.close).catch((error: unknown) => toastError(messages(chatMessages).client.closeFailed, { error }));

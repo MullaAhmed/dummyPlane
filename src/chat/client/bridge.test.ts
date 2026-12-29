@@ -22,13 +22,13 @@ vi.mock("@/engine/manage/live", async (original) => {
   return { ...live, chatChanges: { ...live.chatChanges, view: () => engine.chats } };
 });
 
-const asked = vi.hoisted(() => ({ openLibrary: vi.fn(), openSettings: vi.fn(() => Promise.resolve()), takeUsageAnswer: vi.fn(() => Promise.resolve()), showOnCanvas: vi.fn(), requestCloseChats: vi.fn(() => Promise.resolve()), judge: vi.fn(), toast: vi.fn() }));
+const asked = vi.hoisted(() => ({ openLibrary: vi.fn(), openSettings: vi.fn(() => Promise.resolve()), openUsage: vi.fn(), showOnCanvas: vi.fn(), requestCloseChats: vi.fn(() => Promise.resolve()), judge: vi.fn(), toast: vi.fn() }));
 vi.mock("sonner", async (original) => ({ ...(await original<object>()), toast: asked.toast }));
 vi.mock("../closeCards", () => ({ requestCloseChats: asked.requestCloseChats }));
 vi.mock("@/engine/clientGate", () => ({ judge: asked.judge }));
 vi.mock("@/libraryPage/libraryPageStore", async (original) => ({ ...(await original<object>()), openLibrary: asked.openLibrary }));
 vi.mock("@/settings/settingsStore", async (original) => ({ ...(await original<object>()), openSettings: asked.openSettings }));
-vi.mock("../usageAnswer", () => ({ takeUsageAnswer: asked.takeUsageAnswer }));
+vi.mock("@/usagePage/usagePageStore", () => ({ openUsage: asked.openUsage }));
 vi.mock("../chatViewStore", async (original) => ({ ...(await original<object>()), showOnCanvas: asked.showOnCanvas }));
 
 const PAGE = "http://dp-0123456789abcdef.localhost:5555/env/thread";
@@ -312,13 +312,14 @@ describe("what the page's settings and sign-ins ask of the app", () => {
     expect(asked.openLibrary.mock.calls).toEqual([["plugins"]]);
   });
 
-  it("hears the answer on usage from the window's page alone", () => {
+  it("opens the one Usage page when the page leads to it, for the window's page alone, and no page it does not know", () => {
     const { iframe } = frame();
     off = connectClient(iframe, PAGE, "env");
-    from({ postMessage: vi.fn() }, ORIGIN, { dpClient: true, usage: "allowed" });
-    expect(asked.takeUsageAnswer).not.toHaveBeenCalled();
-    from(iframe.contentWindow, ORIGIN, { dpClient: true, usage: "allowed" });
-    expect(asked.takeUsageAnswer).toHaveBeenCalledExactlyOnceWith("allowed");
+    from({ postMessage: vi.fn() }, ORIGIN, { dpClient: true, open: "usage" });
+    for (const open of ["settings", "../usage", true, null]) from(iframe.contentWindow, ORIGIN, { dpClient: true, open });
+    expect(asked.openUsage).not.toHaveBeenCalled();
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, open: "usage" });
+    expect(asked.openUsage).toHaveBeenCalledOnce();
   });
 
   it("shows the card of a chat whose server needs a sign-in", () => {

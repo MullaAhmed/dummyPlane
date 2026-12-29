@@ -39,6 +39,8 @@ export const HIDDEN: ReadonlySet<string> = new Set([
   "glass-opacity",
   "environment-identification",
   "terminal-font",
+  // How much of a plan is used, never what is left, as dummyPlane counts it everywhere (the clientPersistenceStorage.ts patch).
+  "usage-limits-show-used",
   // Voice: no microphone and no speech model here; the PC's own voices read aloud.
   "voice-transcription",
   "voice-transcription-destination",

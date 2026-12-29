@@ -160,8 +160,10 @@ repository:
   its question, its sub-agents, its Undo. A browser has no window beside it to ask in: such a chat's menus have neither.
 - No refused action has stopped anything on its way: a delete is one command (upstream's detach before it is patched out: the
   engine's delete ends the session itself), and a message that would first decline an approval is judged before that (`maySend`).
-- Usage is read once the person said so: upstream's question in the window's page is answered to the app, which writes it on
-  its own instances (`src/engine/usageRead.ts`), as the page has no right to change one. A browser is not asked.
+- Usage is one page, dummyPlane's own (`src/usagePage`). In the window, whatever leads to upstream's (`/usage`: its button,
+  its shortcut, a link) opens that one (`t3/inApp.ts`, asked by the page's router: the `mainAppLocation.ts` patch), which also
+  holds the one question on reading usage (`src/engine/usageRead.ts`). A paired browser keeps upstream's page, and is not
+  asked. A limit counts what is used, never what is left, in both.
 - The picker is the card's list, four named rows with what each does (the `ComposerFooterControls.tsx` patch).
 - How far a started chat goes without asking is the app's to say and to set (`t3/mode.ts`, `src/chat/client/modes.ts`): a pick does what
   the chat's card does (a stricter mode holds at once, a looser one waits for its next turn), the page shows what holds in the

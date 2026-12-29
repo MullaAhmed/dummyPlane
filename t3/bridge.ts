@@ -62,6 +62,7 @@ import type { OutputLook, OutputState } from "../src/outputPage/shown";
 import { APP_COMMANDS, appCommand } from "../src/engine/appCommandText";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
 import { commandHidden, pageHidden, PLACES, placeOf, settingHidden, type Place } from "./shown";
+import { appPageOf } from "./inApp";
 
 type Read =
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
@@ -544,8 +545,12 @@ const bridge = {
     if (inWindow) drafts.attach(page);
   },
   openSettings: (place: Place) => tell({ settings: place }),
-  /** The person's answer to the page's question on usage: the app writes it (src/engine/usageRead.ts). Null in a browser. */
-  allowUsage: inWindow ? (answer: "allowed" | "denied") => tell({ usage: answer }) : null,
+  /** Whether where the page is about to go is a page of the app's (`./inApp.ts`): the app was then asked to open it, in its window alone. */
+  opensInApp(options: unknown): boolean {
+    const page = inWindow ? appPageOf(options) : null;
+    if (page) tell({ open: page });
+    return page !== null;
+  },
   /** An MCP server's sign-in: shown on the chat's card, in the app's window alone. */
   signIn: (threadId: string): (() => void) | null => (inWindow && agents.has(threadId) ? () => tell({ signIn: threadId }) : null),
   /**
