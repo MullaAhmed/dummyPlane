@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { errorWords } from "../src/chat/plainError";
 import { errorKind, sameWords } from "../src/engine/errorKinds";
@@ -34,5 +36,14 @@ describe("a failed turn in the page", () => {
     expect(read().inRows([error("c")], SAID)).toBe(true);
     expect(read().inRows([error("c", "another")], SAID)).toBe(false);
     expect(read().inRows([row("b", "assistant_message", { text: SAID })], SAID)).toBe(false);
+  });
+
+  it("is drawn as on the card: the octagon and the words, no box", () => {
+    const { patches } = JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8")) as { patches: Record<string, { edits: [string, string][] }> };
+    const page = patches["apps/web/src/components/chat/TimelineWorkEntryRow.tsx"]!.edits.map(([, to]) => to).join("\n");
+    const card = readFileSync(join(__dirname, "../src/chat/ErrorWords.tsx"), "utf8");
+    expect(card).toContain("<OctagonX ");
+    expect(page).toContain("<OctagonXIcon ");
+    for (const words of [card, page]) expect(words).not.toMatch(/TriangleAlert|bg-(?:dp-)?(?:danger|destructive)/);
   });
 });

@@ -15,7 +15,7 @@ export function errorsOf(kindOf: (raw: string) => string | null, same: (reply: s
     },
     /**
      * The error row's title and text (the session-logic.ts patch); null leaves the page's own: before the app gave its words.
-     * `next` and `known`: for the card's box (the TimelineWorkEntryRow.tsx patch), which folds a known error's own words.
+     * `next` and `known`: for a failed turn drawn as on the card (the TimelineWorkEntryRow.tsx patch), which folds a known error's own words.
      */
     shown(raw: string): { label: string; detail: string; next: string; known: boolean } | null {
       const kind = kindOf(raw);
