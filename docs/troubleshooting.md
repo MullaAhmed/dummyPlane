@@ -15,7 +15,7 @@ dummyPlane launches the agent CLIs installed on your PC; it looks for them on Wi
 2. In dummyPlane, click **Check again** (on the home screen, or in the Troubleshooting dialog). It reads Windows' `PATH` again, so an agent installed while dummyPlane runs is found without restarting it.
 3. Still not found: `where.exe claude` in PowerShell shows the folder it is in. That folder must be in your user or system `PATH` (Windows settings → "Edit environment variables for your account").
 
-Claude Code is needed for the usage meter and, by default, for the Fleet and missions. A Fleet can also run on Codex (*Fleet agent* in Settings, Agents). Claude Code's official installer, in PowerShell: `irm https://claude.ai/install.ps1 | iex` (see [Claude Code's setup page](https://code.claude.com/docs/en/setup)).
+Claude Code is needed for the usage of Claude and, by default, for the Fleet and missions. A Fleet can also run on Codex (*Fleet agent* in Settings, Agents). Claude Code's official installer, in PowerShell: `irm https://claude.ai/install.ps1 | iex` (see [Claude Code's setup page](https://code.claude.com/docs/en/setup)).
 
 ### Installing an agent from dummyPlane
 
@@ -25,9 +25,9 @@ Claude Code is needed for the usage meter and, by default, for the Fleet and mis
 
 The notice at the bottom left of the window always shows while an agent waits. The Windows notification is only sent when dummyPlane's window is not in focus, for the agents of every project whose agents run, and only if **Windows notifications** is on in the settings menu. If it is on and nothing appears, check Windows' notification settings for dummyPlane and that *Focus assist* (Do not disturb) is not hiding them.
 
-## The usage meter stays empty
+## The usage meter shows no figure
 
-The meter in the top bar reads Claude Code's usage through a small script run by `bash`. It needs **Git Bash**, which comes with [Git for Windows](https://git-scm.com/download/win). The Troubleshooting dialog says whether Git Bash is found. After installing Git, restart dummyPlane.
+It says *Usage* until a figure is known. Click it: the Usage page says what is missing. With *Read what your agents used?* allowed, the limits come from the chat engine, with your first chat. Without it, they come from Claude Code's terminals alone, through a small script run by `bash`: that needs **Git Bash**, which comes with [Git for Windows](https://git-scm.com/download/win). The Troubleshooting dialog says whether Git Bash is found. After installing Git, restart dummyPlane.
 
 ## The Tokens view is empty, or says its reading was cut short
 
