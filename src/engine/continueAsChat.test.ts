@@ -425,6 +425,19 @@ describe("Chat view, after its terminal turned to another conversation", () => {
     expect(payload().engine!.launched).toBeUndefined();
   });
 
+  it("lets a title made of the old conversation's words give way, and keeps one the person gave", async () => {
+    await addBruce(inTerminal({ title: "Fix the sign in", autoTitle: "Fix the sign in" }));
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
+    await continueAsChat("bruce");
+    expect(payload()).toMatchObject({ title: "Another talk", autoTitle: "Another talk" });
+    nodesStore.getState().forgetWorkspace("w1");
+    nodesStore.setState({ nodes: {} });
+    await addBruce(inTerminal({ title: "My own words" }));
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
+    await continueAsChat("bruce");
+    expect(payload().title).toBe("My own words");
+  });
+
   it("twice in a row leads each time to the one before", async () => {
     await addBruce(inTerminal({ chatAside: { ...aside, threadId: "import:claudeAgent:s-other", sessionId: "s-other", earlier: { threadId: "thread-bruce", at: 1 } }, sessionId: "s-third" }), false);
     await continueAsChat("bruce");

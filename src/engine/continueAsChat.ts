@@ -154,7 +154,7 @@ async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Car
     releaseTerminal(nodeId);
     const { asideAt: _went, ...chat } = aside;
     nodesStore.getState().update(nodeId, {
-      ...(turned ? { cwd: turned.payload.cwd } : {}),
+      ...turned?.payload,
       engine: turned ? { ...turned.payload.engine, ...(turned.visit ? { visits: [turned.visit] } : {}) } : { ...chat, sessionId, visits: [...(aside.visits ?? []), visit!] },
       chatAside: undefined,
       sessionId: undefined,

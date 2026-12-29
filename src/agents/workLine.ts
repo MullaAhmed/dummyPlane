@@ -1,5 +1,5 @@
 import { onPersonSaid } from "@/engine/personSaid";
-import { isDefaultTitle } from "@/nodes/terminal/launch";
+import { defaultTitle, isDefaultTitle } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { clip, spawnedTask, taskSummary } from "./taskSummary";
@@ -31,6 +31,17 @@ function shortTitle(text: string, words: number): string {
   const line = taskSummary(said);
   const title = clip(line, TITLE_CHARS);
   return title.charAt(0).toLocaleUpperCase() + title.slice(1);
+}
+
+/**
+ * The title of a chat that turns to another conversation (`@/engine/switchConversation`), when the one it bears is the
+ * app's, made of the old one's words: `first`, the new one's first message, names it, else its next message will. One
+ * the person, a parent or a note gave stays.
+ */
+export function retitled(payload: TerminalPayload, first: string | undefined): Partial<TerminalPayload> {
+  if (!payload.autoTitle || payload.title !== payload.autoTitle) return {};
+  const title = first && !first.startsWith("/") ? shortTitle(first, 1) : "";
+  return title ? { title, autoTitle: title } : { title: defaultTitle(payload.agent, payload.cwd), autoTitle: undefined };
 }
 
 /**

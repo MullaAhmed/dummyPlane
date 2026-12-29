@@ -7,6 +7,7 @@
  * line that leads to it (`EngineChat.earlier`). Never two on one session: one a card or a running `claude` holds is refused.
  */
 import { isLaunching, markLaunching } from "@/agents/spawnFamily";
+import { retitled } from "@/agents/workLine";
 import { messages } from "@/i18n";
 import { claudeSessionInfo, claudeSessionLive, claudeSessionTurns } from "@/ipc/claudeSessions";
 import { markCarrying } from "@/nodes/terminal/carrying";
@@ -44,7 +45,7 @@ export class Held extends Error {
 
 /** What the node becomes on the other conversation, with what is done once it has, or undone when it has not. */
 export interface Turned {
-  payload: Pick<TerminalPayload, "cwd"> & { engine: EngineChat };
+  payload: Partial<TerminalPayload> & Pick<TerminalPayload, "cwd"> & { engine: EngineChat };
   /** What was said in the terminal that the thread's own records lack, when it had any. */
   visit?: TerminalVisit;
   /** The node is its chat now. */
@@ -84,6 +85,8 @@ export async function turnTo(connection: EngineConnection, nodeId: string, paylo
   let threadId = "thread" in next ? next.thread : undefined;
   let sessionId = "session" in next ? next.session : undefined;
   let cwd = payload.cwd;
+  /** The new conversation's first message, when its transcript was read. */
+  let first: string | undefined;
   if (sessionId) {
     refuseHeld(nodeId, sessionId);
     if (await claudeSessionLive(sessionId).catch(() => true)) throw new Held(t().why.live);
@@ -91,12 +94,13 @@ export async function turnTo(connection: EngineConnection, nodeId: string, paylo
     // Nothing said in it yet (`/clear`): an empty conversation, launched by its first message.
     if (!session || (!session.first && (await nothingSaid(sessionId)))) {
       return {
-        payload: { cwd, engine: { ...kept, threadId: crypto.randomUUID(), mode, ...earlier } },
+        payload: { ...retitled(payload, undefined), cwd, engine: { ...kept, threadId: crypto.randomUUID(), mode, ...earlier } },
         done: () => putAway(connection, from),
         undo: async () => undefined,
       };
     }
     cwd = session.cwd || cwd;
+    first = session.first;
     // The engine's thread of this conversation, should it have one: its own chat's, or an import gated before.
     threadId =
       Object.entries(rows).find(([id, { record }]) => isImportOf(id, sessionId!) && !heldImport(id, record))?.[0] ??
@@ -156,7 +160,7 @@ export async function turnTo(connection: EngineConnection, nodeId: string, paylo
     const turns = typeof since === "string" ? await claudeSessionTurns(sessionId!, since).catch(() => null) : null;
     refuseHeldThread(nodeId, thread);
     return {
-      payload: { cwd, engine: { ...kept, threadId: thread, mode, instance, launched: true, ...(sessionId ? { sessionId } : {}), ...earlier } },
+      payload: { ...retitled(payload, first), cwd, engine: { ...kept, threadId: thread, mode, instance, launched: true, ...(sessionId ? { sessionId } : {}), ...earlier } },
       ...(turns && turns.turns > 0 ? { visit: { from: turns.from ?? String(since), to: turns.to ?? String(since), turns: turns.turns, text: turns.text } } : {}),
       done: async () => {
         await clean(true);
