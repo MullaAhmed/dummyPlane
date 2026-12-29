@@ -1,5 +1,5 @@
 /*
- * Code from T3 Code v0.1.16, packages/client-runtime/src/state/threadCommands.ts and threadUndo.ts, rewritten for dummyPlane.
+ * Code from upstream v0.1.16, packages/client-runtime/src/state/threadCommands.ts and threadUndo.ts, rewritten for dummyPlane.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 import type { ChatGroup, ListChat } from "./chat";

@@ -1,5 +1,5 @@
 /*
- * Parts copied from T3 Code v0.1.16, packages/source-control-core/src/shared/threadPullRequests.ts and
+ * Parts copied from upstream v0.1.16, packages/source-control-core/src/shared/threadPullRequests.ts and
  * packages/shared/src/threadPullRequests.ts, shortened: a link is named by its own host and repository.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

@@ -110,7 +110,7 @@ export const AGENT_COMMANDS: readonly Command[] = [
   command("studio.chat", { section, available: inProject, run: (ctx) => placeChat(ctx.at) }),
   // A chat or a terminal's saved conversation, with its history (src/engine/conversations.ts): picked in a list first.
   command("studio.openConversation", { section, available: inProject, run: (ctx) => requestUi({ kind: "openConversation", at: ctx.at }) }),
-  // A T3 thread link (src/links): the one on the clipboard opens at once, else the same picker asks for it.
+  // An upstream thread link (src/links): the one on the clipboard opens at once, else the same picker asks for it.
   command("studio.openLink", { section, available: inProject, run: (ctx) => openClipboardLink(ctx.at) }),
   command("agents.pauseAll", {
     section,
@@ -128,7 +128,7 @@ export const AGENT_COMMANDS: readonly Command[] = [
   }),
 ];
 
-/** "Open a link": the T3 thread link on the clipboard opens at once; else the picker asks for one. */
+/** "Open a link": the upstream thread link on the clipboard opens at once; else the picker asks for one. */
 async function openClipboardLink(at: Point | undefined) {
   const text = (await readClipboardText().catch(() => null))?.trim();
   if (text && openLinkText(text, "person")) return;

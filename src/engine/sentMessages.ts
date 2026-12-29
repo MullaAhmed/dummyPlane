@@ -1,5 +1,5 @@
 /*
- * Code from T3 Code v0.1.16, apps/web/src/components/chat/optimisticUserMessages.ts and
+ * Code from upstream v0.1.16, apps/web/src/components/chat/optimisticUserMessages.ts and
  * packages/client-runtime/src/queuedRunEdit.ts, rewritten for dummyPlane.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

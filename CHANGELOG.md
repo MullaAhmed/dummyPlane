@@ -2,7 +2,7 @@
 
 All notable changes to dummyPlane are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-dummyPlane is a fork of [OpenVibe](https://github.com/Mideky-hub/openvibe), made on 4 November 2026 from [commit `71c1599`](https://github.com/Mideky-hub/openvibe/commit/71c15990a4779f748f31e54d81c9f8a50eecd2f0), after OpenVibe 1.2.0-beta.1. This changelog starts there and lists only what dummyPlane has changed on top of OpenVibe. For everything before, see [OpenVibe's changelog](https://github.com/Mideky-hub/openvibe/blob/71c15990a4779f748f31e54d81c9f8a50eecd2f0/CHANGELOG.md) as it stood at the fork. OpenVibe's later releases (1.3.0-beta.1 and after) have not been merged into dummyPlane.
+This changelog starts on 4 November 2026, when dummyPlane was forked, and lists only what dummyPlane has changed since. Where it comes from is in the [README](README.md#license-and-credits).
 
 dummyPlane's first release will be 0.1.0; until then, its changes are listed under Unreleased.
 
@@ -876,7 +876,7 @@ dummyPlane's first release will be 0.1.0; until then, its changes are listed und
 - **Pantheons of names:** a group's agents take their names from a franchise pantheon (DC, Marvel, Throne of Glass, Star Wars or Lord of the Rings), chosen when you compose the group or later from its menu.
 
 ### Changed
-- **OpenVibe is now dummyPlane:** the app is renamed. Its product name, window title and identifier (`dev.dummyplane.app`) follow, along with the MCP server name, environment variables, branch prefix, the data folder `.dummyplane/` and the database file `dummyplane.db`. It is a fresh start: data from OpenVibe is not migrated. The logo is now a pixel mark. The project's home is [github.com/MullaAhmed/dummyPlane](https://github.com/MullaAhmed/dummyPlane), where the update check, the bug report and the troubleshooting guide now point.
+- **The app is now dummyPlane:** it is renamed. Its product name, window title and identifier (`dev.dummyplane.app`) follow, along with the MCP server name, environment variables, branch prefix, the data folder `.dummyplane/` and the database file `dummyplane.db`. It is a fresh start: data from before the new name is not migrated. The logo is now a pixel mark. The project's home is [github.com/MullaAhmed/dummyPlane](https://github.com/MullaAhmed/dummyPlane), where the update check, the bug report and the troubleshooting guide now point.
 - **Palettes:** the Argile and Ivoire themes, which followed Windows, are replaced by three palettes chosen under *Theme* in the settings menu: *Dark and Expressive* (the default), *Calm and Playful* and *Electric and Energetic*.
 - **English only:** the interface and the Rust backend are English-only, and the unused language settings labels are gone.
 - **No *Launch 4 agents*:** the option is removed from the Fleet everywhere, and the tour no longer has its step.

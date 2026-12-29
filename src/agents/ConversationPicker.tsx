@@ -91,7 +91,7 @@ export function ConversationPicker() {
     };
   }, [open, query, chat, t.readFailed]);
 
-  /** A T3 thread link typed or pasted in the search opens its thread (`@/links/openLink`), and the picker closes. */
+  /** An upstream thread link typed or pasted in the search opens its thread (`@/links/openLink`), and the picker closes. */
   const search = (text: string) => {
     if (!parseLink(text)) return setQuery(text);
     setAt(undefined);

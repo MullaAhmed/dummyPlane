@@ -1398,7 +1398,7 @@ mod tests {
         url.rsplit(':').next().unwrap().parse().unwrap()
     }
 
-    // Cases ported from T3 Code v0.1.16, apps/desktop/src/backend/DesktopBackendManager.test.ts, DesktopHomeOwner.test.ts
+    // Cases ported from upstream v0.1.16, apps/desktop/src/backend/DesktopBackendManager.test.ts, DesktopHomeOwner.test.ts
     // and DesktopBackendRecovery.test.ts, rewritten against this file.
     // Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
 

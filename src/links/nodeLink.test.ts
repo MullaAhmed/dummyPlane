@@ -15,7 +15,7 @@ beforeAll(async () => {
   await nodesStore.getState().create("ada", { workspaceId: "w1", kind: "terminal", payload: { title: "", name: "Ada", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: THREAD, model: "m" } } });
 });
 
-it("reads a chat's copied T3 link as its card, for read_node and link_agent", () => {
+it("reads a chat's copied upstream link as its card, for read_node and link_agent", () => {
   expect(parseNodeLink(t3ThreadLink({ environmentId: ENV, threadId: THREAD }))).toEqual({ kind: "terminal", id: "ada" });
   // A thread no card shows names no node, and no name is guessed from it.
   expect(parseNodeLink(t3ThreadLink({ environmentId: ENV, threadId: "b146d979-0b1c-4d2e-9f30-abcdefabcdef" }))).toEqual({ kind: "terminal", id: "" });

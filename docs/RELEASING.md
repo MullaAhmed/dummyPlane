@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). dummyPlane's first release is **`0.1.0`**; `1.0.0` comes out once no tester has lost work or had to build anything.
 
-dummyPlane's home is [`MullaAhmed/dummyPlane`](https://github.com/MullaAhmed/dummyPlane): that is `origin`, and the only remote a release is pushed to. `upstream` is [OpenVibe](https://github.com/Mideky-hub/openvibe), the project dummyPlane was forked from; never push there. The local `v1.x` tags are OpenVibe's, not dummyPlane's releases; [CHANGELOG.md](../CHANGELOG.md) starts at the fork and links OpenVibe's own changelog for what came before.
+dummyPlane's home is [`MullaAhmed/dummyPlane`](https://github.com/MullaAhmed/dummyPlane): that is `origin`, and the only remote a release is pushed to. If you keep a remote for the project dummyPlane was forked from (see the [README](../README.md#license-and-credits)), never push there, and never name it `upstream`: `gh` and the chat engine take a remote of that name for the project's own repository. The local `v1.x` tags are that project's, not dummyPlane's releases; [CHANGELOG.md](../CHANGELOG.md) starts at the fork.
 
 ## How a release happens
 
@@ -30,7 +30,7 @@ Installed copies see it within 6 hours, or at once with **Check for updates** in
 
 **The notes** are what `CHANGELOG.md` says under `## [Unreleased]`, written for users: the version's section takes them, and Unreleased starts empty again. When Unreleased is empty, the notes are written from the commit messages instead (Added, Fixed, Performance, Changed, Documentation).
 
-**The first release** is `0.1.0`, whatever number the code carried before: `package.json` still says `1.x` from OpenVibe, and the release sets it to `0.1.0`. The updater only offers a version higher than the one installed, so a copy built before the release, still numbered `1.x`, is never offered `0.1.0`: it is reinstalled by hand. `1.0.0` comes out once no tester has lost work or had to build anything; the script only bumps the minor and the patch, so reaching it will take a small change to `scripts/release-commits.mjs`.
+**The first release** is `0.1.0`, whatever number the code carried before: `package.json` still says `1.x` from before the fork, and the release sets it to `0.1.0`. The updater only offers a version higher than the one installed, so a copy built before the release, still numbered `1.x`, is never offered `0.1.0`: it is reinstalled by hand. `1.0.0` comes out once no tester has lost work or had to build anything; the script only bumps the minor and the patch, so reaching it will take a small change to `scripts/release-commits.mjs`.
 
 ## Betas
 
@@ -60,13 +60,13 @@ Running the **Release** workflow by hand (Actions, Release, Run workflow) only r
 https://github.com/MullaAhmed/dummyPlane/releases/latest/download/latest.json
 ```
 
-It is the `latest.json` of the latest published release of `MullaAhmed/dummyPlane`. It must point there, not at OpenVibe's repository: an installed copy asks that URL, and nothing else, whether a newer version exists.
+It is the `latest.json` of the latest published release of `MullaAhmed/dummyPlane`. It must point there and nowhere else: an installed copy asks that URL, and nothing else, whether a newer version exists.
 
 ## The update key
 
 Installed copies only accept updates signed with dummyPlane's update key; its public half is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
 
-> **The key is dummyPlane's own, not OpenVibe's.** Copies installed from OpenVibe's releases trust OpenVibe's key, so they do not update to dummyPlane: they are reinstalled by hand. Once a version is published with this key, every installed copy trusts it for good.
+> **The key is dummyPlane's own.** Copies installed from a release made before the fork trust another key, so they do not update to dummyPlane: they are reinstalled by hand. Once a version is published with this key, every installed copy trusts it for good.
 
 - The key pair lives in `%USERPROFILE%\.tauri\dummyplane.key` (private), `dummyplane.key.pub` and `dummyplane.key.password`.
 - **Keep a copy of the private key and its password off this machine** (a password manager). Without them, no installed copy can ever be updated again: every user would have to reinstall by hand.

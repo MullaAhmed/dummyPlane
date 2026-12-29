@@ -6,13 +6,13 @@ const THREAD = "a146d979-0b1c-4d2e-9f30-abcdefabcdef";
 const ref = { environmentId: ENV, threadId: THREAD };
 
 describe("parseT3Link", () => {
-  it("reads T3's copied link, dropping its query and hash", () => {
+  it("reads upstream's copied link, dropping its query and hash", () => {
     expect(parseT3Link(`https://app.t3.codes/threads/${ENV}/${THREAD}`)).toEqual(ref);
     expect(parseT3Link(`https://app.t3.codes/threads/${ENV}/${THREAD}/?x=1#top`)).toEqual(ref);
     expect(parseT3Link(`  https://APP.T3.CODES/threads/${ENV.toUpperCase()}/${THREAD}  `)).toEqual(ref);
   });
 
-  it("reads a page a T3 server serves, and a linked thread", () => {
+  it("reads a page an upstream server serves, and a linked thread", () => {
     expect(parseT3Link(`http://127.0.0.1:3773/${ENV}/${THREAD}`)).toEqual(ref);
     expect(parseT3Link(`http://my-pc.local:8080/linked/${THREAD.replace("a146", "b146")}/${ENV}/${THREAD}`)).toEqual(ref);
   });
@@ -81,7 +81,7 @@ describe("parseOpenLink", () => {
 });
 
 describe("links out", () => {
-  it("gives dummyPlane's own link, which reads back, never one to T3's site", () => {
+  it("gives dummyPlane's own link, which reads back, never one to upstream's site", () => {
     for (const threadId of [THREAD, `import:claudeAgent:${THREAD}`]) {
       const link = threadLink({ environmentId: ENV, threadId });
       expect(link).toBe(`dummyplane://open/threads/${ENV}/${threadId}`);
@@ -92,7 +92,7 @@ describe("links out", () => {
     expect(findT3Link(`see (${threadLink(ref)}) please`)?.ref).toEqual(ref);
   });
 
-  it("writes T3's form and the hand-off, which read back", () => {
+  it("writes upstream's form and the hand-off, which read back", () => {
     expect(t3ThreadLink(ref)).toBe(`https://app.t3.codes/threads/${ENV}/${THREAD}`);
     const imported = { environmentId: ENV, threadId: `import:claudeAgent:${THREAD}` };
     expect(parseT3Link(t3ThreadLink(imported))).toEqual(imported);

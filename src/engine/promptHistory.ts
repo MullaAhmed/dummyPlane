@@ -1,5 +1,5 @@
 /*
- * Code from T3 Code v0.1.16, apps/web/src/components/chat/composerPromptHistory.ts, cut down for dummyPlane.
+ * Code from upstream v0.1.16, apps/web/src/components/chat/composerPromptHistory.ts, cut down for dummyPlane.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 

@@ -93,4 +93,6 @@ dummyPlane is released under the [MIT License](LICENSE). It started as a fork of
 
 Much of what is described here started in OpenVibe. The vision is different: dummyPlane is heading toward working hand in hand with [dummyIndex](https://github.com/MullaAhmed/dummyIndex), the persistent context engine that turns a codebase into a `.context/` folder agents navigate instead of grepping, so that every agent on the canvas can start from the same map of the project.
 
+Its chat engine is [T3 Code](https://github.com/pingdotgg/t3code) (MIT, © T3 Tools Inc.), downloaded from its own release, and its Chat view is built from T3 Code's source, changed by dummyPlane. It is unofficial: dummyPlane is not affiliated with, endorsed by or maintained by T3 Tools, Inc., whose names and logos belong to them. The licence texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 It builds on [Tauri](https://tauri.app/), [Excalidraw](https://github.com/excalidraw/excalidraw), [xterm.js](https://xtermjs.org/), [portable-pty](https://github.com/wezterm/wezterm/tree/main/pty), [cmdk](https://cmdk.paco.me/) and [OpenUI](https://www.openui.com/). It is not affiliated with Symvibe, Anthropic, OpenAI, Google or the makers of the other agents it launches; their names belong to their owners.

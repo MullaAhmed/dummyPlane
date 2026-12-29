@@ -7,8 +7,8 @@ import { openThreadLink } from "./openLink";
 import { parseOpenLink } from "./t3Link";
 
 /**
- * Links from outside dummyPlane (`dummyplane://open?url=<T3 thread link>`, from Windows or the browser extension): taken
- * from Rust at the start and whenever it says one waits. Untrusted: only `open` with one T3 thread link is read
+ * Links from outside dummyPlane (`dummyplane://open?url=<upstream thread link>`, from Windows or the browser extension): taken
+ * from Rust at the start and whenever it says one waits. Untrusted: only `open` with one upstream thread link is read
  * (`parseOpenLink`), every other parameter ignored, and it only opens or shows a thread (`openThreadLink`, "outside").
  */
 async function takeLinks(): Promise<void> {

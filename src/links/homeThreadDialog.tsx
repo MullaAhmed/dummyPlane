@@ -15,7 +15,7 @@ import { linkMessages } from "./messages";
 import { showChatThread } from "./showChat";
 import type { T3ThreadRef } from "./t3Link";
 
-/** The thread of the person's own T3 Code on screen, if one is, and whether T3 Code is connected to read it. */
+/** The thread of the person's own upstream app on screen, if one is, and whether the upstream app is connected to read it. */
 const homeStore = createStore<{ shown: { ref: T3ThreadRef; workspaceId: string; connected: boolean } | null }>()(() => ({ shown: null }));
 
 export function openHomeThread(ref: T3ThreadRef, workspaceId: string, connected: boolean): void {
@@ -24,7 +24,7 @@ export function openHomeThread(ref: T3ThreadRef, workspaceId: string, connected:
 
 const close = () => homeStore.setState({ shown: null });
 
-/** Carries Claude session `sessionId` of the person's own T3 Code over, as "Continue as chat" does; true once shown. */
+/** Carries Claude session `sessionId` of the person's own upstream app over, as "Continue as chat" does; true once shown. */
 export async function continueHome(sessionId: string, workspaceId: string): Promise<boolean> {
   const { openConversation } = await import("@/engine/conversations");
   const opened = await openConversation({ session: sessionId, home: true }, { workspaceId, center: viewportCenter(canvasStore.getState().view, currentWorkArea()) });
@@ -39,7 +39,7 @@ export async function continueHome(sessionId: string, workspaceId: string): Prom
 }
 
 /**
- * A thread of the person's own T3 Code (`./homeThread.ts`): read-only once T3 Code is connected, with "Continue in
+ * A thread of the person's own upstream app (`./homeThread.ts`): read-only once the upstream app is connected, with "Continue in
  * dummyPlane", refused while it runs there; before that, how to connect it and its conversation picked by hand.
  */
 export function HomeThreadDialog() {
@@ -77,7 +77,7 @@ function HomeRead({ shown }: { shown: Shown }) {
   const t = useMessages(linkMessages).home;
   const [thread, setThread] = useState<HomeThread | null | "loading" | "failed" | "refused">("loading");
   const [connecting, setConnecting] = useState(false);
-  /** Read again each time T3 Code is connected anew. */
+  /** Read again each time the upstream app is connected anew. */
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => {

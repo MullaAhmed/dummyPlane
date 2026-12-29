@@ -1,5 +1,5 @@
 /*
- * Copied from T3 Code v0.1.16, packages/client-runtime/src/preview/serverBrowserStream.test.ts, with its imports changed.
+ * Copied from upstream v0.1.16, packages/client-runtime/src/preview/serverBrowserStream.test.ts, with its imports changed.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -6,7 +6,7 @@
 export const OWN_APP = "dummyplane://open";
 const REPO = "https://github.com/MullaAhmed/dummyPlane";
 
-/** Exact addresses, never a whole host: a link a new T3 release brings must fail the scan, and be looked at. */
+/** Exact addresses, never a whole host: a link a new upstream release brings must fail the scan, and be looked at. */
 export const LINKS = [
   [/https:\/\/app\.t3\.codes/g, OWN_APP],
   // The page shown when the client fails to start.
@@ -27,6 +27,6 @@ export const ownLinks = (code) => LINKS.reduce((text, [from, to]) => text.replac
 const SCHEMA = "https://t3.codes/schema/t3.json";
 const T3_SITE = /(?:[\w-]+\.)*t3\.codes|https?:\/\/(?:[\w-]+\.)*t3\.(?:chat|gg)|github\.com\/pingdotgg/gi;
 
-/** The T3 addresses in `text`, each with where it is. A regex that only reads one (`app\.t3\.codes`) is none. */
+/** The upstream addresses in `text`, each with where it is. A regex that only reads one (`app\.t3\.codes`) is none. */
 export const t3LinksIn = (text) =>
   [...text.matchAll(T3_SITE)].filter((m) => !text.startsWith(SCHEMA, m.index - "https://".length)).map((m) => ({ link: m[0], index: m.index }));

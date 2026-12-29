@@ -1,11 +1,11 @@
 /**
- * Opens a T3 thread link in dummyPlane (the user, 2026-12-22), wherever it came from: pasted or dropped on the canvas,
+ * Opens an upstream thread link in dummyPlane (the user, 2026-12-22), wherever it came from: pasted or dropped on the canvas,
  * the palette's "Open a link", a click in a chat, a terminal or the browser pane, an agent's open_conversation, or
  * `dummyplane://open?url=…` from outside. A link only opens or shows a thread: it never sends, starts, approves or
  * passes anything, and its ids are all that is read of it (`./t3Link.ts`).
  * - Our engine's thread: that chat, on the canvas and in the Chat view, through `openConversation`, which keeps the
  *   gate on imports nobody set up. One from outside that would bring such a conversation in asks the person first.
- * - The person's own T3 Code's: shown read-only, with "Continue in dummyPlane" (`./homeThread.ts`).
+ * - The person's own upstream app's: shown read-only, with "Continue in dummyPlane" (`./homeThread.ts`).
  * - Anything else: said plainly.
  */
 import { toast } from "sonner";

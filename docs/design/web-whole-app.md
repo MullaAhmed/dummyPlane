@@ -203,7 +203,7 @@ As built in 3a; `app_bridge/groups.rs` names each. Beside the 272 first counted:
 
 **Never remotely**, whatever the rights: turning Full auto on (it asks in a native dialog, `full_auto.rs:167`); web
 access itself (6); approving, taking back or running what the Library holds (7), and its export and import (4); installing
-plugins; accounts and logins (5); the link to a T3 home (4); Codex's guard; the model proxy and which tools are signed in (6); approving a worktree's
+plugins; accounts and logins (5); the link to an upstream home (4); Codex's guard; the model proxy and which tools are signed in (6); approving a worktree's
 setup commands; removing worktrees or scratch files and changing those rules (5); updating the app. **The delete guard's
 questions** stay in the app's window, as today (`src/engine/clientGate.ts:184`). An agent's ordinary approvals and
 questions are answered from any browser, as in upstream: the first answer counts, a later one is told so.

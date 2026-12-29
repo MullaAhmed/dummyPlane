@@ -1,5 +1,5 @@
 /*
- * The device sizes and the engine's bounds are T3 Code v0.1.16's, packages/shared/src/previewViewport.ts and
+ * The device sizes and the engine's bounds are upstream v0.1.16's, packages/shared/src/previewViewport.ts and
  * packages/contracts/src/preview.ts. Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 

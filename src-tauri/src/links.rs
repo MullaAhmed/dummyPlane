@@ -1,12 +1,12 @@
-//! Links from outside the app (the user, 2026-12-22): `dummyplane://open?url=<T3 thread link>` handed over by Windows,
+//! Links from outside the app (the user, 2026-12-22): `dummyplane://open?url=<upstream thread link>` handed over by Windows,
 //! from the browser extension or anywhere else, to the one running instance. Rust only keeps what starts with
 //! `dummyplane:`, short and without control characters; the page reads it strictly (`src/links/t3Link.ts`) and a link
 //! only ever opens or shows a thread.
 //!
-//! Also the environment id of the person's own T3 Code on this PC, from its one file `userdata/environment-id`: nothing
+//! Also the environment id of the person's own upstream app on this PC, from its one file `userdata/environment-id`: nothing
 //! else of that install is read here (its database and its secrets are not ours).
 //!
-//! On Windows, `dummyplane://` is registered for this Windows user (HKCU), never T3 Desktop's own `t3code://`.
+//! On Windows, `dummyplane://` is registered for this Windows user (HKCU), never the upstream desktop app's own `t3code://`.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -93,7 +93,7 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Where the person's own T3 Code keeps its data: `T3CODE_HOME`, else `~/.t3`, as T3 itself reads it.
+/// Where the person's own upstream app keeps its data: `T3CODE_HOME`, else `~/.t3`, as upstream itself reads it.
 fn t3_home() -> Option<PathBuf> {
     std::env::var_os("T3CODE_HOME")
         .filter(|value| !value.is_empty())
@@ -101,7 +101,7 @@ fn t3_home() -> Option<PathBuf> {
         .or_else(|| home_dir().map(|home| home.join(".t3")))
 }
 
-/// The environment id in T3 home `home`: its one file `userdata/environment-id`, a short id, or none.
+/// The environment id in upstream home `home`: its one file `userdata/environment-id`, a short id, or none.
 pub fn environment_id_in(home: &Path) -> Option<String> {
     let file = std::fs::File::open(home.join("userdata").join("environment-id")).ok()?;
     let mut bytes = Vec::new();

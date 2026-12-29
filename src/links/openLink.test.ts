@@ -54,7 +54,7 @@ it("asks the person before a link from outside brings a conversation in, and doe
   expect(openConversation).toHaveBeenCalledWith({ thread: IMPORT }, expect.anything());
 });
 
-it("shows a thread of the person's own T3 Code read only, and says plainly when a thread cannot be reached", async () => {
+it("shows a thread of the person's own upstream app read only, and says plainly when a thread cannot be reached", async () => {
   vi.mocked(ownerOf).mockResolvedValueOnce("t3-home");
   await openThreadLink({ environmentId: ENV, threadId: THREAD }, "person");
   expect(showHomeThread).toHaveBeenCalledWith({ environmentId: ENV, threadId: THREAD }, "w1");

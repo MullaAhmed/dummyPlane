@@ -49,7 +49,7 @@ export interface Conversation {
 
 /**
  * What to open: a thread of the engine, or a Claude session by its id. `home`: the session of a thread of the person's
- * own T3 Code, which they chose to continue in dummyPlane (`@/links/homeThread`): that engine's entry point is in its
+ * own upstream app, which they chose to continue in dummyPlane (`@/links/homeThread`): that engine's entry point is in its
  * transcript, and it is carried over all the same once no chat of ours runs on it.
  */
 export type ConversationTarget = { thread: string } | { session: string; home?: true };
@@ -258,7 +258,7 @@ async function openSession(sessionId: string, at: OpenAt, home = false): Promise
   // A chat's own session: that chat, never a copy of it.
   const own = session.engine ? await chatOfSession(connection, threads, sessionId, session.cwd) : undefined;
   if (own) return openChatThread(own, at);
-  // Another engine's own (the person's T3 Code's) is carried over only when they asked for that thread's.
+  // Another engine's own (the person's upstream app's) is carried over only when they asked for that thread's.
   if (session.engine && !home) return { ok: false, why: why.chatsOwn };
   // A terminal of any project that holds it writes it: never two on one session.
   await readTerminalOf(sessionId);

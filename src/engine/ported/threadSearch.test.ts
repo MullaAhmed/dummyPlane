@@ -1,5 +1,5 @@
 /*
- * Copied from T3 Code v0.1.16, packages/shared/src/threadSearch.test.ts, with its imports changed.
+ * Copied from upstream v0.1.16, packages/shared/src/threadSearch.test.ts, with its imports changed.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 import { expect, it } from "vitest";

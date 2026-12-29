@@ -1,17 +1,16 @@
 # Third-party notices
 
-## T3 Code (MIT)
+## The chat engine and the Chat view (MIT)
 
-dummyPlane's engine is the official T3 Code program (`t3`), downloaded from its own release. Its Chat view can be built
-from the T3 Code source (https://github.com/pingdotgg/t3code, the tag pinned in `t3/lock.json`), changed by dummyPlane
-and shown under dummyPlane's own name and brand. It is unofficial: dummyPlane is not affiliated with, endorsed by or
-maintained by T3 Tools, Inc. "T3 Code", "T3 Connect", "T3 Tools", the T3 wordmark, logos and icons are T3 Tools, Inc.'s
-marks (their TRADEMARK.md) and are not used by dummyPlane.
+dummyPlane's engine is a separate program, downloaded from its own release. Its Chat view is built from that program's
+source (the tag pinned in `t3/lock.json`), changed by dummyPlane and shown under dummyPlane's own name and brand. The
+README of dummyPlane names it, under "License and credits". dummyPlane is not affiliated with, endorsed by or maintained by
+its makers.
 
-The parts of the T3 Code source the Chat view is built from (`vendor/t3code`, copied by `t3/sync.mjs`): `apps/web`,
-`packages/client-runtime`, `packages/contracts`, `packages/shared` and the workspace packages they use, listed in
-`t3/manifest.json`. The notices of the packages they bundle are in the built client's `third-party-licenses.json`, which
-the client's own Settings › Open-source licences page shows.
+The parts of that source the Chat view is built from (copied by `t3/sync.mjs`): `apps/web`, `packages/client-runtime`,
+`packages/contracts`, `packages/shared` and the workspace packages they use, listed in `t3/manifest.json`. The notices of
+the packages they bundle are in the built client's `third-party-licenses.json`, which the client's own Settings ›
+Open-source licences page shows.
 
 ```
 MIT License

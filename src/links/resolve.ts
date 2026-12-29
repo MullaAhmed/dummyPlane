@@ -1,7 +1,7 @@
 /**
- * Whose thread a T3 link names (`./t3Link.ts`): dummyPlane's own engine, the person's own T3 Code on this PC, or a T3
+ * Whose thread an upstream link names (`./t3Link.ts`): dummyPlane's own engine, the person's own upstream app on this PC, or an upstream
  * environment dummyPlane cannot reach. One environment id per engine home: ours is asked of our engine
- * (`server.getConfig`), the person's own T3 Code's is read from its one file (`environment-id`, nothing else of it).
+ * (`server.getConfig`), the person's own upstream app's is read from its one file (`environment-id`, nothing else of it).
  */
 import type { EngineConnection } from "@/engine/connection";
 import { t3HomeEnvironmentId } from "@/ipc/links";
@@ -29,7 +29,7 @@ export function engineEnvironmentId(connection: EngineConnection): Promise<strin
   return id;
 }
 
-/** The person's own T3 Code's environment id, if it is installed here; read at each ask, as it is one small file. */
+/** The person's own upstream app's environment id, if it is installed here; read at each ask, as it is one small file. */
 export const homeEnvironmentId = (): Promise<string | null> =>
   t3HomeEnvironmentId()
     .then((id) => (id ? environmentIdOf(id) : null))

@@ -1,5 +1,5 @@
 /*
- * Search over chats, messages and commands, to the cases of T3 Code v0.1.16's packages/shared/src/paletteSearch.ts
+ * Search over chats, messages and commands, to the cases of upstream v0.1.16's packages/shared/src/paletteSearch.ts
  * and packages/client-runtime/src/state/threadSearch.ts, written anew and smaller.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

@@ -2,7 +2,7 @@ import { openChatView } from "@/chat/chatViewStore";
 
 /**
  * Shows chat thread `threadId` of our engine in the Chat view: the one place a link shows a chat. The t3-client lane
- * exports the same function from src/chat/client/show.ts, T3's own web client as the Chat view; this one goes then.
+ * exports the same function from src/chat/client/show.ts, upstream's own web client as the Chat view; this one goes then.
  * False when it is not shown: a thread no card holds (a held import goes through `openConversation` first), or one of
  * another environment, which this view cannot show.
  */

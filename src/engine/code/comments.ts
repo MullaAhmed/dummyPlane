@@ -1,5 +1,5 @@
 /*
- * Parts copied from T3 Code v0.1.16, apps/web/src/reviewCommentContext.ts and packages/shared/src/diffExcerpt.ts,
+ * Parts copied from upstream v0.1.16, apps/web/src/reviewCommentContext.ts and packages/shared/src/diffExcerpt.ts,
  * rewritten for dummyPlane's own diff rows.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

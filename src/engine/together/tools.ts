@@ -1,5 +1,5 @@
 /*
- * Parts copied from T3 Code v0.1.16, apps/web/src/components/settings/mcpServerForm.logic.ts and
+ * Parts copied from upstream v0.1.16, apps/web/src/components/settings/mcpServerForm.logic.ts and
  * packages/client-runtime/src/providerSkills.ts, changed for dummyPlane.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

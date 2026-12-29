@@ -1,5 +1,5 @@
 /*
- * Cases ported from T3 Code v0.1.16, packages/client-runtime/src/rpc/client.test.ts,
+ * Cases ported from upstream v0.1.16, packages/client-runtime/src/rpc/client.test.ts,
  * rewritten against dummyPlane's own code.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
@@ -108,7 +108,7 @@ describe("a stream that outlives its connection", () => {
     expect(connections[1].streams).toHaveLength(1);
   });
 
-  // Ours, not T3's: a request the engine cannot read is a `Die` too, and never mends.
+  // Ours, not upstream's: a request the engine cannot read is a `Die` too, and never mends.
   it("says it once when it keeps breaking, and goes on trying", async () => {
     const onBroken = vi.fn();
     const { connections } = await follow({ onBroken });

@@ -1,4 +1,4 @@
-//! A read-only connection to the person's own T3 Code on this PC (the user, 2026-12-22, choice A): they make a pairing
+//! A read-only connection to the person's own upstream app on this PC (the user, 2026-12-22, choice A): they make a pairing
 //! code there with the one scope `orchestration:read` and paste it here; dummyPlane spends it for a session that reads
 //! threads and nothing more. Rules, all kept here:
 //! - nothing happens until the person pastes a code themselves;
@@ -8,7 +8,7 @@
 //! - the token lives in the Windows Credential Manager only: never in the database, a log, a link, or the page (the page
 //!   gets a one-time WebSocket ticket, `t3_home_ticket`).
 //!
-//! Nothing of that install is written by dummyPlane: T3 Code itself records the session it grants, as for any device,
+//! Nothing of that install is written by dummyPlane: the upstream app itself records the session it grants, as for any device,
 //! and the person revokes it in its Settings › Sharing & access.
 
 use std::io::{Read, Write};
@@ -21,7 +21,7 @@ use crate::vault;
 
 /// The one scope asked for, and the only one kept.
 pub const READ_SCOPE: &str = "orchestration:read";
-/// T3 Desktop's own server port when none is given.
+/// The upstream desktop app's own server port when none is given.
 pub const DEFAULT_PORT: u16 = 3773;
 /// The name of the credential in the Windows Credential Manager.
 const CREDENTIAL: &str = "dummyPlane/t3-code-read-only";
@@ -111,13 +111,13 @@ pub fn read_only(scope: &str) -> bool {
     scopes == [READ_SCOPE]
 }
 
-/// An HTTP answer of the T3 server: its status and its body.
+/// An HTTP answer of the upstream server: its status and its body.
 struct Answer {
     status: u16,
     body: String,
 }
 
-/// One request to the T3 server on 127.0.0.1 at `port`: never another address.
+/// One request to the upstream server on 127.0.0.1 at `port`: never another address.
 fn http(
     port: u16,
     method: &str,
@@ -200,7 +200,7 @@ fn environment_on(port: u16) -> Result<String, String> {
     Ok(descriptor.environment_id)
 }
 
-/// Checks the server on `port` is the person's own T3 Code: the install whose `environment-id` this PC holds.
+/// Checks the server on `port` is the person's own upstream app: the install whose `environment-id` this PC holds.
 fn check_install(port: u16, expected: Option<&str>) -> Result<String, String> {
     let home = crate::links::t3_home_environment_id()
         .ok_or("T3 Code is not installed for this Windows user")?;
@@ -264,14 +264,14 @@ pub fn connect(pasted: &Pasted) -> Result<Kept, String> {
     })
 }
 
-/// A one-time WebSocket ticket for a kept connection, once its server is checked again; `None` when T3 Code refuses
+/// A one-time WebSocket ticket for a kept connection, once its server is checked again; `None` when the upstream app refuses
 /// the kept session. An error is everything else (it does not run, no answer): the session may still be good.
 pub fn ticket(kept: &Kept) -> Result<Option<String>, String> {
     check_install(kept.port, Some(&kept.environment_id))?;
     ticket_on(kept.port, &kept.token)
 }
 
-/// The ticket T3 Code on `port` gives for `token`: `None` on 401 or 403, its answer to a revoked or expired session.
+/// The ticket the upstream app on `port` gives for `token`: `None` on 401 or 403, its answer to a revoked or expired session.
 fn ticket_on(port: u16, token: &str) -> Result<Option<String>, String> {
     let answer = http(
         port,
@@ -332,7 +332,7 @@ pub struct HomeTicket {
     pub ticket: String,
 }
 
-/// `None` when T3 Code refuses the kept session: the page offers to connect again. Nothing is forgotten here.
+/// `None` when the upstream app refuses the kept session: the page offers to connect again. Nothing is forgotten here.
 #[tauri::command]
 pub async fn t3_home_ticket() -> Result<Option<HomeTicket>, String> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -448,7 +448,7 @@ mod tests {
         vault::delete(&name).unwrap();
     }
 
-    /// Against a scratch T3 home only (D:/temp/round-2/t3-links/probe): T3CODE_HOME=<scratch home>,
+    /// Against a scratch upstream home only (D:/temp/round-2/t3-links/probe): T3CODE_HOME=<scratch home>,
     /// T3_PROBE_CODE=<a pairing code of it>, T3_PROBE_PORT=<its port>. Never the person's own install.
     #[test]
     #[ignore = "needs a scratch T3 server"]
