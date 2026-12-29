@@ -5737,6 +5737,16 @@
         ]
       ]
     },
+    "apps/web/src/components/chat/ThreadFindBar.tsx": {
+      "upstreamBlob": "3e3e7c0c58594be7420814948a0d581705cdaa6c",
+      "why": "in the app's window the field says what the app's own Find says: Find in this chat",
+      "edits": [
+        [
+          "          placeholder={gt`Find in thread`}\n",
+          "          placeholder={(globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow ? gt`Find in this thread` : gt`Find in thread`}\n"
+        ]
+      ]
+    },
     "apps/web/src/lib/diffRendering.ts": {
       "upstreamBlob": "7350e3414b3b1facac71bbd080de000928fb1247",
       "why": "dark code is drawn in the readable colours of readableSyntaxTheme.ts, as light code is",
