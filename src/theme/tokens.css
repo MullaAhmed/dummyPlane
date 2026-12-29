@@ -213,6 +213,8 @@
   --dp-glass-solid: #F3ECDD;
   /* The sidebar and the header of the chat page (chat/client/colours.ts): our pages' own ground in light. */
   --dp-client-chrome: var(--dp-page-solid);
+  /* The chat page's list on a picture (chat/client/ground.ts): a wash of the same ground, as the list stands lighter on a plain one. */
+  --dp-client-side: color-mix(in srgb, var(--dp-page-solid) 45%, transparent);
   /* What opens over the page (menus, dialogs, the search, the Agents panel) is opaque here (the user, 2026-12-20): the light pane turned
      grey over a terminal, and grey-green over the page a dialog dims. */
   --dp-glass-over: var(--dp-glass-solid);
@@ -317,6 +319,8 @@
   /* The sidebar and the header of the chat page (chat/client/colours.ts): the ground of the docked bar and rail round the
      page (index.css, Docked), so the frame reads as one; the conversation keeps the canvas's deeper tone. */
   --dp-client-chrome: var(--dp-page-solid);
+  /* The chat page's list on a picture (chat/client/ground.ts): a surface's veil, as the list stands lighter on a plain one. */
+  --dp-client-side: var(--dp-glass-inner);
   /* What opens over the page keeps its glass: the dark pane hides what is under it. */
   --dp-glass-over: var(--dp-glass-pane);
   --dp-glass-edge: rgba(255,255,255,0.12);

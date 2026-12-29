@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blend, contrast } from "@/theme/colorMath";
 import { cssBlock, readSource } from "@/theme/cssBlocks";
-import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, paletteLook } from "@/theme/glass";
+import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, GLASS_SCHEMES, OPACITY_STEPS, paletteLook } from "@/theme/glass";
 import { clientColours } from "./colours";
 
 /**
@@ -11,9 +11,10 @@ import { clientColours } from "./colours";
 const tokens = readSource("theme/tokens.css");
 const PALETTES = { calm: ':root[data-palette="calm"]', expressive: ':root, :root[data-palette="expressive"]' } as const;
 
-/** A colour as `#RRGGBB` over `under`: hex, rgba() or a color-mix of two of them (in srgb). */
+/** A colour as `#RRGGBB` over `under`: hex, rgba() or a color-mix of two of them (in srgb), one of them see-through or not. */
 function solid(value: string, under: string): string {
   const v = value.trim();
+  if (v === "transparent") return under;
   if (/^#[0-9a-f]{6}$/i.test(v)) return v;
   const rgba = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?\s*\)$/i.exec(v);
   if (rgba) {
@@ -60,6 +61,53 @@ const PAIRS: [string, string][] = [
     ["sidebar-muted-foreground", bg] as [string, string],
   ]),
 ];
+
+/** The root's tokens as the app sets them: its palette's, and the glass's own variables over them. */
+function reader(palette: keyof typeof PALETTES, glass: Record<string, string>) {
+  const block: Record<string, string> = { ...cssBlock(tokens, ":root"), ...cssBlock(tokens, PALETTES[palette]) };
+  const token = (name: string): string => (glass[name] ?? block[name] ?? "").replace(/var\((--[\w-]+)\)/g, (_, other: string) => token(other));
+  return token;
+}
+
+describe("the colours of the chat page on the app's background (./ground.ts)", () => {
+  for (const palette of ["calm", "expressive"] as const)
+    it(`hold 4.5:1 for every text on every ground the page lays, over the lightest and the darkest picture, at every Opacity and down to the least Dim: ${palette}`, () => {
+      const { canvas, dimMin } = GLASS_SCHEMES[palette];
+      for (const dim of [dimMin, 0.6, 0.85])
+        for (const opacity of OPACITY_STEPS) {
+          const token = reader(palette, paletteLook(palette, DEFAULT_GLASS_FROST, opacity, false, dim).vars);
+          const colours = clientColours(token, true);
+          const role = (name: string) => colours[`--app-theme-${name}`]!;
+          for (const picture of ["#FFFFFF", "#000000", canvas]) {
+            const pane = solid(token("--dp-glass-pane"), blend(picture, canvas, dim));
+            const list = solid(colours["--dp-side"]!, pane);
+            const on: Record<string, [ground: string, inks: string[]]> = {
+              "the conversation and its header": [pane, ["text", "muted-foreground", "placeholder", "toolbar-foreground", "error-foreground", "warning-foreground"]],
+              "a message": [solid(role("message-surface"), pane), ["message-foreground", "muted-foreground"]],
+              "a chip or a row under the pointer": [solid(role("muted"), pane), ["text", "muted-foreground"]],
+              "the message field": [solid(colours["--dp-field"]!, pane), ["text", "placeholder", "muted-foreground"]],
+              "code's plate": [solid(colours["--dp-plate"]!, pane), ["code-foreground", "muted-foreground"]],
+              "the list": [list, ["sidebar-foreground", "sidebar-muted-foreground", "error-foreground", "warning-foreground"]],
+              "a row under the pointer in the list": [solid(role("sidebar-row-hover"), list), ["sidebar-foreground", "sidebar-muted-foreground", "error-foreground", "warning-foreground"]],
+              "the row chosen in the list": [solid(role("sidebar-row-active"), list), ["sidebar-foreground", "sidebar-muted-foreground", "error-foreground", "warning-foreground"]],
+              "what hides what passes under it": [role("canvas"), ["text", "muted-foreground", "placeholder"]],
+            };
+            for (const [where, [ground, inks]] of Object.entries(on))
+              for (const ink of inks) expect(contrast(solid(role(ink), ground), ground), `${ink} on ${where}, over ${picture} at an Opacity of ${opacity} and a Dim of ${dim}`).toBeGreaterThanOrEqual(4.5);
+            // The row chosen is still told from the list, and the message from the conversation.
+            expect(contrast(solid(role("sidebar-row-active"), list), list), `a chosen row over ${picture} at ${opacity}`).toBeGreaterThanOrEqual(1.08);
+          }
+        }
+    });
+
+  it("give the page a pane's roles on a picture alone, and the page's own rules what they lay", () => {
+    const token = reader("expressive", {});
+    const [plain, picture] = [clientColours(token), clientColours(token, true)];
+    expect(Object.keys(plain).filter((name) => name.startsWith("--dp-"))).toEqual([]);
+    expect(Object.keys(picture).filter((name) => name.startsWith("--dp-")).sort()).toEqual(["--dp-field", "--dp-plate", "--dp-side"]);
+    expect(Object.keys(picture).filter((name) => !name.startsWith("--dp-")).sort()).toEqual(Object.keys(plain).sort());
+  });
+});
 
 describe("the colours of the chat page", () => {
   for (const [palette, selector] of Object.entries(PALETTES))

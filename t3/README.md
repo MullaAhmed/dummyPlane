@@ -128,6 +128,9 @@ repository:
   its address (`#dp-layout=`), written into its storage before upstream reads it (`t3/columns.ts`). What is written in a chat and not sent is one draft with its card's, words and files: the app keeps it, and
   each side tells the other its changes by number (`t3/drafts.ts`, `src/chat/client/drafts.ts`); a paired browser keeps its own. A drag that began in the page and is let go over the app,
   outside the frame, is ended by the page when the app says where it saw the release (`t3/pressRelease.ts`).
+- The app's background, when it is a picture, stands under the page (`t3/ground.ts`, `src/chat/client/ground.ts`): sent as the pixels the app
+  draws round the page, already dimmed, blurred and tinted, and the place they fill; `html[data-dp-ground]` clears the page's own grounds
+  (`t3/cohesive.css`). Never on a plain background, nor to a paired browser.
 - Light or dark is the app's answer, never the system's: the page's own code asks the browser (`prefers-color-scheme`), and the bridge
   answers with the app's scheme, at the load and at each change (`t3/scheme.ts`). Code reads at 4.5:1 on our grounds in both
   (`t3/readableCode.ts`, the `readableSyntaxTheme.ts` patch).

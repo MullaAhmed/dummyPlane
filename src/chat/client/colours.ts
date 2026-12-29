@@ -70,6 +70,45 @@ const ROLES: Record<string, Role> = {
   "sidebar-row-selected": ["--dp-accent-soft"],
   "sidebar-border": ["--dp-line"],
 };
+/**
+ * On the app's background (`./ground.ts`) the page is a pane: what it lays over its ground are the veils a pane holds, worked
+ * out so that every ink reads on them over any picture (theme/glass.ts), and what must hide what is under it takes the
+ * pane's opaque reading.
+ */
+const VEIL = ["--dp-glass-hover"];
+const CHOSEN = ["--dp-glass-soft"];
+const PANE = ["--dp-glass-solid"];
+/**
+ * What is left of a veil where another of the same ink lies under it already: a chosen row of the list, which has a tint of
+ * its own, is as light as one on the bare pane, the lightest the inks were worked out for.
+ */
+const over = (veil: string, laid: string) => (token: (name: string) => string) => {
+  const [whole, under] = [veil, laid].map((name) => /^(rgba\(.+,\s*)([\d.]+)\)$/.exec(token(name)));
+  if (!whole || !under || whole[1] !== under[1]) return token(veil);
+  return `${whole[1]}${Math.max(0, Math.floor((1 - (1 - Number(whole[2])) / (1 - Number(under[2]))) * 1000) / 1000)})`;
+};
+const ON_PICTURE: Record<string, Role> = {
+  canvas: PANE,
+  chrome: PANE,
+  toolbar: PANE,
+  sidebar: PANE,
+  "toolbar-control": VEIL,
+  "toolbar-control-hover": VEIL,
+  secondary: VEIL,
+  muted: VEIL,
+  "accent-surface": VEIL,
+  "sidebar-control-surface": VEIL,
+  "sidebar-row-hover": VEIL,
+  "sidebar-row-active": over("--dp-glass-soft", "--dp-client-side"),
+  "sidebar-row-selected": over("--dp-glass-soft", "--dp-client-side"),
+  "message-surface": CHOSEN,
+};
+/** What the page's own rules lay on that background (t3/cohesive.css, `data-dp-ground`): the list's tint, the plate code stands on, the message field. */
+const LAID: Record<string, Role> = {
+  "--dp-side": ["--dp-client-side"],
+  "--dp-plate": (token) => `color-mix(in srgb, ${token("--dp-canvas")} 55%, transparent)`,
+  "--dp-field": ["--dp-glass-field"],
+};
 /** The page's older names, read where no theme of its own is applied. */
 const PLAIN: Record<string, string> = {
   "--background": "canvas",
@@ -90,15 +129,18 @@ const PLAIN: Record<string, string> = {
   "--sidebar-foreground": "sidebar-foreground",
 };
 
-/** Every colour the client is given, from the tokens `token` reads: the page's roles, then its older names. */
-export function clientColours(token: (name: string) => string): Record<string, string> {
-  const roles = Object.fromEntries(
-    Object.entries(ROLES).flatMap(([role, ours]) => {
-      const value = typeof ours === "function" ? ours(token) : (ours.map(token).find(Boolean) ?? "");
-      return value ? [[role, value]] : [];
-    }),
-  );
+/** Every colour the client is given, from the tokens `token` reads: the page's roles, then its older names. `picture`: the page stands on the app's background. */
+export function clientColours(token: (name: string) => string, picture = false): Record<string, string> {
+  const read = (all: Record<string, Role>) =>
+    Object.fromEntries(
+      Object.entries(all).flatMap(([role, ours]) => {
+        const value = typeof ours === "function" ? ours(token) : (ours.map(token).find(Boolean) ?? "");
+        return value ? [[role, value]] : [];
+      }),
+    );
+  const roles = read(picture ? { ...ROLES, ...ON_PICTURE } : ROLES);
   return {
+    ...(picture ? read(LAID) : {}),
     ...Object.fromEntries(Object.entries(roles).map(([role, value]) => [`--app-theme-${role}`, value])),
     ...Object.fromEntries(Object.entries(PLAIN).flatMap(([name, role]) => (roles[role] ? [[name, roles[role]]] : []))),
   };

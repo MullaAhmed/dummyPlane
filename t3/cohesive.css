@@ -200,3 +200,49 @@ html[data-theme-id="dummyplane"]:not(.dark) {
 .chat-scroll-to-bottom {
   margin-bottom: var(--dp-ask-room, 0px);
 }
+
+/*
+ * On the app's background (./ground.ts), a picture: the page is a pane of the app's, as strong as the canvas's cards. The
+ * picture stands under everything, blurred and tinted once; the page's own panes lie clear on it, the list under a thin
+ * tint. What must hide what passes under it (a head that stays, a corner's mark) keeps its fill, the pane's opaque reading
+ * (src/chat/client/colours.ts). In the app's window alone, and never on a plain background.
+ */
+[data-dp-ground-picture] {
+  position: fixed;
+  z-index: -1;
+  max-width: none;
+  pointer-events: none;
+}
+
+/* Nor its grain: the app's bar and rail have none, and the page read three levels lighter than they do. */
+html[data-dp-ground] {
+  --surface-grain: none;
+}
+
+html[data-dp-ground] body {
+  background: transparent !important;
+}
+
+html[data-dp-ground] [data-slot="sidebar-inner"] {
+  background: var(--dp-side);
+}
+
+html[data-dp-ground] [data-slot="sidebar-inset"],
+html[data-dp-ground] [data-slot="sidebar-inset"] [data-chat-header],
+html[data-dp-ground] [data-slot="sidebar-inset"] .bg-background:is(.flex-1, .h-full, .shrink-0, header):not(.sticky, .absolute, .fixed) {
+  background-color: transparent;
+}
+
+/* Code stands on a darker plate: its colours must read over any picture. */
+html[data-dp-ground] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock {
+  background-color: var(--dp-plate);
+}
+
+html[data-dp-ground] .chat-markdown-codeblock pre {
+  background-color: transparent;
+}
+
+/* The message field is the app's: its veil over a blur of the words that pass under it. */
+html[data-dp-ground] [data-slot="composer-shell"]::before {
+  background-color: var(--dp-field);
+}
