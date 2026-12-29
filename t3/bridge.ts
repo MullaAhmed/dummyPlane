@@ -37,6 +37,7 @@ import { offerWholeApp } from "./wholeApp";
 import { panelAsks } from "./panelAsks";
 import { watchSlot } from "./panelSlot";
 import { holdRoom } from "./headerRoom";
+import { restOf, type Finishable } from "./finished";
 import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
@@ -137,7 +138,7 @@ type FromApp =
   | { dp: "dock"; open: boolean }
   | { dp: "engine"; said: boolean; back?: true }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; closed?: string; close?: string; archived?: { word: string; takeOut: string; failed: string } }
+  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; closed?: string; close?: string; finished?: string; archived?: { word: string; takeOut: string; failed: string } }
   | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "modeAnswer"; ask: number; why: string | null }
   | { dp: "notSent"; threadId: string; key: string; why: string }
@@ -169,6 +170,8 @@ let version = 0;
 let around: Around | null = null;
 let closedWord = "Closed";
 let closeWord = "Close";
+/** `{count}`: how many finished sub-agents of a family stand under the line (`./finished.ts`). */
+let finishedWords = "{count} finished";
 let archivedWords = { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" };
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
 let modeWords: ModeWords | null = null;
@@ -355,6 +358,7 @@ function take(message: FromApp) {
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = { ...words, ...message.sender };
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
+  if (message.dp === "words" && typeof message.finished === "string") finishedWords = message.finished;
   if (message.dp === "words" && typeof message.archived?.word === "string") archivedWords = { ...archivedWords, ...message.archived };
   if (message.dp === "maySend") closing.heardMaySend(message);
   if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
@@ -600,6 +604,10 @@ const bridge = {
   /** The Active rows with each family of agents in the order of its tree (`./families.ts`). */
   familyOrder: <T extends { id: string; group?: { id: string } | null; activeOrderKey?: string | null }>(rows: readonly T[]): readonly T[] =>
     listed ? inFamilyOrder(rows, listed.parents) : rows,
+  /** Where the finished sub-agents stand: under one line in their group, or in Settled with their main chat (`./finished.ts`). */
+  restOf: <T extends Finishable>(list: Parameters<typeof restOf<T>>[0], statusOf: (chat: T) => string, open: string | null) =>
+    listed ? restOf(list, { parents: listed.parents, carded: (id) => listed!.threads.has(id), statusOf, open }) : null,
+  finishedWord: (count: number): string => finishedWords.replace("{count}", String(count)),
   hiddenFrom(delegated: ReadonlySet<string>, _listed?: unknown): ReadonlySet<string> {
     if (hidden?.delegated !== delegated || hidden.listed !== listed) hidden = { delegated, listed, set: offCanvas(delegated, listed) };
     return hidden.set;

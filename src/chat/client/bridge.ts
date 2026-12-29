@@ -128,7 +128,7 @@ export function wordsMessage() {
   const { runStopped, runNext, plainErrors } = messages(chatMessages);
   const known = errorWords();
   const errors = { ...known, notSignedIn: { ...known.notSignedIn, next: plainErrors.notSignedInView }, other: { title: runStopped, next: runNext } };
-  return { dp: "words", modes, errors, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, archived: { ...messages(chatMessages).archived } } as const;
+  return { dp: "words", modes, errors, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, finished: messages(chatMessages).client.finished("{count}"), archived: { ...messages(chatMessages).archived } } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
