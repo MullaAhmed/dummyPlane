@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ChevronDown, MessageCirclePlus, Plus, SquareDashedMousePointer, SquareTerminal } from "lucide-react";
+import { ChevronDown, Locate, MessageCirclePlus, Plus, SquareTerminal } from "lucide-react";
 import { PanelTabs, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { SplitHandle } from "@/components/SplitHandle";
 import { Button } from "@/components/ui/button";
@@ -94,7 +94,7 @@ export function ChatDock({ chatId, name, folder }: { chatId: string; name: strin
             </IconButton>
             {shown && (
               <IconButton label={t.onCanvas} onClick={() => showOnCanvas(shown)}>
-                <SquareDashedMousePointer />
+                <Locate />
               </IconButton>
             )}
             <IconButton
