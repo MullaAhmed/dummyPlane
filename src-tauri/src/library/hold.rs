@@ -111,6 +111,13 @@ pub struct Hold {
     /// The look through a folder added to this start stopped at the app's own limit. Told to the agent alone: what lies there
     /// is not the user's to approve.
     pub added_cut: bool,
+    /// The same start without what lies in the folders added to it, where one was looked through: what a chat's kit is named
+    /// by. Agents write there all the time, and the look may stop sooner or later, so a kit named by what was found would give
+    /// every open chat another Claude again and again.
+    pub ours: Option<Box<Hold>>,
+    /// Claude Code may load of a folder added to this start, by git's own word (`setup::loads_from_added`): a chat's kit is
+    /// then its folder's alone. Not where git never said, or a busy PC would move each chat there and back.
+    pub from_added: bool,
     /// The names of the project's own skills (`.dummyplane/skills`) that wait: the app gives those itself.
     pub own_skills: BTreeSet<String>,
     pub way: Way,
@@ -201,34 +208,56 @@ pub fn for_start(approvals: &Approvals, db: &Db, start: Start) -> Hold {
         let (waiting, setup) =
             waiting::look(approvals, db, id, start.project, start.folder, program);
         // What an agent may write there is nobody's setup: none of it goes on.
-        let mut added = Vec::new();
-        let mut whole = true;
+        let mut added = Added {
+            whole: true,
+            ..Added::default()
+        };
         for dir in start.added {
-            if start.program == Program::Claude && setup::loads_from_added(start.folder, dir) {
-                let (units, all) = setup::of_added(dir);
-                added.extend(units);
-                whole &= all;
+            if start.program != Program::Claude {
+                continue;
+            }
+            let loads = setup::loads_from_added(start.folder, dir);
+            if loads != Some(false) {
+                let (units, whole) = setup::of_added(dir);
+                added.looked = true;
+                added.loads |= loads.is_some();
+                added.units.extend(units);
+                added.whole &= whole;
             }
         }
-        (waiting, setup, added, whole)
+        (waiting, setup, added)
     }));
-    let Ok((waiting, setup, added, whole)) = looked else {
+    let Ok((waiting, setup, added)) = looked else {
         log::error!(
             "the setup of {} could not be looked at",
             start.folder.display()
         );
         return blind(&start);
     };
-    let mut hold = of(&waiting, &setup, &added, &start);
+    let mut hold = of(&waiting, &setup, &added.units, &start);
+    hold.ours = (added.looked).then(|| Box::new(of(&waiting, &setup, &[], &start)));
+    hold.from_added = added.loads;
     hold.fault = !hold.is_free() && (waiting.fault || start.project_id.is_none());
     hold.unsearched = setup.unanswered && start.program == Program::Claude;
-    hold.added_cut = !whole;
+    hold.added_cut = !added.whole;
     // A fault of ours stops no agent.
     if !hold.fault {
         hold.undecided = undecided(&waiting, &start);
         hold.go = go(UNCHECKED, &hold.undecided);
     }
     hold
+}
+
+/// What lies in the folders added to a start.
+#[derive(Default)]
+struct Added {
+    /// One was looked through.
+    looked: bool,
+    /// Claude Code may load of one, by git's own word.
+    loads: bool,
+    units: Vec<Unit>,
+    /// The look went into every folder.
+    whole: bool,
 }
 
 fn undecided(waiting: &Waiting, start: &Start) -> Vec<String> {

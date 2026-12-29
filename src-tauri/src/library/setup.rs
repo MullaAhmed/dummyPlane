@@ -406,39 +406,61 @@ fn look_now(project: &Path, folder: &Path, keep: bool, limit: Duration) -> Setup
 
 /// Whether Claude Code may load a skill that lies in `dir`, a folder its settings give a start in `folder`
 /// (`permissions.additionalDirectories`). By them it loads nothing of `dir` itself; and what lies below only once it works
-/// there, where `dir` is in `folder` and git does not ignore it (tried on 2.1.353 to 2.1.358). It may, where git does not say.
-pub fn loads_from_added(folder: &Path, dir: &Path) -> bool {
+/// there, where `dir` is in `folder` and git does not ignore it (tried on 2.1.353 to 2.1.358). Where git gives no answer, what
+/// it said last counts; none where it never said: it may.
+pub fn loads_from_added(folder: &Path, dir: &Path) -> Option<bool> {
+    loads_within(folder, dir, GIT_LIMIT)
+}
+
+/// `loads_from_added`, with the time git has to answer (a test's own).
+pub(super) fn loads_within(folder: &Path, dir: &Path, limit: Duration) -> Option<bool> {
     let is_in = |dir: &Path, folder: &Path| key_of(dir).starts_with(key_of(folder));
     let really = || {
         real(dir)
             .zip(real(folder))
             .is_some_and(|(dir, folder)| is_in(&dir, &folder))
     };
-    (is_in(dir, folder) || really()) && !ignored(folder, dir)
+    if !is_in(dir, folder) && !really() {
+        return Some(false);
+    }
+    ignored(folder, dir, limit).map(|ignored| !ignored)
 }
 
-/// Whether git says that it ignores `dir`, asked in `folder`.
-fn ignored(folder: &Path, dir: &Path) -> bool {
-    let Ok(mut command) = git::command(folder, Asked::Unasked) else {
-        return false;
-    };
-    command.args(["check-ignore", "-q", "--"]).arg(dir);
-    output_within(&mut command, GIT_LIMIT).is_ok_and(|said| said.status.success())
+/// What git last said of each folder and one in it: whether it ignores that.
+static IGNORED: LazyLock<Mutex<HashMap<(PathBuf, PathBuf), bool>>> =
+    LazyLock::new(Default::default);
+
+/// Whether git says that it ignores `dir`, asked in `folder`; what it said last, when it gives no answer.
+fn ignored(folder: &Path, dir: &Path, limit: Duration) -> Option<bool> {
+    let key = (key_of(folder), key_of(dir));
+    let said = git::command(folder, Asked::Unasked)
+        .ok()
+        .and_then(|mut command| {
+            command.args(["check-ignore", "-q", "--"]).arg(dir);
+            output_within(&mut command, limit).ok()
+        });
+    match said {
+        Some(said) => {
+            let ignored = said.status.success();
+            lock(&IGNORED).insert(key, ignored);
+            Some(ignored)
+        }
+        None => lock(&IGNORED).get(&key).copied(),
+    }
 }
 
-/// What Claude Code could load of a folder a start is given beside its own: skills, commands and subagents, and the skills of
-/// a folder below. Nothing of it is the project's, so that nobody approves it. False when the look stopped at its own limit,
-/// before it had been in every folder: git has no part in it. No folder is passed over: Claude Code loads the skills of one
-/// in `node_modules`, `target` or `.git` too (tried on 2.1.358).
+/// What Claude Code could load of a folder a start is given beside its own (`loads_from_added`): its skills and those of the
+/// folders below, neither commands nor subagents (tried on 2.1.353 to 2.1.358). Nothing of it is the project's, so that nobody
+/// approves it. False when the look stopped at its own limit, before it had been in every folder: git has no part in it. No
+/// folder is passed over: Claude Code loads the skills of one in `node_modules`, `target` or `.git` too (tried on 2.1.358).
 pub fn of_added(dir: &Path) -> (Vec<Unit>, bool) {
     let repo = Repo {
         roots: vec![dir.to_path_buf()],
         top: dir.to_path_buf(),
     };
     let mut scan = Scan::new(&repo);
-    scan.of_another_folder(dir);
     let (below, whole) = skills_below(dir);
-    for path in below {
+    for path in std::iter::once(skills_of(dir)).chain(below) {
         let shown = path.to_string_lossy().replace('\\', "/");
         scan.one_of_claudes(".claude/skills", &path, &shown);
     }

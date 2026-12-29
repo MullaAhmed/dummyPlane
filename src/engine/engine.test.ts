@@ -363,15 +363,16 @@ describe("kits", () => {
   it("hands the kit writer a role, extra folders and a night, and registers another account's kit with its Claude folder", async () => {
     const connection = new FakeConnection();
     const shape = { role: "manager" as const, addDirs: ["C:/scratch"], noPush: true };
-    mocks.engineChatKit.mockResolvedValueOnce({ ...kit("dp-m"), addDirs: ["C:/scratch", "C:/my scratch"] }).mockResolvedValueOnce({ ...kit("dp-m"), addDirs: ["C:/scratch", "C:/my scratch"], home: "C:/profiles/work" });
+    mocks.engineChatKit.mockResolvedValueOnce(kit("dp-m")).mockResolvedValueOnce({ ...kit("dp-m"), home: "C:/profiles/work" });
     await engine.chatKit(connection, "node", "C:/code", shape, { configDir: "C:/profiles/work" });
     expect(mocks.engineChatKit).toHaveBeenCalledWith("node", "C:/code", shape, { configDir: "C:/profiles/work" });
     // The same arguments in another account's folder: registered again.
     await engine.chatKit(connection, "node", "C:/code", shape);
     const configs = connection.calls.map(({ payload }) => (payload as { providerInstanceMutation: { instance: { config: Record<string, string> } } }).providerInstanceMutation.instance.config);
     expect(configs).toEqual([
-      { launchArgs: "--settings C:/k/dp-m/settings.json --append-system-prompt-file C:/k/dp-m/prompt.md --plugin-dir C:/k/dp-m/skills --add-dir C:/scratch --add-dir 'C:/my scratch'" },
-      { launchArgs: "--settings C:/k/dp-m/settings.json --append-system-prompt-file C:/k/dp-m/prompt.md --plugin-dir C:/k/dp-m/skills --add-dir C:/scratch --add-dir 'C:/my scratch'", homePath: "C:/profiles/work" },
+      // No `--add-dir`: the kit's settings give the folders, or Claude Code would load the skills agents write there.
+      { launchArgs: "--settings C:/k/dp-m/settings.json --append-system-prompt-file C:/k/dp-m/prompt.md --plugin-dir C:/k/dp-m/skills" },
+      { launchArgs: "--settings C:/k/dp-m/settings.json --append-system-prompt-file C:/k/dp-m/prompt.md --plugin-dir C:/k/dp-m/skills", homePath: "C:/profiles/work" },
     ]);
   });
 });

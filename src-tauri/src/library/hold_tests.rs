@@ -9,7 +9,7 @@ use super::approval_tests::{P, Pc, chosen, hook, put};
 use super::approvals::Approvals;
 use super::hold::{self, ClaudeHold, CodexHold, Go, Hold, Start, Unchecked, Way, Why};
 use super::settings::Thing;
-use super::setup::Program;
+use super::setup::{self, Program};
 use super::tests::link;
 use super::waiting::Decision;
 use crate::agents::chat_kit::{self, Composed, HeldIn, KitSpec};
@@ -583,6 +583,97 @@ fn what_may_be_loaded_of_a_folder_added_to_a_start_is_off_and_told_to_the_agent_
     assert!(told.contains("hook \"Stop") && told.contains("skill \"deep\""));
 }
 
+/// A chat's kit is named by what is held, and a chat moves to another kit by a new Claude. Agents write in the folder added to
+/// a start all the time, and the look through it may stop sooner or later: none of that moves a chat.
+#[test]
+fn what_lies_in_a_folder_added_to_a_chat_never_gives_it_another_kit() {
+    let pc = Pc::new();
+    let more = pc.project.join("more");
+    std::fs::create_dir_all(&more).unwrap();
+    let mut on = On::new(&pc);
+    let held = |on: &On| HeldIn::of(&on.start(Program::Claude), &on.folder);
+    assert_eq!(held(&on), None);
+    on.added = vec![more.clone()];
+    // Its own from the first turn on: another folder's chat would write it without what is off here.
+    let first = held(&on);
+    assert!(first.is_some());
+    // git names none of it.
+    pc.put(".gitignore", ".claude/\n");
+    put(&more, "a/.claude/skills/one/SKILL.md", SKILL);
+    assert_eq!(
+        on.claude().switches["skillOverrides"],
+        json!({ "one": "off" })
+    );
+    assert_eq!(held(&on), first);
+    put(&more, "b/.claude/skills/two/SKILL.md", SKILL);
+    assert_eq!(
+        on.claude().switches["skillOverrides"],
+        json!({ "one": "off", "two": "off" })
+    );
+    assert_eq!(held(&on), first);
+    // What the user can approve does, with it as without.
+    pc.put("pkg/.claude/skills/theirs/SKILL.md", SKILL);
+    super::approval_tests::git(&pc.project, &["add", "-f", "pkg"]);
+    let waits = held(&on);
+    assert!(waits.is_some() && waits != first);
+    // Ignored, as the app's own folder is: the kit a chat has had all along.
+    pc.approve_all();
+    pc.put(".gitignore", ".claude/\nmore/\n");
+    assert_eq!(held(&on), None);
+}
+
+/// A PC so busy that git gives no answer moves no chat either.
+#[test]
+fn what_git_said_last_of_an_added_folder_counts_while_it_says_nothing() {
+    let pc = Pc::new();
+    let (ignored, not) = (pc.project.join("trees"), pc.project.join("more"));
+    for dir in [&ignored, &not] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    pc.put(".gitignore", "trees/\n");
+    let none = std::time::Duration::ZERO;
+    // It never said, and there is nothing to say of a folder elsewhere.
+    assert_eq!(setup::loads_within(&pc.project, &ignored, none), None);
+    assert_eq!(
+        setup::loads_within(&pc.project, &pc.base.join("x"), none),
+        Some(false)
+    );
+    for dir in [&ignored, &not] {
+        let loads = Some(dir == &not);
+        assert_eq!(setup::loads_from_added(&pc.project, dir), loads);
+        assert_eq!(setup::loads_within(&pc.project, dir, none), loads);
+    }
+    // While it never said, what is found is off, and the chat stays on its kit.
+    let unsaid = Hold {
+        ours: Some(Box::default()),
+        way: Way::Claude(ClaudeHold::default()),
+        ..Hold::default()
+    };
+    assert!(!unsaid.is_free());
+    assert_eq!(HeldIn::of(&unsaid, &pc.project), None);
+}
+
+/// Claude Code loads the skills of a folder below the one it works in, and neither commands nor subagents.
+#[test]
+fn of_an_added_folder_only_skills_are_looked_at() {
+    let pc = Pc::new();
+    let more = pc.project.join("more");
+    pc.put(".gitignore", ".claude/\n");
+    put(&more, ".claude/skills/m/SKILL.md", SKILL);
+    put(&more, ".claude/commands/deploy.md", "Do it.");
+    // One whose name can be read two ways would have all of the project held.
+    put(
+        &more,
+        ".claude/agents/x.md",
+        "---\nname: a\nname: b\n---\nDo it.",
+    );
+    let mut on = On::new(&pc);
+    on.added = vec![more];
+    let hold = on.start(Program::Claude);
+    assert_eq!(said(&hold), ["skill m"]);
+    assert!(hold.claude().unwrap().carried.is_none());
+}
+
 /// Where there is no repository, nothing is ignored.
 #[test]
 fn a_folder_added_below_one_in_no_repository_is_looked_at() {
@@ -1152,7 +1243,8 @@ fn a_launch_gives_what_goes_on_under_its_own_settings_and_what_is_off_over_them(
 
 /// For a try on the real Claude Code, by hand: `HOLD_TRY` lists folders to start in, as `PATH` does, each in a scratch
 /// repository. What a start there is held by is written beside the repository as `<folder>.hold.json`, with how long ten looks
-/// took. Nothing of it is approved.
+/// took. Nothing of it is approved, but all of it with `HOLD_APPROVE`. `HOLD_ADD`: a folder added to each start, from the one it
+/// starts in. `HOLD_GUARD`: the address its chats' guard is asked at.
 #[test]
 #[ignore = "by hand, on the folders HOLD_TRY names"]
 fn what_a_scratch_project_is_held_by() {
@@ -1163,8 +1255,14 @@ fn what_a_scratch_project_is_held_by() {
             .find(|above| above.join(".git").exists())
             .expect("a folder in a repository")
             .to_path_buf();
+        if std::env::var_os("HOLD_APPROVE").is_some() {
+            pc.approve_all();
+        }
         let mut on = On::new(&pc);
         on.folder = folder.clone();
+        on.added = (std::env::var_os("HOLD_ADD").iter())
+            .map(|added| folder.join(added))
+            .collect();
         let mut took = Vec::new();
         for _ in 0..10 {
             let at = std::time::Instant::now();
@@ -1195,14 +1293,16 @@ fn what_a_scratch_project_is_held_by() {
             project: Some(pc.project.clone()),
             choices: None,
             held: HeldIn::of(&whole, &folder),
+            add_dirs: on.added.clone(),
             ..KitSpec::default()
         };
         let composed = Composed {
             hold: whole,
             ..Composed::default()
         };
-        let guard = "http://127.0.0.1:4242/hook/chat?t=tok";
-        let kit = chat_kit::write(&beside.join("kits"), &spec, guard, &composed).unwrap();
+        let guard = std::env::var("HOLD_GUARD");
+        let guard = guard.unwrap_or("http://127.0.0.1:4242/hook/chat?t=tok".into());
+        let kit = chat_kit::write(&beside.join("kits"), &spec, &guard, &composed).unwrap();
         let name = format!("{}.kit.json", folder.file_name().unwrap().to_string_lossy());
         std::fs::write(beside.join(name), serde_json::to_vec_pretty(&kit).unwrap()).unwrap();
     }
