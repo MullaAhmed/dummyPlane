@@ -27,6 +27,7 @@ vi.mock("./conversations", () => ({
   chatOfSession: vi.fn(() => Promise.resolve(undefined)),
   terminalOfSession: vi.fn(() => undefined),
   closedTerminalOf: vi.fn(() => null),
+  beganWith: vi.fn(() => Promise.resolve("what was first said")),
 }));
 vi.mock("./openThread", () => ({ closedCardOf: vi.fn(() => null) }));
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: { version: number }, fields: object) => ({ ...e, ...fields, version: e.version + 1 }) }));

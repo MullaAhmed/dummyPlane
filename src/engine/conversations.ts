@@ -176,7 +176,7 @@ export async function conversations(query: { words?: string; folder?: string; li
 }
 
 /** The first message of chat `threadId`, of its session's transcript; none when it names no one session. */
-async function beganWith(connection: EngineConnection, threadId: string): Promise<string | undefined> {
+export async function beganWith(connection: EngineConnection, threadId: string): Promise<string | undefined> {
   const sessionId = isImported(threadId) ? threadId.slice(threadId.lastIndexOf(":") + 1) : await readThreadSession(connection, threadId).then((read) => read.sessionId, () => null);
   return sessionId ? (await claudeSessionInfo(sessionId).catch(() => null))?.first : undefined;
 }

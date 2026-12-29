@@ -21,7 +21,7 @@ import { chatOf, sendingOf } from "./chatStore";
 import { messageOf, type EngineConnection } from "./connection";
 import { chatBlocker, stopAgent, whyNotTerminal } from "./continueAsTerminal";
 import { accountsKnown } from "./launchChat";
-import { chatOfSession, closedTerminalOf, terminalOfSession, threadsOf } from "./conversations";
+import { beganWith, chatOfSession, closedTerminalOf, terminalOfSession, threadsOf } from "./conversations";
 import { heldImport, markGating } from "./imports";
 import { engineMessages } from "./messages";
 import { nodeOfThread } from "./nodes";
@@ -116,6 +116,8 @@ export async function turnTo(connection: EngineConnection, nodeId: string, paylo
       threadId = undefined;
     } else {
       cwd = folderOf(row.record) ?? cwd;
+      // Picked as a chat, it names no session: its title is made of how it began all the same.
+      first ??= await beganWith(connection, threadId);
     }
   }
   const known = threadId !== undefined;
