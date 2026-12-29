@@ -173,6 +173,58 @@ describe("a chat's step the guard was never asked about", () => {
       expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
     });
 
+    // Claude refuses a stop of a task that had ended at once, and writes that down when the message it is still writing ends.
+    const refused = () => step("over", { type: "dynamic_tool", toolName: "TaskStop", status: "failed", output: undefined, outputOmitted: true, startedAt: "2026-12-20T11:00:00Z", providerTurnId: TURN });
+
+    it("does not stop a call Claude refused while the rest of its message is still being written, however long", async () => {
+      turn("2026-12-20T10:59:58Z");
+      show(refused());
+      await vi.advanceTimersByTimeAsync(20 * FAILED_AGAIN_MS);
+      expect(stop).not.toHaveBeenCalled();
+      // The message ends, and its transcript says the call never ran.
+      turn("2026-12-20T11:00:20Z");
+      heard.add("over");
+      await vi.advanceTimersByTimeAsync(FAILED_AGAIN_MS);
+      expect(asked).toEqual(["over", "over"]);
+      expect(stop).not.toHaveBeenCalled();
+      expect(chatStore.getState().chats.n1.errors).toEqual([]);
+    });
+
+    it("still stops a failed call nothing accounts for, once its message is whole or its turn is over", async () => {
+      for (const end of [() => turn("2026-12-20T11:00:20Z"), () => turn("2026-12-20T10:59:58Z", "completed")]) {
+        unwatch();
+        stop.mockClear();
+        chatStore.setState({ chats: { n1: emptyChat }, links: {} });
+        unwatch = watchUnheard(stop);
+        turn("2026-12-20T10:59:58Z");
+        show(refused());
+        await vi.advanceTimersByTimeAsync(20 * FAILED_AGAIN_MS);
+        expect(stop).not.toHaveBeenCalled();
+        end();
+        await vi.advanceTimersByTimeAsync(FAILED_AGAIN_MS - 1);
+        expect(stop).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+      }
+    });
+
+    it("still stops at once a call that ran unheard beside a refused one, its message whole or not", async () => {
+      turn("2026-12-20T10:59:58Z");
+      show(refused(), edit("w1", "2026-12-20T11:00:01Z", { status: "completed" }));
+      await settled();
+      expect(stop).toHaveBeenCalledExactlyOnceWith("n1");
+    });
+
+    it("lets a refused call of a chat closed meanwhile be", async () => {
+      turn("2026-12-20T10:59:58Z");
+      show(refused());
+      await settled();
+      chatStore.setState({ chats: {}, links: {} });
+      await vi.advanceTimersByTimeAsync(2 * FAILED_AGAIN_MS);
+      expect(asked).toEqual(["over"]);
+      expect(stop).not.toHaveBeenCalled();
+    });
+
     // Claude runs the calls of one message one after the other: the hook of a second one is asked when the first is over.
     const bash = (call: string, startedAt: string, more: object = {}) => edit(call, startedAt, { type: "command_execution", ...more });
     const FIRST = "2026-12-20T11:00:00Z";

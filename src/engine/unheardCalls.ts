@@ -47,8 +47,9 @@ interface Step {
 }
 
 /**
- * How long a failed call that reads as unheard is looked up again before its turn is stopped: Claude may write its
- * "No such tool available" to the transcript a moment after the engine shows the step.
+ * How long after its message is whole a failed call that reads as unheard is looked up again, before its turn is stopped.
+ * Claude refuses a call as soon as its block is written ("No such tool available", "Task X is not running"), but puts that
+ * in the transcript with the rest of the message alone: 20 s later where a long call followed it (measured, 2.1.358).
  */
 export const FAILED_AGAIN_MS = 1500;
 
@@ -122,6 +123,25 @@ export function watchUnheard(stop: (nodeId: string) => void): () => void {
   const looked = new Set<string>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** What waits for a message to be whole, to end with the watching. */
+  const waiting = new Set<() => void>();
+  /** Answers once the messages that asked for `steps` are whole, or their chat is gone. */
+  const wholeMessages = (nodeId: string, steps: readonly Step[]) =>
+    new Promise<void>((resolve) => {
+      const whole = () => {
+        const chat = chatStore.getState().chats[nodeId];
+        return !chat || steps.every((step) => messageWhole(chat, step));
+      };
+      if (whole()) return resolve();
+      const off = chatStore.subscribe(() => {
+        if (!whole()) return;
+        off();
+        waiting.delete(off);
+        resolve();
+      });
+      waiting.add(off);
+    });
+
   /** The run each chat was stopped in: its "ran unasked" line stands until another begins. */
   const stoppedIn = new Map<string, string | undefined>();
 
@@ -135,9 +155,12 @@ export function watchUnheard(stop: (nodeId: string) => void): () => void {
     // One that began before the server did was not for this server to hear.
     const missed = steps.filter((step) => calls.includes(step.call) && step.began >= since);
     if (missed.length === 0) return;
-    // Failed calls alone: one of a tool the session lacks is told by its transcript, perhaps a moment later.
+    // Failed calls alone: one that Claude refused is told by its transcript, once its message is whole.
     if (again && missed.every((step) => step.failed)) {
+      await wholeMessages(nodeId, missed);
       await new Promise((resolve) => setTimeout(resolve, FAILED_AGAIN_MS));
+      // Closed meanwhile: there is no turn to stop.
+      if (!chatStore.getState().chats[nodeId]) return;
       return look(nodeId, missed, false);
     }
     stoppedIn.set(nodeId, activeRun(chatStore.getState().chats[nodeId] ?? emptyChat)?.id);
@@ -183,5 +206,6 @@ export function watchUnheard(stop: (nodeId: string) => void): () => void {
   return () => {
     unwatch();
     timers.forEach(clearTimeout);
+    for (const off of waiting) off();
   };
 }
