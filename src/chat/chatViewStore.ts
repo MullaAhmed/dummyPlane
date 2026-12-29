@@ -29,6 +29,10 @@ interface ChatViewState {
   asked: number;
   /** Opened with no chat asked for, none selected on the canvas since it was left: the page stands where it was (`./client/place.ts`). */
   again: boolean;
+  /** A screen of the page's own asked for (its pull requests, its issues), gone to once. Null when a chat was asked for. */
+  screen: PageScreen | null;
+  /** Where the page says it stands, its address's path: what the activity rail lights. */
+  path: string | null;
   /** Whether the list stands at the left of the chat. The Agents panel keeps the right lane: both can be open. */
   list: boolean;
 }
@@ -36,7 +40,10 @@ interface ChatViewState {
 /** Narrower than this (CSS px) the list would leave the chat too little: the view starts without it. */
 const ROOM_FOR_LIST = 1100;
 
-export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, thread: null, askedIn: null, asked: 0, again: false, list: typeof window === "undefined" || window.innerWidth >= ROOM_FOR_LIST }));
+/** The page's screens that are no chat, which dummyPlane's rail leads to. */
+export type PageScreen = "/pull-requests" | "/issues";
+
+export const chatViewStore = createStore<ChatViewState>()(() => ({ open: false, nodeId: null, thread: null, askedIn: null, asked: 0, again: false, screen: null, path: null, list: typeof window === "undefined" || window.innerWidth >= ROOM_FOR_LIST }));
 
 export const useChatView = <T,>(selector: (state: ChatViewState) => T): T => useStore(chatViewStore, selector);
 
@@ -80,14 +87,17 @@ export function openChatView(nodeId?: string) {
   const selected = selectedChat();
   const asked = nodeId ?? selected;
   const again = left !== null && nodeId === undefined && (selected === undefined || selected === left.selected);
-  chatViewStore.setState((s) => ({ open: true, again, thread: null, ...(asked ? { nodeId: asked, askedIn: screenProjectId() } : {}), asked: s.asked + 1 }));
+  chatViewStore.setState((s) => ({ open: true, again, thread: null, screen: null, ...(asked ? { nodeId: asked, askedIn: screenProjectId() } : {}), asked: s.asked + 1 }));
 }
 
 /** Opens the chat view on a chat with no card, which it gets none for: only the page shows one. */
-export const openThreadView = (threadId: string) => chatViewStore.setState((s) => ({ open: true, again: false, thread: threadId, asked: s.asked + 1 }));
+export const openThreadView = (threadId: string) => chatViewStore.setState((s) => ({ open: true, again: false, thread: threadId, screen: null, asked: s.asked + 1 }));
+
+/** Opens the chat view on a screen of the page's own. The chat on screen before is not asked for again. */
+export const openPageScreen = (screen: PageScreen) => chatViewStore.setState((s) => ({ open: true, again: false, thread: null, screen, asked: s.asked + 1 }));
 
 /** The view follows to chat `nodeId`, of any project, without being opened or asked for (the chat page went there). */
-export const followChat = (nodeId: string) => chatViewStore.setState({ nodeId, thread: null, askedIn: screenProjectId() });
+export const followChat = (nodeId: string) => chatViewStore.setState({ nodeId, thread: null, screen: null, askedIn: screenProjectId() });
 
 export function closeChatView() {
   if (chatViewStore.getState().open) left = { selected: selectedChat() };

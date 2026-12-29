@@ -500,6 +500,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.changesGone === true) sayChangesGone();
     if (typeof message.route === "string") {
       notePlace(message.route);
+      chatViewStore.setState({ path: message.route });
       onScreen = threadOfPath(message.route, environmentId);
       if (framedBrowserStore.getState().wish?.threadId !== onScreen) framedBrowserStore.setState({ wish: null });
       if (framedGuardStore.getState().wish?.threadId !== onScreen) framedGuardStore.setState({ wish: null });

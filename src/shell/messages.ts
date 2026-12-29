@@ -32,6 +32,8 @@ export const shellMessages = defineMessages(
     percent: (n: number) => `${n}%`,
     activityRail: {
       collaborate: { button: "Collaborative canvas, coming soon", title: "Collaborative canvas", soon: "Coming soon" },
+      pullRequests: "Pull requests",
+      issues: "Issues",
       memory: "Memory",
       library: "Library",
       settings: "Settings",

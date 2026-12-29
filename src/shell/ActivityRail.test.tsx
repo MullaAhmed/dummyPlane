@@ -8,6 +8,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { openCodeWorkspace } from "@/studio/navigate";
 import { projectsStore } from "@/store/projects";
 import { ActivityRail } from "./ActivityRail";
+import { chatViewStore } from "@/chat/chatViewStore";
 
 // Excalidraw does not load under Vitest (roughjs); the rail only reaches it through the settings menu's actions.
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -96,6 +97,50 @@ it("opens the code studio", async () => {
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Code Studio"]')!.click());
   expect(openCodeWorkspace).toHaveBeenCalled();
   projectsStore.setState({ activeId: null });
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+const canvasTabs = [
+  { id: "w1", projectId: "p1", name: "Workspace 1", position: 0, pantheon: null, kind: "canvas", folder: null },
+  { id: "w2", projectId: "p1", name: "Workspace 2", position: 1, pantheon: null, kind: "canvas", folder: null },
+  { id: "n1", projectId: "p1", name: "Notes", position: 2, pantheon: null, kind: "notes", folder: null },
+];
+
+it("leads to the project's pull requests and issues, which the Chat view shows, from a canvas and from another tab", async () => {
+  projectsStore.setState({ activeId: "p1" });
+  workspacesStore.setState({ activeId: "n1", lastCanvasId: "w2", workspaces: canvasTabs } as never);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<ActivityRail />));
+  const names = [...host.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"));
+  expect(names.slice(names.indexOf("Code Studio") + 1, names.indexOf("Memory"))).toEqual(["Pull requests", "Issues"]);
+  const issues = host.querySelector<HTMLButtonElement>('[aria-label="Issues"]')!;
+  await act(async () => issues.click());
+  // The Chat view stands over a canvas: the one last on screen is taken first.
+  expect(workspacesStore.getState().activeId).toBe("w2");
+  expect(chatViewStore.getState()).toMatchObject({ open: true, screen: "/issues" });
+  // Lit where the page says it stands, one of its own issues included.
+  expect(issues.hasAttribute("aria-current")).toBe(false);
+  await act(async () => chatViewStore.setState({ path: "/issues/acme/12" }));
+  expect(issues.getAttribute("aria-current")).toBe("page");
+  expect(host.querySelector('[aria-label="Pull requests"]')!.hasAttribute("aria-current")).toBe(false);
+  await act(async () => chatViewStore.setState({ open: false }));
+  expect(issues.hasAttribute("aria-current")).toBe(false);
+  projectsStore.setState({ activeId: null });
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+it("draws neither where the app has no page of the Chat view to show them", async () => {
+  mockIPC((command) => (command === "chat_client_available" ? false : undefined));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<ActivityRail />));
+  expect(host.querySelector('[aria-label="Issues"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Pull requests"]')).toBeNull();
   await act(async () => root.unmount());
   host.remove();
 });

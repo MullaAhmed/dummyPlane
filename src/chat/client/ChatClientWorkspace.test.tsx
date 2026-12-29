@@ -23,6 +23,7 @@ vi.mock("../terminal/ChatDock", () => ({ ChatDock: () => <section data-chat-dock
 
 const { ChatClientWorkspace, chatClientStore } = await import("./ChatClientWorkspace");
 const { clientTiedStore } = await import("./bridge");
+const { followChat, openChatView, openPageScreen } = await import("../chatViewStore");
 const { engineLink } = await import("@/engine/link");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -198,4 +199,24 @@ it("keeps the open project in the page's list for as long as it is shown", () =>
   expect(keeping.on).toBe(1);
   act(() => root.render(null));
   expect(keeping.on).toBe(0);
+});
+
+it("goes to a screen of the page's own once when the rail asks, and leaves what is opened there after", () => {
+  act(() => openPageScreen("/issues"));
+  act(() => root.render(<ChatClientWorkspace nodeId={null} />));
+  const frame = host.querySelector("iframe")!;
+  // A page not loaded yet starts there.
+  expect(new URL(frame.src).pathname).toBe("/issues");
+  const screens = () => said.filter((message) => message.dp === "open").map((message) => message.path);
+  said.length = 0;
+  act(() => openPageScreen("/pull-requests"));
+  expect(screens()).toEqual(["/pull-requests"]);
+  // The page went to a chat of its own accord: nothing sends it back.
+  act(() => followChat("a"));
+  expect(screens()).toEqual(["/pull-requests"]);
+  // Asked for again, it goes again; a chat asked for after ends it.
+  act(() => openPageScreen("/pull-requests"));
+  expect(screens()).toEqual(["/pull-requests", "/pull-requests"]);
+  act(() => openChatView("a"));
+  expect(screens()).toHaveLength(2);
 });

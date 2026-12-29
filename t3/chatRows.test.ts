@@ -107,3 +107,9 @@ describe.skipIf(!synced)("a chat's row", () => {
     inOrder(list, ["agentRows?.(at, threadSearchQuery", "threadSearchResults.map((thread, index)"]);
   });
 });
+
+describe.skipIf(!synced)("the list's foot", () => {
+  it("holds no Settings, Pull requests, Issues nor Usage in the app's window; a utility page keeps its Back, a browser all four", () => {
+    inOrder(patched("apps/web/src/components/sidebar/SidebarChrome.tsx"), ["{isOnUtilityPage ? (", "<T>Back</T>", "__dpBridge?.inWindow ? null : (", "icon={<SettingsIcon />}", "onClick={handlePullRequestsClick}", "onClick={handleIssuesClick}", "onClick={handleUsageClick}"]);
+  });
+});

@@ -1,16 +1,19 @@
-import { useState, type ComponentProps, type CSSProperties } from "react";
+import { useEffect, useState, type ComponentProps, type CSSProperties } from "react";
 import { DOCK_TOP } from "./layout";
-import { BookOpen, Code2, Library, Settings, Users } from "lucide-react";
+import { BookOpen, CircleDot, Code2, GitPullRequest, Library, Settings, Users } from "lucide-react";
 import { PresetsButton } from "@/agentPresets/PresetsPanel";
+import { openPageScreen, useChatView, type PageScreen } from "@/chat/chatViewStore";
+import { CHAT_VIEW } from "@/chat/client/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { useMessages } from "@/i18n";
+import { chatClientAvailable } from "@/ipc/chatClient";
 import { openLibrary, useLibraryTabOnScreen } from "@/libraryPage/libraryPageStore";
 import { openMemory } from "@/memory/memoryStore";
 import { NotificationsButton } from "@/notifications/NotificationPanel";
-import { useSettingsTabOnScreen } from "@/settings/settingsStore";
+import { closeSettings, useSettingsTabOnScreen } from "@/settings/settingsStore";
 import { useProjects } from "@/store/projects";
-import { isCode, isNotes, useWorkspaces } from "@/store/workspaces";
+import { isCanvas, isCode, isNotes, useWorkspaces, workspacesStore } from "@/store/workspaces";
 import { studioMessages } from "@/studio/messages";
 import { openCodeWorkspace } from "@/studio/navigate";
 import { ToolButton } from "./buttons";
@@ -20,6 +23,46 @@ import { SettingsMenu } from "./SettingsMenu";
 /** A button of this rail: it sits at the window's right edge, so its hint opens to the left. */
 function RailButton(props: ComponentProps<typeof ToolButton>) {
   return <ToolButton hintSide="left" {...props} />;
+}
+
+/** Shows the Chat view's `screen`: it stands over a canvas, so from another tab the last canvas is taken first. */
+function openScreen(screen: PageScreen) {
+  const { workspaces, activeId, lastCanvasId, select } = workspacesStore.getState();
+  if (!isCanvas(workspaces.find((w) => w.id === activeId))) {
+    const canvas = workspaces.find((w) => w.id === lastCanvasId) ?? workspaces.find(isCanvas);
+    if (!canvas) return;
+    select(canvas.id);
+  }
+  closeSettings();
+  openPageScreen(screen);
+}
+
+/**
+ * The project's pull requests and issues, which the Chat view's page draws (the list's foot had them): two buttons, lit
+ * while the page is on one. Not drawn where the app has no such page.
+ */
+function PageButtons({ disabled }: { disabled: boolean }) {
+  const t = useMessages(shellMessages).activityRail;
+  const open = useChatView((s) => s.open);
+  const path = useChatView((s) => s.path);
+  const canvas = useWorkspaces((s) => isCanvas(s.workspaces.find((w) => w.id === s.activeId)));
+  const [there, setThere] = useState(CHAT_VIEW === "client");
+  useEffect(() => {
+    if (CHAT_VIEW === "client") void chatClientAvailable().then((built) => built === false && setThere(false), (error: unknown) => console.warn("the chat page is not known to be built", error));
+  }, []);
+  if (!there) return null;
+  const screens = [
+    { screen: "/pull-requests", label: t.pullRequests, icon: <GitPullRequest /> },
+    { screen: "/issues", label: t.issues, icon: <CircleDot /> },
+  ] as const;
+  return screens.map(({ screen, label, icon }) => {
+    const on = open && canvas && (path === screen || Boolean(path?.startsWith(`${screen}/`)));
+    return (
+      <RailButton key={screen} label={label} active={on} aria-current={on ? "page" : undefined} disabled={disabled} onClick={() => openScreen(screen)}>
+        {icon}
+      </RailButton>
+    );
+  });
 }
 
 /** The collaborative canvas, not built yet: its button opens a note beside it that says so. */
@@ -64,6 +107,7 @@ export function ActivityRail() {
       >
         <Code2 />
       </RailButton>
+      <PageButtons disabled={!inProject} />
       <RailButton label={t.memory} active={notesOnScreen} aria-current={notesOnScreen ? "page" : undefined} disabled={!inProject} onClick={() => openMemory()}>
         <BookOpen />
       </RailButton>

@@ -4251,7 +4251,7 @@
     },
     "apps/web/src/components/sidebar/SidebarChrome.tsx": {
       "upstreamBlob": "41d7914bb71c2eb5b732a67e90bd247220f624b7",
-      "why": "the sidebar's brand says dummyPlane beside its mark, not upstream's 'Code'",
+      "why": "the sidebar's brand says dummyPlane beside its mark, not upstream's 'Code'; in the app's window the list's foot holds no Settings, Pull requests, Issues nor Usage: the app's rail and bar lead there (src/shell/ActivityRail.tsx). A utility page's Back stays; a paired browser, which has no rail, keeps them",
       "edits": [
         [
           "<T3Wordmark aria-label=\"T3\" className=\"h-[1cap] w-auto shrink-0\" />",
@@ -4260,6 +4260,10 @@
         [
           "{\"Code\"}",
           "{\"dummyPlane\"}"
+        ],
+        [
+          "      ) : (\n        <>\n          <SidebarUtilityItem\n            icon={<SettingsIcon />}\n",
+          "      ) : (window as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow ? null : (\n        // dummyPlane: in the app's window its rail and bar lead to these; a browser of the person's has neither.\n        <>\n          <SidebarUtilityItem\n            icon={<SettingsIcon />}\n"
         ]
       ]
     },

@@ -150,6 +150,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   const asked = useChatView((s) => s.asked);
   const again = useChatView((s) => s.again);
   const lone = useChatView((s) => s.thread);
+  const screen = useChatView((s) => s.screen);
   const carded = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.engine?.threadId));
   const threadId = lone ?? carded;
   const folder = useNodes((s) => (nodeId === null ? undefined : terminalOf(s.nodes[nodeId])?.cwd));
@@ -178,13 +179,15 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   }, [workspaces]);
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
-    if (src === null && page && page !== "off") setSrc(pageOf(page.url, page.environmentId, threadId, again ? placeFor(page.environmentId, threadId) : undefined));
-  }, [page, src, threadId, again]);
+    if (src === null && page && page !== "off") setSrc(pageOf(page.url, page.environmentId, threadId, screen ?? (again ? placeFor(page.environmentId, threadId) : undefined)));
+  }, [page, src, threadId, again, screen]);
   // The page and the app, tied: a later chat is shown by the client's router, not by a reload.
   const iframe = useRef<HTMLIFrameElement>(null);
   // Once the page has drawn, its own opaque ground covers the pane: the pane's blur, unseen, is dropped then, as it would
   // be drawn again on every frame the page moves (index.css, [data-page-shown]).
   const told = useRef<string | undefined>(undefined);
+  /** The ask whose screen the page was sent to. */
+  const sent = useRef(0);
   const [pageShown, setPageShown] = useState(false);
   const tied = useStore(clientTiedStore, (s) => s.tied);
   useEffect(() => {
@@ -192,13 +195,20 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
     return connectClient(iframe.current, src, page.environmentId);
   }, [src, page]);
   useEffect(() => {
+    // A screen of the page's own is gone to once, when asked for: what the person opens there after stays.
+    if (screen !== null) {
+      told.current = undefined;
+      if (sent.current === asked || !src || !page || page === "off") return;
+      sent.current = asked;
+      return tellClient({ dp: "open", path: screen });
+    }
     const same = told.current === threadId;
     told.current = threadId;
     // Opened again before it was gone, with nothing asked for: the page stays where it is.
     if (again && same) return;
     if (src && threadId && page && page !== "off") tellClient({ dp: "open", path: pathOfThread(page.environmentId, threadId) });
     // `asked`: the chat shown last, asked for again, while the page is on one of its own screens.
-  }, [src, threadId, page, asked, again]);
+  }, [src, threadId, page, asked, again, screen]);
   // The page went for good (`hearLink`): the next one starts from its address.
   useEffect(() => {
     if (page === null) setSrc(null);
