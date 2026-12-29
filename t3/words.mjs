@@ -66,6 +66,8 @@ export const CARD_WORDS = new Map([
   ["Steer message", "Send now"],
   ["Steer", "Send now"],
   ["Queue message", "Send next, after this work"],
+  ["Find in thread", "Find in this chat"],
+  ["Find in current thread", "Find in this chat"],
 ]);
 
 /**

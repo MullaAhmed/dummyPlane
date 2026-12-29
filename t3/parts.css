@@ -110,3 +110,8 @@ html[data-theme-id="dummyplane"]:not(.dark) [class*="text-[#d97757]"] {
 html[data-theme-id="dummyplane"] svg.opacity-60[class*="fill-[#d97757]"] {
   opacity: 1;
 }
+
+/* A key at the end of a menu's row, in mono as on a card's ⋯ (the contextMenuFallback.ts patch marks it). */
+[data-context-menu] [data-dp-key] {
+  font-family: var(--font-mono, monospace) !important;
+}

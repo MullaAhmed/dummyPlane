@@ -4471,7 +4471,7 @@
     },
     "apps/web/src/components/threadActionMenu.logic.ts": {
       "upstreamBlob": "cf9d0cbce05fc7635ca0e8a6aa0289f3c68333c8",
-      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts); an icon on every row of the list's menu, as in the header's and a card's ⋯",
+      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts); an icon on every row of the list's menu, as in the header's and a card's ⋯; one name per action in the list, the header and on a card (Find in this chat with its key, Copy link, Rename…), with the card's glyphs for Find and Copy link",
       "edits": [
         [
           "  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
@@ -4504,6 +4504,54 @@
         [
           "function withShortcutDetails(\n",
           "/** dummyPlane: an icon on every row of the list's menu too, as the header's and a card's ⋯ have. */\nconst dpListIcons: Record<string, string> = {\n  pin: \"pin\",\n  unpin: \"pin-off\",\n  snooze: \"clock\",\n  unsnooze: \"clock\",\n  settle: \"circle-check\",\n  unsettle: \"circle-check\",\n  \"mark-unread\": \"mail-open\",\n  group: \"folder-plus\",\n  ungroup: \"ungroup\",\n  organize: \"folder\",\n  \"move-workspace\": \"folder\",\n  \"turn-into-project\": \"folder-plus\",\n  rename: \"pencil\",\n  \"regenerate-title\": \"refresh-cw\",\n  popout: \"monitor-up\",\n  copy: \"copy\",\n  archive: \"archive\",\n  delete: \"trash\",\n};\nconst dpWithIcons = <T extends { id: string; icon?: string | undefined }>(items: ReadonlyArray<T>): ReadonlyArray<T> =>\n  items.map((item) => (dpListIcons[item.id] ? { ...item, icon: dpListIcons[item.id] } : item));\n\nfunction withShortcutDetails(\n"
+        ],
+        [
+          "msg(\"Pin thread\")",
+          "msg(\"Pin\")"
+        ],
+        [
+          "msg(\"Unpin thread\")",
+          "msg(\"Unpin\")"
+        ],
+        [
+          "msg(\"Settle thread\")",
+          "msg(\"Settle\")"
+        ],
+        [
+          "msg(\"Un-settle thread\")",
+          "msg(\"Un-settle\")"
+        ],
+        [
+          "msg(\"Wake thread\")",
+          "msg(\"Wake\")"
+        ],
+        [
+          "msg(\"Rename thread\")",
+          "msg(\"Rename…\")"
+        ],
+        [
+          "msg(\"Archive thread\")",
+          "msg(\"Archive\")"
+        ],
+        [
+          "msg({ context: \"copy a link to the thread\" })`Thread link`",
+          "msg({ context: \"copy a link to the thread\" })`Copy link`"
+        ],
+        [
+          "      icon: \"message-square\",\n",
+          "      icon: \"link-2\",\n"
+        ],
+        [
+          "icon: \"text-search\"",
+          "icon: \"search\""
+        ],
+        [
+          "  \"regenerate-title\": \"thread.regenerateTitle\",\n",
+          "  \"regenerate-title\": \"thread.regenerateTitle\",\n  // dummyPlane: the card shows its key beside Find.\n  find: \"chat.find\",\n"
+        ],
+        [
+          "return label ? { ...item, detail: label } : item;",
+          "return label ? { ...item, detail: label, dpKey: true } : item;"
         ]
       ]
     },
@@ -5651,11 +5699,19 @@
     },
     "apps/web/src/contextMenuFallback.ts": {
       "upstreamBlob": "7ac9dbec761701bdf03548d6cfbca0b116a2211b",
-      "why": "the icon of Close in a chat's menu (t3/closing.ts)",
+      "why": "the icon of Close in a chat's menu (t3/closing.ts); Find's and Copy link's glyphs, and a mark on a key's detail",
       "edits": [
         [
           "  \"mail-open\": [\n",
           "  // dummyPlane: Close.\n  x: [{ tag: \"path\", attrs: { d: \"M18 6 6 18M6 6l12 12\" } }],\n  \"mail-open\": [\n"
+        ],
+        [
+          "  \"git-branch\": [\n",
+          "  // dummyPlane: the card's glyphs for Find and Copy link (src/commands/icons.ts).\n  search: [\n    { tag: \"path\", attrs: { d: \"m21 21-4.34-4.34\" } },\n    { tag: \"circle\", attrs: { cx: \"11\", cy: \"11\", r: \"8\" } },\n  ],\n  \"link-2\": [\n    { tag: \"path\", attrs: { d: \"M9 17H7A5 5 0 0 1 7 7h2\" } },\n    { tag: \"path\", attrs: { d: \"M15 7h2a5 5 0 1 1 0 10h-2\" } },\n    { tag: \"line\", attrs: { x1: \"8\", x2: \"16\", y1: \"12\", y2: \"12\" } },\n  ],\n  \"git-branch\": [\n"
+        ],
+        [
+          "          detail.textContent = item.detail;\n",
+          "          detail.textContent = item.detail;\n          // dummyPlane: a key is told apart from a time, to be set in mono (t3/parts.css).\n          if ((item as { dpKey?: boolean }).dpKey) detail.dataset.dpKey = \"\";\n"
         ]
       ]
     },
