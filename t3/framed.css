@@ -418,3 +418,12 @@ html[data-dp-framed] .settings-slider::-webkit-slider-thumb {
   border: 1px solid var(--dp-text-3);
   box-shadow: none;
 }
+
+/* A greyed main button is greyed by its ink on a field's fill, never half of its own fill: a grey slab, the heaviest thing there. */
+html[data-dp-framed] :is(.bg-primary, .bg-message-action):is(button, a):is(:disabled, [aria-disabled="true"], [data-disabled]) {
+  border-color: transparent;
+  background: var(--dp-field);
+  box-shadow: none;
+  color: var(--dp-text-3);
+  opacity: 1;
+}
