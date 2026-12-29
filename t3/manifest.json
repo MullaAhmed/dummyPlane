@@ -7368,6 +7368,52 @@
           "              children\n            )}\n          </div>\n          {/* dummyPlane: the app's bubble points at what it names (src/components/ui/tooltip.tsx); t3/framed.css draws it. */}\n          <TooltipPrimitive.Arrow className=\"hidden\" data-slot=\"tooltip-arrow\" />\n        </TooltipPrimitive.Popup>"
         ]
       ]
+    },
+    "apps/web/src/components/ChatMarkdown.tsx": {
+      "upstreamBlob": "145c5d81c7cb275f2519c7acc6b1a317ecaff320",
+      "why": "a file named in a reply is named as the card names it, by the words written (a path stays a path), not by the file's name alone",
+      "edits": [
+        [
+          "    // A link's own descriptive label, which then renders as the link instead of a chip.\n    linkLabel?: ReactNode,\n  ) => {",
+          "    // A link's own descriptive label, which then renders as the link instead of a chip.\n    linkLabel?: ReactNode,\n    // dummyPlane: the words as written, which the chip is named by, as the card names it (src/chat/ChatBody.tsx).\n    written?: string,\n  ) => {"
+        ],
+        [
+          "        label={fileLinkLabel(\n          {",
+          "        label={written || fileLinkLabel(\n          {"
+        ],
+        [
+          "        true,\n        inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),\n      );",
+          "        true,\n        inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),\n        undefined,\n        codeText.trim(),\n      );"
+        ],
+        [
+          "      labelledWithFile ? undefined : children,\n    );",
+          "      labelledWithFile ? undefined : children,\n      label.trim(),\n    );"
+        ]
+      ]
+    },
+    "packages/shared/src/threadFindText.ts": {
+      "upstreamBlob": "468da0d16d781d433cba432943e88330cb89d68a",
+      "why": "Find reads a file's chip as it is named: by the words written (the ChatMarkdown.tsx patch)",
+      "edits": [
+        [
+          "        } else text += fileLinkLabel(resolved.position, parentSuffixes);",
+          "        } else text += (node.tagName === \"img\" ? \"\" : labelText(node).trim()) || fileLinkLabel(resolved.position, parentSuffixes);"
+        ]
+      ]
+    },
+    "apps/web/src/components/files/ChunkedMarkdown.tsx": {
+      "upstreamBlob": "6bd7f71bd5625e8e7e350440ed6f1e860d08f52c",
+      "why": "a large file's Find reads a file's chip as it is named: by the words written (the ChatMarkdown.tsx patch)",
+      "edits": [
+        [
+          "      if (tag === \"code\" || tag === \"img\") {\n        text += chipLabel(meta);",
+          "      if (tag === \"code\" || tag === \"img\") {\n        text += (tag === \"code\" ? plainText(node).trim() : \"\") || chipLabel(meta);"
+        ],
+        [
+          "      if (isMarkdownFileLinkLabel(plainText(node), normalizeMarkdownLinkHrefKey(href))) {\n        text += chipLabel(meta);",
+          "      if (isMarkdownFileLinkLabel(plainText(node), normalizeMarkdownLinkHrefKey(href))) {\n        text += plainText(node).trim() || chipLabel(meta);"
+        ]
+      ]
     }
   }
 }
