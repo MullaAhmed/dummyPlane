@@ -13,11 +13,15 @@ export function errorsOf(kindOf: (raw: string) => string | null, same: (reply: s
     words(next: ErrorWords) {
       words = next;
     },
-    /** The error row's title and text (the session-logic.ts patch); null leaves the page's own: before the app gave its words. */
-    shown(raw: string): { label: string; detail: string } | null {
-      const said = words && (words[kindOf(raw) ?? "other"] ?? words.other);
-      // Its own words stay in sight, in a known one too: the page has no fold for them.
-      return said ? { label: said.title, detail: `${raw}\n${said.next}` } : null;
+    /**
+     * The error row's title and text (the session-logic.ts patch); null leaves the page's own: before the app gave its words.
+     * `next` and `known`: for the card's box (the TimelineWorkEntryRow.tsx patch), which folds a known error's own words.
+     */
+    shown(raw: string): { label: string; detail: string; next: string; known: boolean } | null {
+      const kind = kindOf(raw);
+      const said = words && (words[kind ?? "other"] ?? words.other);
+      // Its own words stay in the row's text, in a known one too: a row the box does not draw has no fold for them.
+      return said ? { label: said.title, detail: `${raw}\n${said.next}`, next: said.next, known: kind !== null && words![kind] !== undefined } : null;
     },
     /** The replies that only say what the error right after them says, by item id. */
     repeats(rows: readonly Row[]): ReadonlySet<string> {
