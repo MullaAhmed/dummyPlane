@@ -58,8 +58,6 @@ const OUTSIDE = "outside";
 const canvasKey = (id: string) => `canvas:${id}`;
 const FLEETS = "fleets";
 const projectKey = (id: string) => `project:${id}`;
-/** The switch's segment: the one on raised in the track, never an accent outline. */
-const SWITCH_SEGMENT = "data-active:border-dp-line data-active:bg-dp-surface data-active:shadow-sm";
 
 /** A header row of the tree (a group, the Fleets, another canvas): a disclosure, so no press scale, its label in sentence case. */
 const SECTION_ROW =
@@ -185,10 +183,10 @@ export function AgentsPanel({ ref }: { ref?: Ref<HTMLElement> }) {
       <Tabs value={view} onValueChange={(next) => setAgentsView(next as AgentsPanelView)} className="min-h-0 flex-1 gap-0">
         <div className="flex shrink-0 items-center gap-1">
           <TabsList aria-label={t.views} className="h-8 flex-1">
-            <TabsTrigger value="agents" data-view="agents" className={SWITCH_SEGMENT}>
+            <TabsTrigger value="agents" data-view="agents">
               {t.hereView}
             </TabsTrigger>
-            <TabsTrigger value="projects" data-view="projects" className={SWITCH_SEGMENT}>
+            <TabsTrigger value="projects" data-view="projects">
               {t.projectsView}
               {busyElsewhere > 0 && <span className="font-mono text-xs text-dp-text-3 tabular-nums">{busyElsewhere}</span>}
             </TabsTrigger>
