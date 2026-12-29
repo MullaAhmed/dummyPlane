@@ -114,7 +114,9 @@ repository:
 - So the page sends no field the gate refuses, by patches of its `commands.ts`: a change to a waiting message names no model
   (it is not asked of the app, so a model in it would go round the gate of "model"; the message keeps its own, and no model is
   offered meanwhile). `commandFields.test.ts` lists the fields still refused, with what the person meets. A change that is refused
-  stays in the field, and why stands beside it (`DpEditSaid`).
+  stays in the field, and why stands beside it (`DpEditSaid`). Nor does a launch name a group ("New chat in group"): the page
+  tells the app the group over the bridge just before (`groupStart.ts`), and the app puts the new chat's card in it on the
+  canvas (`src/chat/groupStarts.ts`). A paired browser is not offered the entry.
 - dummyPlane's shortcuts win in the app's window (`keys.ts`, `keybindings.ts` patch): the page names one of a fixed list
   (`src/commands/pageShortcuts.ts`), the app presses it, and no action of the page's shows those keys. Not in a paired browser.
 - Upstream's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle (`PanelLayoutControls.tsx` and `useChatTerminalActions.ts` patches, `dock.ts`) opens dummyPlane's own terminal
