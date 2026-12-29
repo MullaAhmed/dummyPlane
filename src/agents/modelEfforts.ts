@@ -155,7 +155,7 @@ const versionOf = (model: string): [number, number] => {
 };
 
 /** A model as Claude's settings name it, as the id its own settings are kept under: an id as it is, an alias ("opus", "opus[1m]") as its family's newest model. */
-function settingsModelId(name: string): string {
+export function settingsModelId(name: string): string {
   const bare = name.replace(/\[[^\]]*\]$/, "");
   if (bare.startsWith("claude-")) return bare;
   const family = MODEL_CHOICES.map((choice) => choice.model).filter((model) => model.startsWith(`claude-${bare.toLowerCase()}-`));

@@ -9,12 +9,12 @@ import { toastError } from "@/lib/errorToast";
 import { nodeNameOf, nodesStore, sessionOf } from "@/store/nodes";
 import { moveTo } from "../chatSession";
 import { chatOf, chatStore } from "../chatStore";
-import { chatKit } from "../engine";
 import { engineLink } from "../link";
 import { engineMessages } from "../messages";
 import { activeRun, isSettled } from "../reducer";
 import { readThread } from "./asks";
-import { chatChoices, kitShapeOf, leaveOut, refusalIn, refusals, setRefusal } from "./choices";
+import { cardKit } from "./cardKit";
+import { leaveOut, refusalIn, refusals, setRefusal } from "./choices";
 import { betweenLines, lineUnderWay } from "./lines";
 
 /**
@@ -66,7 +66,7 @@ export async function applyChoices(nodeId: string): Promise<boolean> {
       // The engine ends a run whose Claude it changes: asked of it that the chat rests.
       const fresh = await readThread(engine.threadId);
       if (Object.values(fresh.runs).some((run) => !run.held && !isSettled(run.status))) return;
-      const instance = await chatKit(connection, nodeId, payload.cwd, kitShapeOf(nodeId, payload), await chatChoices(nodeId, payload));
+      const instance = await cardKit(connection, nodeId);
       moved = await moveTo(connection, nodeId, instance);
     });
     if (!moved) later(nodeId);

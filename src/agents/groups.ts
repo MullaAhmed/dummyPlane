@@ -1,4 +1,4 @@
-import { accountsKnown, asLaunchedChat, launchesChat } from "@/engine/launchChat";
+import { launchesChat, startedChat } from "@/engine/launchChat";
 import { oneLine } from "@/lib/oneLine";
 import { asMissionChat, chatModel, missionMode, opensChat } from "@/mission/chats";
 import { can } from "@/agents/capabilities";
@@ -143,11 +143,10 @@ export async function launchGroup(
     );
     // A group of the user's opens chats (`@/engine/launchChat`); so does a mission's (`staffing`, a mission saved before
     // Managers), on the mission's mode and model, as its team's members do (`@/mission/chats`).
-    if (!staffing && agent === "claude") await accountsKnown();
     const chat = !staffing && launchesChat(agent, options);
     const missionChat = staffing !== undefined && opensChat(terminal);
     const payload = chat
-      ? await asLaunchedChat(terminal)
+      ? await startedChat(terminal, presetProject)
       : missionChat
         ? asMissionChat(terminal, await chatModel(staffing.models?.[i], terminal.cwd), missionMode(staffing.permission))
         : terminal;
@@ -207,11 +206,11 @@ export async function addAgentToGroup(groupId: string, agent: AgentId, at?: Poin
   const center = at ?? { x: group.x + group.width / 2, y: group.y + group.height / 2 };
   // A new agent of the user's starts from its repo's Default preset, if it has one.
   const options = defaultLaunchOptions();
-  const terminal = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectOfWorkspace(workspaceId));
+  const projectId = projectOfWorkspace(workspaceId);
+  const terminal = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectId);
   // Every Claude agent of the person's is a chat (`@/engine/launchChat`).
-  if (agent === "claude") await accountsKnown();
   const chat = launchesChat(agent, options);
-  const payload = chat ? await asLaunchedChat(terminal) : terminal;
+  const payload = chat ? await startedChat(terminal, projectId) : terminal;
   const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) =>
     placeTerminal(isFolded(elements, groupId) ? withFolded(elements, groupId, false) : elements, element, groupId, [], at),
   );

@@ -85,7 +85,7 @@ import { markColours } from "./markColours";
 import { saidOf } from "./said";
 import { outputsFor } from "./outputs";
 import { notePlace } from "./place";
-import { sayStarts } from "./starts";
+import { isNewChat, sayStarts } from "./starts";
 import { joiningStore, noteGroupStart } from "../groupStarts";
 import { fetchFile } from "@/engine/chatFiles";
 import { draftsFor } from "./drafts";
@@ -448,7 +448,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     (message) => tellClient({ ...message, environmentId }),
     async (file) => new File([await fetchFile({ id: file.uploadedId ?? "", name: file.name, mimeType: file.mimeType })], file.name, { type: file.mimeType }),
   );
-  let endStarts: (() => void) | undefined;
+  let starts: ReturnType<typeof sayStarts> | undefined;
   /** The list its model button opens, told as it changes (`./models.ts`). */
   let endModels: (() => void) | undefined;
   // The background the page draws, as the app does round it (`./ground.ts`).
@@ -489,8 +489,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(dockMessage());
       tellClient(browserMessage());
       // What a new chat of each project starts in, for its new chat screen.
-      endStarts?.();
-      endStarts = sayStarts(tellClient);
+      starts?.end();
+      starts = sayStarts(tellClient);
       endModels?.();
       endModels = sayModels(tellClient, sendAgents);
       drafts.ready();
@@ -508,6 +508,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (typeof message.route === "string") {
       notePlace(message.route);
       chatViewStore.setState({ path: message.route });
+      // A new chat's screen: what it starts on, as the person's settings are now.
+      if (isNewChat(message.route)) starts?.again();
       onScreen = threadOfPath(message.route, environmentId);
       if (framedBrowserStore.getState().wish?.threadId !== onScreen) framedBrowserStore.setState({ wish: null });
       if (framedGuardStore.getState().wish?.threadId !== onScreen) framedGuardStore.setState({ wish: null });
@@ -605,7 +607,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     window.removeEventListener("message", onMessage);
     window.removeEventListener("pointerup", onRelease, true);
     for (const off of unsubscribe) off();
-    endStarts?.();
+    starts?.end();
     endModels?.();
     drafts.stop();
     frame = null;

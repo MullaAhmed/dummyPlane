@@ -15,10 +15,10 @@ import { removeFromStoredScene, requestClose } from "./terminals";
 
 /**
  * Takes `ids` off the canvas `workspaceId`, on screen or not, and ends what ran in them. `restore` brings them back,
- * stopped. Null when the canvas was never read, or none of them stands on it.
+ * stopped. Null when the canvas was never read, or none of them stands on it. `how`: as for `removeNodes`.
  */
-export function takeOff(workspaceId: string, ids: readonly string[]): NodeRemoval | null {
-  const removal = removeNodes(workspaceId, ids);
+export function takeOff(workspaceId: string, ids: readonly string[], how?: { undoable?: boolean }): NodeRemoval | null {
+  const removal = removeNodes(workspaceId, ids, how);
   if (!removal || sceneAccess(workspaceId)?.shown !== false) return removal;
   const fleets = removal.ids.filter((id) => nodesStore.getState().nodes[id]?.kind === "fleet");
   // As the canvas does as a Fleet leaves it: its mission starts nobody more, and its team's permission ends.

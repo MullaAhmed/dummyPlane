@@ -16,6 +16,7 @@ export const engineMessages = defineMessages({
     planOnly: "This chat only plans: change its permissions first",
     noCard: "This chat has no card on the canvas: open it there first",
     noKit: "dummyPlane could not set this chat up: try again",
+    cannotStart: (why: string) => `${why} Take that out of the project's Default preset in the Library, or start the chat on the canvas and leave it out there`,
     held: "Nothing was sent: answer dummyPlane's question about this project's setup first",
     importFirst: "Open this conversation in dummyPlane first: it is set up there before it runs",
     chatsOwn: "This is a copy of one of dummyPlane's chats: that chat is opened instead",

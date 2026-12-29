@@ -1,5 +1,5 @@
 import { IN_VIEW } from "@/agents/arrivals";
-import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
+import { projectOfWorkspace } from "@/agentPresets/launch";
 import { defaultLaunchOptions, type LaunchOptions } from "@/agents/launchAgent";
 import { nameForNewAgent } from "@/agents/naming";
 import { personMayStart } from "@/agents/personStart";
@@ -14,7 +14,7 @@ import { newTerminalPayload } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { currentWorkArea } from "@/shell/lane";
 import { screenTabId } from "@/store/screen";
-import { asChat, asLaunchedChat, CHAT_MODEL } from "./launchChat";
+import { asChat, CHAT_MODEL, startedChat, type Picked } from "./launchChat";
 import { warmEngine } from "./link";
 import { engineMessages } from "./messages";
 import { logStage, now } from "./timing";
@@ -38,18 +38,19 @@ export const addChat = (workspaceId: string, center: Point, at?: { cwd: string; 
 
 /**
  * The same; with a `threadId`, for a chat the engine has already: its card goes on with that thread (`./openThread.ts`).
- * With a `groupId`, in that group whatever is at `center`, in its first free place; null, in none.
+ * With a `groupId`, in that group whatever is at `center`, in its first free place; null, in none. With `starts`, a new
+ * chat of the Chat view's, with what was picked for it there: the gate asked the question before it (`./clientGate.ts`).
  */
 export async function placeChatOf(
   workspaceId: string,
   center: Point,
-  given?: { cwd: string; title?: string; threadId?: string; model?: string; groupId?: string | null },
+  given?: { cwd: string; title?: string; threadId?: string; model?: string; groupId?: string | null; starts?: Picked },
 ): Promise<string | null> {
   const began = now();
   // The engine starts beside the question: both take seconds, and the card waits for neither once it is placed.
   warmEngine();
   // A thread the engine has already is opened, not started.
-  if (!given?.threadId && !(await personMayStart(workspaceId, ["claude"], given?.cwd))) return null;
+  if (!given?.threadId && !given?.starts && !(await personMayStart(workspaceId, ["claude"], given?.cwd))) return null;
   const asked = now();
   const frames = framesOf(workspaceId);
   const named = given?.groupId !== undefined;
@@ -57,11 +58,10 @@ export async function placeChatOf(
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
   const options = defaultLaunchOptions(workspaceId);
   const launch = given ? { ...options, cwd: given.cwd, title: given.title ?? "" } : options;
-  // A thread the engine has goes on as it is; a new chat starts as the person's agents do: their Default preset, the
-  // model of their Claude settings (`./launchChat.ts`).
+  // A thread the engine has goes on as it is; a new chat starts as the person's agents do (`./launchChat.ts` startedChat).
   const payload = given?.threadId
     ? { ...newChatPayload(launch, name), engine: { threadId: given.threadId, model: given.model ?? CHAT_MODEL, launched: true as const } }
-    : await asLaunchedChat(await withDefaultPreset(newTerminalPayload({ ...launch, agent: "claude" }, name), projectOfWorkspace(workspaceId)));
+    : await startedChat(newTerminalPayload({ ...launch, agent: "claude" }, name), projectOfWorkspace(workspaceId), given?.starts);
   const groupId = group?.id ?? null;
   const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) => placeTerminal(elements, element, groupId, [], named ? undefined : center));
   if (nodeId) logStage(nodeId, `placed (the question before it ${Math.round(asked - began)} ms)`, began);

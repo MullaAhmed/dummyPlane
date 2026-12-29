@@ -1,5 +1,5 @@
 import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
-import { accountsKnown, asLaunchedChat, launchAccount, launchesChat } from "@/engine/launchChat";
+import { launchesChat, startedChat } from "@/engine/launchChat";
 import { framesOf } from "@/canvas/framesOf";
 import { groupAt } from "@/canvas/groups";
 import type { AgentId, OllamaLaunch, ShellKind } from "@/ipc/pty";
@@ -71,15 +71,13 @@ export async function launchAgentOn(
   // An install (a one-shot command) is a task, not an agent: it is named for what it does and takes no pantheon name,
   // which the next agent keeps.
   const name = options.oneShot && options.title.trim() ? options.title.trim() : await nameForNewAgent(workspaceId, group?.group.pantheon);
-  const terminal = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectOfWorkspace(workspaceId), presetId);
+  const projectId = projectOfWorkspace(workspaceId);
+  const terminal = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectId, presetId);
   // It starts with Remote Control on (`@/agents/remoteControl`), in a terminal.
   if (agent === "claude" && options.remoteControl) terminal.remoteControl = true;
   // Every Claude agent is a chat of the engine, but the terminals that stay (`@/engine/launchChat`).
-  if (agent === "claude") await accountsKnown();
   const chat = launchesChat(agent, options);
-  // A chat keeps the account it starts on, as a terminal's first launch notes it: its kit runs in that account's folder.
-  const account = chat ? launchAccount(terminal.accountId) : undefined;
-  const payload = chat ? await asLaunchedChat(account ? { ...terminal, accountId: account } : terminal) : terminal;
+  const payload = chat ? await startedChat(terminal, projectId) : terminal;
   // In a group, the free cell nearest `center`: where the user right-clicked or placed it, else the middle of the view.
   const groupId = group?.id ?? null;
   const nodeId = await addTerminal(workspaceId, payload, center, groupId, arrival, (elements, element) => placeTerminal(elements, element, groupId, [], center));

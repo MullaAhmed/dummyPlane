@@ -25,10 +25,10 @@ vi.mock("./threadCommand", () => ({
   },
 }));
 vi.mock("./placeChat", () => ({
-  placeChatOf: async (workspaceId: string, _: unknown, given: { threadId: string; cwd: string; groupId?: string | null }) => {
+  placeChatOf: async (workspaceId: string, _: unknown, given: { cwd: string; groupId?: string | null; starts: { threadId: string } }) => {
     world.placed.push({ workspaceId, groupId: given.groupId });
     if (!world.places) return null;
-    await nodesStore.getState().create("new", { workspaceId, kind: "terminal", payload: { title: "", name: "Robin", agent: "claude", cwd: given.cwd, shell: "default", command: "", engine: { threadId: given.threadId, model: "m", launched: true } } });
+    await nodesStore.getState().create("new", { workspaceId, kind: "terminal", payload: { title: "", name: "Robin", agent: "claude", cwd: given.cwd, shell: "default", command: "", engine: { threadId: given.starts.threadId, model: "m", launched: true } } });
     return "new";
   },
 }));

@@ -315,9 +315,15 @@ agent is said over the field, as on its card (`blocked`, `src/chat/client/needs.
 panel takes the chat's place whole, with "Back to chat"; a phone keeps upstream's sheet.
 
 While an agent works, Enter queues the message and Ctrl+Enter sends it into the work, as on the card: the page's own setting for it
-(`followUpBehavior`) is not read, not drawn (`t3/shown.ts`) and no longer kept by the app. A new chat starts in Auto, or in what its
-project's Default preset allows (`t3/newMode.ts`, `src/engine/startMode.ts`): the page shows it from the start and greys what is looser,
-and the app's gate holds the launch to the same. The proxy tells the app whose page asks (`paired`): a paired browser's chat asks first.
+(`followUpBehavior`) is not read, not drawn (`t3/shown.ts`) and no longer kept by the app.
+
+A new chat is the one the canvas would start (`startedChat`, `src/engine/launchChat.ts`): the project's Default preset, the person's
+account, model and effort, in Auto or what that preset allows (`t3/newMode.ts`, `src/engine/startMode.ts`). The app tells the page each
+project's (`src/chat/client/starts.ts`, `t3/newModel.ts`), which shows them from the start and greys what is looser; Plan only can be
+picked too. What the person picks in the page's fields wins; with nothing picked, the launch says so (`dp-start` in place of an
+effort) and the app starts the chat on its own answer of that moment. The page's own memory of the last model picked, and the model and
+mode of the chat on screen, are not taken over (the `composerDraftStore.ts` and `useHandleNewThread.ts` patches). The proxy tells the
+app whose page asks (`paired`): a paired browser's chat asks first. A chat that cannot start leaves no card, and says why.
 
 ### What the client still lacks
 

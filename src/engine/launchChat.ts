@@ -6,13 +6,15 @@
  */
 import { accountsStore, loadAccounts } from "@/accounts/store";
 import type { AgentPreset } from "@/agentPresets/types";
-import { findLoadedPreset } from "@/agentPresets/store";
+import { withDefaultPreset } from "@/agentPresets/launch";
+import { agentPresetsStore, findLoadedPreset } from "@/agentPresets/store";
 import { engineEffort, settingsEffort, takesEffort } from "@/agents/modelEfforts";
 import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { LEVELS, type EffortLevel } from "@/mission/router";
 import { startable } from "@/modelProxy/startModel";
 import type { ChatMode, TerminalPayload } from "@/nodes/types";
+import { stricter } from "./modeOrder";
 
 /** The model a chat starts on when nothing names one: no preset's, none in the person's Claude settings. */
 export const CHAT_MODEL: string = LEVELS.moyen.model;
@@ -99,12 +101,49 @@ export function asChat(payload: TerminalPayload, model: string, preset?: AgentPr
   return chat;
 }
 
-/** `asChat` for a launch of the person's: the preset the payload names (`withDefaultPreset` set it), the model and the effort of their settings. */
-export async function asLaunchedChat(payload: TerminalPayload): Promise<TerminalPayload> {
+/** What the person chose for a chat before it was there, in the Chat view's own fields: each wins over what a chat starts with. */
+export interface Picked {
+  /** The thread the engine is about to make for it, which its card follows from the start. */
+  threadId?: string;
+  model?: string;
+  effort?: EffortLevel;
+  /** Never past what the chat would start in. */
+  mode?: ChatMode;
+}
+
+/**
+ * `asChat` for a launch of the person's: the preset the payload names (`withDefaultPreset` set it), the model and the
+ * effort of their settings, `picked` over them. It keeps the account it starts on, as a terminal's first launch notes it:
+ * its kit runs in that account's folder. A model picked alone keeps the level, as on a card.
+ */
+export async function asLaunchedChat(payload: TerminalPayload, picked: Picked = {}): Promise<TerminalPayload> {
+  await accountsKnown();
+  const accountId = launchAccount(payload.accountId);
   const preset = payload.presetId ? findLoadedPreset(payload.presetId) : undefined;
-  const chat = asChat(payload, preset?.model || (await launchModel(payload.cwd)), preset);
-  const engine = chat.engine!;
-  if (engine.effort) return chat;
-  const effort = await launchEffort(chat.cwd, engine.model, chat.accountId);
-  return effort ? { ...chat, engine: { ...engine, effort } } : chat;
+  const chat = asChat(accountId ? { ...payload, accountId } : payload, preset?.model || (await launchModel(payload.cwd)), preset);
+  const starts = chat.engine!;
+  const model = picked.model ?? starts.model;
+  const effort = picked.effort ?? starts.effort ?? (await launchEffort(chat.cwd, model, accountId));
+  return {
+    ...chat,
+    engine: {
+      ...starts,
+      model,
+      ...(effort ? { effort } : {}),
+      ...(picked.mode ? { mode: stricter(picked.mode, starts.mode ?? "asks") } : {}),
+      ...(picked.threadId ? { threadId: picked.threadId, launched: true as const } : {}),
+    },
+  };
+}
+
+/** Whether the presets of project `projectId` could not be read: its Default one might be stricter than Auto. */
+export const presetsUnread = (projectId: string | null): boolean => projectId !== null && agentPresetsStore.getState().status[projectId] === "error";
+
+/**
+ * The chat the person starts from `terminal` in project `projectId`: the one way in, from the canvas and from the Chat
+ * view. From the preset they chose (`presetId`), else the project's Default one; it asks first where those cannot be read.
+ */
+export async function startedChat(terminal: TerminalPayload, projectId: string | null, { presetId, ...picked }: Picked & { presetId?: string } = {}): Promise<TerminalPayload> {
+  const chat = await asLaunchedChat(await withDefaultPreset(terminal, projectId, presetId), picked);
+  return presetsUnread(projectId) ? { ...chat, engine: { ...chat.engine!, mode: stricter("asks", chat.engine!.mode ?? "asks") } } : chat;
 }

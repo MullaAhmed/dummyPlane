@@ -5,13 +5,11 @@
 import { nodesStore, sessionOf } from "@/store/nodes";
 import type { ChatMode } from "@/nodes/types";
 import { chatOf } from "./chatStore";
+import { stricter } from "./modeOrder";
 import type { Raw } from "./reducer";
 import { shellStore } from "./roster";
 
-/** Strictest first: a plan writes nothing, `asks` asks, `edits` writes files unasked, `auto` judges by itself. */
-const MODES: readonly ChatMode[] = ["plan", "asks", "edits", "auto"];
-
-export const stricter = (a: ChatMode, b: ChatMode): ChatMode => MODES[Math.min(MODES.indexOf(a), MODES.indexOf(b))];
+export { stricter };
 
 /** The mode as the engine takes it: never full access. */
 export function modeSettings(mode: ChatMode = "asks") {

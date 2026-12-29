@@ -1,4 +1,4 @@
-import { accountsKnown, asLaunchedChat, launchesChat } from "@/engine/launchChat";
+import { asLaunchedChat, launchesChat } from "@/engine/launchChat";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { revealNode } from "@/canvas/arrive";
@@ -147,7 +147,6 @@ function joinGroup(elements: readonly ExcalidrawElement[], element: ExcalidrawEl
 async function agentCopyOf(source: TerminalPayload, name: string, sourceId: string): Promise<TerminalPayload> {
   const copy = cloneTerminalPayload(source, name, source.engine ? (nextChatModeOf(sourceId) ?? chatModeOf(sourceId)) : undefined);
   if (copy.engine || copy.agent !== "claude") return copy;
-  await accountsKnown();
   return launchesChat(copy.agent, copy) ? asLaunchedChat(copy) : copy;
 }
 

@@ -5051,7 +5051,7 @@
     },
     "apps/web/src/components/chat/ChatComposer.tsx": {
       "upstreamBlob": "40a4e2526ca7a5c960740de87aef43942b55dff5",
-      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while upstream's own question or a permission waits. The permissions of a chat with a card are the app's, in the card's words (useDpMode in the same override): what holds, and what follows from the next turn. While an agent works a message waits its turn and the other key hands it to the work under way, as on the card: one rule for both views, so the page's own setting for it is neither read nor drawn (t3/shown.ts). A mode a new chat would not run in is greyed, with why (t3/newMode.ts). While a waiting message is changed: why it was not saved stands over the field, and no model is offered, by the button, its shortcut or /model",
+      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while upstream's own question or a permission waits. The permissions of a chat with a card are the app's, in the card's words (useDpMode in the same override): what holds, and what follows from the next turn. While an agent works a message waits its turn and the other key hands it to the work under way, as on the card: one rule for both views, so the page's own setting for it is neither read nor drawn (t3/shown.ts). A mode a new chat would not run in is greyed, with why (t3/newMode.ts). While a waiting message is changed: why it was not saved stands over the field, and no model is offered, by the button, its shortcut or /model. A new chat can only plan too",
       "edits": [
         [
           "import { ReadAloudBar } from \"./ReadAloudBar\";\n",
@@ -5100,6 +5100,14 @@
         [
           "    freshSessionAvailable: props.onFreshSession !== undefined,\n",
           "    freshSessionAvailable: props.onFreshSession !== undefined,\n    dpModelHeld: isEditingQueuedMessage,\n"
+        ],
+        [
+          "        compatibleRuntimeMode={dpMode?.mode ?? compatibleRuntimeMode}\n",
+          "        compatibleRuntimeMode={dpMode?.mode ?? dpDraftMode(compatibleRuntimeMode, props.dpCeiling, activeThread?.interactionMode)}\n"
+        ],
+        [
+          "import { DpAskedCard, DpEditSaid, dpNewModeOptions, useDpMode } from \"./ChatBannerLane\";\n",
+          "import { DpAskedCard, dpDraftMode, DpEditSaid, dpNewModeOptions, useDpMode } from \"./ChatBannerLane\";\n"
         ]
       ]
     },
@@ -5879,7 +5887,7 @@
     },
     "apps/web/src/components/ChatView.tsx": {
       "upstreamBlob": "43b91ff6ec8c655dbd9440e3e9714e9b5930aa67",
-      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts). No 'Run in terminal' on a command in a reply: it opens a terminal of the engine's, which the gate refuses (the terminals here are dummyPlane's own, where the person pastes it). In a small window (the page under 980 wide, as beside dummyPlane's rail and the list) an open right panel takes the chat's place whole, with a button back to the chat, where it lay over half of the chat, its field and Send; a phone keeps the sheet. A new chat starts in Auto, or in what its project's Default preset allows, as one started on the canvas (t3/newMode.ts): shown from the start, and what is shown is what runs; in a paired browser it asks first. No /clear of the page's: it puts a field in the next message that the gate refuses (freshContext), and every message after it was refused until its banner was closed. Typed, it goes to the agent as any other words",
+      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts). No 'Run in terminal' on a command in a reply: it opens a terminal of the engine's, which the gate refuses (the terminals here are dummyPlane's own, where the person pastes it). In a small window (the page under 980 wide, as beside dummyPlane's rail and the list) an open right panel takes the chat's place whole, with a button back to the chat, where it lay over half of the chat, its field and Send; a phone keeps the sheet. A new chat starts in Auto, or in what its project's Default preset allows, as one started on the canvas (t3/newMode.ts): shown from the start, and what is shown is what runs; in a paired browser it asks first. No /clear of the page's: it puts a field in the next message that the gate refuses (freshContext), and every message after it was refused until its banner was closed. Typed, it goes to the agent as any other words. A new chat is shown on the model and effort the app starts one on, as from the canvas (t3/newModel.ts)",
       "edits": [
         [
           "  const sideChatsOffered =\n    !embedded &&\n",
@@ -5948,6 +5956,18 @@
         [
           "    activeMessageCount > 0 && serverConfig?.environment.capabilities.freshContext === true;\n",
           "    !(window as { __dpBridge?: unknown }).__dpBridge &&\n    activeMessageCount > 0 &&\n    serverConfig?.environment.capabilities.freshContext === true;\n"
+        ],
+        [
+          "  const nowMinute = useNowMinute();\n  const draftDefaultModelSelection = draftThread\n    ? resolveProjectSettings(",
+          "  const nowMinute = useNowMinute();\n  // dummyPlane: a new chat is shown on what the app starts it on, as from the canvas (t3/newModel.ts).\n  const dpNewModel = useDpNewModel(draftThread?.projectId ?? null);\n  const draftDefaultModelSelection = draftThread && dpNewModel\n    ? dpNewModel\n    : draftThread\n    ? resolveProjectSettings("
+        ],
+        [
+          "import { ChatBannerLane, dpHeldTo, useDpNewMode } from \"./chat/ChatBannerLane\";",
+          "import { ChatBannerLane, dpHeldTo, useDpNewMode, useDpNewModel } from \"./chat/ChatBannerLane\";"
+        ],
+        [
+          "                                            dpCeiling={dpCeiling}\n",
+          "                                            dpCeiling={dpCeiling}\n                                            dpInteraction={activeThread?.interactionMode}\n"
         ]
       ]
     },
@@ -6051,7 +6071,7 @@
     },
     "apps/web/src/components/chat/useComposerSend.ts": {
       "upstreamBlob": "6fde79abf0ac3851452c705746d35768d4aa1446",
-      "why": "a message sent while an approval waits declines it first: the app is asked before that whether the message may go, so one the gate refuses has stopped nothing (t3/closing.ts); `/resume` and the other commands the app has its own place for open there, and are not sent (t3/bridge.ts)",
+      "why": "a message sent while an approval waits declines it first: the app is asked before that whether the message may go, so one the gate refuses has stopped nothing (t3/closing.ts); `/resume` and the other commands the app has its own place for open there, and are not sent (t3/bridge.ts). A new chat nobody picked a model for says so, and starts on the app's own, and one that only plans says that (t3/newModel.ts, t3/newMode.ts)",
       "edits": [
         [
           "      const draftBeforeDecline = useComposerDraftStore",
@@ -6060,6 +6080,18 @@
         [
           "    if (\n      usageLimitsOffered &&\n",
           "    // dummyPlane: a command the app has its own place for is asked of it, never sent (t3/bridge.ts).\n    if (\n      activeThread &&\n      !directAnnotation &&\n      !queuedRunEdit.isEditing &&\n      !draftHasNonPromptContent(composerDraftTarget) &&\n      (window as { __dpBridge?: { appCommand?: (threadId: string, text: string) => boolean } }).__dpBridge?.appCommand?.(activeThread.id, promptAtSend)\n    ) {\n      setComposerDraftPrompt(composerDraftTarget, \"\");\n      if (currentRouteThreadKeyRef.current === routeThreadKey) {\n        promptRef.current = \"\";\n        composerRef.current?.resetCursorState();\n      }\n      return;\n    }\n    if (\n      usageLimitsOffered &&\n"
+        ],
+        [
+          "      selectedModelSelection: ctxSelectedModelSelection,\n    } = sendCtx;\n",
+          "      selectedModelSelection: dpShownSelection,\n    } = sendCtx;\n    // dummyPlane: a new chat nobody picked a model or a level for starts on the app's own, whatever is shown (t3/newModel.ts).\n    const ctxSelectedModelSelection =\n      isLocalDraftThread &&\n      useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.modelSelectionExplicit !== true\n        ? dpAsStarted(dpShownSelection)\n        : dpShownSelection;\n"
+        ],
+        [
+          "          modelSelection: ctxSelectedModelSelection,\n          titleSeed: title,\n          runtimeMode,\n          interactionMode: DEFAULT_INTERACTION_MODE,\n",
+          "          modelSelection: ctxSelectedModelSelection,\n          titleSeed: title,\n          runtimeMode,\n          // dummyPlane: a new chat that only plans.\n          interactionMode: isLocalDraftThread ? activeThread.interactionMode : DEFAULT_INTERACTION_MODE,\n"
+        ],
+        [
+          "} from \"./composerSend.logic\";\n",
+          "} from \"./composerSend.logic\";\nimport { dpAsStarted } from \"./ChatBannerLane\";\n"
         ]
       ]
     },
@@ -6097,7 +6129,7 @@
     },
     "apps/web/src/components/chat/useComposerSelection.ts": {
       "upstreamBlob": "f8a529d3c9c4b4eb6cdf3ff1367bc7f501fddf30",
-      "why": "a mode picked for a started chat is set by the app as the chat's card sets it (src/chat/client/modes.ts): a stricter one holds at once, a looser one waits for the next turn, and a failure is told. The page only kept it as a draft for the next message",
+      "why": "a mode picked for a started chat is set by the app as the chat's card sets it (src/chat/client/modes.ts): a stricter one holds at once, a looser one waits for the next turn, and a failure is told. The page only kept it as a draft for the next message. A new chat can only plan too, and keeps its level when another model is picked for it, as its card does",
       "edits": [
         [
           "import { cancelHeldComposerSend } from \"./preparingComposerImages\";\n",
@@ -6106,6 +6138,22 @@
         [
           "    if (mode === runtimeMode) return;\n    cancelHeld",
           "    if (activeThread && !isLocalDraftThread) {\n      cancelHeldComposerSend(composerTargetKey(composerDraftTarget));\n      dpPickMode(activeThread.id, mode);\n      scheduleComposerFocus();\n      return;\n    }\n    if (mode === runtimeMode) return;\n    cancelHeld"
+        ],
+        [
+          "  const handleRuntimeModeChange = (mode: RuntimeMode) => {\n",
+          "  const handleRuntimeModeChange = (dpPicked: RuntimeMode) => {\n    // dummyPlane: Plan only, which the page has no mode for, is how a new chat interacts; it asks first besides (t3/newMode.ts).\n    const dpInteraction = isLocalDraftThread && (dpPicked as string) === \"plan\" ? \"plan\" : \"default\";\n    const mode: RuntimeMode = dpInteraction === \"plan\" ? \"approval-required\" : dpPicked;\n"
+        ],
+        [
+          "    if (mode === runtimeMode) return;\n    cancelHeld",
+          "    if (mode === runtimeMode && activeThread?.interactionMode === dpInteraction) return;\n    cancelHeld"
+        ],
+        [
+          "      setDraftThreadContext(composerDraftTarget, { runtimeMode: mode });\n",
+          "      setDraftThreadContext(composerDraftTarget, { runtimeMode: mode, interactionMode: dpInteraction });\n"
+        ],
+        [
+          "    const pickOptions =\n      rememberedOptions !== undefined && rememberedOptions.length > 0\n",
+          "    const pickOptions = (window as { __dpBridge?: unknown }).__dpBridge && isLocalDraftThread\n      ? // dummyPlane: a new chat keeps its level when only its model is picked, as on its card.\n        shownSelection.options\n      : rememberedOptions !== undefined && rememberedOptions.length > 0\n"
         ]
       ]
     },
@@ -6593,7 +6641,7 @@
     },
     "apps/web/src/components/ComposerContextPermissions.tsx": {
       "upstreamBlob": "b15da4218ff5f731a54fc24b8572c883d389ad4d",
-      "why": "a mode a new chat would not run in is greyed, with why (t3/newMode.ts)",
+      "why": "a mode a new chat would not run in is greyed, with why (t3/newMode.ts). Plan only among them, and shown as picked",
       "edits": [
         [
           "import { useManagedPolicy } from \"../state/managedPolicy\";",
@@ -6606,6 +6654,22 @@
         [
           "runtimeModeOptions={options}",
           "runtimeModeOptions={dpNewModeOptions(options, props.dpCeiling)}"
+        ],
+        [
+          "import { dpNewModeOptions } from \"./chat/ChatBannerLane\";",
+          "import { dpDraftMode, dpNewModeOptions } from \"./chat/ChatBannerLane\";"
+        ],
+        [
+          "  dpCeiling?: RuntimeMode | null;\n",
+          "  dpCeiling?: RuntimeMode | null;\n  dpInteraction?: string | undefined;\n"
+        ],
+        [
+          "  const { icon: Icon } = runtimeModeConfig[mode];\n  const label = messages(runtimeModeConfig[mode].label);\n",
+          "  // dummyPlane: Plan only is one of them for a chat not started yet (t3/newMode.ts).\n  const dpOptions = dpNewModeOptions(options, props.dpCeiling);\n  const dpMode = dpDraftMode(mode, props.dpCeiling, props.dpInteraction);\n  const dpPicked = dpOptions.find((one) => one.mode === dpMode);\n  const Icon = dpPicked?.icon ?? runtimeModeConfig[mode].icon;\n  const label = dpPicked?.label ?? messages(runtimeModeConfig[mode].label);\n"
+        ],
+        [
+          "            runtimeMode={mode}\n            runtimeModeOptions={dpNewModeOptions(options, props.dpCeiling)}\n",
+          "            runtimeMode={dpMode}\n            runtimeModeOptions={dpOptions}\n"
         ]
       ]
     },
@@ -6812,6 +6876,40 @@
         [
           "  return Math.max(threadCardHeight, 60 / 16);\n",
           "  return Math.max(threadCardHeight, 54 / 16);\n"
+        ]
+      ]
+    },
+    "apps/web/src/composerDraftStore.ts": {
+      "upstreamBlob": "eda74bc67d329c7ac2dcf8dca4612e251fb91016",
+      "why": "a new chat's model and effort are the app's (t3/newModel.ts) until the person picks others for that chat: the page keeps neither the last one picked elsewhere nor the one of the chat on screen",
+      "edits": [
+        [
+          "            const stickyMap = state.stickyModelSelectionByProvider;\n            const stickyActiveProvider = state.stickyActiveProvider;\n",
+          "            // dummyPlane: a new chat starts on what the app says, never on the last one picked for another (t3/newModel.ts).\n            const dpNone = (window as { __dpBridge?: unknown }).__dpBridge !== undefined;\n            const stickyMap = dpNone ? {} : state.stickyModelSelectionByProvider;\n            const stickyActiveProvider = dpNone ? null : state.stickyActiveProvider;\n"
+        ],
+        [
+          "        setModelSelection: (threadRef, modelSelection, opts) => {\n",
+          "        setModelSelection: (threadRef, modelSelection, opts) => {\n          // dummyPlane: a draft holds a model only once the person picked one for it.\n          if ((window as { __dpBridge?: unknown }).__dpBridge && opts?.explicit !== true) return;\n"
+        ]
+      ]
+    },
+    "apps/web/src/hooks/useHandleNewThread.ts": {
+      "upstreamBlob": "76cb8494838b546f8e0777d1004e8d4a0b7d4534",
+      "why": "a new chat does not only plan because the chat on screen does: as on the canvas, each starts in what its project starts one in",
+      "edits": [
+        [
+          "    const carryInteractionMode =\n      carrySourceComposer?.interactionMode ??\n",
+          "    const carryInteractionMode = (window as { __dpBridge?: unknown }).__dpBridge\n      ? // dummyPlane: Plan only is of the one new chat it was picked for (the useComposerSelection.ts patch), never of the next.\n        carrySourceDraft?.projectId === projectRef.projectId && !composerDraftHasUserContent(carrySourceComposer)\n        ? carrySourceDraft.interactionMode\n        : \"default\"\n      : carrySourceComposer?.interactionMode ??\n"
+        ]
+      ]
+    },
+    "apps/web/src/modelSelection.ts": {
+      "upstreamBlob": "7fa2a42bac98b21fde3be5f0e53d513c07087193",
+      "why": "the model a new chat starts on is one of the page's list, whether the engine knows it or not: one only the person's model proxy has would be shown as another, and start on it",
+      "edits": [
+        [
+          "  const preferences = readInstanceModelPreferences(settings, entry.instanceId);\n  return appendUnavailable",
+          "  // dummyPlane: what the app starts a new chat on is offered, whether the engine lists it or not (t3/newModel.ts).\n  const dpStarts = entry.driverKind === \"claudeAgent\" ? (window as { __dpBridge?: { startModels?: () => readonly { slug: string; name: string }[] } }).__dpBridge?.startModels?.() : undefined;\n  for (const { slug, name } of dpStarts ?? []) {\n    if (seen.has(slug)) continue;\n    seen.add(slug);\n    options.push({ slug, name, isCustom: true });\n  }\n\n  const preferences = readInstanceModelPreferences(settings, entry.instanceId);\n  return appendUnavailable"
         ]
       ]
     }

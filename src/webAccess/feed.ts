@@ -10,6 +10,7 @@ import { answerAsk, onAsks } from "@/chat/client/asks";
 import { pickModel, sayModels } from "@/chat/client/models";
 import { onModes, pickMode } from "@/chat/client/modes";
 import { hearThread } from "@/chat/client/needs";
+import { isNewChat, sayStarts } from "@/chat/client/starts";
 import { agentsMessage, bringBack, goBack, handedMessage, maySend, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
 import { backendStore } from "@/engine/browser/backend";
 import { keepOpenProject } from "@/engine/openProject";
@@ -41,6 +42,8 @@ const failed = (error: unknown) => console.warn("web access: a page was not told
  * makes it, whatever the page said: a page names no folder.
  */
 let unkeep: (() => void) | undefined;
+/** What a new chat starts on, said to every page while web access is on. */
+let starts: ReturnType<typeof sayStarts> | undefined;
 
 /** A page's question, answered to it alone. */
 export function answerPage(page: number, message: unknown): void {
@@ -54,6 +57,7 @@ export function answerPage(page: number, message: unknown): void {
   if (asked.asked !== undefined) void answerAsk(asked.asked, nodeOfThread).then((not) => not && webAccessSay(not, page).catch(failed));
   if (asked.maySend !== undefined) void maySend(asked.maySend).then((said) => said && webAccessSay(said, page).catch(failed));
   if (typeof asked.route === "string") {
+    if (isNewChat(asked.route)) starts?.again();
     const threadId = threadOf(asked.route);
     notePageThread(page, threadId);
     if (threadId && nodeOfThread(threadId)) hearThread(threadId);
@@ -68,6 +72,8 @@ export function feedPages(): () => void {
   const sayBrowser = () => void webAccessSay({ dp: "browser", native: false, onPc: backendStore.getState().native === true }).catch(failed);
   for (const message of [themeMessage(), wordsMessage()]) webAccessSay(message).catch(failed);
   sayBrowser();
+  // Its model and effort: in a browser it asks first whatever the project allows (t3/newMode.ts).
+  starts = sayStarts((message) => void webAccessSay(message).catch(failed));
   let last = "";
   let queued: ReturnType<typeof setTimeout> | undefined;
   const sayAgents = () => {
@@ -97,6 +103,8 @@ export function feedPages(): () => void {
   return () => {
     clearTimeout(queued);
     for (const end of off) end();
+    starts?.end();
+    starts = undefined;
     forgetPages();
     unkeep?.();
     unkeep = undefined;

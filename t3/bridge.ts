@@ -55,8 +55,9 @@ import { watchVeil } from "./veil";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
 import { positionsKept, tabStorage } from "./place";
-import { heldTo, newModeIn, optionsUpTo } from "./newMode";
+import { draftMode, heldTo, newModeIn, optionsUpTo } from "./newMode";
 import { readModels, type ModelChange, type ModelNow, type Models } from "./model";
+import { asStarted, newModels } from "./newModel";
 import { asker, chatModeNamed, modeShown, type ModeNow, type ModeShown, type ModeWords } from "./mode";
 import { outputsOf, type Row as TurnRow } from "./outputs";
 import type { OutputLook, OutputState } from "../src/outputPage/shown";
@@ -164,6 +165,7 @@ type FromApp =
   | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; states?: StateWords; closed?: string; close?: string; finished?: string; archived?: { word: string; takeOut: string; failed: string } }
   | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "startsIn"; threadId: string }
+  | { dp: "starts"; modes: Record<string, string>; models?: Record<string, unknown> }
   | { dp: "modeAnswer"; ask: number; why: string | null }
   | { dp: "models"; models: unknown }
   | { dp: "modelAnswer"; ask: number; why: string | null; now?: ModelNow }
@@ -206,6 +208,8 @@ let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Writ
 let modeWords: ModeWords | null = null;
 /** What a new chat of each project starts in (src/chat/client/starts.ts): null until the app said. */
 let starts: Record<string, string> | null = null;
+/** The model and effort it starts on (`./newModel.ts`). */
+const models = newModels();
 /** A failed turn said once, in the app's words (`./errors.ts`). */
 const errors = errorsOf(readKind, readSame);
 /** The app's list of models and its words (`./model.ts`): null until the app said, and the page's own picker stands till then. */
@@ -418,6 +422,7 @@ function take(message: FromApp) {
   if (message.dp === "words" && message.modes) modeWords = message.modes;
   if (message.dp === "starts" && message.modes && typeof message.modes === "object") {
     starts = message.modes;
+    models.take(message.models);
     version += 1;
     for (const listener of listeners) listener();
   }
@@ -772,9 +777,14 @@ const bridge = {
   /** What a new chat of project `project` starts in, and the most it may (`./newMode.ts`). */
   newMode: (project: string | null) => newModeIn(starts, project, inWindow),
   heldTo,
+  /** The model and effort a new chat of project `project` starts on, and those the page's list must have (`./newModel.ts`). */
+  newModel: (project: string | null) => models.of(project),
+  startModels: () => models.models(),
+  asStarted,
+  draftMode,
   /** The page's modes for it, those that would not run greyed. */
   newModeOptions: <T extends { mode: string; disabledReason?: string }>(options: readonly T[], most: string): readonly T[] =>
-    optionsUpTo(options, most, (inWindow ? modeWords?.presetAsks : modeWords?.onPc) ?? "Set on the PC, in dummyPlane"),
+    optionsUpTo(options, most, (inWindow ? modeWords?.presetAsks : modeWords?.onPc) ?? "Set on the PC, in dummyPlane", modeWords && { label: modeWords.names.plan, description: modeWords.does.plan.join(". ") }),
   /** A mode picked for it: null once the app did as the card does, else the words that say it was not. */
   async pickMode(threadId: string, name: string): Promise<string | null> {
     const mode = chatModeNamed(name);

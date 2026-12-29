@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { createPortal } from "react-dom";
 import { type LucideIcon, CircleAlertIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, OctagonPauseIcon, NotebookPenIcon, PenLineIcon, ShieldCheckIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, PreviewSessionSnapshot, RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ModelSelection, PreviewSessionSnapshot, RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
 import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own sleep rule (src/engine/browser/sleepRule.ts).
 import { createTabSleep, type Watch } from "dp:sleep";
@@ -58,6 +58,9 @@ type Bridge = {
   newMode?: (project: string | null) => RuntimeMode;
   heldTo?: (picked: string | null, most: string) => RuntimeMode;
   newModeOptions?: <T extends { mode: string; disabledReason?: string }>(options: readonly T[], most: string) => readonly T[];
+  newModel?: (project: string | null) => ModelSelection | null;
+  asStarted?: (selection: ModelSelection) => ModelSelection;
+  draftMode?: (mode: string, interaction: string | undefined) => RuntimeMode;
   mountOutput?: (place: string, title: string, at: HTMLElement) => () => void;
   asked?: (threadId: string, version: number) => Asked | null;
   blocked?: (threadId: string, version: number) => Blocked | null;
@@ -111,7 +114,17 @@ export function useDpNewMode(project: string | null): RuntimeMode | null {
 /** The mode it runs in with `picked`, and the modes offered for it: what would not run is greyed, never dropped unsaid. */
 export const dpHeldTo = (picked: RuntimeMode | null, most: RuntimeMode): RuntimeMode => bridge()?.heldTo?.(picked, most) ?? most;
 export const dpNewModeOptions = <T extends { mode: string; disabledReason?: string }>(options: readonly T[], most: RuntimeMode | null | undefined): readonly T[] =>
-  (most && bridge()?.newModeOptions?.(options, most)) || options;
+  ((most && bridge()?.newModeOptions?.(options, most)) || options).map((one) => (one.mode === "plan" ? { ...one, icon: MODE_ICONS.plan } : one));
+/** What the picker of a chat not started yet says is picked (the ChatComposer.tsx patch): Plan only too. */
+export const dpDraftMode = (mode: RuntimeMode, most: RuntimeMode | null | undefined, interaction: string | undefined): RuntimeMode => (most && bridge()?.draftMode?.(mode, interaction)) || mode;
+
+/** The model and effort a new chat of project `project` starts on (the ChatView.tsx patch): null outside dummyPlane, and until the app said. */
+export function useDpNewModel(project: string | null): ModelSelection | null {
+  const b = bridge();
+  return useSyncExternalStore(b?.subscribe ?? none, () => b?.newModel?.(project) ?? null);
+}
+/** `selection`, shown for a chat nobody picked it for (the useComposerSend.ts patch): the app starts it on its own. */
+export const dpAsStarted = (selection: ModelSelection): ModelSelection => bridge()?.asStarted?.(selection) ?? selection;
 
 /** A mode picked for a thread the engine has (the useComposerSelection.ts patch): the app sets it, as its card would. */
 export function dpPickMode(threadId: string, mode: string) {

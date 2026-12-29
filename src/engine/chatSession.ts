@@ -17,9 +17,10 @@ import { type EngineConnection, messageOf, type EngineCallError } from "./connec
 import { dropFiles, filesToHold, filesToSend, filesUp, forgetFiles, giveBackFiles, isStarting } from "./chatFiles";
 import { waitingOn } from "./chatView";
 import { modeSettings } from "./chatMode";
-import { chatKit, ensureKit, ensureProject, forgetKit, modelSelection, standIn, turnKit } from "./engine";
+import { ensureKit, ensureProject, forgetKit, modelSelection, standIn, turnKit } from "./engine";
 import { launchAccount, launchEffort } from "./launchChat";
-import { chatChoices, kitShapeOf, refusalIn, setRefusal } from "./together/choices";
+import { cardKit } from "./together/cardKit";
+import { refusalIn, setRefusal } from "./together/choices";
 import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
 import { engineGetting } from "./getting";
@@ -273,7 +274,7 @@ async function kitForTurn(connection: EngineConnection, nodeId: string, asks: bo
   const kit = instance.startsWith("dp-")
     ? turnKit(connection, nodeId, instance, payload.cwd, asks)
     : // Launched before chats had kits: it gets one.
-      chatChoices(nodeId, payload).then((choices) => chatKit(connection, nodeId, payload.cwd, kitShapeOf(nodeId, payload), choices, asks));
+      cardKit(connection, nodeId, asks);
   // Each turn at rest looks at the folder again: said when that is slow.
   const ready = kit
     .then((next) => {
@@ -708,8 +709,7 @@ async function launch(live: Live, message: Outgoing, how: How, asks: boolean): P
   const sent = now();
   session.sentAt = sent;
   // Its kit first: no chat starts without the guard it brings.
-  const launching = chatChoices(session.nodeId, payload)
-    .then((choices) => chatKit(connection, session.nodeId, session.cwd, kitShapeOf(session.nodeId, payload), choices, asks))
+  const launching = cardKit(connection, session.nodeId, asks)
     .then(async (instance) => {
       logStage(session.nodeId, "first message's kit", sent);
       const card = () => sessionOf(nodesStore.getState().nodes[session.nodeId])?.engine ?? payload?.engine;

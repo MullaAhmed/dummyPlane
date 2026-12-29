@@ -3,10 +3,12 @@
  * engine refuses on its own whatever is never allowed (full access, a chat off a kit of dummyPlane's, what the engine
  * alone makes); what only the app can judge comes here as a `chat-client-gate` event, and is answered with
  * `chat_client_gate_answer`:
- * - a launch from the client's sidebar gets a card on the canvas on screen, its kit (with the Library's holds: the
- *   person is asked first, as for a start), the mode picked, no looser than a chat starts in (`./startMode.ts`: auto, or its
- *   project's Default preset; one a paired browser starts asks first), and the agent's name; one started in a group of the
- *   list, which the page says over the bridge, stands in that group's frame (`@/chat/groupStarts`);
+ * - a launch from the client's sidebar starts the chat the canvas would (`./launchChat.ts` startedChat): the question on the
+ *   project's setup first, then a card on its project's canvas with the Default preset, the person's account, model and
+ *   effort, what was picked in the page over them, the kit all that makes, and the agent's name. Its mode is the one picked,
+ *   no looser than a chat starts in (`./startMode.ts`: auto, or its project's Default preset; one a paired browser starts asks
+ *   first). One started in a group of the list, which the page says over the bridge, stands in that group's frame
+ *   (`@/chat/groupStarts`);
  * - a send goes on once its chat's kit is ready (the same question first);
  * - a mode picked is capped at the chat's ceiling; a model picked stays on the chat's kit;
  * - an imported thread opens through the gate of "Continue as chat", never as it came (full access, no guard), and a
@@ -25,7 +27,9 @@ import { listen } from "@/host";
 import { call } from "@/ipc/invoke";
 import { messages } from "@/i18n";
 import { groupStartOf, type GroupStart } from "@/chat/groupStarts";
-import { switchesIn } from "@/agents/engineModels";
+import { takeOff } from "@/agents/closeAnywhere";
+import { settingsModelId } from "@/agents/modelEfforts";
+import { personMayStart } from "@/agents/personStart";
 import { claudeLists } from "@/modelProxy/models";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { agentBrowserAllowed } from "./browser/access";
@@ -42,11 +46,13 @@ export { capped, modeAsked };
 import { instanceOf, openChat, ready, turnReady } from "./chatSession";
 import { chatOfThread } from "./continueAsChat";
 import { openConversation } from "./conversations";
-import { chatKit, modelSelection } from "./engine";
+import { modelSelection } from "./engine";
 import { isImported } from "./imports";
-import { startCeiling } from "./startMode";
+import { startCeiling, startOf } from "./startMode";
 import { selectionOfThread } from "./threadSelection";
-import { CHAT_MODEL, launchEffort, launchModel } from "./launchChat";
+import type { Picked } from "./launchChat";
+import { cardKit } from "./together/cardKit";
+import { refusalIn } from "./together/choices";
 import { engineMessages } from "./messages";
 import { placeChatOf } from "./placeChat";
 import type { Raw } from "./reducer";
@@ -108,7 +114,24 @@ async function launch(ask: GateAsk): Promise<GateAnswer> {
   }
 }
 
-/** Its card first, then its kit, its mode and its name. */
+/** The proxy waits 45 s for an answer (chat_client/mod.rs ANSWER_TIMEOUT): nothing is started on one it no longer hears. */
+const HEARD_WITHIN_MS = 40_000;
+
+/** The page's mark on the model of a chat nobody chose one for (t3/newModel.ts): what it shows is what the app told it. */
+const AS_STARTED = "dp-start";
+
+/** The model and effort the person picked in the page. A chat runs on a Claude kit: another provider's model, unless the person's proxy has it, is no pick. */
+async function pickedIn(payload: Raw, projectId: string | null, cwd: string): Promise<Picked> {
+  const { model, effort } = selectionOfThread(payload);
+  const { options } = (payload.modelSelection ?? {}) as { options?: unknown };
+  if (!model || (Array.isArray(options) && options.some((one) => (one as Raw | null)?.id === AS_STARTED))) return {};
+  if (!(claudeLists(model) ?? model.startsWith("claude"))) return {};
+  // The page shows "opus" as the model it stands for: picking a level alone does not change it.
+  const starts = (await startOf(projectId, cwd)).model;
+  return { ...(settingsModelId(starts) === model ? {} : { model }), ...(effort ? { effort } : {}) };
+}
+
+/** The question first, then its card, its kit, its mode and its name. */
 async function launchAt(ask: GateAsk, threadId: string, start: GroupStart | null): Promise<GateAnswer> {
   const { payload } = ask;
   // A thread that is goes on from its own card, in its own mode (an import came in full access): only a new one here.
@@ -123,46 +146,51 @@ async function launchAt(ask: GateAsk, threadId: string, start: GroupStart | null
   // The canvas of the project that folder is of, whose question and rules are asked: never the one that is on screen by chance.
   const at = await canvasFor(cwd);
   if (!at) return refuse(words().outside);
-  // A chat runs on a Claude kit: a model it cannot be started on (another provider's, unless the person's model proxy has
-  // it) gives way to the one the person's chats start on.
-  const picked = text((payload.modelSelection as Raw | undefined)?.model);
-  const model = picked && (claudeLists(picked) ?? picked.startsWith("claude")) ? picked : await launchModel(cwd).catch(() => CHAT_MODEL);
   // Started in a group: in its frame, on whichever canvas holds it; in none when the group has no frame, or is gone.
   const { workspaceId, center } = start?.frame ?? at;
-  const nodeId = await placeChatOf(workspaceId, center, { threadId, cwd, model, ...(start && { groupId: start.frame?.id ?? null }) });
-  if (!nodeId) return refuse(words().noCard);
-  const connection = await connected();
-  let instance: string;
-  try {
-    instance = await chatKit(connection, nodeId, cwd, {}, {}, true);
-  } catch (error) {
-    if (!(error instanceof Undecided)) return refuse(words().noKit);
-    // The Library's question, as a start puts it: answered in time, the launch goes on with the kit as it is then.
-    if (!(await personSendsOn(nodeId))) return refuse(words().held);
-    instance = await chatKit(connection, nodeId, cwd, {}, {});
-  }
-  const name = nodeNameOf(nodesStore.getState().nodes[nodeId]);
-  // The level picked in the client, else the card's, else the person's: never left out (`launchEffort`).
-  const asked = picked === model ? selectionOfThread(payload).effort : undefined;
-  const effort = asked ?? terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.effort ?? (await launchEffort(cwd, model));
   // Only what the window's page is known to have sent goes past asking first: a browser's, or one nothing is said of, does not.
   // In a group on another project's canvas, that project's rule holds as well.
   const rules = await Promise.all([...new Set([at.workspaceId, workspaceId].map(projectOfWorkspace))].map(startCeiling));
   const most = ask.paired === false ? rules.reduce((held, rule) => stricter(held, rule)) : "asks";
-  // A stricter one picked on its card meanwhile (the Library's question can wait long) holds as well.
-  const ceiling = stricter(most, nextChatModeOf(nodeId) ?? most);
-  // Fast and Ultracode picked in the page go with the model they were picked for.
-  const switches = picked === model ? switchesOf(payload) : {};
-  const out = capped({ ...payload, threadId, modelSelection: modelSelection(model, instance, effort, switches), ...(name ? { title: name } : {}) }, ceiling);
+  const mode = stricter(modeAsked(payload), most);
+  const picked = await pickedIn(payload, projectOfWorkspace(workspaceId), cwd);
+  const began = Date.now();
+  if (!(await personMayStart(workspaceId, ["claude"], cwd)) || Date.now() - began > HEARD_WITHIN_MS) return refuse(words().held);
+  const nodeId = await placeChatOf(workspaceId, center, { cwd, ...(start && { groupId: start.frame?.id ?? null }), starts: { ...picked, threadId, mode } });
+  if (!nodeId) return refuse(words().noCard);
+  const kit = await kitOfStart(nodeId);
   const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
-  if (engine) nodesStore.getState().update(nodeId, { engine: { ...engine, effort, ...switches, instance, mode: modeAsked(out) } });
+  if ("why" in kit || !engine) {
+    // Its words are still in the page's field: no card stays of a chat that did not start, and sending again starts one.
+    takeOff(workspaceId, [nodeId], { undoable: false });
+    return refuse("why" in kit ? kit.why : words().noCard);
+  }
+  const name = nodeNameOf(nodesStore.getState().nodes[nodeId]);
+  // A stricter one picked on its card meanwhile (the Library's question can wait long) holds as well.
+  const ceiling = stricter(mode, nextChatModeOf(nodeId) ?? mode);
+  const out = capped({ ...payload, threadId, modelSelection: modelSelection(engine.model, kit.instance, engine.effort), ...(name ? { title: name } : {}) }, ceiling);
+  nodesStore.getState().update(nodeId, { engine: { ...engine, instance: kit.instance, mode: modeAsked(out) } });
   return { kind: "payload", payload: out };
 }
 
-const switchesOf = (payload: Raw) => {
-  const { options } = (payload.modelSelection ?? {}) as { options?: unknown };
-  return switchesIn(Array.isArray(options) ? options : []);
-};
+/** The kit of the card just placed, or why it has none. */
+async function kitOfStart(nodeId: string): Promise<{ instance: string } | { why: string }> {
+  try {
+    const connection = await connected();
+    try {
+      return { instance: await cardKit(connection, nodeId, true) };
+    } catch (error) {
+      if (!(error instanceof Undecided)) throw error;
+    }
+    // The Library's question, for a check nobody decided on since the start's own: answered in time, the launch goes on
+    // with the kit as it is then.
+    return (await personSendsOn(nodeId)) ? { instance: await cardKit(connection, nodeId) } : { why: words().held };
+  } catch (error) {
+    console.warn("a new chat of the Chat view's has no kit", error);
+    const refusal = refusalIn(error);
+    return { why: refusal ? words().cannotStart(refusal.text) : words().noKit };
+  }
+}
 
 /** `payload` on what its card says: a pick made a moment ago, in either view, is what the message runs on, whatever the page had drawn. */
 function onCardsModel(payload: Raw, nodeId: string): Raw {

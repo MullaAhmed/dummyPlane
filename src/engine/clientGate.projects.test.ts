@@ -11,6 +11,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { forgetReadProjects } from "./cardsAnywhere";
 import { chatStore } from "./chatStore";
 import { emptyChat } from "./reducer";
+import { asLaunchedChat, type Picked } from "./launchChat";
 import { emptyShell } from "./shell";
 import { shellStore } from "./roster";
 import { owedNote, watchUnheard } from "./unheardCalls";
@@ -24,9 +25,10 @@ const world = vi.hoisted(() => ({ turnReady: true, placed: [] as unknown[][], op
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./sessions", () => ({ connected: async () => ({ call: async () => ({}) }) }));
 vi.mock("./placeChat", () => ({
-  placeChatOf: async (workspaceId: string, _: unknown, given: { threadId: string; cwd: string }) => {
+  placeChatOf: async (workspaceId: string, _: unknown, given: { cwd: string; starts: Picked }) => {
     world.placed.push([workspaceId, given.cwd]);
-    await nodesStore.getState().create("new", { workspaceId, kind: "terminal", payload: { title: "", name: "Robin", agent: "claude", cwd: given.cwd, shell: "default", command: "", engine: { threadId: given.threadId, model: "m", launched: true } } });
+    const payload = await asLaunchedChat({ title: "", name: "Robin", agent: "claude", cwd: given.cwd, shell: "default", command: "" }, given.starts);
+    await nodesStore.getState().create("new", { workspaceId, kind: "terminal", payload });
     return "new";
   },
 }));
