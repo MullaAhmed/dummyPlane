@@ -164,7 +164,7 @@ const asksInPage = (chat: ChatState, message: string | undefined) => {
 function quietLines(nodeId: string) {
   const line = earlierLine(terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.earlier);
   // The page's row is the link whole: it says where it leads.
-  const earlier = line && { ...line, text: `${line.text} ${messages(engineMessages).resume.earlier}` };
+  const earlier = line && { ...line, text: `${line.text}. ${messages(engineMessages).resume.earlier}` };
   const lines = [...(earlier ? [earlier] : []), ...fullAutoLinesOf(nodeId)];
   return lines.length > 0 ? { fullAuto: lines.map(({ id, at, text }) => ({ id, at, text })) } : {};
 }

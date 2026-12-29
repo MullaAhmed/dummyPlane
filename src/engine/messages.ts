@@ -181,7 +181,7 @@ export const engineMessages = defineMessages({
     description: "This chat goes on with the one you pick, with its history. The one it is on is kept.",
     failed: "This chat could not turn to that conversation",
     showCard: "Show the card",
-    line: "Now on another conversation.",
+    line: "Now on another conversation",
     earlier: "Open the earlier one",
     openFailed: "The earlier conversation could not be opened",
     commands: { resume: "Go on with an earlier conversation", config: "Open Settings", plugin: "Open the plugins", skills: "Open the skills" },

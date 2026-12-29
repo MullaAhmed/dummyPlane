@@ -149,7 +149,7 @@ function EarlierRow({ id, text }: { id: string; text: string }) {
     <p data-find={id} className="flex items-start gap-1.5 text-xs leading-4 text-dp-text-3">
       <History aria-hidden className="mt-0.5 size-3 shrink-0" />
       <span className="min-w-0 break-words">
-        {text}{" "}
+        {text}.{" "}
         <button type="button" className="rounded-sm text-dp-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-dp-accent" onClick={() => void openEarlier(id.slice(EARLIER_LINE.length))}>
           {t.earlier}
         </button>
