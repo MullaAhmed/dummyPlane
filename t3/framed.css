@@ -257,3 +257,40 @@ html[data-dp-framed] .bg-destructive.text-white {
 html[data-dp-framed] .bg-destructive.text-white:is(:hover, [data-pressed]) {
   background: color-mix(in srgb, var(--dp-danger) 15%, transparent);
 }
+
+/*
+ * The page's search (Ctrl+K) stands where the app's do (Ctrl+P, Ctrl+Shift+P): at the top, one gap under the title bar, over a
+ * page neither dimmed nor blurred, its rows and its keys as theirs.
+ */
+html[data-dp-framed] [data-slot="command-dialog-backdrop"] {
+  background: transparent;
+}
+
+html[data-dp-framed] [data-slot="command-dialog-viewport"] {
+  padding-top: 1.125rem;
+}
+
+html[data-dp-framed] [data-slot="command-dialog-popup"] {
+  max-width: 35rem;
+  border-radius: 0.75rem;
+}
+
+html[data-dp-framed] [data-slot="command-dialog-popup"] input {
+  font-size: 0.8125rem;
+}
+
+html[data-dp-framed] [data-slot="command-item"] {
+  min-height: 2rem;
+  border-radius: 0.5rem;
+  padding-block: 0.25rem;
+  font-size: 0.8125rem;
+}
+
+html[data-dp-framed] [data-slot="command-dialog-popup"] [data-slot="kbd"] {
+  min-width: 0;
+  padding: 0;
+  background: transparent !important;
+  color: var(--dp-text-3);
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
