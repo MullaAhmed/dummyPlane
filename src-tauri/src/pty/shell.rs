@@ -166,8 +166,8 @@ pub struct ClaudeLaunch {
     /// The repo has agent presets: its prompt says a preset is spawn_agent's shortcut (`prompts::with_presets_hint`).
     #[serde(default)]
     pub presets_hint: bool,
-    /// Folders the session may read and write outside its own (`--add-dir`): a fleet type's scratch folder.
-    /// Absolute ones only; `hooks_for` makes each before the launch.
+    /// Folders the session may read and write outside its own, given by its settings (`claude_settings::Grants`): the
+    /// project's scratch folder, a fleet type's. Absolute ones only; `hooks_for` makes each before the launch.
     #[serde(default)]
     pub add_dirs: Vec<String>,
     /// A Fleet's or a Manager's: the fleet type's playbook, roster, phases and folders, built by the
@@ -740,9 +740,9 @@ impl NodeFlag {
     }
 }
 
-/// Whether `dir` may be typed as an `--add-dir` folder (`ClaudeLaunch::add_dirs`): absolute, so that it does not
-/// mean what Claude's own folder makes of it, and free of control characters, a line break among them: the line is
-/// typed into a shell, and `quote` does not strip them.
+/// Whether `dir` may be given to a launch as a folder more (`CodexLaunch::add_dirs`, and the others'): absolute, so that it
+/// does not mean what the agent's own folder makes of it, and free of control characters, a line break among them: Codex's
+/// line is typed into a shell, and `quote` does not strip them.
 pub fn usable_add_dir(dir: &str) -> bool {
     !dir.trim().is_empty() && !dir.chars().any(char::is_control) && Path::new(dir).is_absolute()
 }
@@ -786,15 +786,6 @@ fn claude_node_flags(
         Some(true) => push("--chrome", None),
         Some(false) => push("--no-chrome", None),
         None => {}
-    }
-    // One flag per folder, each quoted on its own: a blank or relative one would be read against the
-    // folder Claude starts in, so it is left out.
-    for dir in &launch.add_dirs {
-        if !usable_add_dir(dir) {
-            log::warn!("--add-dir left out, not an absolute folder: {dir:?}");
-            continue;
-        }
-        push("--add-dir", Some(quote(syntax, dir)));
     }
     if let Some(model) = launch.model.as_deref() {
         push("--model", Some(quote(syntax, checked_model(model)?)));
@@ -1812,8 +1803,8 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn a_folder_it_may_work_in_is_one_add_dir_flag_after_its_tools() {
-        // A fleet type's scratch folder, quoted as the files are.
+    fn a_folder_it_may_work_in_is_not_on_its_line() {
+        // Its settings give it (`claude_settings`): by the flag, Claude Code would load the skills agents write there.
         assert_eq!(
             line_with_dirs(
                 ShellSyntax::PowerShell,
@@ -1822,70 +1813,8 @@ mod tests {
                 &tooled()
             ),
             format!(
-                r"claude --settings 'C:\data\hooks\n1.json' --mcp-config 'C:\data\mcp\n1.json' --append-system-prompt-file 'C:\data\mcp\n1.md' --add-dir 'C:\tmp\dummyplane\p1\design-audit\m' --resume {SESSION}"
+                r"claude --settings 'C:\data\hooks\n1.json' --mcp-config 'C:\data\mcp\n1.json' --append-system-prompt-file 'C:\data\mcp\n1.md' --resume {SESSION}"
             )
-        );
-    }
-
-    #[test]
-    fn its_folder_comes_after_the_chrome_flag_and_before_the_model() {
-        let chrome = AgentHooks {
-            chrome: Some(false),
-            ..tooled()
-        };
-        let scratch = abs("scratch");
-        let launch = claude(ClaudeMode::Resume, "").map(|launch| ClaudeLaunch {
-            model: Some("opus".into()),
-            add_dirs: vec![scratch.clone()],
-            ..launch
-        });
-        let line = agent_command(
-            &spec(Agent::Claude, launch),
-            ShellSyntax::PowerShell,
-            &chrome,
-        )
-        .unwrap()
-        .unwrap();
-        assert!(
-            line.contains(&format!(
-                " --no-chrome --add-dir '{scratch}' --model 'opus' --resume "
-            )),
-            "{line}"
-        );
-    }
-
-    #[test]
-    fn a_folder_with_a_space_is_quoted_in_every_shell() {
-        let dir = abs("Users/Ann Lee/tmp/run");
-        let in_shell =
-            |syntax| line_with_dirs(syntax, Role::Agent, &[&dir], &AgentHooks::default());
-        assert!(in_shell(ShellSyntax::PowerShell).contains(&format!(" --add-dir '{dir}' ")));
-        assert!(in_shell(ShellSyntax::Cmd).contains(&format!(" --add-dir \"{dir}\" ")));
-        assert!(in_shell(ShellSyntax::Posix).contains(&format!(" --add-dir '{dir}' ")));
-        // A quote inside is doubled, never closing the argument early.
-        let quoted = abs("tmp/it's");
-        let line = line_with_dirs(
-            ShellSyntax::Posix,
-            Role::Agent,
-            &[&quoted],
-            &AgentHooks::default(),
-        );
-        let escaped = quoted.replace('\'', r"'\''");
-        assert!(line.contains(&format!(" --add-dir '{escaped}' ")), "{line}");
-    }
-
-    #[test]
-    fn two_folders_are_two_flags_in_their_order() {
-        let (one, two) = (abs("one"), abs("two"));
-        let line = line_with_dirs(
-            ShellSyntax::PowerShell,
-            Role::Agent,
-            &[&one, &two],
-            &AgentHooks::default(),
-        );
-        assert!(
-            line.contains(&format!(" --add-dir '{one}' --add-dir '{two}' ")),
-            "{line}"
         );
     }
 
@@ -1904,41 +1833,19 @@ mod tests {
     }
 
     #[test]
-    fn a_blank_or_relative_folder_is_left_out() {
-        let kept = abs("kept");
-        let line = line_with_dirs(
-            ShellSyntax::PowerShell,
-            Role::Agent,
-            &["", "   ", "scratch", r"..\up", r".\here", &kept],
-            &AgentHooks::default(),
-        );
-        assert_eq!(line.matches("--add-dir").count(), 1, "{line}");
-        assert!(line.contains(&format!(" --add-dir '{kept}' ")), "{line}");
-    }
-
-    #[test]
-    fn a_folder_with_a_control_character_is_left_out_whatever_the_shell() {
-        // A line break would submit the line early and run the rest as a command.
-        let kept = abs("kept");
+    fn a_folder_that_is_blank_relative_or_holds_a_control_character_is_not_usable() {
+        assert!(usable_add_dir(&abs("kept")) && usable_add_dir(&abs("Users/Ann Lee/it's")));
         let broken = [
+            String::new(),
+            "   ".into(),
+            "scratch".into(),
+            r"..\up".into(),
             format!("{}\nrm -rf x", abs("a")),
-            format!("{}\r", abs("b")),
-            format!("{}\u{3}", abs("c")),
-            format!("{}\t", abs("d")),
+            format!("{}\u{3}", abs("b")),
         ];
-        for syntax in [
-            ShellSyntax::PowerShell,
-            ShellSyntax::Cmd,
-            ShellSyntax::Posix,
-        ] {
-            let mut dirs: Vec<&str> = broken.iter().map(String::as_str).collect();
-            dirs.push(&kept);
-            let line = line_with_dirs(syntax, Role::Agent, &dirs, &AgentHooks::default());
-            assert_eq!(line.matches("--add-dir").count(), 1, "{line}");
-            assert!(!line.contains(['\n', '\r', '\u{3}', '\t']), "{line:?}");
+        for dir in broken {
+            assert!(!usable_add_dir(&dir), "{dir:?}");
         }
-        assert!(usable_add_dir(&kept));
-        assert!(!usable_add_dir(&broken[0]));
     }
 
     #[test]
@@ -1966,15 +1873,6 @@ mod tests {
         assert_eq!(codex.fleet_type.as_deref(), Some("x"));
         let codex: CodexLaunch = serde_json::from_value(serde_json::json!({})).unwrap();
         assert_eq!(codex.fleet_type, None);
-    }
-
-    #[test]
-    fn a_fleet_and_a_manager_carry_their_folders_too() {
-        let run = abs("tmp/dummyplane/p1/run");
-        for role in [Role::Fleet, Role::Manager] {
-            let line = line_with_dirs(ShellSyntax::PowerShell, role, &[&run], &tooled());
-            assert!(line.contains(&format!(" --add-dir '{run}' ")), "{line}");
-        }
     }
 
     #[test]

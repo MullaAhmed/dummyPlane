@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use super::adapter;
-use crate::agents::CATALOG;
+use crate::agents::{CATALOG, claude_settings};
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeLaunch, CodexLaunch, Effort, OllamaLaunch, OllamaMode, Permission,
     Role, ShellKind, ShellSyntax, SpawnSpec, agent_command, binary, fleet_tools,
@@ -117,6 +117,27 @@ fn line(spec: &SpawnSpec, hooks: &AgentHooks) -> String {
         .unwrap()
 }
 
+fn claude_settings_with_a_folder() -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let grants = claude_settings::Grants {
+        add_dirs: &[dir.path().to_string_lossy().into_owned()],
+        ..Default::default()
+    };
+    let url = "http://127.0.0.1:1/hook/claude/n1";
+    let file = claude_settings::write_with(
+        dir.path(),
+        "n1",
+        url,
+        Role::Agent,
+        None,
+        grants,
+        None,
+        None,
+        None,
+    );
+    std::fs::read_to_string(file.unwrap()).unwrap()
+}
+
 /// The agent's launch line with its launch block asking for `cell`, when a flag of the line can show it.
 /// Claude and Codex are the only ones that have such flags today; the others have no block to ask with.
 fn probe(agent: Agent, cell: &str) -> Option<String> {
@@ -132,9 +153,8 @@ fn probe(agent: Agent, cell: &str) -> Option<String> {
                 "continue" => json!({ "mode": "continue" }),
                 "model" => json!({ "model": "sonnet" }),
                 "effort" => json!({ "effort": "high" }),
-                "addDirs" => {
-                    json!({ "addDirs": [if cfg!(windows) { "C:/scratch" } else { "/scratch" }] })
-                }
+                // In the settings file the line names.
+                "addDirs" => return Some(claude_settings_with_a_folder()),
                 _ => return None,
             };
             let mut spec = spec(Agent::Claude);
@@ -240,7 +260,7 @@ fn shows(agent: Agent, cell: &str) -> &'static str {
         (Agent::Claude, "continue") => "--continue",
         (Agent::Claude, "model") => "--model 'sonnet'",
         (Agent::Claude, "effort") => "--effort high",
-        (Agent::Claude, "addDirs") => "--add-dir",
+        (Agent::Claude, "addDirs") => "\"additionalDirectories\"",
         (Agent::Codex, "tools" | "role") => " -p dummyplane-n1",
         (Agent::Codex, "readOnly") => "-s read-only -a never",
         (Agent::Codex, "permission") => "-s workspace-write -a on-request",

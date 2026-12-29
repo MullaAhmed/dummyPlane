@@ -135,8 +135,8 @@
         },
         "addDirs": {
           "state": "built",
-          "how": "--add-dir",
-          "source": "src-tauri/src/pty/shell.rs"
+          "how": "settings permissions.additionalDirectories (by --add-dir it would load the skills agents write there)",
+          "source": "src-tauri/src/agents/claude_settings.rs"
         },
         "extras": {
           "state": "built",

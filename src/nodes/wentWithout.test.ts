@@ -31,6 +31,19 @@ describe("what a start went without", () => {
     expect(readTerminalPayload({ title: "a", agent: "claude", cwd: "C:/code", skillsUnsearched: true })).toMatchObject({ skillsUnsearched: true });
   });
 
+  it("goes from a card that still carries it from an older start, a Fleet's too, at the next one that finds nothing", () => {
+    const old = { wentWithout: 'skill "audit"', withoutRefuses: true as const, withoutFault: true as const, skillsUnsearched: true as const };
+    const saved = readTerminalPayload({ title: "a", agent: "claude", cwd: "C:/code", ...old })!;
+    expect(saved).toMatchObject(old);
+    nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: saved }, f: { workspaceId: "w", kind: "fleet", payload: { name: "f", session: saved } } } } as never);
+    for (const id of ["a", "f"]) {
+      // As Rust says it of a start with nothing for the person (`WithoutEvent`).
+      keepWentWithout(id, { line: null, refuses: false, fault: false, unsearched: false });
+      const left = JSON.parse(JSON.stringify(sessionOf(nodesStore.getState().nodes[id]))) as object;
+      for (const field of Object.keys(old)) expect(left).not.toHaveProperty(field);
+    }
+  });
+
   it("writes nothing when nothing changed", () => {
     keepWentWithout("a", { line: 'skill "x"', fault: true });
     const before = nodesStore.getState().nodes;

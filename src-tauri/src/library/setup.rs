@@ -15,7 +15,7 @@ use super::fingerprint::{self, content};
 /// For a look that is for a list on screen: it gives way to a start's.
 pub use super::looks::in_background;
 use super::looks::{self, Looks};
-use super::parts::roots;
+use super::parts::{real, roots};
 use super::settings::{self, Format, Thing};
 use super::{Held, HeldWhy, secrets};
 use crate::git::{self, Asked};
@@ -404,9 +404,32 @@ fn look_now(project: &Path, folder: &Path, keep: bool, limit: Duration) -> Setup
     })
 }
 
-/// What Claude Code loads of a folder a start is given beside its own (`--add-dir`): not its settings, nor its `CLAUDE.md`
-/// (tried on 2.1.353); and the skills of a folder below once it works there. Nothing of it is the project's, so that nobody
-/// approves it. False when there were too many folders to look in them all.
+/// Whether Claude Code may load a skill that lies in `dir`, a folder its settings give a start in `folder`
+/// (`permissions.additionalDirectories`). By them it loads nothing of `dir` itself; and what lies below only once it works
+/// there, where `dir` is in `folder` and git does not ignore it (tried on 2.1.353 to 2.1.358). It may, where git does not say.
+pub fn loads_from_added(folder: &Path, dir: &Path) -> bool {
+    let is_in = |dir: &Path, folder: &Path| key_of(dir).starts_with(key_of(folder));
+    let really = || {
+        real(dir)
+            .zip(real(folder))
+            .is_some_and(|(dir, folder)| is_in(&dir, &folder))
+    };
+    (is_in(dir, folder) || really()) && !ignored(folder, dir)
+}
+
+/// Whether git says that it ignores `dir`, asked in `folder`.
+fn ignored(folder: &Path, dir: &Path) -> bool {
+    let Ok(mut command) = git::command(folder, Asked::Unasked) else {
+        return false;
+    };
+    command.args(["check-ignore", "-q", "--"]).arg(dir);
+    output_within(&mut command, GIT_LIMIT).is_ok_and(|said| said.status.success())
+}
+
+/// What Claude Code could load of a folder a start is given beside its own: skills, commands and subagents, and the skills of
+/// a folder below. Nothing of it is the project's, so that nobody approves it. False when the look stopped at its own limit,
+/// before it had been in every folder: git has no part in it. No folder is passed over: Claude Code loads the skills of one
+/// in `node_modules`, `target` or `.git` too (tried on 2.1.358).
 pub fn of_added(dir: &Path) -> (Vec<Unit>, bool) {
     let repo = Repo {
         roots: vec![dir.to_path_buf()],

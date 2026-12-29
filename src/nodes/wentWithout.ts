@@ -3,7 +3,7 @@ import type { TerminalPayload } from "./types";
 
 /** What a start went without, as Rust says it (`library::hold`): a terminal's launch, or a chat's kit. */
 export interface WentWithout {
-  /** Each thing by its kind and its name; none when it has everything. */
+  /** Each thing by its kind and its name; none when it has everything, or lacks only what is not the person's to approve. */
   line?: string | null;
   /** One of them may refuse a call. */
   refuses?: boolean;

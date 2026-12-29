@@ -371,7 +371,7 @@ Two things are added so that audit and review work fits:
   in the folder the playbook names.
 - **A scratch folder outside the repo** holds what a type's roles build and share but nobody keeps (Design audit's
   harness and captures). A type names it (`{tmp}`, a folder of dummyPlane's under the OS temp, or a path the user
-  gives; `{mission}` for the slug), and every agent of its missions is started with `--add-dir` on it: without that,
+  gives; `{mission}` for the slug), and every agent of its missions is given it (`--add-dir`; a Claude terminal by its settings): without that,
   Claude Code asks before each read outside the worktree, and refuses it in "work" (`dontAsk`).
 - **The audited source is the worktree itself.** Every agent's worktree starts from the commit of the go-ahead, so an
   auditor reads exactly the code that was captured; no pinned worktree is needed.
