@@ -5,12 +5,13 @@
 // in the app's own bar over the page (src/chat/side/SideBar.tsx).
 // Here too, as they belong to the thread: the card of a question its last reply ends on (`DpAskedCard`, which the
 // ChatComposer.tsx patch places over the field), the end of the page's error banner once what it said is over (`useErrorOver`), and none for what a row says (`useErrorOnce`).
+// And why a change to a waiting message was not saved (`DpEditSaid`, which the ChatComposer.tsx patch places too).
 // And what waits for the person's yes, over the message field (`DpApprovalDock`, which the MessagesTimeline.tsx patch places).
 // What it shows comes from the app over the bridge (t3/bridge.ts). The slot stays: it stands in the banner lane's own
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import { type LucideIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, OctagonPauseIcon, NotebookPenIcon, PenLineIcon, ShieldCheckIcon } from "lucide-react";
+import { type LucideIcon, CircleAlertIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, OctagonPauseIcon, NotebookPenIcon, PenLineIcon, ShieldCheckIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, PreviewSessionSnapshot, RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
 import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
@@ -281,6 +282,43 @@ export function DpAskedCard({ threadRef }: { threadRef: ScopedThreadRef }) {
   if (blocked) return <BlockedCard blocked={blocked} threadRef={threadRef} />;
   if (!b || !asked) return null;
   return <AskedCard key={asked.ask.key} asked={asked} threadRef={threadRef} answer={(answer) => b.answerAsked?.(threadRef.threadId, asked.ask.key, answer)} />;
+}
+
+/** Why a change to a waiting message is not saved, by thread. */
+const editsSaid = new Map<string, string>();
+const editsHeard = new Set<() => void>();
+const hearEdits = (heard: () => void) => {
+  editsHeard.add(heard);
+  return () => void editsHeard.delete(heard);
+};
+
+/** Says why the change open in `threadId` is not saved; null: nothing to say any more. */
+export function dpEditSaid(threadId: string, why: string | null) {
+  if ((editsSaid.get(threadId) ?? null) === why) return;
+  if (why === null) editsSaid.delete(threadId);
+  else editsSaid.set(threadId, why);
+  for (const heard of editsHeard) heard();
+}
+
+/** That, over the field that holds the change, beside the check that was pressed: the page says its errors at the top of the window. */
+export function DpEditSaid({ threadId }: { threadId: string }) {
+  const why = useSyncExternalStore(hearEdits, () => editsSaid.get(threadId) ?? null);
+  if (why === null) return null;
+  return (
+    <ComposerBanner.Attachment>
+      <ComposerBanner.Root variant="error" role="alert" data-dp-edit-said="">
+        <ComposerBanner.Row>
+          <ComposerBanner.Icon>
+            <CircleAlertIcon />
+          </ComposerBanner.Icon>
+          <ComposerBanner.Content className="font-medium">Your change is not saved</ComposerBanner.Content>
+        </ComposerBanner.Row>
+        <ComposerBanner.Body className="pe-4 pb-1 wrap-anywhere">
+          {/[.!?]$/.test(why) ? why : `${why}.`} It is still in the field.
+        </ComposerBanner.Body>
+      </ComposerBanner.Root>
+    </ComposerBanner.Attachment>
+  );
 }
 
 /** An agent that reported it is blocked: what it needs, whole, and the way to the field, where it is answered (src/chat/BlockedCard.tsx). */

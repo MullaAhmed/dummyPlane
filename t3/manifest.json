@@ -4653,7 +4653,7 @@
     },
     "apps/web/src/components/chat/ComposerControlsBar.tsx": {
       "upstreamBlob": "a155da887a84a539f6b941033a884c82ad24a8e7",
-      "why": "the permissions stand in the composer, or in the picker's footer where the composer leaves them out, never in both at once. What an agent may do unasked always stands beside the model, in a new chat too, where the page left it out while it was the default",
+      "why": "the permissions stand in the composer, or in the picker's footer where the composer leaves them out, never in both at once. What an agent may do unasked always stands beside the model, in a new chat too, where the page left it out while it was the default. While a waiting message is changed the model is shown and not offered: the message keeps the one it waits with (commands.ts)",
       "edits": [
         [
           "        <ComposerPickerFooter\n",
@@ -4662,6 +4662,22 @@
         [
           "matchesDefault: accessMatchesDefault || props.permissionsShownInStrip,",
           "// dummyPlane: always in sight, the default too.\n    matchesDefault: props.permissionsShownInStrip || (accessMatchesDefault && !(window as { __dpBridge?: unknown }).__dpBridge),"
+        ],
+        [
+          "import { resolveComposerControlsOwnership } from \"./composerControlsOwnership\";\n",
+          "import { resolveComposerControlsOwnership } from \"./composerControlsOwnership\";\nimport { SharedTooltipTrigger } from \"../ui/shared-tooltip\";\n"
+        ],
+        [
+          "  isSendBusy: boolean;\n  multipleModelsEnabled: boolean;\n",
+          "  isSendBusy: boolean;\n  dpModelHeld: boolean;\n  multipleModelsEnabled: boolean;\n"
+        ],
+        [
+          "      disabled={providerCatalogPending || isSendBusy}\n",
+          "      disabled={providerCatalogPending || isSendBusy || props.dpModelHeld}\n"
+        ],
+        [
+          "      {composerModelPicker}\n\n",
+          "      {props.dpModelHeld ? (\n        // On a disabled button no tooltip shows: the span has it.\n        <SharedTooltipTrigger render={<span className=\"flex min-w-0\" />} label=\"A waiting message keeps the model it was sent with\">\n          {composerModelPicker}\n        </SharedTooltipTrigger>\n      ) : (\n        composerModelPicker\n      )}\n\n"
         ]
       ]
     },
@@ -4699,7 +4715,7 @@
     },
     "apps/web/src/components/chat/ChatComposer.tsx": {
       "upstreamBlob": "40a4e2526ca7a5c960740de87aef43942b55dff5",
-      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while upstream's own question or a permission waits. The permissions of a chat with a card are the app's, in the card's words (useDpMode in the same override): what holds, and what follows from the next turn. While an agent works a message waits its turn and the other key hands it to the work under way, as on the card: one rule for both views, so the page's own setting for it is neither read nor drawn (t3/shown.ts). A mode a new chat would not run in is greyed, with why (t3/newMode.ts)",
+      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while upstream's own question or a permission waits. The permissions of a chat with a card are the app's, in the card's words (useDpMode in the same override): what holds, and what follows from the next turn. While an agent works a message waits its turn and the other key hands it to the work under way, as on the card: one rule for both views, so the page's own setting for it is neither read nor drawn (t3/shown.ts). A mode a new chat would not run in is greyed, with why (t3/newMode.ts). While a waiting message is changed: why it was not saved stands over the field, and no model is offered, by the button, its shortcut or /model",
       "edits": [
         [
           "import { ReadAloudBar } from \"./ReadAloudBar\";\n",
@@ -4728,6 +4744,26 @@
         [
           "  defaultRuntimeMode?: RuntimeMode;\n",
           "  defaultRuntimeMode?: RuntimeMode;\n  dpCeiling?: RuntimeMode | null;\n"
+        ],
+        [
+          "import { DpAskedCard, dpNewModeOptions, useDpMode } from \"./ChatBannerLane\";\n",
+          "import { DpAskedCard, DpEditSaid, dpNewModeOptions, useDpMode } from \"./ChatBannerLane\";\n"
+        ],
+        [
+          "          <ReadAloudBar />\n",
+          "          <ReadAloudBar />\n          {isEditingQueuedMessage ? <DpEditSaid threadId={routeThreadRef.threadId} /> : null}\n"
+        ],
+        [
+          "        isSendBusy={isSendBusy}\n        multipleModelsEnabled",
+          "        isSendBusy={isSendBusy}\n        dpModelHeld={isEditingQueuedMessage}\n        multipleModelsEnabled"
+        ],
+        [
+          "  const openModelPicker = () => {\n",
+          "  const openModelPicker = () => {\n    if (isEditingQueuedMessage) return;\n"
+        ],
+        [
+          "    freshSessionAvailable: props.onFreshSession !== undefined,\n",
+          "    freshSessionAvailable: props.onFreshSession !== undefined,\n    dpModelHeld: isEditingQueuedMessage,\n"
         ]
       ]
     },
@@ -5195,11 +5231,15 @@
     },
     "packages/client-runtime/src/operations/commands.ts": {
       "upstreamBlob": "f26c862191d1fe08946c3b6f58cf71e69cc83c8d",
-      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts)",
+      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts). A change to a waiting message never names a model: the gate refuses the whole command for it, as such a change is not asked of the app (t3/gate.json), and the message keeps the model it waits with",
       "edits": [
         [
           "      answers: input.answers,\n",
           "      ...(Object.keys(input.answers).length === 0 ? { decision: \"cancel\" as const } : {}),\n      answers: input.answers,\n"
+        ],
+        [
+          "    ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),\n    ...(attachments === undefined ? {} : { attachments }),\n",
+          "    ...(attachments === undefined ? {} : { attachments }),\n"
         ]
       ]
     },
@@ -6110,6 +6150,76 @@
         [
           "                <T>Select an existing thread or create a new one to get started.</T>\n              </EmptyDescription>",
           "                Pick a chat in the list, or start a new one.\n              </EmptyDescription>\n              <button type=\"button\" onClick={() => openCommandPalette({ open: \"new-thread-in\" })} className=\"mt-3 inline-flex cursor-pointer items-center rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent\">\n                New chat\n              </button>"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/useQueuedRunEdit.ts": {
+      "upstreamBlob": "5a2dba344173f9eafd4b5ded1b3e41a2655011bb",
+      "why": "a change to a waiting message that was not saved is said at the message field, beside the check, with why (DpEditSaid in the ChatBannerLane.tsx override): upstream says it at the top of the window, without a reason. So is a message saved with Ctrl+Enter that could not be handed to the agent. The model is not part of a change (commands.ts)",
+      "edits": [
+        [
+          "import type { QueuedMessageStashMove } from \"./useComposerStash\";\n",
+          "import type { QueuedMessageStashMove } from \"./useComposerStash\";\nimport { dpEditSaid } from \"./ChatBannerLane\";\nimport { isAtomCommandInterrupted, isAtomCommandOutcomeUnknown, squashAtomCommandFailure } from \"@t3tools/client-runtime/state/runtime\";\n"
+        ],
+        [
+          "    return result._tag === \"Failure\" ? m(msg(\"Could not save the edited queued message.\")) : null;\n",
+          "    if (result._tag !== \"Failure\") return null;\n    // dummyPlane: the connection went before the answer came, so nobody knows.\n    if (isAtomCommandOutcomeUnknown(result)) return \"The connection was lost before the engine answered. Check the waiting message, then save again.\";\n    return (\n      (isAtomCommandInterrupted(result) ? null : thrownErrorMessage(squashAtomCommandFailure(result), m)) ??\n      m(msg(\"Could not save the edited queued message.\"))\n    );\n"
+        ],
+        [
+          "  const beginEdit = useStableCallback((request: EditQueuedRunRequest) => {\n    if (activeThreadId === null) return;\n",
+          "  const beginEdit = useStableCallback((request: EditQueuedRunRequest) => {\n    if (activeThreadId === null) return;\n    dpEditSaid(activeThreadId, null);\n"
+        ],
+        [
+          "    await promoteQueuedRun({\n",
+          "    const promoted = await promoteQueuedRun({\n"
+        ],
+        [
+          "        targetRunId: workflow.activeRun.id,\n      },\n    });\n",
+          "        targetRunId: workflow.activeRun.id,\n      },\n    });\n    if (promoted._tag === \"Failure\" && !isAtomCommandInterrupted(promoted)) {\n      toastManager.add({\n        type: \"error\",\n        title: m(msg(\"Could not send queued message\")),\n        description: `${thrownErrorMessage(squashAtomCommandFailure(promoted), m) ?? \"\"} Your change is saved, and the message still waits.`.trim(),\n      });\n    }\n"
+        ],
+        [
+          "      setThreadError(\n        editing.threadId,\n        m(\n          msg`A message can have at most",
+          "      dpEditSaid(\n        editing.threadId,\n        m(\n          msg`A message can have at most"
+        ],
+        [
+          "    const draftBeforeSave = useComposerDraftStore.getState().getComposerDraft(draftTarget);\n",
+          "    dpEditSaid(editing.threadId, null);\n    const draftBeforeSave = useComposerDraftStore.getState().getComposerDraft(draftTarget);\n"
+        ],
+        [
+          "      setThreadError(\n        editing.threadId,\n        changedAfterSave\n",
+          "      // While the change is open, beside it; one that is gone (the agent took the message up) has no place there.\n      (current ? dpEditSaid : setThreadError)(\n        editing.threadId,\n        changedAfterSave\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/QueuedRunsControl.tsx": {
+      "upstreamBlob": "0ccaaa3e061b0c55d8691ea1c259bb7bf2defa78",
+      "why": "a waiting message that could not be taken out of the queue says so, as one that could not be sent or moved does: upstream only wrote it in the console",
+      "edits": [
+        [
+          "    await cancel({\n      environmentId: props.environmentId,\n      input: { threadId: props.threadId, runId },\n    });\n    setBusyRunId(null);\n",
+          "    const result = await cancel({\n      environmentId: props.environmentId,\n      input: { threadId: props.threadId, runId },\n    });\n    setBusyRunId(null);\n    if (result._tag === \"Failure\" && !isAtomCommandInterrupted(result)) {\n      toastManager.add({\n        type: \"error\",\n        title: \"The message still waits\",\n        description: errorDisplayMessage(squashAtomCommandFailure(result), m) ?? m(msg(\"An error occurred.\")),\n      });\n    }\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/useComposerMenuItems.ts": {
+      "upstreamBlob": "0bd43b65374cb6b949d0c6051aac248eeedc7107",
+      "why": "no /model, the page's or the agent's own, while a waiting message is changed, which keeps its model (ComposerControlsBar.tsx)",
+      "edits": [
+        [
+          "  freshSessionAvailable,\n  compactSlashCommandAvailable,\n  selectedProvider,\n",
+          "  freshSessionAvailable,\n  dpModelHeld,\n  compactSlashCommandAvailable,\n  selectedProvider,\n"
+        ],
+        [
+          "  readonly freshSessionAvailable: boolean;\n",
+          "  readonly freshSessionAvailable: boolean;\n  readonly dpModelHeld: boolean;\n"
+        ],
+        [
+          "        {\n          id: \"slash:model\",\n          type: \"slash-command\",\n          command: \"model\",\n          label: \"/model\",\n          description: gt`Switch response model for this thread`,\n        },\n",
+          "        ...(dpModelHeld\n          ? []\n          : ([\n              {\n                id: \"slash:model\",\n                type: \"slash-command\",\n                command: \"model\",\n                label: \"/model\",\n                description: gt`Switch response model for this thread`,\n              },\n            ] as const)),\n"
+        ],
+        [
+          "          (item.command.name !== \"clear\" || !freshSessionAvailable),\n",
+          "          (item.command.name !== \"model\" || !dpModelHeld) &&\n          (item.command.name !== \"clear\" || !freshSessionAvailable),\n"
         ]
       ]
     }

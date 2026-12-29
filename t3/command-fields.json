@@ -1,0 +1,374 @@
+{
+  "comment": "Written by t3/fields.mjs. commands: the fields the page may put in each command it sends, our patches made; projects: those of projects.mutate; launch: those of orchestration.launchThread; inside: those of the objects in them. t3/commandFields.test.ts holds them against t3/gate.json.",
+  "madeOf": {
+    "contracts": "3367892b4a0298663383f4819d1d5a6429c6ca054f9d165adecc7f29ed39f6ee",
+    "sender": "f26c862191d1fe08946c3b6f58cf71e69cc83c8d",
+    "edits": "7afc3800bfdd5baf5072e52ca3d87a96e83d9946c98cbf34373416b3e0ae2aff"
+  },
+  "launch": [
+    "commandId",
+    "creationSource",
+    "generateTitle",
+    "group",
+    "initialMessage",
+    "interactionMode",
+    "modelSelection",
+    "projectId",
+    "reuseExistingThread",
+    "runtimeMode",
+    "threadId",
+    "title",
+    "workspaceStrategy"
+  ],
+  "inside": {
+    "dispatchMode": [
+      "type"
+    ],
+    "initialMessage": [
+      "attachments",
+      "context",
+      "messageId",
+      "text"
+    ],
+    "workspaceStrategy": [
+      "baseRef",
+      "branch",
+      "repositories",
+      "startFromOrigin",
+      "type",
+      "worktreePath"
+    ]
+  },
+  "projects": {
+    "project.create": [
+      "commandId",
+      "createWorkspaceRootIfMissing",
+      "defaultModelSelection",
+      "projectId",
+      "scripts",
+      "title",
+      "trackedFolders",
+      "workspaceRoot"
+    ],
+    "project.delete": [
+      "commandId",
+      "force",
+      "projectId"
+    ],
+    "project.update": [
+      "archived",
+      "autoPull",
+      "commandId",
+      "defaultModelSelection",
+      "defaultThreadEnvMode",
+      "faviconPath",
+      "pinned",
+      "projectIcon",
+      "projectId",
+      "scripts",
+      "title",
+      "trackFolders",
+      "trackedFolders",
+      "untrackFolders",
+      "workspaceRoot"
+    ]
+  },
+  "commands": {
+    "checkpoint.rollback": [
+      "checkpointId",
+      "commandId",
+      "restoreFiles",
+      "scopeId",
+      "threadId"
+    ],
+    "message.dispatch": [
+      "attachments",
+      "commandId",
+      "context",
+      "createdBy",
+      "creationSource",
+      "deliveryIntent",
+      "dispatchMode",
+      "freshContext",
+      "guestMessageId",
+      "idleCompaction",
+      "manualContinuationOfRunId",
+      "messageId",
+      "modelSelection",
+      "sourcePlanRef",
+      "text",
+      "threadId",
+      "titleSeed"
+    ],
+    "prepared-run.retry": [
+      "commandId",
+      "runId",
+      "threadId"
+    ],
+    "provider-session.detach": [
+      "commandId",
+      "providerSessionId",
+      "reason",
+      "threadId"
+    ],
+    "queue.resume": [
+      "commandId",
+      "threadId"
+    ],
+    "queued-message.promote-to-steer": [
+      "commandId",
+      "queuedRunId",
+      "targetRunId",
+      "threadId"
+    ],
+    "queued-run.cancel": [
+      "commandId",
+      "runId",
+      "threadId"
+    ],
+    "queued-run.edit": [
+      "attachments",
+      "commandId",
+      "context",
+      "runId",
+      "text",
+      "threadId"
+    ],
+    "queued-run.reorder": [
+      "beforeRunId",
+      "commandId",
+      "runId",
+      "threadId"
+    ],
+    "queued-run.start": [
+      "commandId",
+      "runId",
+      "threadId"
+    ],
+    "run.interrupt": [
+      "commandId",
+      "holdQueue",
+      "runId",
+      "threadId"
+    ],
+    "runtime-request.respond": [
+      "answers",
+      "attachmentsByQuestionId",
+      "commandId",
+      "decision",
+      "feedback",
+      "requestId",
+      "threadId"
+    ],
+    "subagent.stop": [
+      "commandId",
+      "runId",
+      "subagentId",
+      "threadId"
+    ],
+    "thread.active.reorder": [
+      "commandId",
+      "orderKey",
+      "threadId"
+    ],
+    "thread.archive": [
+      "commandId",
+      "threadId"
+    ],
+    "thread.auto-settle.set": [
+      "commandId",
+      "enabled",
+      "threadId"
+    ],
+    "thread.create": [
+      "branch",
+      "commandId",
+      "createdBy",
+      "creationSource",
+      "interactionMode",
+      "modelSelection",
+      "projectId",
+      "runtimeMode",
+      "threadId",
+      "title",
+      "worktreePath"
+    ],
+    "thread.delete": [
+      "commandId",
+      "onlyIfUnused",
+      "threadId"
+    ],
+    "thread.fork": [
+      "commandId",
+      "createdBy",
+      "creationSource",
+      "sideChat",
+      "sourcePoint",
+      "sourceThreadId",
+      "targetThreadId",
+      "title"
+    ],
+    "thread.group.set": [
+      "commandId",
+      "expectedGroup",
+      "group",
+      "threadId"
+    ],
+    "thread.guest-message.dismiss": [
+      "commandId",
+      "guestMessageId",
+      "threadId"
+    ],
+    "thread.guest-share.close": [
+      "commandId",
+      "threadId"
+    ],
+    "thread.interaction-mode.set": [
+      "commandId",
+      "interactionMode",
+      "threadId"
+    ],
+    "thread.issue.link": [
+      "commandId",
+      "displayKey",
+      "host",
+      "key",
+      "projectId",
+      "scope",
+      "source",
+      "threadId",
+      "title",
+      "tracker",
+      "url"
+    ],
+    "thread.issue.unlink": [
+      "commandId",
+      "host",
+      "key",
+      "scope",
+      "threadId",
+      "tracker"
+    ],
+    "thread.mark-unread": [
+      "commandId",
+      "threadId"
+    ],
+    "thread.merge_back": [
+      "commandId",
+      "createdBy",
+      "creationSource",
+      "sourcePoint",
+      "sourceThreadId",
+      "targetThreadId"
+    ],
+    "thread.metadata.update": [
+      "branch",
+      "commandId",
+      "expectedEmpty",
+      "limitRecovery",
+      "linkedPullRequest",
+      "regenerateTitle",
+      "threadId",
+      "title",
+      "worktreePath"
+    ],
+    "thread.model-selection.set": [
+      "commandId",
+      "modelSelection",
+      "threadId"
+    ],
+    "thread.pin": [
+      "commandId",
+      "orderKey",
+      "threadId"
+    ],
+    "thread.pin.reorder": [
+      "commandId",
+      "orderKey",
+      "threadId"
+    ],
+    "thread.pull-request.link": [
+      "commandId",
+      "host",
+      "number",
+      "repository",
+      "repositoryWebUrl",
+      "source",
+      "threadId",
+      "url"
+    ],
+    "thread.pull-request.unlink": [
+      "commandId",
+      "host",
+      "number",
+      "repository",
+      "threadId"
+    ],
+    "thread.pull-request.watch": [
+      "checksPending",
+      "commandId",
+      "expectedEndedWatch",
+      "host",
+      "link",
+      "number",
+      "repository",
+      "threadId",
+      "until",
+      "watching"
+    ],
+    "thread.runtime-mode.set": [
+      "commandId",
+      "runtimeMode",
+      "threadId"
+    ],
+    "thread.settle": [
+      "commandId",
+      "threadId"
+    ],
+    "thread.snooze": [
+      "commandId",
+      "snoozedUntil",
+      "threadId"
+    ],
+    "thread.stop": [
+      "commandId",
+      "threadId"
+    ],
+    "thread.tool-overrides.set": [
+      "commandId",
+      "threadId",
+      "toolOverrides"
+    ],
+    "thread.unarchive": [
+      "commandId",
+      "threadId"
+    ],
+    "thread.unpin": [
+      "commandId",
+      "threadId"
+    ],
+    "thread.unsettle": [
+      "commandId",
+      "reason",
+      "restoreUnsettledAt",
+      "threadId"
+    ],
+    "thread.unsnooze": [
+      "commandId",
+      "reason",
+      "threadId"
+    ],
+    "thread.user-input.dismiss": [
+      "commandId",
+      "requestId",
+      "threadId"
+    ],
+    "thread.visit": [
+      "commandId",
+      "opened",
+      "searchQuery",
+      "threadId",
+      "visitedAt"
+    ]
+  }
+}
