@@ -45,6 +45,12 @@ export function retitled(payload: TerminalPayload, first: string | undefined): P
 }
 
 /**
+ * A title as it is said. One that still holds a picture's mark is a raw first message, saved before chats got short
+ * names: it is said as the name it would get now, "" with no word left. Any other title is what someone wrote.
+ */
+export const saidTitle = (title: string): string => (title.search(MARKERS) < 0 ? title : shortTitle(title, 1));
+
+/**
  * A chat the person began has no CLI to title it: it takes a short name from the first message of theirs that names a
  * task, while it still bears the one the app gave it. A command (`/compact`) is no task.
  */

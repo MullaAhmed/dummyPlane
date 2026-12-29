@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useState, type MouseEvent, type PointerEvent } from "react";
 import { Check, X } from "lucide-react";
 import { ICONS } from "@/commands/icons";
 import { paletteStore } from "@/commands/paletteState";
@@ -11,10 +11,10 @@ import type { Point } from "@/agents/terminals";
 import { arcKey, backOrClose, cancelArcIntent, lineAt, pointItemByKeyboard, pointTo, viewOf } from "./arc";
 import { chooseSlot } from "./choose";
 import { radialMessages } from "./messages";
-import { aimAt, DIAL_RADIUS, DISC_RADIUS, HIT_RADIUS, HUB_RADIUS, LABEL_H, labelWidth, placeAt, popOffset, slotPosition } from "./gesture";
+import { aimAt, DIAL_RADIUS, DISC_RADIUS, HIT_RADIUS, HUB_RADIUS, LABEL_H, labelWidth, placeAt, slotPosition } from "./gesture";
 import { closeRadial, radialStore, updateRadial, useRadial } from "./radialState";
 import type { RingLine } from "./rings";
-import { dialPath, glassMask, wedgePath } from "./wedge";
+import { dialPath, EDGE_INSET, glassMask, wedgePath } from "./wedge";
 
 /** The ring closes when its context goes: another workspace or project, a dialog, the palette. */
 function closeOnLeave() {
@@ -73,23 +73,19 @@ interface WedgeProps {
 /**
  * One command of the dial or of a level: a rounded wedge of the ring, as Open Tangerine's wheel draws them, the glyph
  * over its short name. A real button, for the keyboard and assistive technology, but not for the mouse: the hit circle
- * takes the pointer, so the wedge pointed at may move out without its edge flickering. It covers the dial's box and
- * clips its fill to its wedge; an SVG draws its edge along the same path, half of a 2 px stroke left inside. It never
- * blurs by itself: the glass is the layer under it (DialDisc). States are tokens, in every palette: at rest a translucent
- * tint (--dp-dial-wedge) over that glass, and its edge; pointed and able to run, the opaque
- * accent (the danger fill for a danger one) with the ink written on it, moved out and grown a little from the hub;
- * greyed, the quieter fill (--dp-dial-wedge-off) and the third text step, never opacity; greyed and pointed, the
- * selection's tint over it and a firmer edge, never the fill that means "this runs"; marked (the saved layout, the
- * default agent), an accent edge and a tick. A wedge that opens a level carries a chevron (a greyed one opens none, and
+ * takes the pointer. It covers the dial's box and has no fill and no clip of its own: the glass and its tint are the layers
+ * under it (DialDisc, DialTint), and one SVG draws what its state adds (index.css, by data-state) and its edge. At rest,
+ * the edge alone. Pointed and able to run (lit), a veil of the ink over the same glass, as a selected tab of the bars; a
+ * danger one, a veil of the danger's. Greyed (off), the third text step, never opacity; greyed and pointed (held), a
+ * fainter veil and text-2. Every petal stays in its place: the glass is one masked layer, and a petal that moved would
+ * leave its glass behind. Marked (the saved layout, the default agent), an accent edge and a tick. A wedge that opens a level carries a chevron (a greyed one opens none, and
  * carries none). Both marks stand under the name, on its middle, so that glyph and name stay centered in every wedge.
  */
 function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, onBlur, onClick }: WedgeProps) {
-  const lit = pointed && line.enabled;
-  const held = pointed && !line.enabled;
+  const state = line.enabled ? (pointed ? (line.danger ? "danger" : "lit") : "rest") : pointed ? "held" : "off";
   const opens = line.opens && line.enabled && !line.more;
-  const path = wedgePath(place, count);
+  const path = wedgePath(place, count, EDGE_INSET);
   const center = slotPosition(place, count);
-  const pop = popOffset(place, count);
   const width = labelWidth(count);
   return (
     // A raw button, not shadcn's: the wedge is placed by the dial's geometry, and Button's box, border and hover would fight it.
@@ -102,26 +98,17 @@ function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, 
       aria-disabled={!line.enabled}
       aria-description={line.reason ?? line.note ?? undefined}
       aria-expanded={expanded}
+      data-state={state}
+      data-pressed={(pressed && line.enabled) || undefined}
       className={cn(
-        "group pointer-events-none absolute outline-none transition-[translate,scale,background-color,color] duration-(--dp-dial-dur) ease-(--dp-dial-spring) motion-reduce:transition-[background-color,color] [[data-keyboard]_&]:transition-none",
-        // Resting: the wedge fill; greyed, the quieter one, the ink the third text step.
-        !pointed && (line.enabled ? "bg-dp-dial-wedge text-dp-text" : "bg-dp-dial-wedge-off text-dp-text-3"),
-        // Pointed and able to run: the accent (the danger fill), moved out along its direction and grown from the hub.
-        lit && (line.danger ? "bg-dp-danger text-dp-on-accent" : "bg-dp-accent text-dp-on-accent"),
-        lit && !pressed && "scale-[1.025] motion-reduce:scale-100",
-        // Pointed but unable to run: the selection's tint over the quieter fill, the ink lifted a step.
-        held && "bg-dp-dial-wedge-off bg-[linear-gradient(var(--dp-accent-soft),var(--dp-accent-soft))] text-dp-text-2",
-        // Pressed, it sinks back toward the hub: with the mouse (the hit circle tells), or held from the keyboard.
-        pressed && lit && "scale-[0.97] motion-reduce:scale-100",
-        line.enabled && "active:scale-[0.97] motion-reduce:active:scale-100",
+        "group pointer-events-none absolute outline-none transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) [[data-keyboard]_&]:transition-none",
+        line.enabled ? "text-dp-text" : pointed ? "text-dp-text-2" : "text-dp-text-3",
       )}
       style={{
         left: -DIAL_RADIUS,
         top: -DIAL_RADIUS,
         width: 2 * DIAL_RADIUS,
         height: 2 * DIAL_RADIUS,
-        clipPath: `path(${count <= 1 ? "evenodd, " : ""}'${path}')`,
-        translate: lit ? `${pop.x}px ${pop.y}px` : undefined,
       }}
       onPointerDown={keepKeyboard}
       // Only the keyboard focuses a wedge (the pointer's press keeps the focus where it was).
@@ -129,18 +116,12 @@ function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, 
       onBlur={onBlur}
       onClick={() => line.enabled && onClick?.()}
     >
-      {/* Its edge: a 2 px stroke along the clip, half of it inside. Marked or focused, the accent, twice as wide. */}
-      <svg aria-hidden data-radial-edge className="pointer-events-none absolute inset-0 size-full" viewBox={`0 0 ${2 * DIAL_RADIUS} ${2 * DIAL_RADIUS}`}>
-        <path
-          d={path}
-          fillRule="evenodd"
-          className={cn(
-            "fill-none",
-            lit ? "stroke-transparent" : held ? "stroke-dp-line-strong" : "stroke-dp-dial-edge",
-            line.marked && !lit ? "stroke-dp-accent stroke-[4]" : "stroke-2",
-            "group-focus-visible:stroke-dp-accent group-focus-visible:stroke-[4]",
-          )}
-        />
+      <svg aria-hidden className="pointer-events-none absolute inset-0 size-full" viewBox={`0 0 ${2 * DIAL_RADIUS} ${2 * DIAL_RADIUS}`}>
+        <path d={path} fillRule="evenodd" className="dp-dial-more" />
+        <path d={path} fillRule="evenodd" className="dp-dial-veil" />
+        <path data-radial-edge d={path} className="dp-dial-edge" />
+        {/* Marked or focused: the accent, 2 px, inside the outline too. */}
+        <path data-radial-ring d={wedgePath(place, count, 1)} className={cn("fill-none stroke-2", line.marked ? "stroke-dp-accent" : "stroke-transparent", "group-focus-visible:stroke-dp-accent")} />
       </svg>
       <span
         data-radial-label
@@ -148,14 +129,13 @@ function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, 
         style={{ left: DIAL_RADIUS + center.x - width / 2, top: DIAL_RADIUS + center.y - LABEL_H / 2, width, height: LABEL_H }}
       >
         <span>
-          {/* An agent's mark is the vendor's own, in its colour where that reads: never on the accent fill, where it is drawn in the ink. */}
-          <line.Icon className={cn("size-5", !lit && line.enabled && line.danger && "text-dp-danger")} {...(lit && line.Icon.displayName?.startsWith("AgentMark") ? { tone: "ink" } : {})} />
+          <line.Icon className={cn("size-5", line.enabled && line.danger && "text-dp-danger")} />
         </span>
         {/* One line, never wrapped: a name that outgrows the wedge ends in an ellipsis, and the hub tells it whole. */}
-        <span className="block max-w-full truncate text-center text-xs leading-4 font-semibold">{line.short}</span>
+        <span className="block max-w-full truncate text-center text-xs leading-4 font-medium">{line.short}</span>
         {(opens || line.marked) && (
-          <span className={cn("absolute top-full flex", lit ? "text-dp-on-accent" : "text-dp-text-3")}>
-            {line.marked && <Check aria-hidden data-radial-marked className={cn("size-3", !lit && "text-dp-accent")} />}
+          <span className={"absolute top-full flex text-dp-text-2"}>
+            {line.marked && <Check aria-hidden data-radial-marked className="size-3 text-dp-accent" />}
             {opens && <ICONS.opensLevel aria-hidden data-radial-opens className="size-3 rotate-90" />}
           </span>
         )}
@@ -167,8 +147,8 @@ function Wedge({ line, place, count, pointed, pressed, data, expanded, onFocus, 
 /**
  * The glass of the wedges and the hub: the wheel's one blurring layer (index.css, .dp-dial-glass), a plain round box masked
  * to their outlines (glassMask), so that the gaps, and all between the petals' outer corners, show the canvas untouched: no
- * circle behind them (the user, 2026-12-26). The tint is DialShape's. One layer, and never a clip-path: a wedge that blurred inside its own was painted by Chromium as a rectangle. In the preview it blurs
- * nothing: the Settings pane under it is glass already.
+ * circle behind them (the user, 2026-12-26). One layer, and never a clip-path: a wedge that blurred inside its own was
+ * painted by Chromium as a rectangle. In the preview it blurs nothing: the Settings pane under it is glass already.
  */
 function DialDisc({ glass, places, count }: { glass: boolean; places: readonly number[]; count: number }) {
   return (
@@ -181,47 +161,18 @@ function DialDisc({ glass, places, count }: { glass: boolean; places: readonly n
   );
 }
 
-/** How far the dial's shadow reaches past its box: close to each petal, so that it never fills the gaps. */
-const SHADOW_PAD = 6;
-
-/**
- * The petals and the hub under their fills: the glass's tint (--dp-dial-disc), and the shadow they cast (--dp-dial-shadow). A layer beside the glass, never a filter above it (it would
- * stop the blur), and drawn outside their outlines only: under a translucent petal, a shadow would darken the glass.
- * Then the light on each petal, a pane of its own: a sheen from its top, gone by its middle, and a bright upper edge.
- */
-function DialShape({ places, count }: { places: readonly number[]; count: number }) {
-  const key = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const [id, sheen, rim] = [`dp-dial-shadow-${key}`, `dp-dial-sheen-${key}`, `dp-dial-rim-${key}`];
-  const size = 2 * (DIAL_RADIUS + SHADOW_PAD);
+/** The petals' and the hub's tint over that glass: the panes' own (index.css), and the thin wash that holds their words over anything (--dp-dial-hold). */
+function DialTint({ places, count }: { places: readonly number[]; count: number }) {
+  const path = dialPath(places, count);
   return (
     <svg
       aria-hidden
-      data-radial-shadow
       className="pointer-events-none absolute"
-      style={{ left: -DIAL_RADIUS - SHADOW_PAD, top: -DIAL_RADIUS - SHADOW_PAD, width: size, height: size }}
-      viewBox={`${-SHADOW_PAD} ${-SHADOW_PAD} ${size} ${size}`}
+      style={{ left: -DIAL_RADIUS, top: -DIAL_RADIUS, width: 2 * DIAL_RADIUS, height: 2 * DIAL_RADIUS }}
+      viewBox={`0 0 ${2 * DIAL_RADIUS} ${2 * DIAL_RADIUS}`}
     >
-      <filter id={id} filterUnits="userSpaceOnUse" x={-SHADOW_PAD} y={-SHADOW_PAD} width={size} height={size}>
-        <feGaussianBlur in="SourceAlpha" stdDeviation="1" />
-        <feOffset dy="1" result="drop" />
-        <feFlood style={{ floodColor: "var(--dp-dial-shadow)" }} />
-        <feComposite in2="drop" operator="in" result="shadow" />
-        <feComposite in="shadow" in2="SourceAlpha" operator="out" />
-      </filter>
-      <path filter={`url(#${id})`} fillRule="evenodd" d={dialPath(places, count)} />
-      <path data-radial-tint fillRule="evenodd" d={dialPath(places, count)} className="fill-(--dp-dial-disc)" />
-      <linearGradient id={sheen} x1="0.3" y1="0" x2="0.5" y2="0.55">
-        <stop offset="0" style={{ stopColor: "var(--dp-dial-sheen)" }} />
-        <stop offset="1" style={{ stopColor: "var(--dp-dial-sheen)", stopOpacity: 0 }} />
-      </linearGradient>
-      <linearGradient id={rim} x1="0.2" y1="0" x2="0.6" y2="1">
-        <stop offset="0" style={{ stopColor: "var(--dp-dial-rim)" }} />
-        <stop offset="0.5" style={{ stopColor: "var(--dp-dial-rim)", stopOpacity: 0 }} />
-        <stop offset="1" style={{ stopColor: "var(--dp-dial-rim)", stopOpacity: 0.3 }} />
-      </linearGradient>
-      {places.map((place) => (
-        <path key={place} data-radial-light fillRule="evenodd" d={wedgePath(place, count)} fill={`url(#${sheen})`} stroke={`url(#${rim})`} strokeWidth={2} />
-      ))}
+      <path data-radial-tint fillRule="evenodd" d={path} className="dp-dial-pane" />
+      <path fillRule="evenodd" d={path} className="dp-dial-hold" />
     </svg>
   );
 }
@@ -276,17 +227,16 @@ export function RingDrawing({ lines, pointed, pressed = null, level = null, chip
         style={{ left: -DIAL_RADIUS, top: -DIAL_RADIUS, width: 2 * DIAL_RADIUS, height: 2 * DIAL_RADIUS }}
         viewBox={`0 0 ${2 * DIAL_RADIUS} ${2 * DIAL_RADIUS}`}
       >
-        <path d={wedgePath(at, count)} className="fill-none stroke-dp-dial-edge stroke-1 [stroke-dasharray:3_4]" />
+        <path d={wedgePath(at, count, EDGE_INSET)} className="dp-dial-edge [stroke-dasharray:3_4]" />
       </svg>
     ),
   );
-  // The lit petal is opaque and moves out: with no glass left at its place, the clear gap goes with it.
-  const glazed = lines.flatMap((line, at) => (line && !(pointed === at && line.enabled) ? [at] : []));
-  // The dial: a box of no size at the ring's center, every wedge drawn from it, their glass, then their tint and shadow under them.
+  const glazed = lines.flatMap((line, at) => (line ? [at] : []));
+  // The dial: a box of no size at the ring's center, every wedge drawn from it, their glass, then their tint under them.
   return (
     <div data-radial-dial className={cn("dp-dial absolute top-0 left-0", !preview && "dp-dial-in")}>
       <DialDisc glass={!preview} places={glazed} count={count} />
-      <DialShape places={glazed} count={count} />
+      <DialTint places={glazed} count={count} />
       {level ? (
         // A level takes the ring's place: its entries grow and fade in from the ring's center (a fade alone when
         // motion is reduced), at once from the keyboard. The disc stands beside the group and stays: no fade reaches its glass.
@@ -392,7 +342,7 @@ export function RadialMenu() {
           if (event.detail > 1 && !radialStore.getState().ring?.arc) return;
           backOrClose();
         }}
-        className="dp-dial-hub dp-dial-in pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-dp-dial-hub text-dp-text-2 transition-[color,background-color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-dial-wedge hover:text-dp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset active:scale-[0.97] motion-reduce:transition-[color,background-color] motion-reduce:active:scale-100"
+        className="dp-dial-hub dp-dial-in pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-dp-text-2 transition-[color,background-color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover hover:text-dp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset active:scale-[0.97] motion-reduce:transition-[color,background-color] motion-reduce:active:scale-100"
         style={{ left: 0, top: 0, width: 2 * HUB_RADIUS, height: 2 * HUB_RADIUS }}
       >
         <HubText pointed={pointed} level={arc?.label ?? null} />
@@ -408,7 +358,7 @@ export function RadialMenu() {
  */
 function HubText({ pointed, level }: { pointed: RingLine | null; level: string | null }) {
   const t = useMessages(radialMessages);
-  const ink = "line-clamp-2 text-(length:--text-ui) leading-4 font-semibold text-balance text-dp-text";
+  const ink = "line-clamp-2 text-(length:--text-ui) leading-4 font-medium text-balance text-dp-text";
   if (!pointed) {
     return level === null ? (
       <X className="size-4" />
@@ -423,11 +373,11 @@ function HubText({ pointed, level }: { pointed: RingLine | null; level: string |
     // The full name of the wedge pointed at, and why it cannot run (or its note: the saved layout).
     <span aria-hidden className="flex flex-col items-center gap-1 px-1 text-center">
       <span className={ink}>{pointed.label}</span>
-      {/* The second step of the ink, not the third: the hub is glass, and over a dark terminal in calm the third fades. */}
+      {/* The ink too, only smaller: the hub is glass, and over a dark terminal in calm a quieter step fades. */}
       {second ? (
-        <span className="line-clamp-2 text-xs text-balance text-dp-text-2">{sentence(second)}</span>
+        <span className="line-clamp-2 text-xs text-balance text-dp-text">{sentence(second)}</span>
       ) : level !== null ? (
-        <span className="line-clamp-2 text-xs text-balance text-dp-text-2">{level}</span>
+        <span className="line-clamp-2 text-xs text-balance text-dp-text">{level}</span>
       ) : null}
     </span>
   );

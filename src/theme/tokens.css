@@ -13,8 +13,8 @@
    (--dp-glass-*, laid by index.css on the panes, the nodes' frames, the groups
    and the terminals' bodies) over the same background (--dp-ground-*, chosen in
    Settings › Background: plain, the canvas and its dots, by default; a built-in
-   picture or the user's own image). The radial dial (src/radial) is glass too,
-   with its own tints (--dp-dial-*). No glows, no colored shadows.
+   picture or the user's own image). The radial wheel (src/radial) is the panes'
+   glass too, held a little firmer (--dp-dial-hold). No glows, no colored shadows.
    src/app/theme.ts writes the palette on <html data-palette> and its scheme on
    <html data-theme>; src/app/ground.ts the background on <html data-ground>. */
 
@@ -30,11 +30,13 @@
   /* The dial's one motion of its own, Tangerine's spring (response 0.28, damping 0.78): it opens and picks a petal with it. */
   --dp-dial-spring: linear(0,0.071,0.227,0.406,0.575,0.717,0.827,0.906,0.959,0.992,1.01,1.018,1.02,1.018,1.015,1.012,1);
   --dp-dial-dur: 300ms;
-  /* The dial's words (index.css, .dp-dial): the app's text roles, unless a text colour is chosen (Settings › Themes ›
-     Text). The dial opens over anything, so src/theme/textInk.ts then fits the colour on the dial's own tints. */
-  --dp-dial-text: var(--dp-text);
-  --dp-dial-text-2: var(--dp-text-2);
-  --dp-dial-text-3: var(--dp-text-3);
+  /* What the wheel lays over the panes' glass (index.css): under each state but rest, a further wash of the pane's opaque
+     reading; then the state's veil, of the ink or, for a command that ends something, of the danger's mark. */
+  --dp-dial-hold-more: 25%;
+  --dp-dial-veil: 14%;
+  --dp-dial-veil-held: 6%;
+  --dp-dial-veil-danger: 20%;
+  --dp-dial-veil-pressed: 22%;
   /* Node chrome at a distance (audit 3 F-40): a node scales with the canvas, so its state words fell to 6-8 px when a
      team was watched at 50-70 %. The chrome's own text (`dp-chrome-text`, index.css) is written larger by the zoom's
      inverse, so it renders at the floor down to zoom floor / cap = 0.5, and no larger than the cap, which its rows
@@ -172,24 +174,9 @@
   --dp-pill-on: #EDE3CC;
   --dp-shadow: 0 8px 24px rgba(0,0,0,0.06);
   --dp-float-shadow: 0 8px 24px rgba(0,0,0,0.06);
-  /* The radial dial (src/radial), after Open Tangerine's wheel, in glass: wedges the lightest step, the hub a step
-     under them, a greyed wedge the quieter step, each a translucent tint over the disc of glass (--dp-dial-glass under
-     --dp-dial-disc) and edged with the ink at a low alpha; round the disc, the float shadow's colour. A greyed wedge is nearly
-     opaque here: its text-3 must hold 4.5:1 over calm's dark terminals too. legibility.test.ts measures the ink on
-     each tint over the canvas, a surface, a card, a terminal and its head, black, white, the ink and the purest colours. */
-  /* The dial's glass: what lies behind it, blurred, its colours kept strong, and its tones drawn toward the ground's side
-     (lighter here, darker in expressive), so that the tints over it stay thin and the words still read over anything. The
-     saturation comes last: before the tones are drawn in, it would clip a strong colour, and turn cream to yellow. */
-  --dp-dial-glass: blur(18px) contrast(0.3333) brightness(1.5) saturate(1.8);
-  --dp-dial-disc: rgba(255,253,248,0.1);
-  --dp-dial-wedge: rgba(255,255,255,0.4);
-  --dp-dial-wedge-off: rgba(244,238,224,0.84);
-  --dp-dial-hub: rgba(242,235,219,0.55);
-  --dp-dial-edge: rgba(23,63,50,0.2);
-  /* The light on each pane of it: along its upper edge, and a sheen that is gone before its words. */
-  --dp-dial-rim: rgba(255,255,255,0.95);
-  --dp-dial-sheen: rgba(255,255,255,0.4);
-  --dp-dial-shadow: rgba(23,63,50,0.16);
+  /* The radial wheel (src/radial) is the panes' glass; over its tint, this much of the pane's opaque reading holds its words
+     over a dark terminal under the light pane, and over black (legibility.test.ts). */
+  --dp-dial-hold: 30%;
   --dp-draw: #173F32;
   /* Dialog and sheet veil: tinted with the ink, so it reads as light, not grey. */
   --dp-scrim: rgba(15,41,33,0.25);
@@ -277,18 +264,8 @@
   /* Dark: depth is surface steps and hairlines, no shadow. */
   --dp-shadow: 0 0 #0000;
   --dp-float-shadow: 0 0 #0000;
-  /* The radial dial, glass: a wedge is a thin veil of light over the blur, a greyed one a fainter veil, the hub a darker
-     tint; no shadow. The filter brightens first, which stops at white, then darkens: a picture's middle tones glow
-     through, and its brightest are held down enough for the words. */
-  --dp-dial-glass: blur(18px) brightness(1.6) brightness(0.37) saturate(1.8);
-  --dp-dial-disc: rgba(14,14,17,0.06);
-  --dp-dial-wedge: rgba(228,232,255,0.1);
-  --dp-dial-wedge-off: rgba(255,255,255,0.03);
-  --dp-dial-hub: rgba(14,14,17,0.4);
-  --dp-dial-edge: rgba(244,244,241,0.18);
-  --dp-dial-rim: rgba(255,255,255,0.6);
-  --dp-dial-sheen: rgba(255,255,255,0.2);
-  --dp-dial-shadow: transparent;
+  /* As in calm: here it is a white picture or page under the dark pane that would take the words. */
+  --dp-dial-hold: 15%;
   --dp-draw: #F4F4F1;
   /* Dialog and sheet veil (the former hard-coded rgb(0 0 0 / .25)). */
   --dp-scrim: rgba(0,0,0,0.25);

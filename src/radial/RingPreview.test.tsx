@@ -88,7 +88,7 @@ describe("a ring's preview", () => {
     // Every chip as it stands at rest: none lit, none greyed.
     for (const chip of host.querySelectorAll<HTMLElement>("[data-preview-chip]")) {
       expect(chip.getAttribute("aria-disabled")).toBe("false");
-      expect(chip.className).not.toMatch(/(^|\s)bg-dp-accent(\s|$)/);
+      expect(chip.getAttribute("data-state")).toBe("rest");
     }
   });
 });

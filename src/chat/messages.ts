@@ -115,6 +115,8 @@ export const chatMessages = defineMessages({
     /** In place of Delete, for a chat with a card: what the card's own Close does. */
     close: "Close",
     closeFailed: "The chat was not closed",
+    /** The line a family's finished sub-agents fold into, in the page's list (`t3/finished.ts`). */
+    finished: (count: number | string) => `${count} finished`,
     /** An MCP server's sign-in, pressed in the full view: done in the terminal, where Claude signs in to its servers. */
     signIn: { title: "Sign in from the terminal", next: "Press Terminal on this card, then type /mcp" },
     usageNotSaved: "Your answer on usage was not saved",

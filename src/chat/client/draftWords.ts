@@ -7,6 +7,8 @@
  * versions are only compared with each reference held as one letter of its own that stands for the picture itself.
  */
 
+import { readPicked, type Picked } from "../../engine/picked";
+
 /** A file of the draft. The engine has it under `uploadedId`: both fields sent it to the same engine, so either may name it. */
 export interface DraftFile {
   /** The same in both fields. */
@@ -20,6 +22,8 @@ export interface DraftFile {
   bytes?: File;
   /** It did not go up, and why. */
   failed?: string;
+  /** Something picked in the browser: what this picture is of (`@/engine/picked`). */
+  pick?: Picked;
 }
 
 export interface SharedDraft {
@@ -128,8 +132,9 @@ const str = (value: unknown, most: number): value is string => typeof value === 
 
 /** A file the page said, checked. */
 export function readDraftFile(said: unknown): DraftFile | null {
-  const { id, type, name, mimeType, sizeBytes, uploadedId, bytes, failed } = (said ?? {}) as Record<string, unknown>;
+  const { id, type, name, mimeType, sizeBytes, uploadedId, bytes, failed, pick: told } = (said ?? {}) as Record<string, unknown>;
   if (!str(id, 200) || !id || (type !== "image" && type !== "file") || !str(name, 1000) || !str(mimeType, 200) || typeof sizeBytes !== "number") return null;
+  const pick = told === undefined ? null : readPicked(told);
   return {
     id,
     type,
@@ -139,6 +144,7 @@ export function readDraftFile(said: unknown): DraftFile | null {
     ...(str(uploadedId, 200) && uploadedId ? { uploadedId } : {}),
     ...(typeof File !== "undefined" && bytes instanceof File ? { bytes } : {}),
     ...(str(failed, 1000) ? { failed } : {}),
+    ...(pick?.id === id && type === "image" ? { pick } : {}),
   };
 }
 

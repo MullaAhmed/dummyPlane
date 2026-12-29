@@ -16,6 +16,7 @@ Ours lives beside it: settings, build overrides, slots, and patches, each small 
 | `manifest.json` | `upstream`: every vendored file and its git blob hash. `overrides`, `patches`: ours, each with the upstream blob it was written against | `sync.mjs` writes `upstream`; the rest by hand |
 | `rpc-tags.json` | Every WebSocket RPC method and every `orchestration.dispatchCommand` type of the pinned contracts | `sync.mjs` |
 | `links.mjs` | upstream's addresses the build rewrites in the bundle, and the rule its brand scan fails on: no link of ours leads to upstream's sites | ours |
+| `command-fields.json` | Every field the page may put in each command it sends, our patches made. `commandFields.test.ts` fails when `gate.json` would refuse one, as the gate then refuses the whole command | `fields.mjs`: run it after a sync, or a change to the patch of `client-runtime/src/operations/commands.ts` |
 | `gate.json` | The class of each of them for the proxy: `pass`, `gate` or `refuse` | by hand, on every update |
 | `vite.config.ts` | Our build config laid over upstream's own (`apps/web/vite.config.ts`, untouched): overrides, licences, cloud off, output | ours |
 | `build.mjs` | Sync if needed, install with upstream's pnpm and lockfile, build into `src-tauri/chat-client/` (untracked) | ours |
@@ -110,6 +111,10 @@ repository:
   browser, `root`: a project or an editor only at a folder of dummyPlane's own, `src/engine/clientRoots.ts`)
   and its answer is checked again (`gate::check_answered`: its fields, never full access, always a `dp-*` kit, no
   engine-made worktree).
+- So the page sends no field the gate refuses, by patches of its `commands.ts`: a change to a waiting message names no model
+  (it is not asked of the app, so a model in it would go round the gate of "model"; the message keeps its own, and no model is
+  offered meanwhile). `commandFields.test.ts` lists the fields still refused, with what the person meets. A change that is refused
+  stays in the field, and why stands beside it (`DpEditSaid`).
 - dummyPlane's shortcuts win in the app's window (`keys.ts`, `keybindings.ts` patch): the page names one of a fixed list
   (`src/commands/pageShortcuts.ts`), the app presses it, and no action of the page's shows those keys. Not in a paired browser.
 - Upstream's terminal drawer is replaced (`ChatTerminalDrawers.tsx` override): its toggle (`PanelLayoutControls.tsx` and `useChatTerminalActions.ts` patches, `dock.ts`) opens dummyPlane's own terminal
@@ -243,6 +248,10 @@ measured (`t3/headerRoom.ts`): the chat's name, or the open panel's tabs, keep c
 less before the tabs lose any; in a narrow panel they stand on a line under its tabs.
 A chat that waits for the person or failed
 keeps its mark and full strength in the list until that is settled, seen or not, as its card does (`t3/needsYou.ts`).
+The finished sub-agents of a family (two or more) stand under one line at their group's end, "17 finished", which opens to a short line
+each; which are open is kept with the page's folded groups. Once the family's main chat is settled they stand in Settled beside it. Both
+are read from how the chats stand now (`t3/finished.ts`): nothing is sent to the engine, so a new message, or the main chat coming back,
+undoes it. A main chat with a card that the page has not loaded is an older settled one, as upstream leaves out no other.
 In the frame the sidebar's wordmark is not drawn: the title bar right above it carries the mark (`t3/cohesive.css`).
 Until the page is tied to the app the frame's own ground stands in its place, never upstream's black start.
 

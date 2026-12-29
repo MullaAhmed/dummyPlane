@@ -4,13 +4,11 @@ import { OVERLAY_TOP } from "@/shell/overlayBounds";
 import {
   aimAt,
   placeAt,
-  POP,
   slideAim,
   DEAD_ZONE,
   HIT_RADIUS,
   HUB_RADIUS,
   isSlide,
-  popOffset,
   ringArea,
   ringCenter,
   slideSlot,
@@ -21,7 +19,6 @@ import {
   LABEL_H,
   LABEL_RADIUS,
   labelWidth,
-  LIFT_SCALE,
   REACH,
   WEDGE_GAP,
 } from "./gesture";
@@ -41,11 +38,11 @@ function gapBetween(a: ReturnType<typeof labelBox>, b: ReturnType<typeof labelBo
 describe("the dial's geometry", () => {
   it("sizes the dial as Open Tangerine's wheel: wedges from 64 to 150, a gap of 4, the hub filling the hole, a hit circle 16 px past it", () => {
     expect([INNER_RADIUS, DIAL_RADIUS, WEDGE_GAP, HUB_RADIUS, HIT_RADIUS]).toEqual([64, 150, 4, 60, 166]);
-    expect([LABEL_RADIUS, LABEL_H, POP, LIFT_SCALE]).toEqual([108, 40, 4, 1.025]);
+    expect([LABEL_RADIUS, LABEL_H]).toEqual([108, 40]);
     // A slide released over the hub chooses nothing.
     expect(DEAD_ZONE).toBe(HUB_RADIUS);
-    // The wedge pointed at, moved out and grown, still within the dial's reach.
-    expect(REACH).toBeGreaterThanOrEqual(DIAL_RADIUS * LIFT_SCALE + POP);
+    // Clear glass round the dial, whatever edge it was moved off.
+    expect(REACH).toBe(158);
   });
 
   it("gives a name the chord of its wedge, never wider than the band, room for the longest short names on a ring of 8", () => {
@@ -71,14 +68,6 @@ describe("the dial's geometry", () => {
       { x: -ne.x, y: ne.y },
     ]);
     expect(Math.abs(Math.hypot(ne.x, ne.y) - 108)).toBeLessThan(1);
-  });
-
-  it("moves the wedge pointed at 4 px out, along its direction", () => {
-    expect([popOffset(0), popOffset(2), popOffset(4)]).toEqual([
-      { x: 0, y: -4 },
-      { x: 4, y: 0 },
-      { x: 0, y: 4 },
-    ]);
   });
 
   it("never lets two wedges' names overlap, at any count from 2 to 8", () => {

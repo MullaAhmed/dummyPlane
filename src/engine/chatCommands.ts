@@ -5,7 +5,8 @@ import { chatOf } from "./chatStore";
 import { openStep } from "./chatView";
 import { modelSelection } from "./engine";
 import { launchEffort } from "./launchChat";
-import { activeRun } from "./reducer";
+import { toEngine } from "./picked";
+import { activeRun, queuedMessages } from "./reducer";
 import type { SentFile } from "./sentMessages";
 import { selectionOfThread } from "./threadSelection";
 import type { StepDetail } from "./toolResult";
@@ -18,7 +19,10 @@ import type { StepDetail } from "./toolResult";
 /** Changes a message that waits its turn: its words, and what it goes with when `files` says (all of it; absent, it is left as it is). */
 export async function editQueued(nodeId: string, runId: string, text: string, files?: readonly SentFile[]): Promise<boolean> {
   if (!text.trim() && !files?.length) return false;
-  return command(nodeId, { type: "queued-run.edit", runId, text, ...(files ? { attachments: files } : {}) });
+  if (files) return command(nodeId, { type: "queued-run.edit", runId, ...toEngine(text, files) });
+  // Its files stay as they are: what was picked among them is a link in the words the engine has, and must stay one.
+  const own = queuedMessages(chatOf(nodeId)).find((message) => message.runId === runId)?.files;
+  return command(nodeId, { type: "queued-run.edit", runId, ...(own?.some((file) => file.pick) ? toEngine(text, own) : { text }) });
 }
 
 /** Takes a message out of the queue. */

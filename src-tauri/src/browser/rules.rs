@@ -533,6 +533,15 @@ impl Frames {
             .collect()
     }
 
+    /// The page's own frames among them, each with the session it hangs from.
+    pub fn pages(&self) -> Vec<(String, Option<String>)> {
+        self.0
+            .iter()
+            .filter(|(_, frame)| frame.kind == "iframe")
+            .map(|(session, frame)| (session.clone(), frame.parent.clone()))
+            .collect()
+    }
+
     /// Its lock is at `step`: it waits from the first one on.
     pub fn at(&mut self, session: &str, step: &'static str) {
         if let Some(frame) = self.0.get_mut(session) {

@@ -12,6 +12,7 @@ import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { DIAL_RADIUS, DISC_RADIUS, HIT_RADIUS, LABEL_H, slotPosition } from "./gesture";
+import { dialPath, wedgePath } from "./wedge";
 import { RINGS } from "./rings";
 import { openArc } from "./arc";
 import { reviewStore } from "@/review/reviewStore";
@@ -89,7 +90,7 @@ const centreOf = (button: HTMLButtonElement) => {
   return { x: parseFloat(label.style.left) + parseFloat(label.style.width) / 2 - DIAL_RADIUS, y: parseFloat(label.style.top) + LABEL_H / 2 - DIAL_RADIUS };
 };
 /** The edge a wedge draws along its outline. */
-const edgeOf = (button: HTMLButtonElement) => button.querySelector("[data-radial-edge] path")!.getAttribute("class")!.split(/\s+/);
+const edgeOf = (button: HTMLButtonElement) => button.querySelector("[data-radial-edge]")!.getAttribute("class")!.split(/\s+/);
 const pointer = (target: Element, type: string, x: number, y: number) =>
   act(async () => {
     target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
@@ -99,9 +100,9 @@ it("draws the wheel around the click, a wedge per command clockwise from the top
   await open();
   expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note", "Pause", "More"]);
   expect(buttons().map((b, slot) => JSON.stringify(centreOf(b)) === JSON.stringify(slotPosition(slot, 8)))).toEqual(Array(8).fill(true));
-  // Each wedge covers the dial's box and clips itself to its wedge.
+  // Each wedge covers the dial's box and draws its own outline in it.
   expect(buttons().every((b) => b.style.width === `${2 * DIAL_RADIUS}px` && b.style.left === `${-DIAL_RADIUS}px`)).toBe(true);
-  expect(buttons().every((b) => b.querySelector("[data-radial-edge] path")!.getAttribute("d")!.startsWith("M"))).toBe(true);
+  expect(buttons().every((b) => b.querySelector("[data-radial-edge]")!.getAttribute("d")!.startsWith("M"))).toBe(true);
   expect(document.querySelector<HTMLElement>("[data-radial]")!.style.left).toBe("300px");
 });
 
@@ -129,8 +130,8 @@ it("greys what cannot run; the hub tells the name and why; a click on it does no
   expect([copy.getAttribute("aria-disabled"), copy.getAttribute("aria-description")]).toEqual(["true", "nothing selected"]);
   await act(async () => updateRadial({ item: 0 }));
   expect([...hub().querySelectorAll("span span")].map((s) => s.textContent)).toEqual(["Copy", "Nothing selected"]);
-  // Pointed at, it never takes the fill of a wedge that runs.
-  expect(copy.className).not.toMatch(/(^|\s)bg-dp-accent(\s|$)/);
+  // Pointed at, it never takes the veil of a wedge that runs.
+  expect(copy.getAttribute("data-state")).toBe("held");
   await act(async () => copy.click());
   expect(radialStore.getState().ring).not.toBeNull();
 });
@@ -153,7 +154,7 @@ it("points with the mouse by the pointer's place on the wheel, not by the elemen
   await open();
   await pointer(hit(), "pointermove", 300 + 100, 300);
   expect(radialStore.getState().ring!.hovered).toBe(2);
-  expect(buttons()[2].style.translate).toBe("4px 0px");
+  expect(buttons()[2].getAttribute("data-state")).toBe("lit");
   // A gap and the slack past the rim belong to the wedge whose share they are in; the hub to none.
   await pointer(hit(), "pointermove", 300 + 43, 300 - 100);
   expect(radialStore.getState().ring!.hovered).toBe(1);
@@ -257,7 +258,7 @@ it("lets go of a press the window lost: no wedge stays sunk", async () => {
   // « Rename », at the right: one that runs (Copy, at the top, has nothing to copy).
   await pointer(hit(), "pointermove", 300 + 100, 300);
   await pointer(hit(), "pointerdown", 300 + 100, 300);
-  const sunk = () => buttons().filter((b) => b.className.split(/\s+/).includes("scale-[0.97]"));
+  const sunk = () => buttons().filter((b) => b.hasAttribute("data-pressed"));
   expect(sunk()).toHaveLength(1);
   await act(async () => window.dispatchEvent(new Event("blur")));
   expect(sunk()).toHaveLength(0);
@@ -329,7 +330,7 @@ describe("the More level", () => {
     await pointer(hit(), "pointermove", third.x, third.y);
     expect(radialStore.getState().ring!.item).toBe(2);
     expect([...hub().querySelectorAll("span span")].map((s) => s.textContent)).toEqual(["Duplicate", "More"]);
-    expect(items()[2].style.translate).not.toBe("");
+    expect(items()[2].getAttribute("data-state")).toBe("lit");
     // A greyed one says why, never the level's name in its place.
     const copy = placeOf(0, 5);
     await pointer(hit(), "pointermove", copy.x, copy.y);
@@ -646,9 +647,22 @@ describe("the dial and its wedges", () => {
     expect(dial.querySelectorAll("[data-radial-slot]")).toHaveLength(8);
     expect([buttons()[0].style.width, buttons()[0].style.height, buttons()[0].style.top]).toEqual([`${2 * DIAL_RADIUS}px`, `${2 * DIAL_RADIUS}px`, `${-DIAL_RADIUS}px`]);
     expect(buttons().every((b) => b.className.includes("pointer-events-none"))).toBe(true);
-    expect(edgeOf(buttons()[0])).toEqual(expect.arrayContaining(["stroke-dp-dial-edge", "stroke-2"]));
+    expect(edgeOf(buttons()[0])).toEqual(["dp-dial-edge"]);
     expect(hub().className).toContain("dp-dial-hub");
-    expect(hub().className).toContain("bg-dp-dial-hub");
+    // The hub is the same pane as the petals: no fill of its own.
+    expect(hub().className).not.toMatch(/(^|\s)bg-/);
+  });
+
+  it("draws each outline once: the edge whole, inside the wedge's outline, cut by no clip, the glass and its tint ending under its middle", async () => {
+    // Three contours on one outline (the mask, a clip-path, a rim half outside both) read as a jagged, doubled edge at 125 to 175 %.
+    await open();
+    const edges = buttons().map((b) => b.querySelector("[data-radial-edge]")!.getAttribute("d")!);
+    expect(edges).toEqual(edges.map((_, place) => wedgePath(place, 8, 0.5)));
+    for (const b of buttons()) expect(b.style.clipPath).toBe("");
+    expect(document.querySelector("[data-radial-tint]")!.getAttribute("d")).toBe(dialPath([0, 1, 2, 3, 4, 5, 6, 7], 8));
+    expect(dialPath([2], 8).startsWith(wedgePath(2, 8, 0.5))).toBe(true);
+    expect(document.querySelector<HTMLElement>("[data-radial-disc]")!.style.maskImage).toContain(encodeURIComponent(wedgePath(2, 8, 0.5)));
+    expect(document.querySelector("[data-radial-light], [data-radial] filter, [data-radial] linearGradient")).toBeNull();
   });
 
   it("lays one disc of glass under the wedges and the hub, and no wedge, lit or in a level, nor the hub blurs by itself", async () => {
@@ -670,7 +684,7 @@ describe("the dial and its wedges", () => {
     for (const b of items()) expect(b.getAttribute("style")).not.toMatch(/backdrop/);
   });
 
-  it("cuts the glass and its tint to the petals and the hub, no circle behind them, and leaves none under the lit one", async () => {
+  it("cuts the glass and its tint to the petals and the hub, no circle behind them, and keeps them under the lit one, which stays in place", async () => {
     await open();
     const outlines = (d: string) => d.match(/M/g)!.length;
     const tint = () => document.querySelector("[data-radial-tint]")!.getAttribute("d")!;
@@ -681,53 +695,54 @@ describe("the dial and its wedges", () => {
     expect(rest).toHaveLength(9);
     for (const layer of rest) expect(layer).not.toContain("circle");
     await act(async () => updateRadial({ hovered: 0 }));
-    expect(outlines(tint())).toBe(8);
-    // The others keep their very images: nothing to load, so no flicker as the pointer goes round.
-    expect(mask()).toEqual(rest.slice(1));
+    // The very images: nothing to load, so no flicker as the pointer goes round.
+    expect(outlines(tint())).toBe(9);
+    expect(mask()).toEqual(rest);
+    expect(buttons()[0].style.translate).toBe("");
   });
 
   it("puts nothing above the glass that would stop its blur: no filter on the wheel, none in its rule", async () => {
     const css = readSource("index.css");
     const rule = /\.dp-radial\s*\{([^}]*)\}/.exec(css);
     expect(rule?.[1] ?? "").not.toMatch(/filter|opacity|mask|clip-path/);
-    expect(css).toMatch(/\.dp-dial-glass\s*\{[^}]*backdrop-filter:\s*var\(--dp-dial-glass\)/);
+    expect(css).toMatch(/\.dp-dial-glass\s*\{[^}]*backdrop-filter:\s*var\(--dp-glass-blur\)/);
   });
 
-  it("lights the wedge pointed at in the accent, the one that ends something in the danger fill, moved out and grown from the hub", async () => {
+  it("lights the wedge pointed at with a veil over the same glass, its words in the full ink; the one that ends something in the danger's", async () => {
+    await open();
+    const state = (at: number) => buttons()[at].getAttribute("data-state");
+    await act(async () => updateRadial({ hovered: 1 }));
+    expect([state(0), state(1)]).toEqual(["rest", "lit"]);
+    for (const at of [0, 1]) expect(states(buttons()[at])).toContain("text-dp-text");
+    // The edge is every petal's, and nothing opaque or grown is left.
+    expect(edgeOf(buttons()[1])).toEqual(["dp-dial-edge"]);
+    expect(buttons()[1].className).not.toMatch(/bg-|scale-|text-dp-on-accent/);
+    // "Close": danger.
+    await act(async () => updateRadial({ hovered: 4 }));
+    expect([state(1), state(4)]).toEqual(["rest", "danger"]);
+    expect(states(buttons()[4])).toContain("text-dp-text");
+    expect(buttons()[4].querySelector("[data-radial-label] svg")!.getAttribute("class")).toContain("text-dp-danger");
+  });
+
+  it("deepens the veil while the mouse holds the petal down", async () => {
     await open();
     await act(async () => updateRadial({ hovered: 1 }));
-    expect(states(buttons()[1])).toEqual(expect.arrayContaining(["bg-dp-accent", "text-dp-on-accent", "scale-[1.025]"]));
-    expect(edgeOf(buttons()[1])).toContain("stroke-transparent");
-    expect(states(buttons()[0])).toEqual(expect.arrayContaining(["bg-dp-dial-wedge", "text-dp-text"]));
-    // « Close »: danger.
-    await act(async () => updateRadial({ hovered: 4 }));
-    expect(states(buttons()[4])).toEqual(expect.arrayContaining(["bg-dp-danger", "text-dp-on-accent"]));
-    expect(buttons()[4].style.translate).toBe("0px 4px");
+    expect(buttons()[1].hasAttribute("data-pressed")).toBe(false);
+    const at = placeOf(1, 8);
+    await pointer(hit(), "pointerdown", at.x, at.y);
+    expect(buttons()[1].hasAttribute("data-pressed")).toBe(true);
   });
 
-  it("greys a wedge that cannot run in the quieter fill and the third text step, never opacity, and pointed it takes the selection's tint, not the accent", async () => {
+  it("greys a wedge that cannot run in the third text step, never opacity, and pointed it says so: held, not lit", async () => {
     await open();
     await act(async () => openArc({ from: { slot: 7 } }));
     const copy = items()[0];
-    expect(states(copy)).toEqual(expect.arrayContaining(["bg-dp-dial-wedge-off", "text-dp-text-3"]));
+    expect(copy.getAttribute("data-state")).toBe("off");
+    expect(states(copy)).toContain("text-dp-text-3");
     expect(copy.className).not.toMatch(/opacity/);
     await act(async () => updateRadial({ item: 0 }));
+    expect(copy.getAttribute("data-state")).toBe("held");
     expect(states(copy)).toContain("text-dp-text-2");
-    expect(edgeOf(copy)).toContain("stroke-dp-line-strong");
-    expect(states(copy)).not.toContain("bg-dp-accent");
-    expect(copy.style.translate).toBe("");
-  });
-
-  it("draws an agent's mark in the ink, never its colour, on a lit wedge: the wedge that runs the default agent", async () => {
-    agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }], loaded: true } as never);
-    await act(async () =>
-      openRadial({ kind: "canvas", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
-    );
-    const mark = (button: HTMLButtonElement) => button.querySelector("[data-agent-mark]")!.getAttribute("data-tone");
-    const rest = mark(buttons()[0]);
-    await act(async () => updateRadial({ hovered: 0 }));
-    expect(mark(buttons()[0])).toBe("ink");
-    expect(["brand", "ink"]).toContain(rest);
   });
 
   it("puts a chevron under the name of a wedge that opens a level, and none on More (its ⋯ is its mark) or a wedge that runs", async () => {
@@ -765,8 +780,9 @@ describe("the dial and its wedges", () => {
     );
     const arrange = placeOf(5, 8);
     await pointer(hit(), "click", arrange.x, arrange.y);
-    expect(edgeOf(items()[6])).toEqual(expect.arrayContaining(["stroke-dp-accent", "stroke-[4]"]));
-    expect(edgeOf(items()[0])).not.toContain("stroke-dp-accent");
+    const ring = (b: HTMLButtonElement) => b.querySelector("[data-radial-ring]")!.getAttribute("class")!.split(/\s+/);
+    expect(ring(items()[6])).toContain("stroke-dp-accent");
+    expect(ring(items()[0])).not.toContain("stroke-dp-accent");
     // Under the name, out of the flow: the glyph and the name stay on the wedge's middle.
     const marks = items()[6].querySelector("[data-radial-label]")!.lastElementChild!;
     expect(marks.querySelector("[data-radial-marked]")).not.toBeNull();
@@ -779,6 +795,7 @@ describe("the dial and its wedges", () => {
     await open();
     const name = buttons()[0].querySelector<HTMLElement>("[data-radial-label] > span:last-child")!;
     expect(name.className).toContain("truncate");
+    expect(name.className).toContain("font-medium");
     expect(name.className).toContain("max-w-full");
   });
 });

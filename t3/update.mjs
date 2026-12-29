@@ -399,6 +399,10 @@ const patches = await timed("Patches", () => {
   }
   return out;
 });
+// What the page can send now, for t3/commandFields.test.ts: of the new source, with our patches on it.
+const fieldsRun = await timed("Fields", () => runCheck("fields", process.execPath, [path.join(W, "t3", "fields.mjs")], { cwd: W, logPath: path.join(updDir, "fields.log") }));
+if (fieldsRun.ok) note(`fields ${commit(`t3: the fields the page's commands carry in ${TAG}`, ["t3/command-fields.json"])}`);
+else needs.push("`t3/fields.mjs` failed (see `t3/.cache/update/fields.log`): once the patches fit, run it again and commit `t3/command-fields.json`.");
 
 const overrides = reviewOverrides(repo, manifest.overrides ?? {}, oldCommit, newCommit).map((o) => ({
   ...o,

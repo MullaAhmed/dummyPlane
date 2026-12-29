@@ -90,6 +90,8 @@ memchr = "2"
 # The Chat view's proxy speaks WebSocket itself (`chat_client::ws`): the handshake's hash and its encoding.
 sha1_smol = "1"
 base64 = "0.22"
+# The picture of an element picked in the browser is cut and its secrets painted over here (`browser::picked`); tauri brings it.
+png = "0.18"
 # A project's settings for Codex and Grok Build, one by one (`library::settings`).
 toml = "1.1"
 # The picture of a pairing link, for a phone's camera (`chat_client::web_access`). MIT, Project Nayuki.

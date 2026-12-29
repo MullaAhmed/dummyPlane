@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Image } from "lucide-react";
+import { Image, MousePointerClick } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import type { Picked } from "@/engine/picked";
 import type { SentFile } from "@/engine/sentMessages";
 import { useMessages } from "@/i18n";
 import { Hint } from "@/shell/buttons";
@@ -9,7 +10,7 @@ import { chatMessages } from "./messages";
 import { knownImageUrl, sentImageUrl } from "./sentImageUrl";
 
 /** A picture of a message, on its way or sent: the engine's id for it, or the field's until it has one. */
-export type PictureFile = Pick<SentFile, "id" | "name"> & Partial<Pick<SentFile, "mimeType">>;
+export type PictureFile = Pick<SentFile, "id" | "name"> & Partial<Pick<SentFile, "mimeType" | "pick">>;
 
 /** Its URL; null while it is fetched. Asked for again when `online` comes: a field put back is drawn before the engine is there. */
 function useImageUrl({ id, name, mimeType }: PictureFile, online: boolean): string | null | "failed" {
@@ -60,7 +61,7 @@ export function Picture({ file, number, online = true, className, children }: { 
       {drawn ? (
         <Hint label={file.name}>
           <button type="button" data-chat-image="" aria-label={t.open(file.name)} onClick={() => setOpen(true)} className={cn(FRAME, "block cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70", className)}>
-            <img src={url} alt={file.name} decoding="async" className="block h-full w-auto max-w-40 min-w-16 object-cover" />
+            <img src={url} alt={file.name} decoding="async" className={cn("block h-full w-auto max-w-40 min-w-16", file.pick ? "object-contain" : "object-cover")} />
           </button>
         </Hint>
       ) : (
@@ -75,6 +76,18 @@ export function Picture({ file, number, online = true, className, children }: { 
       {children}
       {drawn && open && <Large url={url} name={file.name} open setOpen={setOpen} />}
     </div>
+  );
+}
+
+/** Under the picture of something picked in the browser: what it is. Its hint says where it is from. */
+export function PickedName({ pick }: { pick: Picked }) {
+  return (
+    <Hint label={<span className="flex max-w-80 flex-col gap-0.5 break-words">{[pick.label, pick.pageUrl, pick.selector, [pick.component, pick.file && `${pick.file}${pick.line ? `:${pick.line}` : ""}`].filter(Boolean).join(" · ")].flatMap((line, i) => (line ? [<span key={i}>{line}</span>] : []))}</span>}>
+      <span data-chat-picked="" tabIndex={0} className="mt-0.5 flex w-fit max-w-40 items-center gap-1 rounded-sm text-xs text-dp-text-2 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70">
+        <MousePointerClick aria-hidden className="size-3.5 shrink-0 text-dp-accent" />
+        <span className="min-w-0 truncate">{pick.label}</span>
+      </span>
+    </Hint>
   );
 }
 

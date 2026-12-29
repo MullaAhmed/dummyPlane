@@ -6,10 +6,12 @@
 // there: the person's own words never come back to them, so their caret stays.
 //
 // The page writes a file into its words as a link to it (`t3-context:`); the app has `[Image 2]` for a picture and nothing for
-// another file. What else the page's words can link to (a terminal's lines, another chat) has no place on a card: it stays
+// another file. What was picked in the app's browser is a picture with a name (src/engine/picked.ts): here it is the page's own
+// record of an element and the picture of the same number, one chip. What else the page's words can link to (a terminal's lines, another chat) has no place on a card: it stays
 // where it is here, and the app is told which kinds there are.
 
 import { EMPTY, fromLetters, lettersFor, mergeDrafts, sameDraft, isEmpty, spliceOf, toLetters, type DraftFile, type Elsewhere, type Letters, type NewDraft, type SharedDraft } from "../src/chat/client/draftWords";
+import { annotationOf, pickContextId, pickLink, type Picked } from "../src/engine/picked";
 
 /** As the page has them (composerDraftStore.ts), what is read of them here. */
 interface PageFile {
@@ -30,7 +32,7 @@ export interface PageDraft {
   nonPersistedImageIds: string[];
   persistedAttachments: { id: string }[];
   terminalContexts: unknown[];
-  previewAnnotations: unknown[];
+  previewAnnotations: { id: string }[];
   reviewComments: unknown[];
   threadContexts: unknown[];
   environmentContexts: unknown[];
@@ -116,13 +118,13 @@ export function withWords(prompt: string, next: string, pictures: ReadonlyMap<st
   return put ? out : out + added;
 }
 
-/** What stands in the page's field that no card can show. */
-function elsewhereOf(draft: PageDraft | undefined): Elsewhere[] {
+/** What stands in the page's field that no card can show. `picks`: what was picked in the app's browser, which a card does. */
+function elsewhereOf(draft: PageDraft | undefined, picks: ReadonlyMap<string, Picked>): Elsewhere[] {
   if (!draft) return [];
   const kinds: [Elsewhere, boolean][] = [
     ["terminal", draft.terminalContexts.length > 0],
     ["review", draft.reviewComments.length > 0],
-    ["page", draft.previewAnnotations.length > 0],
+    ["page", draft.previewAnnotations.some(({ id }) => !picks.has(id))],
     ["chat", draft.threadContexts.length > 0],
     ["machine", draft.environmentContexts.length > 0],
     ["reply", draft.replyTo !== null && draft.replyTo !== undefined],
@@ -154,12 +156,20 @@ export function pageDrafts(tell: (message: Record<string, unknown>) => void) {
   const early = new Map<string, Record<string, unknown>>();
   /** Files the app says cannot be shown here, as it said them. */
   const marked = new Map<string, DraftFile>();
+  /** What was picked in the app's browser, by the number it shares with its picture. */
+  const picks = new Map<string, Picked>();
   /** New chats are told once those of the page before are back: an empty list before that would lose them. */
   let newBack = false;
   let newSaid = "[]";
 
   const keyOf = ({ environmentId }: Kept, threadId: string) => `${environmentId}:${threadId}`;
   const draftOf = (kept: Kept, threadId: string) => page!.store.getState().draftsByThreadKey[keyOf(kept, threadId)];
+
+  /** A file's link in the page's words: a picked thing's is its record's, which its picture goes with. */
+  const linkOf = (file: PageFile) => {
+    const pick = picks.get(file.id);
+    return pick ? { link: pickLink(pick), contextId: pickContextId(pick.id) } : page!.linkOf(file);
+  };
 
   function toldFile(file: PageFile): DraftFile {
     const said = marked.get(file.id);
@@ -176,10 +186,11 @@ export function pageDrafts(tell: (message: Record<string, unknown>) => void) {
       ...(uploadedId ? { uploadedId } : {}),
       ...(file.file && (type === "image" || !uploadedId) ? { bytes: file.file } : {}),
       ...(!uploadedId && upload?.status === "failed" ? { failed: upload.reason ?? "" } : !uploadedId && !file.file ? { failed: "" } : {}),
+      ...(picks.has(id) ? { pick: picks.get(id)! } : {}),
     };
   }
 
-  const picturesOf = (draft: PageDraft) => new Map([...draft.images, ...draft.files.filter((file) => marked.get(file.id)?.type === "image")].map((file) => [page!.linkOf(file).contextId, file.id]));
+  const picturesOf = (draft: PageDraft) => new Map([...draft.images, ...draft.files.filter((file) => marked.get(file.id)?.type === "image")].map((file) => [linkOf(file).contextId, file.id]));
 
   function read(draft: PageDraft | undefined): SharedDraft {
     if (!draft) return EMPTY;
@@ -191,7 +202,8 @@ export function pageDrafts(tell: (message: Record<string, unknown>) => void) {
 
   /** Writes `next` into a draft of the page's store. */
   function write(key: string, target: unknown, environmentId: string, next: SharedDraft) {
-    const { store, linkOf, setUp } = page!;
+    const { store, setUp } = page!;
+    for (const { id, pick } of next.files) if (pick) picks.set(id, pick);
     if (!store.getState().draftsByThreadKey[key]) {
       if (isEmpty(next)) return;
       // The page makes the draft itself, with all it holds beside the words.
@@ -231,6 +243,10 @@ export function pageDrafts(tell: (message: Record<string, unknown>) => void) {
           prompt,
           images: made.filter((file) => file.type === "image"),
           files: made.filter((file) => file.type === "file"),
+          previewAnnotations: [
+            ...draft.previewAnnotations.filter(({ id }) => !picks.has(id) || there(id)),
+            ...made.flatMap(({ id }) => (picks.has(id) && !draft.previewAnnotations.some((one) => one.id === id) ? [annotationOf(picks.get(id)!)] : [])),
+          ],
           nonPersistedImageIds: draft.nonPersistedImageIds.filter(there),
           persistedAttachments: draft.persistedAttachments.filter(({ id }) => there(id)),
         },
@@ -245,7 +261,7 @@ export function pageDrafts(tell: (message: Record<string, unknown>) => void) {
     if (!page || !connected || !kept || kept.flying || kept.none) return;
     const draft = draftOf(kept, threadId);
     const now = read(draft);
-    const elsewhere = elsewhereOf(draft);
+    const elsewhere = elsewhereOf(draft, picks);
     if (sameDraft(now, kept.base) && elsewhere.join() === kept.elsewhere && (kept.rev !== null || isEmpty(now))) return;
     kept.elsewhere = elsewhere.join();
     kept.flying = { seq: ++seq, draft: now };
@@ -314,7 +330,7 @@ export function pageDrafts(tell: (message: Record<string, unknown>) => void) {
 
   function hearNew(message: Record<string, unknown>) {
     if (!page) return void early.set("", message);
-    const { store, linkOf } = page;
+    const { store } = page;
     for (const { draftId, session, prompt, files } of Array.isArray(message.drafts) ? (message.drafts as NewDraft[]) : []) {
       const kept = session as unknown as Session;
       const { environmentId, logicalProjectKey } = kept;

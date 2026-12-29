@@ -27,10 +27,6 @@
   --color-dp-surface: var(--dp-surface);
   --color-dp-surface-2: var(--dp-surface-2);
   --color-dp-card: var(--dp-card);
-  --color-dp-dial-wedge: var(--dp-dial-wedge);
-  --color-dp-dial-wedge-off: var(--dp-dial-wedge-off);
-  --color-dp-dial-hub: var(--dp-dial-hub);
-  --color-dp-dial-edge: var(--dp-dial-edge);
   --color-dp-command: var(--dp-command);
   --color-dp-line: var(--dp-line);
   --color-dp-line-strong: var(--dp-line-strong);
@@ -566,19 +562,76 @@
   }
 }
 
-/* The radial menu's dial, after Open Tangerine's wheel, in glass (the user's choice): one round layer blurs
-   what lies behind the wedges and the hub (--dp-dial-glass), masked to their outlines (src/radial/wedge.ts,
-   glassMask), the gaps between them left untouched; they are translucent tints over it, with no blur of their own. Eight wedges each blurring inside its own clip-path were painted by Chromium in rectangles, over one
-   another, wherever a rounded pane that clips held them (Settings > Menus). Nothing above that layer may carry a filter,
-   an opacity under 1, a mask or a clip: it would become the blur's backdrop root, and it would blur nothing. */
-.dp-dial-glass {
-  -webkit-backdrop-filter: var(--dp-dial-glass);
-  backdrop-filter: var(--dp-dial-glass);
+/* The radial menu's wheel, after Open Tangerine's, is the bars' own glass (the user, 2026-12-29): the panes' blur, tint and
+   edge, so the Frost and Opacity sliders move it with them. One round layer blurs what lies behind the wedges and the hub,
+   masked to their outlines (src/radial/wedge.ts, glassMask), the gaps between them left untouched; no wedge blurs by
+   itself. Eight wedges each blurring inside its own clip-path were painted by Chromium in rectangles, over one another,
+   wherever a rounded pane that clips held them (Settings > Menus). Nothing above that layer may carry a filter, an opacity
+   under 1, a mask or a clip: it would become the blur's backdrop root, and it would blur nothing.
+
+   A bar stands over the canvas; the wheel opens over anything, a dark terminal under calm's light pane included. So a thin
+   wash of the pane's opaque reading (--dp-dial-hold) lies over its tint, and a little more under a state that lays a veil:
+   legibility.test.ts measures the words over a terminal, black and white. */
+:root[data-palette] .dp-dial-glass {
+  -webkit-backdrop-filter: var(--dp-glass-blur);
+  backdrop-filter: var(--dp-glass-blur);
+}
+
+:root[data-palette] .dp-dial-pane {
+  fill: var(--dp-glass-pane);
+}
+
+:root[data-palette] .dp-dial-hold {
+  fill: var(--dp-glass-solid);
+  fill-opacity: var(--dp-dial-hold);
 }
 
 /* Each petal and the hub draw their own edge, and no rim runs round them all: it made one plate of the wheel. */
-.dp-dial-hub {
-  box-shadow: inset 0 0 0 1px var(--dp-dial-edge), inset 0 1px 0 var(--dp-dial-sheen);
+:root[data-palette] .dp-dial-edge {
+  fill: none;
+  stroke: var(--dp-glass-edge);
+  stroke-width: 1px;
+}
+
+:root[data-palette] .dp-dial-hub {
+  border: 1px solid var(--dp-glass-edge);
+}
+
+/* What a petal's state lays over that glass (RadialMenu.tsx, data-state): its further wash, then its veil. */
+:root[data-palette] .dp-dial-more,
+:root[data-palette] .dp-dial-veil {
+  fill: var(--dp-glass-solid);
+  fill-opacity: 0;
+  transition: fill-opacity var(--dp-dur-fast) var(--dp-ease-out);
+}
+
+:root[data-palette] [data-keyboard] :is(.dp-dial-more, .dp-dial-veil) {
+  transition: none;
+}
+
+:root[data-palette] .dp-dial-veil {
+  fill: var(--dp-glass-hover-tone);
+}
+
+:root[data-palette] [data-state]:not([data-state="rest"]) > svg > .dp-dial-more {
+  fill-opacity: var(--dp-dial-hold-more);
+}
+
+:root[data-palette] [data-state="lit"] > svg > .dp-dial-veil {
+  fill-opacity: var(--dp-dial-veil);
+}
+
+:root[data-palette] [data-state="danger"] > svg > .dp-dial-veil {
+  fill: var(--dp-danger-mark);
+  fill-opacity: var(--dp-dial-veil-danger);
+}
+
+:root[data-palette] [data-state="held"] > svg > .dp-dial-veil {
+  fill-opacity: var(--dp-dial-veil-held);
+}
+
+:root[data-palette] [data-state][data-pressed] > svg > .dp-dial-veil {
+  fill-opacity: var(--dp-dial-veil-pressed);
 }
 
 /* The wheel springs open from 0.84, as Tangerine's does: a scale alone, never a fade, which would stop the glass. */
@@ -596,13 +649,6 @@
   .dp-dial-in {
     animation: none;
   }
-}
-
-/* Its words take its own text roles (tokens.css): a chosen text colour is fitted further for a dial than for a pane. */
-.dp-dial {
-  --dp-text: var(--dp-dial-text);
-  --dp-text-2: var(--dp-dial-text-2);
-  --dp-text-3: var(--dp-dial-text-3);
 }
 
 /* The glass chrome, in every palette (a theme is colours only: tokens.css gives each its glass, src/app/ground.ts its

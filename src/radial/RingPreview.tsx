@@ -30,7 +30,7 @@ export function RingPreview({ kind }: { kind: RingKind }) {
     <div data-ring-preview={kind} aria-hidden className="dp-radial relative mx-auto shrink-0" style={{ width: side, height: side }}>
       <div className="absolute" style={{ left: "50%", top: "50%" }}>
         <RingDrawing lines={lines} pointed={null} chipData={(place) => ({ "data-preview-chip": place })} preview />
-        <div data-preview-hub className="dp-dial-hub absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-dp-dial-hub text-dp-text-2" style={{ left: 0, top: 0, width: 2 * HUB_RADIUS, height: 2 * HUB_RADIUS }}>
+        <div data-preview-hub className="dp-dial-hub absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-dp-text-2" style={{ left: 0, top: 0, width: 2 * HUB_RADIUS, height: 2 * HUB_RADIUS }}>
           <X className="size-4" />
         </div>
       </div>

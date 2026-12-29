@@ -132,7 +132,7 @@ export function wordsMessage() {
   const { runStopped, runNext, plainErrors } = messages(chatMessages);
   const known = errorWords();
   const errors = { ...known, notSignedIn: { ...known.notSignedIn, next: plainErrors.notSignedInView }, other: { title: runStopped, next: runNext } };
-  return { dp: "words", modes, errors, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, archived: { ...messages(chatMessages).archived }, commands: { ...messages(engineMessages).resume.commands } } as const;
+  return { dp: "words", modes, errors, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, finished: messages(chatMessages).client.finished("{count}"), archived: { ...messages(chatMessages).archived }, commands: { ...messages(engineMessages).resume.commands } } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
@@ -344,6 +344,12 @@ export function onAroundPress(heard: (what: AroundPress) => void): () => void {
 /** Sends to the client, once its page is there. */
 export function tellClient(message: object) {
   frame?.window.postMessage(message, frame.origin);
+}
+
+/** The keyboard goes to the page's message field. */
+export function focusClientField() {
+  frame?.window.focus();
+  tellClient({ dp: "focus" });
 }
 
 /** The file or the turn's changes asked for from a card go to the page (`./files.ts`): at once, or as it comes. */

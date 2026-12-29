@@ -3,9 +3,9 @@ import type { ThemeChoice } from "@/app/theme";
 import { TERMINAL_THEMES } from "@/nodes/terminal/terminalTheme";
 import { blend, contrast, fromOklch, oklch } from "./colorMath";
 import { cssBlock, readSource } from "./cssBlocks";
-import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_SCHEMES, OPACITY_STEPS, paletteLook } from "./glass";
+import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_SCHEMES, hex, OPACITY_STEPS, paletteLook } from "./glass";
 import { DIFF_FLOOR, DIFF_GROUNDS, LIFTED_INKS, liftTerminalTheme, type TerminalGround } from "./terminalInk";
-import { appInk, fitInk, readsOn, dialGround, TEXT_SCHEMES, TEXT_VARS } from "./textInk";
+import { appInk, fitInk, readsOn, TEXT_SCHEMES, TEXT_VARS } from "./textInk";
 import { APP_TEXT_SWATCHES, TERMINAL_TEXT_SWATCHES } from "./textSwatches";
 
 // Slow under the load of the full suite: this file's tests get their own timeout.
@@ -66,15 +66,9 @@ describe("the app's text in a chosen colour", () => {
       const scheme = TEXT_SCHEMES[palette];
       expect(scheme.grounds).toEqual(["--dp-canvas", "--dp-surface", "--dp-card", "--dp-terminal-head"].map((name) => t[name].toUpperCase()));
       expect(scheme.terminal).toBe(t["--dp-terminal"]);
-      for (const [name, tint] of Object.entries({ "--dp-hover": scheme.hover, "--dp-accent-soft": scheme.soft, "--dp-dial-disc": scheme.dial.disc, "--dp-dial-wedge": scheme.dial.wedge, "--dp-dial-wedge-off": scheme.dial.off, "--dp-dial-hub": scheme.dial.hub })) {
+      for (const [name, tint] of Object.entries({ "--dp-hover": scheme.hover, "--dp-accent-soft": scheme.soft })) {
         expect(t[name], `${palette} ${name}`).toBe(rgba(tint));
       }
-      // The dial's glass, as its filter works a colour out: its gain (expressive's), its contrast, its brightness, then its saturation.
-      const parts = (name: string) => [...t["--dp-dial-glass"].matchAll(new RegExp(`${name}\\(([\\d.]+)\\)`, "g"))].map((found) => Number(found[1]));
-      const part = (name: string) => parts(name).at(-1) ?? 1;
-      expect(t["--dp-dial-glass"]).toMatch(/^blur\(\d+px\)( contrast\([\d.]+\)| brightness\([\d.]+\))? brightness\([\d.]+\) saturate\([\d.]+\)$/);
-      const lens = [parts("brightness").length > 1 ? parts("brightness")[0] : 1, part("contrast") * part("brightness"), ((1 - part("contrast")) / 2) * part("brightness"), part("saturate")];
-      for (const [i, value] of lens.entries()) expect(scheme.dial.lens[i]).toBeCloseTo(value, 3);
       // The palette's own quieter roles, by the same steps: within a shade of what tokens.css writes.
       for (const [i, role] of ["--dp-text-2", "--dp-text-3"].entries()) expect(contrast(blend(t["--dp-text"], t["--dp-canvas"], scheme.quiet[i]), t[role]), `${palette} ${role}`).toBeLessThan(1.06);
     }
@@ -104,20 +98,15 @@ describe("the app's text in a chosen colour", () => {
       }
     });
 
-    it(`${palette}: reads on the dial at 4.5:1 over a terminal, black and white, as the palette's ink does`, () => {
-      const { grounds, terminal, dial, soft } = TEXT_SCHEMES[palette];
+    it(`${palette}: reads on the wheel over a terminal at 4.5:1, at rest and pointed at, at the glass's defaults`, () => {
+      const scheme = GLASS_SCHEMES[palette];
+      const t = { ...tokensOf(palette), ...cssBlock(tokens, ":root") };
+      const share = (name: string) => parseFloat({ ...t, ...tokensOf(palette) }[name]) / 100;
+      const solid = blend(scheme.canvas, hex(scheme.pane), DEFAULT_GLASS_OPACITY);
+      const petal = blend(blend(TEXT_SCHEMES[palette].terminal, hex(scheme.pane), DEFAULT_GLASS_OPACITY), solid, share("--dp-dial-hold"));
+      const lit = blend(blend(petal, solid, share("--dp-dial-hold-more")), scheme.ink, share("--dp-dial-veil"));
       const look = paletteLook(palette, DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, true);
-      for (const picked of PICKED) {
-        const { vars } = appInk(palette, picked, look);
-        for (const ground of [...grounds, terminal, "#000000", "#FFFFFF"]) {
-          for (const tint of [dial.wedge, dial.hub]) expect(contrast(vars["--dp-dial-text"], blend(dialGround(ground, dial), ...tint)), `${picked} over ${ground}`).toBeGreaterThanOrEqual(4.5);
-        }
-        for (const ground of [...grounds, terminal]) {
-          const off = blend(dialGround(ground, dial), ...dial.off);
-          expect(contrast(vars["--dp-dial-text-3"], off), `${picked} greyed over ${ground}`).toBeGreaterThanOrEqual(4.5);
-          expect(contrast(vars["--dp-dial-text-2"], blend(off, ...soft)), `${picked} greyed and pointed at over ${ground}`).toBeGreaterThanOrEqual(4.5);
-        }
-      }
+      for (const picked of PICKED) expect(least(appInk(palette, picked, look).vars["--dp-text"], [petal, lit]), picked).toBeGreaterThanOrEqual(4.5);
     });
 
     it(`${palette}: draws every colour offered as it is, at the glass's defaults, plain or over a picture`, () => {
@@ -137,11 +126,8 @@ describe("the app's text in a chosen colour", () => {
   });
 
   it("writes the text's own roles alone: never a status, the accent, a veil or a boundary", () => {
-    expect([...TEXT_VARS]).toEqual(["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-dial-text", "--dp-dial-text-2", "--dp-dial-text-3"]);
+    expect([...TEXT_VARS]).toEqual(["--dp-text", "--dp-text-2", "--dp-text-3"]);
     const shared = cssBlock(tokens, ":root");
-    // Unless one is chosen the dial's words are the app's; the dial alone reads them.
-    for (const step of ["", "-2", "-3"]) expect(shared[`--dp-dial-text${step}`]).toBe(`var(--dp-text${step})`);
-    expect(cssBlock(readSource("index.css"), ".dp-dial")).toEqual({ "--dp-text": "var(--dp-dial-text)", "--dp-text-2": "var(--dp-dial-text-2)", "--dp-text-3": "var(--dp-dial-text-3)" });
     // What is mixed or tinted with the ink is the palette's own: danger on a selection, the selection, the tooltip.
     expect(shared["--dp-danger-on-soft"]).toContain("var(--dp-accent-ink)");
   });

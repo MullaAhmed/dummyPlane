@@ -230,6 +230,8 @@ pub fn run() {
             browser::commands::browser_native_place,
             browser::commands::browser_native_focus,
             browser::commands::browser_native_picture,
+            browser::commands::browser_native_pick,
+            browser::commands::browser_native_pick_cancel,
             browser::commands::browser_native_dialog,
             browser::commands::browser_native_download,
             browser::commands::browser_native_auth_pending,
