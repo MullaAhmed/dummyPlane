@@ -362,3 +362,59 @@ html[data-dp-framed] .chat-markdown-file-link > [data-slot="context-chip-label"]
 html[data-dp-framed] {
   --font-mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
 }
+
+/* A switch, off: hollow, with a control's edge and a smaller knob in the third ink; on, the page's. */
+html[data-dp-framed] [data-slot="switch"] {
+  width: 2rem;
+  height: 1.125rem;
+  padding: 0;
+  border: 1px solid transparent;
+}
+
+html[data-dp-framed] [data-slot="switch"][data-size="sm"] {
+  width: 1.5rem;
+  height: 0.875rem;
+}
+
+html[data-dp-framed] [data-slot="switch-thumb"] {
+  width: 1rem;
+  height: 1rem;
+  box-shadow: none;
+}
+
+html[data-dp-framed] [data-slot="switch"][data-size="sm"] > [data-slot="switch-thumb"] {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+html[data-dp-framed] [data-slot="switch"][data-checked]:not([data-mixed]) > [data-slot="switch-thumb"] {
+  translate: 0.875rem 0;
+}
+
+html[data-dp-framed] [data-slot="switch"][data-checked][data-size="sm"]:not([data-mixed]) > [data-slot="switch-thumb"] {
+  translate: 0.625rem 0;
+}
+
+html[data-dp-framed] [data-slot="switch"][data-unchecked]:not([data-mixed]) {
+  border-color: var(--dp-line-strong);
+  background: transparent;
+}
+
+html[data-dp-framed] [data-slot="switch"][data-unchecked]:not([data-mixed]) > [data-slot="switch-thumb"] {
+  transform-origin: center;
+  scale: 0.75;
+  background: var(--dp-text-3);
+}
+
+/* The settings' sliders: a thin track, a light knob. */
+html[data-dp-framed] .settings-slider::-webkit-slider-runnable-track {
+  height: 0.25rem;
+  background: linear-gradient(to right, var(--dp-text-3) 0 var(--settings-slider-fill-position), var(--dp-line) var(--settings-slider-fill-position) 100%);
+  box-shadow: none;
+}
+
+html[data-dp-framed] .settings-slider::-webkit-slider-thumb {
+  margin-top: -0.375rem;
+  border: 1px solid var(--dp-text-3);
+  box-shadow: none;
+}
