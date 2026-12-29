@@ -7,6 +7,7 @@ import { showTroubleshooting } from "@/shell/troubleshoot";
 import { askFresh } from "@/worktrees/fresh/freshStore";
 import { showShortcutsWindow } from "../shortcutsWindow";
 import { openLibrary } from "@/libraryPage/libraryPageStore";
+import { openUsage } from "@/usagePage/usagePageStore";
 import { leaveSettings, openSettings, openSettingsAt, settingsShows } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
 import type { Command, CommandContext } from "../command";
@@ -67,6 +68,7 @@ export const APP: readonly Command[] = [
       ["app.settings.library", "shared"],
     ] as const
   ).map(([id, section]) => command(id, { section: help, available: inProject, run: () => openLibrary(section) })),
+  command("app.usage", { section: help, available: inProject, run: () => openUsage() }),
   command("app.settings.modelRouter", { section: help, available: settingsAvailable, run: () => openSettingsAt("agents", '[data-setting="model-router"]') }),
   command("app.settings.menus", { section: help, available: inProject, run: () => void openSettings("menus") }),
   command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-model-levels]") }),

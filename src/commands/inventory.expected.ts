@@ -71,6 +71,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "app.shortcuts",
     "app.troubleshoot",
     "app.updates",
+    "app.usage",
   ],
   "commands canvas.*": [
     "canvas.fit",

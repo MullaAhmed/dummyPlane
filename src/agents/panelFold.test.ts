@@ -16,6 +16,7 @@ const WORKSPACES = [
   { id: "settings", projectId: "p1", name: "Settings", position: 3, kind: "settings" },
   { id: "output", projectId: "p1", name: "Test run", position: 4, kind: "output", output: { nodeId: "o1", canvasId: "canvas" } },
   { id: "library", projectId: "p1", name: "Library", position: 5, kind: "library" },
+  { id: "usage", projectId: "p1", name: "Usage", position: 6, kind: "usage" },
 ];
 
 const panel = () => agentsPanelStore.getState().open;
@@ -46,7 +47,7 @@ afterEach(() => {
 });
 
 describe("the Agents panel while a work window is open", () => {
-  it("counts the review panel, the git window, Code Studio, Notes, the Library, the Settings tab, an output's and the chat view, and nothing else", () => {
+  it("counts the review panel, the git window, Code Studio, Notes, the Library, Usage, the Settings tab, an output's and the chat view, and nothing else", () => {
     expect(workWindowOpen()).toBe(false);
     reviewStore.getState().open("t1");
     expect(workWindowOpen()).toBe(true);
@@ -60,9 +61,11 @@ describe("the Agents panel while a work window is open", () => {
     expect(workWindowOpen()).toBe(true);
     goTo("settings");
     expect(workWindowOpen()).toBe(true);
-    expect(openWorkWindows()).toEqual({ review: false, git: false, code: false, notes: false, library: false, settings: true, output: false, chat: false });
+    expect(openWorkWindows()).toEqual({ review: false, git: false, code: false, notes: false, library: false, usage: false, settings: true, output: false, chat: false });
     goTo("library");
     expect(openWorkWindows()).toMatchObject({ library: true, settings: false });
+    goTo("usage");
+    expect(openWorkWindows()).toMatchObject({ usage: true, library: false });
     goTo("canvas");
     expect(workWindowOpen()).toBe(false);
     chatViewStore.setState({ open: true });

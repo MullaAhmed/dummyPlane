@@ -218,6 +218,7 @@ export const catalogMessages = defineMessages({
       "app.settings.library": e("Library: Shared", "library", "browse", "approve", "import", "export", "share", "team"),
       "app.settings.worktrees": e("Settings: Worktrees", "worktree", "worktrees", "branch", "folder", "remove", "clean up"),
       "app.settings.webAccess": e("Settings: Web access", "web", "browser", "access"),
+      "app.usage": e("Open usage", "usage", "limits", "cost", "tokens", "spending", "plan", "price"),
       "app.settings.modelRouter": e("Model router", "router", "model", "level", "settings"),
       "app.settings.menus": e("Settings: Menus", "menus", "customise", "customize", "hide", "pin", "reorder", "settings", "rows", "rings"),
       "app.settings.modelLevels": e("Models by level", "model", "router", "level", "codex", "settings"),

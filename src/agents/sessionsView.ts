@@ -122,8 +122,8 @@ const folded = (text: string) => text.toLocaleLowerCase();
 /** Each row and those under it: what the filters' figures count. */
 const withSubagents = (agents: readonly PanelAgent[]): Pick<PanelAgent, "state" | "needsYou">[] => agents.flatMap((a) => [a, ...(a.subagents ?? [])]);
 
-/** A tab that holds terminals and Fleets: not the project's code, notes or settings, nor an output's (`isCanvas`). */
-const holdsAgents = (kind: Workspace["kind"]) => kind !== "code" && kind !== "notes" && kind !== "settings" && kind !== "output";
+/** A tab that holds terminals and Fleets: not the project's code, notes or settings, nor Usage's nor an output's (`isCanvas`). */
+const holdsAgents = (kind: Workspace["kind"]) => kind !== "code" && kind !== "notes" && kind !== "settings" && kind !== "output" && kind !== "usage";
 
 export function sessionsTree(input: SessionsInput): SessionsTree {
   const { nodes, isClosed, filter } = input;

@@ -379,6 +379,7 @@ export const shellMessages = defineMessages(
       newCode: "Code",
       newMemory: "Memory",
       newLibrary: "Library",
+      newUsage: "Usage",
       newSettings: "Settings",
       /** After a row whose tab is one per project and open already: the row goes to it. */
       alreadyOpen: "Open",
@@ -457,69 +458,12 @@ export const shellMessages = defineMessages(
     },
     projectView: { loadFailed: "Could not load the tabs", retry: "Try again" },
     usage: {
-      /** `source` is the CLI the figures come from: "Claude". */
-      title: (source: string) => `${source} usage`,
-      titleWithLimits: (source: string) => `Usage of your ${source} plan · click for details`,
-      titleWithoutLimits: (source: string) => `What the ${source} agents used · click for details`,
-      noLimits: (source: string) => `${source} has not sent its plan limits`,
-      session: "Session",
-      week: "Week",
-      resumes: (clock: string) => ` · resets at ${clock}`,
-      limitsTitle: "Plan limits",
-      session5h: "Session (5 h)",
-      weekAll: "Week (all models)",
-      weekFable: "Week (Fable)",
-      weekModel: (label: string) => `Week (${label})`,
-      notSent: "not provided",
-      notSentHint: "Not reported by Claude: run /usage",
-      /** A Codex plan window by its length: "5 hours", "Week", "30 days", else its own length. */
-      windowOf: (minutes: number) =>
-        minutes === 10080 ? "Week" : minutes % 1440 === 0 ? `${minutes / 1440} days` : minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} min`,
-      /** `source` is the CLI, `plan` its plan's name when it says one. */
-      planTitle: (source: string, plan: string | null) => (plan ? `${source} plan limits · ${plan}` : `${source} plan limits`),
-      /** A CLI that shows tokens and no plan windows. */
-      cliTokens: (source: string) => `${source} tokens`,
-      threadsTokens: "Tokens this run",
-      sessionsTitle: (count: number) => `dummyPlane agents since it opened · ${count}`,
-      closedSession: "Closed agent",
-      totalCost: "Total cost",
-      apiTime: "API time",
-      wallTime: "Elapsed time",
-      code: "Code",
-      co2: "CO₂ (estimate)",
-      co2Hint: "Estimate · order of magnitude",
-      /** The estimate's source, in its hint. */
-      co2Source: "claude-carbon factors (Jegham et al. 2025)",
-      byModel: "By model",
-      tokens: (input: string, output: string) => `${input} in · ${output} out`,
-      cache: "Prompt cache",
-      cold: "cold",
-      warm: (ratioPercent: number | null, until: string | null) =>
-        `warm${ratioPercent !== null ? ` · ${ratioPercent}%` : ""}${until ? ` · until ${until}` : ""}`,
-      footnote: "From each Claude agent's status line",
-      tokensLink: "Tokens over 30 days",
-      tokensBack: "Usage",
-      tokensTitle: "Tokens · 30 days",
-      tokensLoading: "Reading Claude's logs…",
-      tokensFailed: "Could not read Claude's logs",
-      tokensNext: "Check that Claude's folder can be read, then try again",
-      tokensRetry: "Try again",
-      tokensEmpty: "No tokens found in Claude's logs over 30 days",
-      tokensDefaultOnly: "Default account only: Claude accounts are not counted here",
-      tokensChart: (peak: string) => `Tokens per day (peak: ${peak})`,
-      tokensDay: (date: string, total: string, output: string) => `${date} · ${total} in all · ${output} output`,
-      tokensByAgent: "By agent",
-      tokensOtherSessions: "Other Claude conversations",
-      tokensByModel: "By model",
-      /** The chart's legend, a swatch each: a day's whole column, then its output part. */
-      tokensLegendTotal: "All tokens",
-      tokensLegend: "Output",
-      /** The days as a table, for a screen reader: the chart itself only shows them. */
-      tokensDayColumn: "Day",
-      tokensFiles: (count: number) => `${count} file${count > 1 ? "s" : ""} read`,
-      tokensTruncated: "reading cut short: these figures are a minimum",
-      tokensLocal: "Read on this PC, nothing is sent. Codex is not supported.",
-      tokensDetail: (input: string, output: string, cache: string) => `${input} in · ${output} out · ${cache} cache`,
+      /** The title bar's way to the Usage page while no figure is known. */
+      name: "Usage",
+      /** Before the figures, for who hears them: every one is what is used, never what is left. */
+      used: "Usage, how much is used:",
+      hint: "How much of your plans is used",
+      hintNone: "What your agents used",
     },
   },
 );

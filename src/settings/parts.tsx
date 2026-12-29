@@ -310,10 +310,16 @@ export function SettingsGroup({ label, count, aside, children, ...data }: { labe
 
 /**
  * A group folded until asked for, laid out as `SettingsGroup`: its name is the button. What it holds stays drawn while
- * folded, so a link to a row in it (`openSettingsAt`) finds the row, and unfolds the group.
+ * folded, so a link to a row in it (`openSettingsAt`) finds the row, and unfolds the group. `summary`: what it holds, in
+ * its place while folded. `onUnfold`: for what is read only once asked for.
  */
-export function FoldedGroup({ label, children, ...data }: { label: string; children: ReactNode } & { [key: `data-${string}`]: string | undefined }) {
+export function FoldedGroup({ label, summary, onUnfold, children, ...data }: { label: string; summary?: string; onUnfold?: () => void; children: ReactNode } & { [key: `data-${string}`]: string | undefined }) {
   const [open, setOpen] = useState(false);
+  const unfolded = useRef(onUnfold);
+  unfolded.current = onUnfold;
+  useEffect(() => {
+    if (open) unfolded.current?.();
+  }, [open]);
   const id = useId();
   const body = useId();
   const ref = useRef<HTMLElement>(null);
@@ -344,6 +350,7 @@ export function FoldedGroup({ label, children, ...data }: { label: string; child
           {label}
         </button>
       </h4>
+      {summary && !open && <Rows className="@3xl/form:col-start-2 @2xl/detail:col-start-2"><p className={cn("py-3", SETTING_HINT)}>{summary}</p></Rows>}
       <div id={body} hidden={!open} className="min-w-0 @3xl/form:col-start-2 @2xl/detail:col-start-2">
         <Rows>{children}</Rows>
       </div>

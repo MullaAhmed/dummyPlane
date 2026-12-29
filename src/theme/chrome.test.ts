@@ -53,7 +53,7 @@ it("shows the palettes' names from the messages, and the title bar's meters in t
   const files = sourceFiles();
   expect(files["shell/SettingsMenu.tsx"]).not.toContain("PALETTES[palette].name");
   expect(files["shell/SettingsMenu.tsx"]).toContain("t.palettes[palette]");
-  expect(/\btitle=/.test(files["shell/UsageMeter.tsx"].replace(/<Section title=|title=\{u\.notSentHint\}|title=\{u\.co2Hint\}/g, "")), "UsageMeter's trigger keeps a native title").toBe(false);
+  expect(/\btitle=/.test(files["shell/UsageMeter.tsx"]), "the meter keeps a native title").toBe(false);
 });
 
 it("gives every menu row one anatomy: 32 px (min-h-8), the UI step, an 8 px gap, in the dropdown menu's items and the select's", () => {

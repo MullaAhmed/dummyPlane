@@ -6,7 +6,7 @@ import { readSource } from "@/theme/cssBlocks";
 it("writes no variable on the project's view, which holds the canvas", () => {
   const source = readSource("shell/ProjectView.tsx");
   // Docked is an attribute of it, and the dock's measures are on the rail and the frame themselves.
-  expect(source).toContain('<div data-docked={chat.open ? "chat" : code || library ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">');
+  expect(source).toContain('<div data-docked={chat.open ? "chat" : code || library || usage ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">');
   expect(source).toContain('querySelector<HTMLElement>("[data-waiting-place]")');
 });
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { BookOpen, Check, ChevronDown, Code2, Folder, LayoutPanelTop, Library, Plus, Settings, Shapes, X } from "lucide-react";
+import { BookOpen, ChartColumn, Check, ChevronDown, Code2, Folder, LayoutPanelTop, Library, Plus, Settings, Shapes, X } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import {
   DropdownMenu,
@@ -19,7 +19,8 @@ import { cn } from "@/lib/utils";
 import { useProjects } from "@/store/projects";
 import { ownFolder } from "@/store/workspaceFolder";
 import { openLibrary } from "@/libraryPage/libraryPageStore";
-import { canRemove as removable, isCanvas, isCode, isLibrary, isNotes, isOutput, isSettings, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
+import { openUsage } from "@/usagePage/usagePageStore";
+import { canRemove as removable, isCanvas, isCode, isLibrary, isNotes, isOutput, isSessionTab, isSettings, isUsage, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { HintedButton, IconButton } from "./buttons";
 import { barMenuOffset } from "./layout";
@@ -43,6 +44,7 @@ function KindIcon({ workspace, className }: { workspace: Workspace; className?: 
   if (isNotes(workspace)) return <BookOpen data-notes-icon aria-hidden className={cn(ICON, className)} />;
   if (isSettings(workspace)) return <Settings data-settings-icon aria-hidden className={cn(ICON, className)} />;
   if (isLibrary(workspace)) return <Library data-library-icon aria-hidden className={cn(ICON, className)} />;
+  if (isUsage(workspace)) return <ChartColumn data-usage-icon aria-hidden className={cn(ICON, className)} />;
   if (isOutput(workspace)) return <LayoutPanelTop data-output-icon aria-hidden className={cn(ICON, className)} />;
   return null;
 }
@@ -78,9 +80,8 @@ function WorkspaceTab(props: WorkspaceTabProps) {
   const working = useWorkspaceWorkingAgents(workspace.id);
   // The folder it picked is shown after its name; the project's own is only in the hint.
   const own = ownFolder(workspace);
-  // An output shown large: its title is its agent's, and closing it deletes nothing, the output stays on its canvas.
-  const output = isOutput(workspace);
-  const named = !output && !isLibrary(workspace);
+  // A tab of the session alone is not renamed nor deleted: closing an output shown large leaves it on its canvas.
+  const named = !isSessionTab(workspace);
   const folder = own ?? projectFolder;
   const chooseFolder = async () => {
     const picked = await pickFolder(folder);
@@ -475,7 +476,7 @@ async function newCanvasIn(projectFolder: string) {
 }
 
 /**
- * "+": every kind a tab can hold. A canvas is new each time; the project's code, memory, library and settings tabs are one each,
+ * "+": every kind a tab can hold. A canvas is new each time; the project's code, memory, library, usage and settings tabs are one each,
  * so their rows go to the one open, and say so. The canvases closed last are under them, to open again.
  */
 function NewTabMenu({ projectFolder, workspaces }: { projectFolder: string; workspaces: readonly Workspace[] }) {
@@ -486,6 +487,7 @@ function NewTabMenu({ projectFolder, workspaces }: { projectFolder: string; work
     { kind: "code", icon: Code2, label: t.newCode, open: () => store().openCode(), here: workspaces.some(isCode) },
     { kind: "notes", icon: BookOpen, label: t.newMemory, open: () => store().openNotes(), here: workspaces.some(isNotes) },
     { kind: "library", icon: Library, label: t.newLibrary, open: async () => openLibrary(), here: workspaces.some(isLibrary) },
+    { kind: "usage", icon: ChartColumn, label: t.newUsage, open: async () => openUsage(), here: workspaces.some(isUsage) },
     { kind: "settings", icon: Settings, label: t.newSettings, open: () => store().openSettings(), here: workspaces.some(isSettings) },
   ] as const;
   return (

@@ -26,10 +26,10 @@ export type { WorkspaceKind };
 /**
  * A tab of the project: a saved workspace, or one of the session's alone, which has no row and is gone with the project's
  * close: an output shown large (`openOutput`), itself a node of its canvas and saved there, and the Library's page
- * (`openLibrary`), which holds nothing of its own.
+ * (`openLibrary`) and the Usage page (`openUsage`), which hold nothing of their own.
  */
 export interface Workspace extends Omit<SavedWorkspace, "kind"> {
-  kind: WorkspaceKind | "output" | "library";
+  kind: WorkspaceKind | "output" | "library" | "usage";
   /** The output a tab of kind "output" shows, and the canvas it stands on. */
   output?: { nodeId: string; canvasId: string };
 }
@@ -78,6 +78,8 @@ export interface WorkspacesState {
   openSettings: () => Promise<string | null>;
   /** Selects the project's Library tab, opening it the first time; resolves with its id, null with no project. */
   openLibrary: () => string | null;
+  /** The same for the project's Usage tab. */
+  openUsage: () => string | null;
   /** Selects the tab that shows output `nodeId` of canvas `canvasId` large, opening it beside that canvas's the first time. */
   openOutput: (nodeId: string, canvasId: string, title: string) => void;
   /** An output's title changed: its tab takes it. */
@@ -115,7 +117,8 @@ export interface WorkspacesState {
 /** The project's single tabs, one of each at most; every other kind is a canvas. */
 type SingleKind = Exclude<WorkspaceKind, "canvas">;
 
-const LIBRARY_NAME = "Library";
+/** The session's own pages, one tab of each at most, by the name of the tab. */
+const PAGE_NAMES = { library: "Library", usage: "Usage" } as const;
 /** The names the project's single tabs are created with; its keys are the single kinds, read here and by `isCanvas` alike. */
 /** The notes tab is the Memory tab (`@/memory/MemoryWorkspace`): its kind stays `notes`, as saved, and its name is the tab's. */
 const SINGLE_NAMES: Record<SingleKind, string> = { code: "Code", notes: "Memory", settings: "Settings" };
@@ -138,12 +141,12 @@ export const isNotes = (w: Workspace | undefined) => w?.kind === "notes";
 export const isSettings = (w: Workspace | undefined) => w?.kind === "settings";
 export const isOutput = (w: Workspace | undefined): w is Workspace & { kind: "output"; output: { nodeId: string; canvasId: string } } => w?.kind === "output";
 export const isLibrary = (w: Workspace | undefined) => w?.kind === "library";
+export const isUsage = (w: Workspace | undefined) => w?.kind === "usage";
 /** A tab with no row in the database: nothing of it is saved, renamed nor deleted there. */
-export const isSessionTab = (w: Workspace | undefined) => isOutput(w) || isLibrary(w);
+export const isSessionTab = (w: Workspace | undefined) => isOutput(w) || isLibrary(w) || isUsage(w);
 /** A free whiteboard: what holds terminals, Fleets and drawings, unlike the project's code, notes and settings tabs and an output's. An unknown kind reads as a canvas, as the backend reads it. */
 export const isCanvas = (w: Workspace | undefined): w is Workspace & { kind: "canvas" } => w !== undefined && !isSingleKind(w.kind) && !isSessionTab(w);
 
-const LIBRARY_TAB = "library";
 const outputTabId = (nodeId: string) => `output:${nodeId}`;
 
 /** The last canvas workspace is never deleted; the code, notes, settings and outputs' tabs always may be. */
@@ -245,7 +248,7 @@ export function createWorkspacesStore() {
       if (!projectId) return;
       // An output's tab is not there at the next start: its canvas is.
       const active = workspaces.find((w) => w.id === id);
-      if (isLibrary(active)) return;
+      if (isLibrary(active) || isUsage(active)) return;
       setSetting(activeKey(projectId), isOutput(active) ? active.output.canvasId : id).catch((error: unknown) => console.warn("active workspace not saved", error));
     };
 
@@ -286,6 +289,18 @@ export function createWorkspacesStore() {
       return single.id;
     };
 
+    /** One of the session's own pages: its tab, opened the first time. Its id is its kind. */
+    const openPage = (kind: keyof typeof PAGE_NAMES): string | null => {
+      const { workspaces, projectId } = get();
+      if (!projectId) return null;
+      if (!workspaces.some((w) => w.kind === kind)) {
+        const tab: Workspace = { id: kind, projectId, name: PAGE_NAMES[kind], position: 0, pantheon: null, kind, folder: null };
+        set({ workspaces: [...workspaces, tab] });
+      }
+      get().select(kind);
+      return kind;
+    };
+
     /** `reopen`, for a closed canvas of project `projectId`, held. */
     const reopenHeld = async (projectId: string, id: string): Promise<Workspace | null> => {
       const back = withKind(await reopenWorkspace(id));
@@ -313,7 +328,7 @@ export function createWorkspacesStore() {
 
       load: async (projectId) => {
         const left = get();
-        // The project left stays readable, without its outputs' tabs and the Library's, which are the session's: its agents go on running.
+        // The project left stays readable, without its outputs' tabs, the Library's and Usage's, which are the session's: its agents go on running.
         const held =
           left.projectId && left.projectId !== projectId && left.status === "ready"
             ? { ...left.held, [left.projectId]: { workspaces: left.workspaces.filter((w) => !isSessionTab(w)), closed: left.closed, lastCanvasId: left.lastCanvasId } }
@@ -370,16 +385,8 @@ export function createWorkspacesStore() {
       openNotes: () => openSingle("notes"),
       openSettings: () => openSingle("settings"),
 
-      openLibrary: () => {
-        const { workspaces, projectId } = get();
-        if (!projectId) return null;
-        if (!workspaces.some(isLibrary)) {
-          const tab: Workspace = { id: LIBRARY_TAB, projectId, name: LIBRARY_NAME, position: 0, pantheon: null, kind: "library", folder: null };
-          set({ workspaces: [...workspaces, tab] });
-        }
-        get().select(LIBRARY_TAB);
-        return LIBRARY_TAB;
-      },
+      openLibrary: () => openPage("library"),
+      openUsage: () => openPage("usage"),
 
       openOutput: (nodeId, canvasId, title) => {
         const { workspaces, projectId } = get();
@@ -402,7 +409,7 @@ export function createWorkspacesStore() {
 
       rename: async (id, name) => {
         const trimmed = name.trim();
-        // An output's tab reads its title, which is its agent's to change; the Library's is the page's.
+        // An output's tab reads its title, which is its agent's to change; the Library's and Usage's are the page's.
         const renamed = findWorkspace(get(), id);
         if (!trimmed || isSessionTab(renamed)) return;
         // Two tabs of one project with the same name cannot be told apart. An output's is no name the project keeps.

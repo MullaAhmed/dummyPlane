@@ -569,7 +569,7 @@ describe("+", () => {
       workspacesStore.setState((s) => ({ workspaces: [...s.workspaces, { id: "s1", projectId: "p1", name: "Settings", position: 2, pantheon: null, kind: "settings", folder: null }] }) as never),
     );
     await openPlus();
-    expect(kinds().map((row) => row.dataset.newTabKind)).toEqual(["canvas", "canvas-folder", "code", "notes", "library", "settings"]);
+    expect(kinds().map((row) => row.dataset.newTabKind)).toEqual(["canvas", "canvas-folder", "code", "notes", "library", "usage", "settings"]);
     expect(kind("settings").textContent).toContain("Open");
     expect(kind("code").textContent).not.toContain("Open");
   });

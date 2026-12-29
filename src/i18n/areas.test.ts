@@ -5,6 +5,7 @@ import { agentsMessages } from "@/agents/messages";
 import { notesMessages } from "@/notes/messages";
 import { presetsMessages } from "@/presets/messages";
 import { shellMessages } from "@/shell/messages";
+import { usagePageMessages } from "@/usagePage/messages";
 import { studioMessages } from "@/studio/messages";
 import { messages } from "./index";
 
@@ -41,6 +42,6 @@ it("Group folding and tab moves", () => {
   expect(messages(shellMessages).tabs.moveLeft).toBe("Move left");
 });
 
-it("Tokens", () => {
-  expect([1, 3].map((n) => messages(shellMessages).usage.tokensFiles(n))).toEqual(["1 file read", "3 files read"]);
+it("Usage", () => {
+  expect([1, 3].map((n) => messages(usagePageMessages).detail.since(n))).toEqual(["Terminals since dummyPlane opened · 1 session", "Terminals since dummyPlane opened · 3 sessions"]);
 });

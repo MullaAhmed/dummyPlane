@@ -169,15 +169,13 @@ describe("the layer zones", () => {
     expect(readSource("canvas/SelectionPanel.tsx")).toContain("workArea(useLaneOccupied())");
   });
 
-  it("opens the notifications and usage popovers from their own buttons, not from the lane", () => {
+  it("opens the notifications from their own button, not from the lane, and the usage as a page, over nothing", () => {
     const notifications = readSource("notifications/NotificationPanel.tsx");
     expect(notifications).toMatch(/side="left"\s+align="start"\s+sideOffset=\{12\}/);
-    expect(readSource("shell/UsageMeter.tsx")).toContain(`<PopoverContent side="bottom" align="end" sideOffset={barMenuOffset(24)} data-rail-overlay=""`);
-    for (const file of ["notifications/NotificationPanel.tsx", "shell/UsageMeter.tsx"]) {
-      expect(readSource(file), file).not.toMatch(/PopoverAnchor|LANE_/);
-      // The toasts still keep clear of them.
-      expect(readSource(file), file).toContain(`data-rail-overlay=""`);
-    }
+    expect(notifications).not.toMatch(/PopoverAnchor|LANE_/);
+    // The toasts still keep clear of them.
+    expect(notifications).toContain(`data-rail-overlay=""`);
+    expect(readSource("shell/UsageMeter.tsx")).not.toContain("Popover");
   });
 });
 

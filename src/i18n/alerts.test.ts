@@ -18,6 +18,7 @@ import { notesMessages } from "@/notes/messages";
 import { presetsMessages } from "@/presets/messages";
 import { reviewMessages } from "@/review/messages";
 import { shellMessages } from "@/shell/messages";
+import { usagePageMessages } from "@/usagePage/messages";
 import { storeMessages } from "@/store/messages";
 import { studioMessages } from "@/studio/messages";
 import { messages } from "./index";
@@ -174,8 +175,10 @@ const INLINE: [string, string][] = [
   [messages(notesMessages).createNext, "Check that .dummyplane/notes can be written, then try again"],
   [messages(notesMessages).group.readFailed, "Could not read the project's notes"],
   [messages(notesMessages).group.readNext, "Check that .dummyplane/notes can be read, then try again"],
-  [shell.usage.tokensFailed, "Could not read Claude's logs"],
-  [shell.usage.tokensNext, "Check that Claude's folder can be read, then try again"],
+  [messages(usagePageMessages).detail.agentsFailed, "Could not read Claude's sessions"],
+  [messages(usagePageMessages).detail.agentsNext, "Check that Claude's folder can be read, then try again"],
+  [messages(usagePageMessages).spending.failed, "Could not count what was used"],
+  [messages(usagePageMessages).spending.failedNext, "The engine that counts it did not answer"],
   [loops.problem.noTargets, "Stopped: none of its agents is running"],
   [loops.problemNext.noTargets, "Restart one of its agents, or edit the loop to pick others"],
   [loops.problem.noAgents, "Stopped: its targets are shells, not agents"],

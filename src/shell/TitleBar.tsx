@@ -13,7 +13,8 @@ import { WindowControls } from "./WindowControls";
  * rest equally, so the middle sits on the center of what the window buttons leave whenever the sides allow it.
  * With `tabs` (an open project's workspaces), one row: the project, its tabs, empty space, the search, the usage. Short
  * of room, it gives way in this order, each step before the next starts (the shrink factors): the search narrows to its
- * icon; the tabs scroll and list the cut ones in a menu (WorkspaceTabs), down to one tab's width; the usage is cut.
+ * icon; the tabs scroll and list the cut ones in a menu (WorkspaceTabs), down to one tab's width; the usage falls to
+ * its one figure nearest a limit (UsageMeter).
  * The window buttons are outside the columns and never shrink: whatever is too wide, never Minimize, Maximize or Close.
  * The strip round the bar, the bar, its columns and their two spacers carry Tauri's bare drag attribute: a click aimed
  * at them (the margins above and beside the bar included) moves the window, a double-click maximizes it; a click on any
