@@ -42,6 +42,12 @@ export const PHRASES = [
   ["Revert and keep changes", "Go back, keep the files"],
   ["Revert files too", "Put the files back too"],
   ["Revert repositories too", "Put the repositories back too"],
+  // The app writes licences (src/settings/messages.ts).
+  ["Open source licenses", "Open-source licences"],
+  ["open-source licenses", "open-source licences"],
+  ["View licenses", "View licences"],
+  ["Search licenses", "Search licences"],
+  ["No licenses match", "No licences match"],
 ];
 
 /**
