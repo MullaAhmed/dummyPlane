@@ -6335,7 +6335,7 @@
     },
     "apps/web/src/lib/diffRendering.ts": {
       "upstreamBlob": "7350e3414b3b1facac71bbd080de000928fb1247",
-      "why": "dark code is drawn in the readable colours of readableSyntaxTheme.ts, as light code is",
+      "why": "dark code is drawn in the readable colours of readableSyntaxTheme.ts, as light code is; in the app's window an added or removed line takes the app's grounds and ink (--dp-diff-*, t3/framed.css: only a variable reaches into the diff's own tree)",
       "edits": [
         [
           "import { READABLE_LIGHT_THEME_NAME } from \"./readableSyntaxTheme\";",
@@ -6344,6 +6344,42 @@
         [
           "  dark: \"pierre-dark\",",
           "  dark: READABLE_DARK_THEME_NAME,"
+        ],
+        [
+          "  --diffs-bg-addition-override: light-dark(\n    color-mix(in srgb, var(--code-background) calc(50% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-addition)),\n    color-mix(in srgb, var(--code-background) calc(70% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-addition))\n  );\n",
+          "  --diffs-bg-addition-override: var(--dp-diff-add, light-dark(\n    color-mix(in srgb, var(--code-background) calc(50% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-addition)),\n    color-mix(in srgb, var(--code-background) calc(70% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-addition))\n  ));\n"
+        ],
+        [
+          "  --diffs-bg-addition-number-override: light-dark(\n    color-mix(in srgb, var(--code-background) calc(35% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-addition)),\n    color-mix(in srgb, var(--code-background) calc(60% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-addition))\n  );\n",
+          "  --diffs-bg-addition-number-override: var(--dp-diff-add, light-dark(\n    color-mix(in srgb, var(--code-background) calc(35% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-addition)),\n    color-mix(in srgb, var(--code-background) calc(60% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-addition))\n  ));\n"
+        ],
+        [
+          "  --diffs-bg-addition-hover-override: color-mix(in srgb, var(--code-background) 85%, var(--diff-addition));\n",
+          "  --diffs-bg-addition-hover-override: var(--dp-diff-add-hover, color-mix(in srgb, var(--code-background) 85%, var(--diff-addition)));\n"
+        ],
+        [
+          "  --diffs-bg-addition-emphasis: light-dark(\n    rgb(from var(--diffs-addition-base) r g b / 15%),\n    rgb(from var(--diffs-addition-base) r g b / calc(20% + var(--appearance-contrast-boost, 0%) / 4))\n  );\n",
+          "  --diffs-bg-addition-emphasis: var(--dp-diff-add-words, light-dark(\n    rgb(from var(--diffs-addition-base) r g b / 15%),\n    rgb(from var(--diffs-addition-base) r g b / calc(20% + var(--appearance-contrast-boost, 0%) / 4))\n  ));\n"
+        ],
+        [
+          "  --diffs-bg-deletion-override: light-dark(\n    color-mix(in srgb, var(--code-background) calc(50% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-deletion)),\n    color-mix(in srgb, var(--code-background) calc(70% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-deletion))\n  );\n",
+          "  --diffs-bg-deletion-override: var(--dp-diff-del, light-dark(\n    color-mix(in srgb, var(--code-background) calc(50% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-deletion)),\n    color-mix(in srgb, var(--code-background) calc(70% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-deletion))\n  ));\n"
+        ],
+        [
+          "  --diffs-bg-deletion-number-override: light-dark(\n    color-mix(in srgb, var(--code-background) calc(35% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-deletion)),\n    color-mix(in srgb, var(--code-background) calc(60% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-deletion))\n  );\n",
+          "  --diffs-bg-deletion-number-override: var(--dp-diff-del, light-dark(\n    color-mix(in srgb, var(--code-background) calc(35% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-deletion)),\n    color-mix(in srgb, var(--code-background) calc(60% - var(--appearance-contrast-boost, 0%) / 4), var(--diff-deletion))\n  ));\n"
+        ],
+        [
+          "  --diffs-bg-deletion-hover-override: color-mix(\n    in srgb,\n    var(--code-background) 85%,\n    var(--diff-deletion)\n  );\n",
+          "  --diffs-bg-deletion-hover-override: var(--dp-diff-del-hover, color-mix(\n    in srgb,\n    var(--code-background) 85%,\n    var(--diff-deletion)\n  ));\n"
+        ],
+        [
+          "  --diffs-bg-deletion-emphasis: light-dark(\n    rgb(from var(--diffs-deletion-base) r g b / 15%),\n    rgb(from var(--diffs-deletion-base) r g b / calc(20% + var(--appearance-contrast-boost, 0%) / 4))\n  );\n",
+          "  --diffs-bg-deletion-emphasis: var(--dp-diff-del-words, light-dark(\n    rgb(from var(--diffs-deletion-base) r g b / 15%),\n    rgb(from var(--diffs-deletion-base) r g b / calc(20% + var(--appearance-contrast-boost, 0%) / 4))\n  ));\n"
+        ],
+        [
+          "  background-color: var(--diffs-bg) !important;\n  color: var(--code-foreground) !important;\n}\n",
+          "  background-color: var(--diffs-bg) !important;\n  color: var(--code-foreground) !important;\n}\n\n/* dummyPlane: in the app's window the words of an added or removed line are in one ink, as its Review panel writes them. */\n[data-line][data-line-type^=\"change-\"] span {\n  color: var(--dp-diff-words, light-dark(var(--diffs-token-light, var(--diffs-light)), var(--diffs-token-dark, var(--diffs-dark)))) !important;\n}\n"
         ]
       ]
     },
