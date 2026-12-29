@@ -245,3 +245,15 @@ html[data-dp-framed] [data-slot="empty-title"] {
   font-weight: 500;
   line-height: 1.25rem;
 }
+
+/* What deletes: red words on a thin red, never white on a solid one (2.2:1 on the dark theme's red, made for words). */
+html[data-dp-framed] .bg-destructive.text-white {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--dp-danger) 10%, transparent);
+  box-shadow: none;
+  color: var(--dp-danger-on-soft);
+}
+
+html[data-dp-framed] .bg-destructive.text-white:is(:hover, [data-pressed]) {
+  background: color-mix(in srgb, var(--dp-danger) 15%, transparent);
+}
