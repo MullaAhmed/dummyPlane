@@ -5727,6 +5727,16 @@
         ]
       ]
     },
+    "apps/web/src/components/ui/toast.tsx": {
+      "upstreamBlob": "515a3f976dfe152e7fb9851cfd803496584fa280",
+      "why": "in the app's window the page's notices stand where the app's do, at the bottom right (t3/framed.css, t3/toasts.ts)",
+      "edits": [
+        [
+          "function ToastProvider({ children, position = \"top-right\", ...props }: ToastProviderProps) {\n",
+          "// dummyPlane: where the app's own notices stand, in its window.\nconst dpPlace = (): ToastPosition =>\n  (globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow ? \"bottom-right\" : \"top-right\";\n\nfunction ToastProvider({ children, position = dpPlace(), ...props }: ToastProviderProps) {\n"
+        ]
+      ]
+    },
     "apps/web/src/lib/diffRendering.ts": {
       "upstreamBlob": "7350e3414b3b1facac71bbd080de000928fb1247",
       "why": "dark code is drawn in the readable colours of readableSyntaxTheme.ts, as light code is",

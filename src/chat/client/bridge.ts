@@ -32,6 +32,7 @@ import { isEnginePayload } from "@/engine/nodes";
 import { messages } from "@/i18n";
 import { clientColours } from "./colours";
 import { groundFor, hasPicture } from "./ground";
+import { tellToasts } from "./toasts";
 import { agentMarks, whoSent, type AgentMark } from "@/engine/together/sender";
 import type { ChatMessage, ChatState } from "@/engine/reducer";
 import { readAttached, type NamedFile } from "@/engine/together/attached";
@@ -397,6 +398,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   // The background the page draws, as the app does round it (`./ground.ts`).
   const ground = groundFor(iframe, tellClient);
   let grounded: Promise<void> = Promise.resolve();
+  // Its notices stand above the app's own (`./toasts.ts`).
+  const toasts = tellToasts(iframe, tellClient);
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
@@ -423,6 +426,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       frame = { window: iframe.contentWindow!, origin, environmentId };
       tellClient(themeMessage(true));
       grounded = ground.ready();
+      toasts.ready();
       tellClient(wordsMessage());
       tellClient(copyMessage());
       tellClient(agentsMessage());
@@ -533,6 +537,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     clientTiedStore.setState({ tied: false });
     cancelAnimationFrame(themeQueued);
     ground.stop();
+    toasts.stop();
     wishes.stop();
     guardWishes.stop();
     outputs.stop();

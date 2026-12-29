@@ -42,6 +42,7 @@ import { watchSlot } from "./panelSlot";
 import { holdRoom } from "./headerRoom";
 import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
+import { takeToasts } from "./toasts";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
 import { positionsKept, tabStorage } from "./place";
@@ -130,6 +131,7 @@ type FromApp =
   | { dp: "open"; path: string }
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string>; look?: Omit<OutputLook, "scheme"> }
   | GroundMessage
+  | { dp: "toasts"; room: number }
   | { dp: "outputs"; items: Record<string, string | null>; unread?: string[]; outputs: Record<string, OutputState> }
   | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string>; others?: OtherRow[]; otherWords?: OtherWords }
@@ -319,6 +321,7 @@ function take(message: FromApp) {
     if (message.look && typeof message.look.palette === "string") outputs.look({ ...message.look, scheme: theme.scheme });
   }
   if (message.dp === "ground" && inWindow) ground(message);
+  if (message.dp === "toasts" && inWindow) takeToasts(document.documentElement, message.room);
   if (message.dp === "outputs") outputs.take(message);
   if (message.dp === "draft" && inWindow) drafts.hear(message);
   if (message.dp === "newDrafts" && inWindow) drafts.hearNew(message);

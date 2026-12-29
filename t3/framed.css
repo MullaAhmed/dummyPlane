@@ -125,3 +125,43 @@ html[data-dp-framed] .dropdown-glass label.cursor-text > .border-b > .absolute {
 html[data-dp-framed] .dropdown-glass label.cursor-text > .border-b [data-slot$="input-control"] {
   box-shadow: none;
 }
+
+/*
+ * The page's notices stand where the app's do, at the bottom right (its own toasts, 24 px from the page's edge and 72 from its
+ * foot), above them while there are any (`--dp-toasts`, ./toasts.ts), and in their shape: their width, their type, the
+ * X inside. The place itself is the page's (the toast.tsx patch), which its motions follow.
+ */
+html[data-dp-framed] [data-slot="toast-viewport"] {
+  right: 1.5rem;
+  bottom: calc(4.5rem + var(--dp-toasts, 0px));
+  width: min(21rem, calc(100% - 3rem));
+}
+
+html[data-dp-framed] :is([data-slot="toast-viewport"], [data-slot="toast-popup"]) div:has(> [data-slot="toast-close"]) {
+  top: 0.375rem;
+  right: 0.375rem;
+}
+
+html[data-dp-framed] [data-slot="toast-close"] {
+  border-color: transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-dp-framed] [data-slot="toast-close"]:hover {
+  background: var(--dp-over-hover);
+}
+
+html[data-dp-framed] div:has(> [data-slot="toast-close"]) + * {
+  padding: 0.5625rem 2.25rem 0.5625rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+/* "Copied", by what was pressed: a small one, no notice. */
+html[data-dp-framed] [data-slot="toast-popup"].rounded-md {
+  border-radius: 0.5rem !important;
+}
