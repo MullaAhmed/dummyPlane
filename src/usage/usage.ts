@@ -12,6 +12,8 @@ export interface Limit {
   usedPercent: number;
   /** Epoch milliseconds. */
   resetsAt: number | null;
+  /** When it was read, in epoch milliseconds: 0 for a reading that may be an old one, absent where nobody says. */
+  at?: number;
 }
 
 export interface Limits {
@@ -85,11 +87,11 @@ function later(a: Limit | undefined, b: Limit | undefined): Limit | undefined {
 
 const sameLimit = (a: Limit | undefined, b: Limit | undefined) => !!a && !!b && a.usedPercent === b.usedPercent && a.resetsAt === b.resetsAt;
 
-/** One window of a terminal's reading over its account's (`layLimits`). */
-function lay(known: Limit | undefined, read: Limit | undefined, last: Limit | undefined): Limit | undefined {
+/** One window of a terminal's reading over its account's (`layLimits`), dated by when it says something new. */
+function lay(known: Limit | undefined, read: Limit | undefined, last: Limit | undefined, at: number, fresh: boolean): Limit | undefined {
   if (!read) return known;
-  if (!last) return later(known, read);
-  return sameLimit(read, last) ? known : read;
+  if (!last) return later(known, { ...read, at: fresh ? at : 0 });
+  return sameLimit(read, last) ? known : { ...read, at };
 }
 
 /**
@@ -100,19 +102,20 @@ function lay(known: Limit | undefined, read: Limit | undefined, last: Limit | un
  * just given: the account's latest, even lower or resetting earlier, so a reading filed under the wrong account (an
  * answer the old login gave, landing after a `/login`) lasts until the next answer. A first report may be an old one
  * (the app reloaded while Claude ran): it only takes the meter on (`later`). Readings of one account only: another
- * account's windows reset at other times (`usageStore` keeps each account's).
+ * account's windows reset at other times (`usageStore` keeps each account's). `fresh`: a first report is no old one,
+ * dummyPlane having started this Claude itself in this run, and Claude gives no limits before its first answer.
  */
-export function layLimits(known: Limits | null, read: Limits, last: Limits | null): Limits {
+export function layLimits(known: Limits | null, read: Limits, last: Limits | null, fresh = false): Limits {
   const merged: Limits = { models: [], at: Math.max(known?.at ?? 0, read.at) };
-  const fiveHour = lay(known?.fiveHour, read.fiveHour, last?.fiveHour);
-  const sevenDay = lay(known?.sevenDay, read.sevenDay, last?.sevenDay);
+  const fiveHour = lay(known?.fiveHour, read.fiveHour, last?.fiveHour, read.at, fresh);
+  const sevenDay = lay(known?.sevenDay, read.sevenDay, last?.sevenDay, read.at, fresh);
   if (fiveHour) merged.fiveHour = fiveHour;
   if (sevenDay) merged.sevenDay = sevenDay;
   const keys = [...new Set([...(known?.models ?? []), ...read.models].map((m) => m.key))];
   for (const key of keys) {
     const a = known?.models.find((m) => m.key === key);
     const b = read.models.find((m) => m.key === key);
-    const limit = lay(a?.limit, b?.limit, last?.models.find((m) => m.key === key)?.limit);
+    const limit = lay(a?.limit, b?.limit, last?.models.find((m) => m.key === key)?.limit, read.at, fresh);
     if (limit) merged.models.push({ key, label: (b ?? a)!.label, limit });
   }
   return merged;
@@ -127,23 +130,19 @@ export function currentLimit(limit: Limit, now: number): Limit {
 export interface NodeAccount {
   account: string;
   at: number;
+  /** When it first reported from this account after another one: a `/login`. 0, or absent, when it never changed. */
+  since?: number;
 }
 
 /**
- * The account whose limits the meter shows: the one the active profile's terminals reported from last, so with
- * several profiles at work it stays on the account new agents start with; else the one any terminal reported from
- * last. A `/login` changes it at the next status line of its terminal. Null before any status line.
+ * The account a Claude folder is logged in to: the one its terminals (`nodes`) reported from last. A `/login` changes it
+ * at the next status line of its terminal. Null before any.
  */
-export function shownAccount(nodes: Readonly<Record<string, NodeAccount>>, onActiveProfile: (nodeId: string) => boolean): string | null {
-  let latest: NodeAccount | undefined;
-  let active: NodeAccount | undefined;
-  for (const [nodeId, n] of Object.entries(nodes)) {
-    if (!latest || n.at >= latest.at) latest = n;
-    if (onActiveProfile(nodeId) && (!active || n.at >= active.at)) active = n;
-  }
-  return (active ?? latest)?.account ?? null;
+export function lastAccount(nodes: Iterable<NodeAccount>): NodeAccount | null {
+  let latest: NodeAccount | null = null;
+  for (const n of nodes) if (!latest || n.at >= latest.at) latest = n;
+  return latest;
 }
-
 
 /** One status line's JSON: the session's usage, and the limits once the first answer came (null before). */
 export function readStatus(raw: unknown, nodeId: string, now: number): { session: SessionUsage | null; limits: Limits | null } {
@@ -269,8 +268,9 @@ export function nodeSession(sessions: Readonly<Record<string, SessionUsage>>, no
   return latest;
 }
 
-/** "67.8 k", "1.2 M" tokens. */
+/** "67.8 k", "1.2 M", "2.0 B" tokens. */
 export function formatTokens(count: number): string {
+  if (count >= 999_950_000) return `${formatDecimal(count / 1_000_000_000, 1)} B`;
   // From 999.95 k, one decimal of thousands would read "1000.0 k".
   if (count >= 999_950) return `${formatDecimal(count / 1_000_000, 1)} M`;
   if (count >= 1_000) return `${formatDecimal(count / 1_000, 1)} k`;

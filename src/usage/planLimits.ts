@@ -1,23 +1,20 @@
-import { useAccounts } from "@/accounts/store";
-import { sessionOf, useNodes, type NodeRecord } from "@/store/nodes";
-import { shownAccount, type Limits } from "./usage";
-import { useUsage } from "./usageStore";
-
-/** The profile a terminal's Claude runs with: the one it was launched with while it runs, "" for the default one. */
-function profileOf(record: NodeRecord | undefined): string {
-  const session = sessionOf(record);
-  return session?.launched?.accountId ?? session?.accountId ?? "";
-}
+import { useMemo } from "react";
+import { barPlans, usePlans, type PlanWindow } from "./plans";
+import type { Limits } from "./usage";
 
 /**
- * The plan's limits of the account the meter shows (`shownAccount`): the title bar's meter, and the overnight
- * check's warning, read the same account. Null before its first answer.
+ * The limits of the Claude account the title bar's meter shows (`barPlans`), chats and terminals alike: what Home's week
+ * and the overnight check's warning read. Null while none is known.
  */
 export function usePlanLimits(): Limits | null {
-  const active = useAccounts((s) => s.active ?? "");
-  const nodes = useNodes((s) => s.nodes);
-  return useUsage((s) => {
-    const account = shownAccount(s.nodeAccounts, (nodeId) => profileOf(nodes[nodeId]) === active);
-    return account === null ? null : (s.accountLimits[account] ?? null);
-  });
+  const plans = usePlans();
+  return useMemo(() => {
+    const plan = barPlans(plans).find((one) => one.cli === "claude");
+    if (!plan) return null;
+    const of = (kind: PlanWindow["kind"]) => plan.windows.find((w) => w.kind === kind)?.limit;
+    const fiveHour = of("session");
+    const sevenDay = of("week");
+    const models = plan.windows.flatMap((w) => (w.kind === "model" ? [{ key: w.key, label: w.model!, limit: w.limit }] : []));
+    return { ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}), models, at: plan.at };
+  }, [plans]);
 }

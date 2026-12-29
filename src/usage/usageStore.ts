@@ -7,7 +7,7 @@ interface UsageState {
   sessions: Record<string, SessionUsage>;
   /**
    * The plan's limits of each Claude account, by its opaque id ("" when unknown), as the latest status lines from it
-   * gave them: after a `/login`, the new account's never merge with the old one's. The meter picks one (`planLimits`).
+   * gave them: after a `/login`, the new account's never merge with the old one's. Joined with the engine's (`./plans.ts`).
    */
   accountLimits: Record<string, Limits>;
   /** The account each terminal's Claude reported from last (`@/ipc/usage`), and the limits it reported last. */
@@ -40,11 +40,12 @@ export const usageStore = createStore<UsageState>()((set) => ({
     const account = event.account ?? "";
     set((s) => {
       const node = s.nodeAccounts[event.nodeId];
-      const laid = limits && layLimits(s.accountLimits[account] ?? null, limits, node?.last ?? null);
+      const laid = limits && layLimits(s.accountLimits[account] ?? null, limits, node?.last ?? null, s.launchedAt[event.nodeId] !== undefined);
       // After a `/login`, nothing until the new account's first answer: the old account's limits it repeats are left out.
       const any = laid && (laid.fiveHour || laid.sevenDay || laid.models.length);
       const accountLimits = any ? { ...s.accountLimits, [account]: laid } : s.accountLimits;
-      const terminal: TerminalAccount = { account, at: now, last: limits ?? node?.last ?? null };
+      const since = node && node.account !== account ? now : (node?.since ?? 0);
+      const terminal: TerminalAccount = { account, at: now, since, last: limits ?? node?.last ?? null };
       return { sessions: { ...s.sessions, [session.sessionId]: session }, accountLimits, nodeAccounts: { ...s.nodeAccounts, [event.nodeId]: terminal } };
     });
   },

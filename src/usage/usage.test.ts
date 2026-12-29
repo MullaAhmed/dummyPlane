@@ -129,19 +129,19 @@ describe("layLimits", () => {
   it("keeps each window's latest reading from a terminal's first report: an older session's does not take the meter back", () => {
     const now = limits([60, 2000], [50, 9000], 2);
     // Session A answered last in the previous window (it resets earlier): its 20 % is stale.
-    expect(layLimits(now, limits([20, 1000], [40, 9000], 3), null)).toEqual(limits([60, 2000], [50, 9000], 3));
+    expect(layLimits(now, limits([20, 1000], [40, 9000], 3), null)).toMatchObject(limits([60, 2000], [50, 9000], 3));
     // Same window: the higher use is the later one.
-    expect(layLimits(now, limits([65, 2000], null, 4), null)).toEqual(limits([65, 2000], [50, 9000], 4));
-    expect(layLimits(null, limits(null, [10, 5], 1), null)).toEqual(limits(null, [10, 5], 1));
+    expect(layLimits(now, limits([65, 2000], null, 4), null)).toMatchObject(limits([65, 2000], [50, 9000], 4));
+    expect(layLimits(null, limits(null, [10, 5], 1), null)).toMatchObject(limits(null, [10, 5], 1));
   });
 
   it("leaves out what a terminal repeats of its last report, and takes what changed as the account's latest", () => {
     const now = limits([60, 2000], [50, 9000], 2);
     const last = limits([20, 1000], [40, 9000], 1);
-    expect(layLimits(now, limits([20, 1000], [40, 9000], 3), last)).toEqual(limits([60, 2000], [50, 9000], 3));
+    expect(layLimits(now, limits([20, 1000], [40, 9000], 3), last)).toMatchObject(limits([60, 2000], [50, 9000], 3));
     // An answer just given: lower, resetting earlier, it is still the latest.
-    expect(layLimits(now, limits([21, 1000], [40, 9000], 3), last)).toEqual(limits([21, 1000], [50, 9000], 3));
-    expect(layLimits(null, limits([20, 1000], null, 3), last)).toEqual(limits(null, null, 3));
+    expect(layLimits(now, limits([21, 1000], [40, 9000], 3), last)).toMatchObject(limits([21, 1000], [50, 9000], 3));
+    expect(layLimits(null, limits([20, 1000], null, 3), last)).toMatchObject(limits(null, null, 3));
   });
 
   it("reads a window past its reset as reset", () => {

@@ -199,7 +199,7 @@ it("says the week's limit only once it is high, and no figure it does not know",
   expect(host.textContent).not.toContain("—");
   const resetsAt = Date.now() + 86_400_000;
   const used = (usedPercent: number) =>
-    act(async () => usageStore.setState({ accountLimits: { "": { sevenDay: { usedPercent, resetsAt } } }, nodeAccounts: { "t-thor": { account: "", at: 1 } } } as never));
+    act(async () => usageStore.setState({ accountLimits: { "": { models: [], at: 1, sevenDay: { usedPercent, resetsAt } } }, nodeAccounts: { "t-thor": { account: "", at: 1 } } } as never));
   await used(40);
   expect(host.querySelector("[data-home-week]")).toBeNull();
   await used(86);

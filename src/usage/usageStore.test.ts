@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { shownAccount, type Limits } from "./usage";
+import { lastAccount, type Limits } from "./usage";
 import { markLaunch, usageStore } from "./usageStore";
 
 type Window = { used: number; resets: number };
@@ -11,11 +11,11 @@ const status = (fiveHour: Window, sevenDay?: Window) => ({
   },
 });
 const apply = (nodeId: string, account: string, s: ReturnType<typeof status>, now: number) => usageStore.getState().apply({ nodeId, status: s, account }, now);
-/** What the meter shows, as `usePlanLimits` picks it, every terminal on the active profile unless `active` says. */
-const shown = (active: (nodeId: string) => boolean = () => true): Limits | null => {
+/** What one Claude folder's terminals say: all of them, unless `of` picks (`plans.ts` groups them by folder). */
+const shown = (of: (nodeId: string) => boolean = () => true): Limits | null => {
   const s = usageStore.getState();
-  const account = shownAccount(s.nodeAccounts, active);
-  return account === null ? null : (s.accountLimits[account] ?? null);
+  const last = lastAccount(Object.entries(s.nodeAccounts).flatMap(([id, node]) => (of(id) ? [node] : [])));
+  return last && (s.accountLimits[last.account] ?? null);
 };
 const used = (limits: Limits | null) => [limits?.fiveHour?.usedPercent, limits?.sevenDay?.usedPercent];
 
@@ -110,11 +110,35 @@ it("readings that name no account are one account's, as before", () => {
   expect(used(shown())).toEqual([80, 60]);
 });
 
-it("with several profiles at work, shows the account of the active profile's terminals, else the latest one's", () => {
+it("with several Claude folders at work, each has the account its own terminals reported from last", () => {
   apply("work", "w", OLD, 1);
   apply("home", "h", NEW, 2);
   expect(used(shown((nodeId) => nodeId === "work"))).toEqual([80, 60]);
   expect(used(shown((nodeId) => nodeId === "home"))).toEqual([5, 10]);
-  expect(used(shown(() => false))).toEqual([5, 10]);
-  expect(shownAccount({}, () => true)).toBeNull();
+  expect(shown(() => false)).toBeNull();
+});
+
+it("dates a window by when it last said something new, and a first report of a Claude it did not start as an old one", () => {
+  const at = () => [shown()?.fiveHour?.at, shown()?.sevenDay?.at];
+  // The window was loaded again while this Claude ran: what it holds may be hours old.
+  apply("a", "one", NEW, 10);
+  expect(at()).toEqual([0, 0]);
+  // Drawn again, it says nothing new; an answer changes the session's window alone.
+  apply("a", "one", NEW, 20);
+  expect(at()).toEqual([0, 0]);
+  apply("a", "one", status({ used: 9, resets: 1_500 }, { used: 10, resets: 8_000 }), 30);
+  expect(at()).toEqual([30, 0]);
+  // Started here, it gives no limits before its first answer.
+  usageStore.setState({ sessions: {}, accountLimits: {}, nodeAccounts: {}, launchedAt: {} });
+  markLaunch("b", 40);
+  apply("b", "one", NEW, 50);
+  expect(at()).toEqual([50, 50]);
+});
+
+it("remembers since when a terminal reports from another account than before", () => {
+  apply("a", "old", OLD, 1);
+  expect(usageStore.getState().nodeAccounts.a.since).toBe(0);
+  apply("a", "new", NEW, 7);
+  apply("a", "new", NEW, 9);
+  expect(usageStore.getState().nodeAccounts.a.since).toBe(7);
 });

@@ -61,6 +61,7 @@ import { backgroundTasksStore } from "@/store/backgroundTasks";
 import { subagentsStore } from "@/store/subagents";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { installCodexUsage } from "@/usage/codexUsage";
+import { followEngineUsage } from "@/usage/engineUsage";
 import { installGeminiUsage } from "@/usage/geminiUsage";
 import { installUsage } from "@/usage/usageStore";
 import { installCodexSessions } from "@/nodes/terminal/codexSessions";
@@ -216,6 +217,8 @@ export function boot(): Promise<void> {
     installHooksNotice();
     // The chats of the canvas say where they stand from the start, whether their node was shown or not.
     installRoster();
+    // What the chats' accounts used, for the title bar's meter and the Usage page; the engine is not started for it.
+    followEngineUsage();
     // A model or a level picked in the Chat view's page comes back to the card.
     followThreadSelections();
     // A chat has one name, its card's: a card renamed renames its thread in the engine.
