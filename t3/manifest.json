@@ -5231,7 +5231,7 @@
     },
     "packages/client-runtime/src/operations/commands.ts": {
       "upstreamBlob": "f26c862191d1fe08946c3b6f58cf71e69cc83c8d",
-      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts). A change to a waiting message never names a model: the gate refuses the whole command for it, as such a change is not asked of the app (t3/gate.json), and the message keeps the model it waits with. The /compact that 'Compact and send' puts before a message goes as one that is typed: the mark of who asked for it (idleCompaction) only names its row, and the gate refuses it, so nothing could be sent to a large chat left for an hour",
+      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts). A change to a waiting message never names a model: the gate refuses the whole command for it, as such a change is not asked of the app (t3/gate.json), and the message keeps the model it waits with. The /compact that 'Compact and send' puts before a message goes as one that is typed: the mark of who asked for it (idleCompaction) only names its row, and the gate refuses it, so nothing could be sent to a large chat left for an hour. No message asks for a fresh session (freshContext), which the gate refuses: ChatView.tsx offers none",
       "edits": [
         [
           "      answers: input.answers,\n",
@@ -5248,6 +5248,14 @@
         [
           "\n      ...(input.message.idleCompaction === undefined\n        ? {}\n        : { idleCompaction: input.message.idleCompaction }),\n",
           "\n"
+        ],
+        [
+          "          : { sourcePlanRef: input.sourceProposedPlan }),\n        ...(input.freshContext ? { freshContext: true } : {}),\n        dispatchMode: { type: \"start_immediately\" },\n",
+          "          : { sourcePlanRef: input.sourceProposedPlan }),\n        dispatchMode: { type: \"start_immediately\" },\n"
+        ],
+        [
+          "      ...(input.freshContext ? { freshContext: true } : {}),\n      ...(requestedMode !== \"queue\"",
+          "      ...(requestedMode !== \"queue\""
         ]
       ]
     },
@@ -5509,7 +5517,7 @@
     },
     "apps/web/src/components/ChatView.tsx": {
       "upstreamBlob": "43b91ff6ec8c655dbd9440e3e9714e9b5930aa67",
-      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts). No 'Run in terminal' on a command in a reply: it opens a terminal of the engine's, which the gate refuses (the terminals here are dummyPlane's own, where the person pastes it). In a small window (the page under 980 wide, as beside dummyPlane's rail and the list) an open right panel takes the chat's place whole, with a button back to the chat, where it lay over half of the chat, its field and Send; a phone keeps the sheet. A new chat starts in Auto, or in what its project's Default preset allows, as one started on the canvas (t3/newMode.ts): shown from the start, and what is shown is what runs; in a paired browser it asks first",
+      "why": "no side chat and no fork from a reply: both send thread.fork, which the gate refuses, as the chat it makes would have no card and no guard kit. Gone from 'Open a surface', the slash menu and a selection's bar; '/side' typed all the same is told why. In a small window the open panel's own row holds dummyPlane's controls too (PanelLayoutControls.tsx), as the header's are under it. A started chat's mode is the engine's, never the page's draft of one: a draft kept from before would loosen it, and every message would take it out of Plan only. No message sets one: a pick goes to the app (useComposerSelection.ts). No 'Run in terminal' on a command in a reply: it opens a terminal of the engine's, which the gate refuses (the terminals here are dummyPlane's own, where the person pastes it). In a small window (the page under 980 wide, as beside dummyPlane's rail and the list) an open right panel takes the chat's place whole, with a button back to the chat, where it lay over half of the chat, its field and Send; a phone keeps the sheet. A new chat starts in Auto, or in what its project's Default preset allows, as one started on the canvas (t3/newMode.ts): shown from the start, and what is shown is what runs; in a paired browser it asks first. No /clear of the page's: it puts a field in the next message that the gate refuses (freshContext), and every message after it was refused until its banner was closed. Typed, it goes to the agent as any other words",
       "edits": [
         [
           "  const sideChatsOffered =\n    !embedded &&\n",
@@ -5574,6 +5582,10 @@
         [
           "                                runtimeMode={runtimeMode}\n                                defaultRuntimeMode={defaultRuntimeMode}",
           "                                dpCeiling={dpCeiling}\n                                runtimeMode={runtimeMode}\n                                defaultRuntimeMode={defaultRuntimeMode}"
+        ],
+        [
+          "    activeMessageCount > 0 && serverConfig?.environment.capabilities.freshContext === true;\n",
+          "    !(window as { __dpBridge?: unknown }).__dpBridge &&\n    activeMessageCount > 0 &&\n    serverConfig?.environment.capabilities.freshContext === true;\n"
         ]
       ]
     },
@@ -6211,7 +6223,7 @@
     },
     "apps/web/src/components/chat/useComposerMenuItems.ts": {
       "upstreamBlob": "0bd43b65374cb6b949d0c6051aac248eeedc7107",
-      "why": "no /model, the page's or the agent's own, while a waiting message is changed, which keeps its model (ComposerControlsBar.tsx)",
+      "why": "no /model, the page's or the agent's own, while a waiting message is changed, which keeps its model (ComposerControlsBar.tsx). no /clear among the agent's own commands, as on the card (src/engine/commandList.ts): it empties what the agent remembers under a conversation that still stands",
       "edits": [
         [
           "  freshSessionAvailable,\n  compactSlashCommandAvailable,\n  selectedProvider,\n",
@@ -6228,6 +6240,10 @@
         [
           "          (item.command.name !== \"clear\" || !freshSessionAvailable),\n",
           "          (item.command.name !== \"model\" || !dpModelHeld) &&\n          (item.command.name !== \"clear\" || !freshSessionAvailable),\n"
+        ],
+        [
+          "          (item.command.name !== \"clear\" || !freshSessionAvailable),\n",
+          "          item.command.name !== \"clear\",\n"
         ]
       ]
     }
