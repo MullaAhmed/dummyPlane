@@ -147,7 +147,12 @@ async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Car
     // Its saved mode, never one picked in the terminal: the switch set the thread to ask, and only its runtime mode. Set
     // while its transcript is read: neither waits for the other (a long chat's is tens of MB).
     let visit: TerminalVisit | undefined;
-    if (moved) turned = await turnTo(connection, nodeId, { ...payload, permission: undefined, sessionId: undefined, engine: aside }, aside, { session: sessionId });
+    if (moved) {
+      // What was said before it turned away is the conversation it leaves': its row there, when it comes back.
+      const said = aside.sessionId ? await visitOf(aside.sessionId, aside.asideAt) : undefined;
+      const leaving = said && said.turns > 0 ? { ...aside, visits: [...(aside.visits ?? []), said] } : aside;
+      turned = await turnTo(connection, nodeId, { ...payload, permission: undefined, sessionId: undefined, engine: aside }, leaving, { session: sessionId });
+    }
     else [visit] = await Promise.all([visitOf(sessionId, aside.asideAt), setThreadRuntime(connection, aside.threadId, modeSettings(aside.mode).runtimeMode)]);
     // Once more before the change: nothing started this session meanwhile.
     if (isRunning(nodeId) || (await heldElsewhere(sessionId, 0))) throw new Refused(t().why.live);
@@ -155,7 +160,7 @@ async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Car
     const { asideAt: _went, ...chat } = aside;
     nodesStore.getState().update(nodeId, {
       ...turned?.payload,
-      engine: turned ? { ...turned.payload.engine, ...(turned.visit ? { visits: [turned.visit] } : {}) } : { ...chat, sessionId, visits: [...(aside.visits ?? []), visit!] },
+      engine: turned ? { ...turned.payload.engine, ...(turned.visit ? { visits: [...(turned.payload.engine.visits ?? []), turned.visit] } : {}) } : { ...chat, sessionId, visits: [...(aside.visits ?? []), visit!] },
       chatAside: undefined,
       sessionId: undefined,
       underChat: undefined,

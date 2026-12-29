@@ -77,9 +77,15 @@ function refuseHeldThread(nodeId: string, threadId: string): void {
  * The session must be free: its own terminal is stopped already.
  */
 export async function turnTo(connection: EngineConnection, nodeId: string, payload: TerminalPayload, from: EngineChat, next: NextConversation): Promise<Turned> {
-  const { threadId: _thread, sessionId: _session, instance: _instance, launched: _launched, asideAt: _went, next: _mode, earlier: _earlier, visits: _visits, ...kept } = from;
+  const { threadId: _thread, sessionId: _session, instance: _instance, launched: _launched, asideAt: _went, next: _mode, earlier: _earlier, visits: _visits, left: _left, ...kept } = from;
   const mode = from.mode ?? "asks";
   const earlier = from.launched ? { earlier: { threadId: from.threadId, at: Date.now() } } : {};
+  // A visit's row is its conversation's, not the card's: put by while the card is on another.
+  const left = { ...from.left, ...(from.visits?.length ? { [from.threadId]: from.visits } : {}) };
+  const arriving = (thread: string): Pick<EngineChat, "visits" | "left"> => {
+    const { [thread]: visits, ...others } = left;
+    return { ...(visits ? { visits } : {}), ...(Object.keys(others).length > 0 ? { left: others } : {}) };
+  };
   const threads = await threadsOf(connection);
   const { rows, folderOf } = threads;
   let threadId = "thread" in next ? next.thread : undefined;
@@ -94,7 +100,7 @@ export async function turnTo(connection: EngineConnection, nodeId: string, paylo
     // Nothing said in it yet (`/clear`): an empty conversation, launched by its first message.
     if (!session || (!session.first && (await nothingSaid(sessionId)))) {
       return {
-        payload: { ...retitled(payload, undefined), cwd, engine: { ...kept, threadId: crypto.randomUUID(), mode, ...earlier } },
+        payload: { ...retitled(payload, undefined), cwd, engine: { ...kept, ...arriving(""), threadId: crypto.randomUUID(), mode, ...earlier } },
         done: () => putAway(connection, from),
         undo: async () => undefined,
       };
@@ -162,7 +168,7 @@ export async function turnTo(connection: EngineConnection, nodeId: string, paylo
     const turns = typeof since === "string" ? await claudeSessionTurns(sessionId!, since).catch(() => null) : null;
     refuseHeldThread(nodeId, thread);
     return {
-      payload: { ...retitled(payload, first), cwd, engine: { ...kept, threadId: thread, mode, instance, launched: true, ...(sessionId ? { sessionId } : {}), ...earlier } },
+      payload: { ...retitled(payload, first), cwd, engine: { ...kept, ...arriving(thread), threadId: thread, mode, instance, launched: true, ...(sessionId ? { sessionId } : {}), ...earlier } },
       ...(turns && turns.turns > 0 ? { visit: { from: turns.from ?? String(since), to: turns.to ?? String(since), turns: turns.turns, text: turns.text } } : {}),
       done: async () => {
         await clean(true);

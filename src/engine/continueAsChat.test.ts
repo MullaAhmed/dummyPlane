@@ -58,7 +58,7 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { openChat } from "./chatSession";
 import { continueAsChat, convertible, whyNotConvertible } from "./continueAsChat";
-import { terminalOfSession, threadsOf } from "./conversations";
+import { chatOfSession, terminalOfSession, threadsOf } from "./conversations";
 import { engineMessages } from "./messages";
 import { connected, forget, gateThread, holdBack, importSession, unarchive } from "./sessions";
 import { markSwitching, switchingOf } from "./viewSwitch";
@@ -380,6 +380,7 @@ describe("Chat view, after its terminal turned to another conversation", () => {
   const commands = () => connection.call.mock.calls.map(([, sent]) => `${(sent as { type?: string }).type} ${(sent as { threadId?: string }).threadId}`);
 
   beforeEach(() => {
+    vi.mocked(claudeSessionTurns).mockImplementation(async () => ({ turns: 2, from: "2026-12-22T14:02:00.000Z", to: "2026-12-22T14:30:00.000Z", text: "> fix it\ndone" }) as never);
     vi.mocked(claudeSessionInfo).mockImplementation(async (id) => session(id) as never);
     vi.mocked(importSession).mockImplementation(async (_c, id) => ({ threadId: `import:claudeAgent:${id}`, archived: false, projectId: "p1", others: [] }));
   });
@@ -419,7 +420,7 @@ describe("Chat view, after its terminal turned to another conversation", () => {
     await addBruce(inTerminal());
     vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-cleared");
     vi.mocked(claudeSessionInfo).mockResolvedValueOnce({ id: "s-cleared", cwd: "C:/code/example-project", modifiedMs: 1, engine: false } as never);
-    vi.mocked(claudeSessionTurns).mockResolvedValueOnce({ turns: 0, from: null, to: null, text: "" } as never);
+    vi.mocked(claudeSessionTurns).mockImplementation(async (id) => (id === "s-bruce" ? { turns: 2, from: null, to: null, text: "> fix it" } : { turns: 0, from: null, to: null, text: "" }) as never);
     expect(await continueAsChat("bruce")).toEqual({ ok: true });
     expect(importSession).not.toHaveBeenCalled();
     expect(payload().engine).toMatchObject({ earlier: { threadId: "thread-bruce" } });
@@ -437,6 +438,25 @@ describe("Chat view, after its terminal turned to another conversation", () => {
     vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
     await continueAsChat("bruce");
     expect(payload().title).toBe("My own words");
+  });
+
+  it("keeps each conversation's terminal rows: put by when it turns away, its own again when it comes back", async () => {
+    await addBruce(inTerminal());
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
+    await continueAsChat("bruce");
+    // What was said in the terminal before the turn is the earlier conversation's.
+    expect(payload().engine!.left).toMatchObject({ "thread-bruce": [{ turns: 2 }] });
+    expect(payload().engine!.visits).toBeUndefined();
+    const there = payload().engine!;
+    nodesStore.getState().forgetWorkspace("w1");
+    nodesStore.setState({ nodes: {} });
+    await addBruce(inTerminal({ chatAside: { ...there, asideAt: aside.asideAt }, sessionId: "s-bruce" }), false);
+    vi.mocked(threadsOf).mockResolvedValueOnce({ rows: { "thread-bruce": { archived: true, record: {} } }, folderOf: () => "C:/code/example-project" });
+    vi.mocked(chatOfSession).mockResolvedValueOnce("thread-bruce");
+    vi.mocked(claudeSessionTurns).mockImplementation(async (id) => (id === "s-bruce" ? { turns: 2, from: null, to: null, text: "> fix it" } : { turns: 0, from: null, to: null, text: "" }) as never);
+    await continueAsChat("bruce");
+    expect(payload().engine).toMatchObject({ threadId: "thread-bruce", visits: [{ turns: 2 }] });
+    expect(payload().engine!.left).toBeUndefined();
   });
 
   it("twice in a row leads each time to the one before", async () => {

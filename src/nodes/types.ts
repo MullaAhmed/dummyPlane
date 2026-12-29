@@ -226,6 +226,8 @@ export interface EngineChat {
   visits?: TerminalVisit[];
   /** The conversation this chat was on before it turned to this one (`/resume`, `/clear`: `@/engine/switchConversation`). */
   earlier?: { threadId: string; at: number };
+  /** The visits of the conversations it turned away from, by thread: its rows again when it comes back to one. */
+  left?: Record<string, TerminalVisit[]>;
 }
 
 /** A chat's stay in its terminal view, as its chat shows it once back: one row, the words its CLI's transcript holds. */
@@ -249,6 +251,9 @@ const readEarlier = (raw: unknown): EngineChat["earlier"] => {
   return typeof r.threadId === "string" && r.threadId && typeof r.at === "number" ? { threadId: r.threadId, at: r.at } : undefined;
 };
 
+const readLeft = (raw: unknown): Record<string, TerminalVisit[]> =>
+  Object.fromEntries(Object.entries((typeof raw === "object" && raw) || {}).flatMap(([thread, visits]) => (Array.isArray(visits) && visits.flatMap(readVisit).length > 0 ? [[thread, visits.flatMap(readVisit)]] : [])));
+
 /** A stored engine chat; undefined without its thread or its model, which a chat cannot run without. */
 export function readEngineChat(raw: unknown): EngineChat | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
@@ -269,6 +274,7 @@ export function readEngineChat(raw: unknown): EngineChat | undefined {
     ...(typeof r.sessionId === "string" && r.sessionId ? { sessionId: r.sessionId } : {}),
     ...(typeof r.asideAt === "string" && r.asideAt ? { asideAt: r.asideAt } : {}),
     ...(readEarlier(r.earlier) ? { earlier: readEarlier(r.earlier) } : {}),
+    ...(Object.keys(readLeft(r.left)).length > 0 ? { left: readLeft(r.left) } : {}),
     ...(Array.isArray(r.visits) && r.visits.flatMap(readVisit).length > 0 ? { visits: r.visits.flatMap(readVisit) } : {}),
   };
 }

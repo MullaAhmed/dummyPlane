@@ -161,7 +161,9 @@ const asksInPage = (chat: ChatState, message: string | undefined) => {
 /** Every chat of every project, as the client's slot shows it: those of the canvases not read yet by their agents' rows. */
 /** The chat's quiet lines: Full auto's, and the one about the conversation before this one. */
 function quietLines(nodeId: string) {
-  const earlier = earlierLine(terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.earlier);
+  const line = earlierLine(terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.earlier);
+  // The page's row is the link whole: it says where it leads.
+  const earlier = line && { ...line, text: `${line.text} ${messages(engineMessages).resume.earlier}` };
   const lines = [...(earlier ? [earlier] : []), ...fullAutoLinesOf(nodeId)];
   return lines.length > 0 ? { fullAuto: lines.map(({ id, at, text }) => ({ id, at, text })) } : {};
 }
