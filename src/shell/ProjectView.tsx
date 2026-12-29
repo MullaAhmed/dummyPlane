@@ -21,6 +21,7 @@ import { useSettingsPage } from "@/settings/settingsStore";
 import { ChatWorkspace } from "@/chat/ChatWorkspace";
 import { ChatClientWorkspace } from "@/chat/client/ChatClientWorkspace";
 import { ChatGround } from "@/chat/client/ChatGround";
+import { ChatVeil } from "@/chat/client/ChatVeil";
 import { CHAT_VIEW } from "@/chat/client/switch";
 import { useChatOnScreen } from "@/chat/chatViewStore";
 import { AddToChatMenu } from "@/chat/terminal/AddToChatMenu";
@@ -172,6 +173,7 @@ export function ProjectView() {
           </DockFrame>
           {/* Before the frame, the rail and the bar: each lies clear on it (index.css, `[data-chat-ground]`). */}
           <ChatGround open={chat.open} />
+          <ChatVeil open={chat.open} />
           <DockFrame name="data-chat-frame" open={chat.open}>
             <ErrorBoundary scope="chat view" fallback={panelCrash}>
               {CHAT_VIEW === "client" ? <ChatClientWorkspace nodeId={chat.nodeId} /> : <ChatWorkspace nodeId={chat.nodeId} />}

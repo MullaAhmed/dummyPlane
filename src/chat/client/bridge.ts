@@ -33,6 +33,7 @@ import { messages } from "@/i18n";
 import { clientColours } from "./colours";
 import { groundFor, hasPicture } from "./ground";
 import { tellToasts } from "./toasts";
+import { chatVeilStore, readVeils } from "./veil";
 import { agentMarks, whoSent, type AgentMark } from "@/engine/together/sender";
 import type { ChatMessage, ChatState } from "@/engine/reducer";
 import { readAttached, type NamedFile } from "@/engine/together/attached";
@@ -82,7 +83,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -442,6 +443,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     }
     // The page's shell is in the page, in the app's colours and on its background: a frame later it is what the person sees.
     if (message.drawn === true) void grounded.then(() => frame && requestAnimationFrame(() => clientTiedStore.setState({ tied: frame !== null })));
+    const veils = readVeils(message.veil);
+    if (veils !== null) chatVeilStore.setState({ veils });
     if (message.browser !== undefined) wishes.take(message.browser);
     if (message.guard !== undefined) guardWishes.take(message.guard);
     if (message.changesGone === true) sayChangesGone();
@@ -538,6 +541,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     cancelAnimationFrame(themeQueued);
     ground.stop();
     toasts.stop();
+    chatVeilStore.setState({ veils: 0 });
     wishes.stop();
     guardWishes.stop();
     outputs.stop();

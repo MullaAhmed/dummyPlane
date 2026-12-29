@@ -165,3 +165,83 @@ html[data-dp-framed] div:has(> [data-slot="toast-close"]) + * {
 html[data-dp-framed] [data-slot="toast-popup"].rounded-md {
   border-radius: 0.5rem !important;
 }
+
+/*
+ * A dialog on the app's veil: a flat one, nothing blurred behind it, and the app lays the same over its bar, its rail and its
+ * side panel (./veil.ts). Its title, its padding and its buttons are the app's: Cancel is words alone.
+ */
+html[data-dp-framed] .dialog-backdrop {
+  background: var(--dp-scrim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  /* As the app's own part of it moves (200 ms there too): the two fade as one. */
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-dp-framed] .dialog-glass {
+  --accent: var(--dp-over-hover);
+  border-color: var(--dp-float-edge);
+  background: var(--dp-over);
+  box-shadow: var(--dp-float-shadow);
+  -webkit-backdrop-filter: var(--dp-over-blur);
+  backdrop-filter: var(--dp-over-blur);
+}
+
+html[data-dp-framed] [data-slot$="dialog-title"] {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.375;
+}
+
+html[data-dp-framed] [data-slot$="dialog-description"] {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+html[data-dp-framed] [data-slot$="dialog-header"] {
+  padding: 1rem;
+}
+
+html[data-dp-framed] [data-slot$="dialog-popup"]:has([data-slot$="dialog-panel"]) [data-slot$="dialog-header"] {
+  padding-bottom: 0.75rem;
+}
+
+html[data-dp-framed] [data-slot$="dialog-panel"] {
+  padding-inline: 1rem;
+  padding-bottom: 1rem;
+}
+
+html[data-dp-framed] [data-slot$="dialog-footer"] {
+  padding: 0 1rem 1rem;
+}
+
+html[data-dp-framed] [data-slot$="dialog-footer"].border-t {
+  padding: 1rem;
+  border-color: var(--dp-line);
+  background: var(--dp-over-hover);
+}
+
+html[data-dp-framed] [data-slot$="dialog-footer"] [class~="sm:h-8"] {
+  height: 2.25rem;
+}
+
+html[data-dp-framed] [data-slot$="dialog-footer"] .border-input:is(button, a):not(:last-child) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-dp-framed] [data-slot$="dialog-footer"] .border-input:is(button, a):not(:last-child)::before {
+  box-shadow: none;
+}
+
+html[data-dp-framed] [data-slot$="dialog-footer"] .border-input:is(button, a):not(:last-child):hover {
+  background: var(--dp-over-hover);
+}
+
+/* A page with nothing in it yet: its title says so at the size of the app's. */
+html[data-dp-framed] [data-slot="empty-title"] {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}

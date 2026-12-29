@@ -43,6 +43,7 @@ import { holdRoom } from "./headerRoom";
 import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { takeToasts } from "./toasts";
+import { watchVeil } from "./veil";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
 import { positionsKept, tabStorage } from "./place";
@@ -493,6 +494,7 @@ const linesKept = new Map<string, { sent: unknown; lines: FullAutoLine[] }>();
  * must not change under it. A browser of the person's has no Settings, canvas or Windows notifications beside it.
  */
 const inWindow = inAppWindow(window);
+if (inWindow) watchVeil(document, (veil) => tell({ veil }));
 
 /** Close in place of Delete for a chat with a card, and whether a message may go (`./closing.ts`). */
 const closing = closingDoors({ hasCard: (threadId) => bridge.agent(threadId) !== undefined, inWindow, tell, word: () => closeWord });
