@@ -243,6 +243,10 @@ measured (`t3/headerRoom.ts`): the chat's name, or the open panel's tabs, keep c
 less before the tabs lose any; in a narrow panel they stand on a line under its tabs.
 A chat that waits for the person or failed
 keeps its mark and full strength in the list until that is settled, seen or not, as its card does (`t3/needsYou.ts`).
+The finished sub-agents of a family (two or more) stand under one line at their group's end, "17 finished", which opens to a short line
+each; which are open is kept with the page's folded groups. Once the family's main chat is settled they stand in Settled beside it. Both
+are read from how the chats stand now (`t3/finished.ts`): nothing is sent to the engine, so a new message, or the main chat coming back,
+undoes it. A main chat with a card that the page has not loaded is an older settled one, as upstream leaves out no other.
 In the frame the sidebar's wordmark is not drawn: the title bar right above it carries the mark (`t3/cohesive.css`).
 Until the page is tied to the app the frame's own ground stands in its place, never upstream's black start.
 
