@@ -5317,7 +5317,7 @@
     },
     "apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx": {
       "upstreamBlob": "abcff6b4d82ef17b754fc1881ccd40f2153ba09b",
-      "why": "Skip in a word, as on the canvas card: it lets go of all the agent asked at once. And its choices, each of which answers, wait until the question can have been read (src/lib/answerHold.ts)",
+      "why": "a question looks as what waits does on the card: amber, with a question mark, \"Question 1 of 2\"; Skip in a word, Skip all of several, as on the canvas card: it lets go of all the agent asked at once. And its choices, each of which answers, wait until the question can have been read (src/lib/answerHold.ts)",
       "edits": [
         [
           "              render={<span role=\"button\" tabIndex={0} />}\n              aria-label={gt`Dismiss question without answering`}\n              title={gt`Dismiss question without answering`}\n",
@@ -5325,7 +5325,7 @@
         ],
         [
           "                event.stopPropagation();\n                onDismiss(prompt.requestId);\n              }}\n            />\n",
-          "                event.stopPropagation();\n                if (mayAnswer(prompt.requestId)) onDismiss(prompt.requestId);\n              }}\n            >\n              Skip\n            </ComposerBanner.Dismiss>\n"
+          "                event.stopPropagation();\n                if (mayAnswer(prompt.requestId)) onDismiss(prompt.requestId);\n              }}\n            >\n              {prompt.questions.length > 1 ? \"Skip all\" : \"Skip\"}\n            </ComposerBanner.Dismiss>\n"
         ],
         [
           "import ChatMarkdown from \"../ChatMarkdown\";\n",
@@ -5358,6 +5358,18 @@
         [
           "className=\"text-secondary-label text-2xs\"",
           "className=\"text-secondary-label text-xs\""
+        ],
+        [
+          "import { ComposerBanner } from \"./ComposerBanner\";\n",
+          "import { ComposerBanner } from \"./ComposerBanner\";\nimport { MessageCircleQuestionIcon } from \"lucide-react\";\n"
+        ],
+        [
+          "        <ComposerBanner.Content>\n          <span\n            className={cn(\n              \"min-w-0 text-muted-foreground\",\n",
+          "        {/* dummyPlane: amber with its mark, as what waits for the person on the card (src/chat/AskCard.tsx). */}\n        <ComposerBanner.Icon className=\"text-warning\">\n          <MessageCircleQuestionIcon />\n        </ComposerBanner.Icon>\n        <ComposerBanner.Content>\n          <span\n            className={cn(\n              \"min-w-0 font-medium text-warning-foreground\",\n"
+        ],
+        [
+          "              {questionIndex + 1}/{prompt.questions.length}\n",
+          "              Question {questionIndex + 1} of {prompt.questions.length}\n"
         ]
       ]
     },
