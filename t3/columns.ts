@@ -5,7 +5,24 @@
 // same way, those the app names and no other (src/chat/client/pageSettings.ts).
 
 import { foldsOf, hasLayout, isWidthKey, layoutOf, readFolds, readSidebar, readWidth, settingsOf, sidebarHiddenOf, T3_FOLDS_KEY, T3_SIDEBAR_KEY } from "../src/chat/client/layout";
-import { readSetting } from "../src/chat/client/pageSettings";
+import { readSetting, T3_SETTINGS_KEY } from "../src/chat/client/pageSettings";
+
+/**
+ * A setting the person changed in dummyPlane's Settings: written into the page's storage and told as another tab's write,
+ * which the page takes at once (upstream's clientPersistenceStorage.ts listens for it). Only what the app may keep.
+ */
+export function takeSettings(win: Window, values: unknown) {
+  const carried = readSetting(T3_SETTINGS_KEY, JSON.stringify(values ?? null));
+  if (carried === null) return;
+  const store = win.localStorage;
+  try {
+    store.setItem(T3_SETTINGS_KEY, JSON.stringify({ ...(JSON.parse(store.getItem(T3_SETTINGS_KEY) ?? "{}") as object), ...(JSON.parse(carried) as object) }));
+  } catch {
+    return;
+  }
+  const { StorageEvent: Written } = win as Window & typeof globalThis;
+  win.dispatchEvent(new Written("storage", { key: T3_SETTINGS_KEY }));
+}
 
 export function keepColumns(win: Window, tell: (message: Record<string, unknown>) => void) {
   const { location, history, localStorage: store } = win;

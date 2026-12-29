@@ -31,7 +31,7 @@ import { useSide } from "../side/sideStore";
 import { useListKey } from "../useListKey";
 import { clientTiedStore, connectClient, nodeOnPage, pageThreadStore, pathOfThread, tellClient } from "./bridge";
 import { keptFolds, keptSidebarHidden, layoutHash, widthsOf } from "./layout";
-import { keptSettings } from "./pageSettings";
+import { pageStartSettings } from "@/settings/chatSettings";
 import { placeFor } from "./place";
 import { FramedBrowser } from "./FramedBrowser";
 import { FramedGuard } from "./FramedGuard";
@@ -126,7 +126,7 @@ export function pageOf(url: string, environmentId: string, threadId: string | un
   if (place) page.pathname = place;
   // The widths the person gave the page's columns and how they set the page up, for the page to write into its storage before the page reads it (`./layout.ts`).
   const sizes = splitStore.getState().sizes;
-  page.hash = layoutHash(widthsOf(sizes), keptFolds(), keptSidebarHidden(), keptSettings());
+  page.hash = layoutHash(widthsOf(sizes), keptFolds(), keptSidebarHidden(), pageStartSettings());
   return page.toString();
 }
 

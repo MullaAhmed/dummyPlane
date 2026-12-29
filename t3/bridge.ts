@@ -32,7 +32,7 @@ import { drawAgentRows, rowsFound, type OtherRow, type OtherWords } from "./agen
 import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
 import { groupStarts } from "./groupStart";
-import { keepColumns } from "./columns";
+import { keepColumns, takeSettings } from "./columns";
 import { forwardShortcuts } from "./keys";
 import { isTakenFromPage, type PageBinding } from "../src/commands/pageShortcuts";
 import { installPageZoomGuard } from "../src/app/pageZoom";
@@ -152,6 +152,7 @@ type FromApp =
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string>; look?: Omit<OutputLook, "scheme"> }
   | GroundMessage
   | { dp: "toasts"; room: number }
+  | { dp: "settings"; values: unknown }
   | { dp: "outputs"; items: Record<string, string | null>; unread?: string[]; outputs: Record<string, OutputState> }
   | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string>; others?: OtherRow[]; otherWords?: OtherWords; open?: string }
@@ -368,6 +369,7 @@ function take(message: FromApp) {
     if (message.look && typeof message.look.palette === "string") outputs.look({ ...message.look, scheme: theme.scheme });
   }
   if (message.dp === "ground" && inWindow) ground(message);
+  if (message.dp === "settings" && inWindow) takeSettings(window, message.values);
   if (message.dp === "toasts" && inWindow) takeToasts(document.documentElement, message.room);
   if (message.dp === "outputs") outputs.take(message);
   if (message.dp === "draft" && inWindow) drafts.hear(message);

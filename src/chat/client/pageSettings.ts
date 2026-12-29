@@ -143,14 +143,47 @@ export function keptSettings(): Record<string, string> {
   }
 }
 
+const heard = new Set<() => void>();
+
+/** Told each time what is kept changes: what reads the page's settings outside it (`@/settings/chatSettings`). */
+export function onKept(listener: () => void): () => void {
+  heard.add(listener);
+  return () => heard.delete(listener);
+}
+
+function keep(all: Record<string, string>) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // No storage: it holds in the page until the app ends.
+    return;
+  }
+  for (const listener of heard) listener();
+}
+
 /** A setting the page said it saved. */
 export function keepSetting(said: unknown) {
   const { key, value } = (said ?? {}) as { key?: unknown; value?: unknown };
   const kept = readSetting(key, value);
-  if (kept === null) return;
+  if (kept !== null) keep({ ...keptSettings(), [key as string]: kept });
+}
+
+/** The fields of the page's one object of settings, as kept. */
+export function keptFields(): Record<string, unknown> {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...keptSettings(), [key as string]: kept }));
+    const fields = JSON.parse(keptSettings()[T3_SETTINGS_KEY] ?? "{}") as unknown;
+    return fields && typeof fields === "object" && !Array.isArray(fields) ? (fields as Record<string, unknown>) : {};
   } catch {
-    // No storage: it holds in the page until the app ends.
+    return {};
   }
+}
+
+/** Fields of the page's object written by the app: `set` over what is kept, `drop` taken out of it. */
+export function keepFields(set: Record<string, unknown>, drop: readonly string[] = []) {
+  const fields = Object.fromEntries(Object.entries({ ...keptFields(), ...set }).filter(([name]) => !drop.includes(name)));
+  const kept = readSetting(T3_SETTINGS_KEY, JSON.stringify(fields));
+  const all = keptSettings();
+  if (kept === null) delete all[T3_SETTINGS_KEY];
+  else all[T3_SETTINGS_KEY] = kept;
+  keep(all);
 }

@@ -28,6 +28,7 @@ import { sayChangesGone } from "./changesGone";
 import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
 import { pressFromPage } from "./pageKeys";
 import { keepSetting } from "./pageSettings";
+import { onChatSettingSet, pageValues } from "@/settings/chatSettings";
 import { groundStore } from "@/app/ground";
 import { currentPalette, currentTheme, themeStore } from "@/app/theme";
 import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
@@ -485,6 +486,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       toasts.ready();
       tellClient(wordsMessage());
       tellClient(copyMessage());
+      // Its settings as they are now: one may have changed since its address was written (`@/settings/chatSettings`).
+      tellClient({ dp: "settings", values: pageValues() });
       tellClient(agentsMessage());
       tellClient(dockMessage());
       tellClient(browserMessage());
@@ -602,6 +605,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     groundStore.subscribe(sayTheme),
     backendStore.subscribe((state, before) => state.native !== before.native && tellClient(browserMessage())),
     selectCopyStore.subscribe(() => tellClient(copyMessage())),
+    // A setting changed in dummyPlane's Settings (`@/settings/chatSettings`).
+    onChatSettingSet((values) => tellClient({ dp: "settings", values })),
   ];
   return () => {
     window.removeEventListener("message", onMessage);

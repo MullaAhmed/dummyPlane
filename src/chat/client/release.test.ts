@@ -87,7 +87,10 @@ it("opens the next page with the widths kept for the page's columns, in its addr
   const { pageOf } = await import("./ChatClientWorkspace");
   const { layoutOf } = await import("./layout");
   splitStore.setState({ sizes: {}, dragging: null });
-  expect(pageOf("http://dp-1.localhost:5555/?dpk=s", "env", "thread-1")).toBe("http://dp-1.localhost:5555/env/thread-1?dpk=s");
+  // No width to carry: the address holds the page's settings alone, dummyPlane's defaults among them.
+  const bare = new URL(pageOf("http://dp-1.localhost:5555/?dpk=s", "env", "thread-1"));
+  expect(bare.pathname + bare.search).toBe("/env/thread-1?dpk=s");
+  expect(layoutOf(bare.hash)).toEqual({});
   splitStore.setState({ sizes: { "t3:chat_thread_sidebar_width": 412, "t3:t3code:preview-panel-width": 600, "chat-dock": 300, "t3:other": 200 }, dragging: null });
   const url = new URL(pageOf("http://dp-1.localhost:5555/?dpk=s", "env", "thread-1"));
   expect(url.pathname).toBe("/env/thread-1");

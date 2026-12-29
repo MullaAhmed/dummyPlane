@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "vitest";
 import { layoutHash, T3_FOLDS_KEY, T3_SIDEBAR_KEY } from "../src/chat/client/layout";
-import { keepColumns } from "./columns";
+import { keepColumns, takeSettings } from "./columns";
 
 /** A page's window as far as `keepColumns` reads it: an address, a history, and a Storage class with two instances. */
 class FakeStorage {
@@ -117,4 +117,27 @@ it("tells the app each width the page saves, after the page's own write, and not
   expect(told).toEqual([{ layout: { key: "chat_thread_sidebar_width", width: 412 } }, { layout: { key: "t3code:preview-panel-width", width: 540 } }]);
   // The write itself is the page's: even what is not told is kept.
   expect(win.localStorage.getItem("t3code:settings")).toBe('{"theme":"dark"}');
+});
+
+it("takes a setting changed in dummyPlane into the page's storage and tells the page, as another tab's write", () => {
+  const win = Object.assign(page("/env/thread"), {
+    events: [] as { key: string | null }[],
+    StorageEvent: class {
+      key: string | null;
+      constructor(_type: string, init: { key: string }) {
+        this.key = init.key;
+      }
+    },
+    dispatchEvent(event: { key: string | null }) {
+      win.events.push(event);
+      return true;
+    },
+  });
+  win.localStorage.setItem("t3code:client-settings:v1", JSON.stringify({ chatWidth: "wide", favorites: ["a"] }));
+  // The last: a name the app carries none of, and one that is no object at all.
+  takeSettings(win as unknown as Window, { wordWrap: false, apiKey: "x" });
+  takeSettings(win as unknown as Window, { apiKey: "x" });
+  takeSettings(win as unknown as Window, "wordWrap");
+  expect(JSON.parse(win.localStorage.getItem("t3code:client-settings:v1")!)).toEqual({ chatWidth: "wide", favorites: ["a"], wordWrap: false });
+  expect(win.events.map((event) => event.key)).toEqual(["t3code:client-settings:v1"]);
 });
