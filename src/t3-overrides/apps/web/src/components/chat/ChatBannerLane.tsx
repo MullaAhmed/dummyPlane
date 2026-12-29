@@ -11,7 +11,7 @@
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import { type LucideIcon, CircleAlertIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, OctagonPauseIcon, NotebookPenIcon, PenLineIcon, ShieldCheckIcon } from "lucide-react";
+import { CircleAlertIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, OctagonPauseIcon, ShieldCheckIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ModelSelection, PreviewSessionSnapshot, RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
 import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
@@ -83,13 +83,13 @@ const bridge = (): Bridge | undefined => (window as unknown as { __dpBridge?: Br
 const none = () => () => undefined;
 const zero = () => 0;
 
-/** The page's own icons of its modes, and one for Plan only, which it has none for. */
-const MODE_ICONS: Record<Mode, LucideIcon> = { plan: NotebookPenIcon, asks: ShieldCheckIcon, edits: PenLineIcon, auto: ShieldCheckIcon };
+/** The shield for every mode, as the card wears it (src/chat/ModeChoice.tsx): the word says which. */
+const MODE_ICON = ShieldCheckIcon;
 const modesDrawn = new WeakMap<ModeShown, { mode: Mode; options: object[] }>();
 
 /**
  * What the composer's permissions show for a chat with a card (the ChatComposer.tsx patch): the app's modes, in the card's
- * words, in place of the page's own. `nowIcon`: the button's icon is of the mode in force, whatever comes after it.
+ * words, in place of the page's own.
  */
 export function useDpMode(threadId: string) {
   const b = bridge();
@@ -97,7 +97,7 @@ export function useDpMode(threadId: string) {
   if (!shown) return null;
   let drawn = modesDrawn.get(shown);
   if (!drawn) {
-    drawn = { mode: shown.value, options: shown.options.map((one) => ({ ...one, icon: MODE_ICONS[one.mode], nowIcon: MODE_ICONS[one.mode === shown.value ? shown.now : one.mode] })) };
+    drawn = { mode: shown.value, options: shown.options.map((one) => ({ ...one, icon: MODE_ICON, nowIcon: MODE_ICON })) };
     modesDrawn.set(shown, drawn);
   }
   return drawn;

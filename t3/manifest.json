@@ -4559,7 +4559,7 @@
     },
     "apps/web/src/components/chat/runtimeModeConfig.ts": {
       "upstreamBlob": "8a1d80a88539f50b321be6fed10849b813459f03",
-      "why": "no Full access among the modes offered (the gate refuses it); the modes have the names the chat's card gives them, in a new chat as in a started one; each says what it does in the card's lines",
+      "why": "no Full access among the modes offered (the gate refuses it); the modes have the names the chat's card gives them, in a new chat as in a started one; each says what it does in the card's lines; Edit files wears the shield too, as every mode does on the card",
       "edits": [
         [
           "export const runtimeModeOptions = Object.keys(runtimeModeConfig) as RuntimeMode[];",
@@ -4584,6 +4584,10 @@
         [
           "    description: msg(\"Ask before commands and file changes.\"),\n    icon: LockIcon,\n",
           "    description: \"Asks before each edit and command\",\n    // dummyPlane: the shield, as on the card.\n    icon: ShieldCheckIcon,\n"
+        ],
+        [
+          "    icon: PenLineIcon,\n",
+          "    // dummyPlane: the shield, as on the card.\n    icon: ShieldCheckIcon,\n"
         ]
       ]
     },
