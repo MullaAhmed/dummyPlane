@@ -101,7 +101,9 @@ it("reads at 13 px where a person reads a sentence, and keeps 12 for meta: the p
   expect(readSource("git/GitWindow.tsx")).toContain(`"group flex h-7 items-center gap-2 px-3 ${UI13} text-dp-text-2 hover:bg-dp-hover"`);
   expect(readSource("git/HistoryTab.tsx")).toContain(`className="flex h-7 items-center gap-2 pr-3 pl-2 ${UI13}"`);
   expect(readSource("studio/CodeWorkspace.tsx")).toContain(`"flex h-7 w-full items-center gap-1 pr-2 text-left ${UI13} text-dp-text-2`);
-  expect(readSource("notes/NotesWorkspace.tsx")).toContain(`<span className="block truncate ${UI13} text-dp-text">{hit.name}</span>`);
+  // The notes' rows are the shared row of a side list, at the UI step.
+  expect(readSource("notes/NotesWorkspace.tsx")).toContain("<ListRow");
+  expect(readSource("settings/parts.tsx")).toContain(`rounded-md px-2 text-left ${UI13} outline-none`);
   expect(/const SOFT =\s*"([^"]*)"/.exec(readSource("components/PanelTabs.tsx"))![1]).toContain(UI13);
   // Code: 13 in the editor, 12 in a diff and a preview.
   expect(readSource("studio/CodeEditor.tsx")).toContain('fontSize: "13px"');
