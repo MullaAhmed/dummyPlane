@@ -430,6 +430,40 @@ pub async fn browser_native_picture(app: AppHandle, tab_id: String) -> AppResult
     }
 }
 
+/// The person's button: waits for the element they click in the tab's page, and answers it (`pick::pick`), or
+/// `{ "cancelled": true }`. Theirs alone: no agent's tool calls it.
+#[tauri::command]
+#[allow(unused_variables)]
+pub async fn browser_native_pick(app: AppHandle, tab_id: String) -> AppResult<Value> {
+    #[cfg(not(windows))]
+    {
+        Err(not_here())
+    }
+    #[cfg(windows)]
+    {
+        super::pick::pick(&app, tab_id).await.map_err(failed)
+    }
+}
+
+/// The person changed their mind, or the page is no longer in front of them.
+#[tauri::command]
+#[allow(unused_variables)]
+pub async fn browser_native_pick_cancel(app: AppHandle, tab_id: String) -> AppResult<()> {
+    #[cfg(not(windows))]
+    {
+        Err(not_here())
+    }
+    #[cfg(windows)]
+    {
+        super::host::on_ui_sync(&app, move || {
+            super::host::stop_pick(&tab_id);
+            Ok(())
+        })
+        .await
+        .map_err(failed)
+    }
+}
+
 /// Answers a page's alert, confirm or prompt.
 #[tauri::command]
 #[allow(unused_variables)]

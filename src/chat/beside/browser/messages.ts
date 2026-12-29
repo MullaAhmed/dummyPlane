@@ -22,6 +22,20 @@ export const browserMessages = defineMessages({
   phones: "Phones",
   rotate: "Rotate",
   figures: (width: number, height: number) => `${width} × ${height}`,
+  /** Pointing at something in the page for the chat (`./picking.ts`). */
+  pick: {
+    start: "Pick an element for the chat",
+    stop: "Stop picking (Esc)",
+    failed: "Could not take the element",
+    why: {
+      agent: "An agent works in this tab: open the page in a new tab to pick from it",
+      reload: "Reload the page to pick from it",
+      asks: "Answer the page first, then pick",
+      noPage: "Open a page to pick from it",
+      zoom: "Set the canvas to 100 % to pick from the page",
+      guard: "No page is shown until the browser's guard is back",
+    },
+  },
   connecting: "Connecting to the engine…",
   offline: "Not connected to the engine",
   retry: "Try again",

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "zustand";
-import { attachFile } from "../src/engine/chatFiles";
+import { attachFile, attachPicked, removeFile } from "../src/engine/chatFiles";
 import { keepFields } from "../src/engine/keptFields";
 import { draftsFor } from "../src/chat/client/drafts";
 import { chatStore } from "../src/engine/chatStore";
@@ -348,5 +348,54 @@ describe("a new chat's unsent page", () => {
     const last = openPage();
     await tick();
     expect(last.store.getState().draftsByThreadKey).toEqual({});
+  });
+});
+
+describe("something picked in the app's browser", () => {
+  const PICK = { id: "p9", label: "button “Buy” · Shop", pageUrl: "https://shop.test/", pageTitle: "Shop", tag: "button", selector: "#buy", html: "<button>", looks: "role: button", component: null, file: null, line: null };
+  const LINK = "[button “Buy” · Shop](t3-context://v1/preview-annotation/preview-annotation_p9)";
+  const begun = async () => {
+    write("Make this green:");
+    const page = openPage();
+    await tick();
+    attachPicked("n1", shot(), PICK);
+    await tick();
+    await tick();
+    return page;
+  };
+
+  it("is on the card a picture with a name, and in the page its own record with the picture of the same number", async () => {
+    const page = await begun();
+    expect(card()).toMatchObject({ text: "Make this green: [Image 1] ", files: [{ id: "p9", image: true, pick: PICK, state: { status: "ready" } }] });
+    expect(page.prompt()).toBe(`Make this green: ${LINK} `);
+    expect(page.draft()).toMatchObject({ images: [{ id: "p9" }], previewAnnotations: [{ id: "p9", comment: "", pageTitle: PICK.label, elements: [{ element: { tagName: "button", selector: "#buy" } }] }] });
+    // It has its place on the card: nothing is said to stay in the page.
+    expect(chatStore.getState().elsewhere.n1 ?? []).toEqual([]);
+  });
+
+  it("keeps what it is while the page's words change, and goes from both with its chip", async () => {
+    const page = await begun();
+    page.type(`Make this blue: ${LINK} `);
+    await tick();
+    expect(card()).toMatchObject({ text: "Make this blue: [Image 1] ", files: [{ id: "p9", pick: PICK }] });
+    // As the page takes a chip off: its words, its record and its picture.
+    page.set({ prompt: "Make this blue: ", images: [], previewAnnotations: [] });
+    await tick();
+    expect(card()).toMatchObject({ text: "Make this blue: ", files: [] });
+  });
+
+  it("leaves the page when it is taken off the card", async () => {
+    const page = await begun();
+    removeFile("n1", "p9");
+    await tick();
+    expect(page.draft()).toMatchObject({ images: [], previewAnnotations: [] });
+    expect(page.prompt()).not.toContain("t3-context");
+  });
+
+  it("is taken from the page only when it is whole and of its own picture", async () => {
+    const page = await begun();
+    page.side.hear({ threadId: "th-1", environmentId: "env", rev: 99, text: "[Image 1]", files: [{ id: "q1", type: "image", name: "a.png", mimeType: "image/png", sizeBytes: 1, uploadedId: "u", bytes: shot() }] });
+    await tick();
+    expect(page.draft()!.previewAnnotations.map(({ id }) => id)).not.toContain("q1");
   });
 });

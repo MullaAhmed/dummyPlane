@@ -8,7 +8,7 @@ import type { Attachment } from "@/engine/attachments";
 import type { SentFile } from "@/engine/sentMessages";
 import type { NamedFile } from "@/engine/together/attached";
 import { chatMessages } from "./messages";
-import { Picture } from "./Picture";
+import { PickedName, Picture } from "./Picture";
 import type { ChatActions } from "./shown";
 
 const CHIP = "flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-dp-line bg-dp-card pl-2 text-xs text-dp-text";
@@ -21,11 +21,12 @@ interface Does {
 }
 
 /** A picture of the message being written: as it will stand once sent, with how far it is and what can be done with it. */
-function WrittenPicture({ file: { id, name, state }, number, online, remove, retry }: { file: Attachment; number: number; online: boolean } & Does) {
+function WrittenPicture({ file: { id, name: fileName, pick, state }, number, online, remove, retry }: { file: Attachment; number: number; online: boolean } & Does) {
   const t = useMessages(chatMessages).files;
+  const name = pick?.label ?? fileName;
   return (
     <li data-chat-file={state.status}>
-      <Picture file={{ id: state.status === "ready" ? state.uploadedId : id, name }} number={number} online={online} className={state.status === "failed" ? "border-dp-danger" : undefined}>
+      <Picture file={{ id: state.status === "ready" ? state.uploadedId : id, name: fileName, pick }} number={number} online={online} className={state.status === "failed" ? "border-dp-danger" : undefined}>
         {state.status === "uploading" && (
           <span className="pointer-events-none absolute right-1 bottom-1 flex items-center gap-1 rounded-md bg-(--dp-sticky-ground) px-1 text-xs leading-4.5 text-dp-text">
             <Loader2 aria-hidden className="size-3 dp-turning" />
@@ -43,6 +44,7 @@ function WrittenPicture({ file: { id, name, state }, number, online, remove, ret
           </HintedButton>
         </span>
       </Picture>
+      {pick && <PickedName pick={pick} />}
       {state.status === "failed" && (
         <p role="alert" className="mt-0.5 max-w-40 text-xs text-dp-danger">
           {state.reason}
@@ -148,6 +150,7 @@ export function SentFiles({ files }: { files: readonly SentFile[] | undefined })
           {pictures.map((file, i) => (
             <li key={`${i} ${file.name}`}>
               <Picture file={file} number={i + 1} />
+              {file.pick && <PickedName pick={file.pick} />}
             </li>
           ))}
         </ul>

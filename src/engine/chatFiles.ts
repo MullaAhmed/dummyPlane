@@ -3,8 +3,9 @@ import { attach, readyToSend, removeAttachment, retryUpload, uploadDone, uploadF
 import { chatStore } from "./chatStore";
 import { messageOf } from "./connection";
 import { engineLink } from "./link";
-import { shiftImages, withoutImage } from "./imageRefs";
+import { refsToInsert, shiftImages, withoutImage } from "./imageRefs";
 import { engineMessages } from "./messages";
+import type { Picked } from "./picked";
 import type { SentFile } from "./sentMessages";
 import type { DraftFile } from "@/chat/client/draftWords";
 import { uploadBytes } from "./upload";
@@ -45,16 +46,25 @@ function refused(file: File, type: SentFile["type"]): string | null {
   return type === "image" ? t.pictureTooLarge(LIMIT.image / MB) : t.tooLarge(LIMIT.file / MB);
 }
 
-/** Attaches a file to the message being written in the chat, and sends it up. Returns the id it is known by. */
-export function attachFile(nodeId: string, file: File): string {
-  const id = crypto.randomUUID();
+/** Attaches a file to the message being written in the chat, and sends it up. Returns the id it is known by. `pick`: what it is the picture of. */
+export function attachFile(nodeId: string, file: File, pick?: Picked): string {
+  const id = pick?.id ?? crypto.randomUUID();
   const type = isPicture(file) ? "image" : "file";
-  held.set(id, { at: nodeId, file, sent: { type, name: file.name.slice(0, 255) || "file", mimeType: file.type || "application/octet-stream", sizeBytes: file.size }, transfer: new AbortController() });
-  change(nodeId, (list) => attach(list, { id, name: file.name, image: type === "image" }));
+  held.set(id, { at: nodeId, file, sent: { type, name: file.name.slice(0, 255) || "file", mimeType: file.type || "application/octet-stream", sizeBytes: file.size, ...(pick ? { pick } : {}) }, transfer: new AbortController() });
+  change(nodeId, (list) => attach(list, { id, name: file.name, image: type === "image", pick }));
   const why = refused(file, type);
   if (why) change(nodeId, (list) => uploadFailed(list, id, why, true));
   else void transfer(nodeId, id);
   return id;
+}
+
+/** Attaches what the person picked in the browser, and names it at the end of what they wrote: the field on screen, the card's or the Chat view's, shows both. */
+export function attachPicked(nodeId: string, picture: File, pick: Picked) {
+  const { drafts, files, setDraft } = chatStore.getState();
+  const text = drafts[nodeId] ?? "";
+  const have = (files[nodeId] ?? []).filter((file) => file.image).length;
+  attachFile(nodeId, picture, pick);
+  setDraft(nodeId, text + refsToInsert(text, text.length, text.length, have, 1));
 }
 
 /** The engine starts, for chat `nodeId`: what is written and attached now goes once it is there. */
@@ -80,7 +90,8 @@ function connected(nodeId: string, signal: AbortSignal): Promise<typeof engineLi
 async function sendUp(nodeId: string, id: string, one: Held, file: File): Promise<string> {
   const connection = await connected(nodeId, one.transfer.signal);
   if (!connection?.url) throw new Error(messages(engineMessages).outOfReach);
-  const { attachmentId, relativeUrl } = await connection.call<{ attachmentId: string; relativeUrl: string }>("attachments.createUploadUrl", one.sent);
+  const { pick: _, ...about } = one.sent;
+  const { attachmentId, relativeUrl } = await connection.call<{ attachmentId: string; relativeUrl: string }>("attachments.createUploadUrl", about);
   if (one.transfer.signal.aborted) throw new Error("taken off");
   await uploadBytes(connection.url + relativeUrl, file, (share) => change(one.at, (list) => uploadProgress(list, id, share)), one.transfer.signal);
   // Known by the engine's id from here on too: a message names it so.
@@ -248,6 +259,7 @@ export function giveBackFiles(nodeId: string, files: readonly SentFile[]) {
     id: file.id,
     name: file.name,
     ...(file.type === "image" ? { image: true } : {}),
+    ...(file.pick ? { pick: file.pick } : {}),
     state: file.here ? (held.get(file.id)?.file ? { status: "failed", reason: t.outOfReach } : { status: "failed", reason: t.files.notKept, final: true }) : { status: "ready", uploadedId: file.id },
   }));
   const known = new Set(files.map((file) => file.id));
@@ -275,13 +287,14 @@ export function dropFiles(nodeId: string) {
  */
 export function takeFiles(nodeId: string, files: readonly DraftFile[], known: (file: Attachment) => boolean) {
   const before = chatStore.getState().files[nodeId] ?? [];
-  const next = files.map(({ id, type, name, mimeType, sizeBytes, uploadedId, bytes, failed }): Attachment => {
+  const next = files.map(({ id, type, name, mimeType, sizeBytes, uploadedId, bytes, failed, pick: told }): Attachment => {
     const had = before.find((file) => file.id === id);
-    const one = held.get(id) ?? held.get(had?.state.status === "ready" ? had.state.uploadedId : (uploadedId ?? id)) ?? { at: nodeId, file: null, sent: { type, name: name.slice(0, 255) || "file", mimeType, sizeBytes }, transfer: new AbortController(), fromPage: true };
+    const pick = had?.pick ?? told;
+    const one = held.get(id) ?? held.get(had?.state.status === "ready" ? had.state.uploadedId : (uploadedId ?? id)) ?? { at: nodeId, file: null, sent: { type, name: name.slice(0, 255) || "file", mimeType, sizeBytes, ...(pick ? { pick } : {}) }, transfer: new AbortController(), fromPage: true };
     if (bytes) one.file ??= bytes;
     held.set(id, one);
     if (had?.state.status === "ready") return had;
-    const as = { id, name, ...(type === "image" ? { image: true } : {}) };
+    const as = { id, name, ...(type === "image" ? { image: true } : {}), ...(pick ? { pick } : {}) };
     if (uploadedId) {
       held.set(uploadedId, one);
       return { ...as, state: { status: "ready", uploadedId } };

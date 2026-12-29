@@ -49,8 +49,8 @@ const BOX = { left: 100, top: 100, width: 400, height: 300, right: 500, bottom: 
 const waitMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const places = () => world.calls.filter(([what]) => what === "place").map(([, mode, rect]) => `${mode}${rect ? ` ${rect}` : ""}`);
 
-async function show(props: Partial<{ tab: BrowserTab; place: "pane" | "node"; visible: boolean }> = {}) {
-  await act(async () => root.render(<NativeView tab={props.tab ?? TAB} place={props.place ?? "pane"} visible={props.visible ?? true} chat="Quill" project="example-project" />));
+async function show(props: Partial<{ tab: BrowserTab; place: "pane" | "node"; visible: boolean; picking: boolean }> = {}) {
+  await act(async () => root.render(<NativeView tab={props.tab ?? TAB} place={props.place ?? "pane"} visible={props.visible ?? true} picking={props.picking} chat="Quill" project="example-project" />));
   await act(async () => waitMs(props.place === "node" ? 160 : 30));
 }
 const press = async (x: number, y: number, target: Element = document.body) => {
@@ -108,6 +108,21 @@ describe("the page of a native tab, in the Chat view", () => {
 });
 
 describe("the page of a native tab, on the canvas", () => {
+  it("is live with the keyboard while something is picked in it, a press elsewhere included, and rests after", async () => {
+    await show({ place: "node" });
+    expect(places().some((one) => one.startsWith("live"))).toBe(false);
+    await press(10, 10);
+    await show({ place: "node", picking: true });
+    expect(places()).toContain("live 150,150,600,450");
+    expect(world.calls.filter(([what]) => what === "focus")).toHaveLength(1);
+    world.calls = [];
+    await press(10, 10);
+    expect(places()).toEqual([]);
+    await show({ place: "node", picking: false });
+    await act(async () => waitMs(150));
+    expect(places().at(-1)).toBe("hidden");
+  });
+
   it("shows its picture and not the view until the person clicks into it", async () => {
     await show({ place: "node" });
     await act(async () => waitMs(150));

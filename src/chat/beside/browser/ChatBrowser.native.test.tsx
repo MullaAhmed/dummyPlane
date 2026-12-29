@@ -20,9 +20,17 @@ const world = vi.hoisted(() => ({
   shown: [] as { tabId: string; place: string; visible: boolean }[],
   guardStore: null as null | { setState: (state: { up: boolean; reason?: string }) => void },
   nativeOpened: [] as unknown[][],
+  picked: [] as string[],
+  picking: false,
+  onAsks: null as ((asks: boolean) => void) | null,
 }));
 vi.mock("@/ipc/nativeBrowser", async (original) => ({
   ...(await original<object>()),
+  nativePick: (tabId: string) => {
+    world.picked.push(tabId);
+    return new Promise(() => {});
+  },
+  nativePickCancel: async () => {},
   nativeOpenShown: async (...args: unknown[]) => {
     world.openedShown.push(args);
     return { tabId: "new" };
@@ -86,13 +94,16 @@ vi.mock("@/engine/browser/live", () => ({
   uploadFiles: vi.fn(),
 }));
 vi.mock("./NativeView", () => ({
-  NativeView: (props: { tab: { tabId: string }; place: string; visible: boolean }) => {
+  NativeView: (props: { tab: { tabId: string }; place: string; visible: boolean; picking?: boolean; onAsks?: (asks: boolean) => void }) => {
+    world.picking = props.picking === true;
+    world.onAsks = props.onAsks ?? null;
     world.shown.push({ tabId: props.tab.tabId, place: props.place, visible: props.visible });
     return <div data-native-view={props.tab.tabId} />;
   },
 }));
 
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { canvasStore } from "@/canvas/canvasStore";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { ChatBrowser } from "./ChatBrowser";
 
@@ -136,6 +147,8 @@ beforeEach(() => {
   world.openedShown = [];
   world.closedStore?.setState({ byThread: {} });
   world.nativeOpened = [];
+  world.picked = [];
+  canvasStore.setState((s) => ({ view: { ...s.view, zoom: 1 } }));
   world.nativeFollowed = [];
   world.engineFollowed = [];
   world.calls = [];
@@ -333,5 +346,71 @@ describe("the pane with the built-in browser", () => {
     await act(async () => world.tell!([tab("a"), tab("robot", { runtime: "server", automationOwner: "t-quill", reveal: false })]));
     expect(host.querySelector("[data-native-view='a']")).not.toBeNull();
     expect(host.querySelector("[data-native-view='robot']")).toBeNull();
+  });
+});
+
+describe("the button that picks something in the page for the chat", () => {
+  const pick = () => button("Pick an element for the chat");
+  const why = () => pick().getAttribute("aria-disabled");
+  const shown = async (extra: object = {}, place: "pane" | "node" = "pane") => {
+    await draw(place);
+    await act(async () => world.tell!([tab("a", extra)]));
+  };
+
+  it("begins it in the tab shown, stays pressed, and ends it", async () => {
+    await shown();
+    expect([why(), pick().getAttribute("aria-pressed")]).toEqual([null, "false"]);
+    expect(world.picked).toEqual([]);
+    await act(async () => pick().click());
+    expect([world.picked, world.picking, pick().getAttribute("aria-pressed")]).toEqual([["a"], true, "true"]);
+    await act(async () => pick().click());
+    expect([world.picking, pick().getAttribute("aria-pressed")]).toEqual([false, "false"]);
+  });
+
+  const nothing = async () => {
+    expect(why()).toBe("true");
+    await act(async () => pick().click());
+    expect(world.picked).toEqual([]);
+  };
+  it("does nothing in a tab an agent opened", async () => {
+    await shown({ automationOwner: "t-quill" });
+    await nothing();
+  });
+  it("does nothing in a tab locked for an agent, nor in the agents' own profile", async () => {
+    world.lockedTabs.add("a");
+    await shown();
+    await nothing();
+    world.lockedTabs.clear();
+    world.agentsTabs.add("a");
+    await act(async () => world.tell!([tab("a", { updatedAt: "2" })]));
+    await nothing();
+  });
+  it("does nothing over a page that asks something or asks for a sign-in", async () => {
+    await shown();
+    await act(async () => world.onAsks!(true));
+    await nothing();
+    await act(async () => world.onAsks!(false));
+    expect(why()).toBeNull();
+  });
+  it("does nothing in an empty tab, one that did not load, or one whose lock is not all gone", async () => {
+    for (const navStatus of [{ _tag: "Idle", url: "about:blank" }, { _tag: "LoadFailed", url: "https://a.test/" }]) {
+      await shown({ navStatus });
+      await nothing();
+    }
+    world.left.add("a");
+    await shown();
+    await nothing();
+  });
+  it("works on the canvas at 100 % alone, where its page is live", async () => {
+    await act(async () => canvasStore.setState((s) => ({ view: { ...s.view, zoom: 0.8 } })));
+    await shown({}, "node");
+    await nothing();
+    await act(async () => canvasStore.setState((s) => ({ view: { ...s.view, zoom: 1 } })));
+    expect(why()).toBeNull();
+  });
+  it("is not there where the built-in browser is not", async () => {
+    world.native = false;
+    await draw();
+    expect(pick()).toBeUndefined();
   });
 });

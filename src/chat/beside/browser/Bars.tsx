@@ -1,6 +1,7 @@
 /* The browser's own bars over the picture: its tabs, then where the tab goes and at what size. */
 import { useRef, useState, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, Eye, Moon, Plus, RotateCw, RotateCwSquare, Smartphone, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, Moon, MousePointerClick, Plus, RotateCw, RotateCwSquare, Smartphone, X } from "lucide-react";
+import { CHROME_ATTRIBUTE } from "@/canvas/liveControls";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PreviewUrlNormalizationError, resolveAddressBarInput } from "@/engine/browser/address";
@@ -114,6 +115,7 @@ export function Toolbar({
   onHistory,
   onReload,
   onViewport,
+  pick,
 }: {
   tab: BrowserTab | null;
   /** Someone else holds the tab: it goes nowhere at the person's word. */
@@ -124,6 +126,8 @@ export function Toolbar({
   onHistory: (delta: -1 | 1) => void;
   onReload: () => void;
   onViewport: (viewport: ViewportSetting) => void;
+  /** Pointing at something in the page for the chat: whether it goes on, and why it cannot now. Absent where no page can be picked from. */
+  pick?: { on: boolean; why: string | null; toggle: () => void };
 }) {
   const t = useMessages(browserMessages);
   const [draft, setDraft] = useState<string | null>(null);
@@ -195,6 +199,23 @@ export function Toolbar({
         </form>
         {tab && (
           <span className="ml-auto flex shrink-0 items-center gap-1">
+            {pick && (
+              // Pressed at once on the canvas too, in a node that is not the active one: nothing else says the page is to be used.
+              <span {...{ [CHROME_ATTRIBUTE]: "" }} className="flex">
+                {/* `aria-disabled`, not `disabled`: its hint says why. */}
+                <IconButton
+                  label={t.pick.start}
+                  hint={pick.on ? t.pick.stop : (pick.why ?? t.pick.start)}
+                  hintSide="top"
+                  aria-pressed={pick.on}
+                  aria-disabled={(!pick.on && pick.why !== null) || undefined}
+                  className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-pressed:bg-dp-pill-on aria-pressed:text-dp-accent aria-pressed:hover:text-dp-accent"
+                  onClick={() => (pick.on || pick.why === null) && pick.toggle()}
+                >
+                  <MousePointerClick />
+                </IconButton>
+              </span>
+            )}
             <Select
               value={size}
               onValueChange={(next) => {

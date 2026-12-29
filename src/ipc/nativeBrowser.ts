@@ -5,6 +5,7 @@
  *
  * This file is the contract between the Rust side (src-tauri/src/browser/commands.rs) and the UI and agent tools.
  */
+import type { PickAnswer } from "@/engine/picked";
 import { listen, type UnlistenFn } from "@/host";
 import { call } from "./invoke";
 
@@ -151,6 +152,14 @@ export async function nativePicture(tabId: string): Promise<ImageData> {
   }
   return new ImageData(px, w, h);
 }
+
+/**
+ * The person's button: waits for the element they click in the tab's page, outlined by the browser itself, and answers what
+ * the host read of it. An error is one word for why it cannot be now (`picked::refusal`), or a failure. No agent's tool
+ * calls it.
+ */
+export const nativePick = (tabId: string) => call<PickAnswer | { cancelled: true }>("browser_native_pick", { tabId });
+export const nativePickCancel = (tabId: string) => call<void>("browser_native_pick_cancel", { tabId });
 
 /** Answer a page's alert / confirm / prompt. */
 export const nativeDialog = (tabId: string, dialogId: string, accept: boolean, text?: string) =>
