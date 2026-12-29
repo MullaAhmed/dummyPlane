@@ -38,6 +38,8 @@ export interface ChatSettings {
   diffColorScheme: "red-green" | "blue-orange";
   pullRequestLinksOpenInApp: boolean;
   boringSidebarEnabled: boolean;
+  /** Grouped by project: a row's task under its name. */
+  boringSidebarMultilineRows: boolean;
   sidebarProjectGroupingMode: "repository" | "repository_path" | "separate";
   sidebarProjectSortOrder: "updated_at" | "created_at" | "manual";
   sidebarWorkingShelfEnabled: boolean;
@@ -63,6 +65,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   diffColorScheme: "red-green",
   pullRequestLinksOpenInApp: true,
   boringSidebarEnabled: false,
+  boringSidebarMultilineRows: false,
   sidebarProjectGroupingMode: "repository",
   sidebarProjectSortOrder: "updated_at",
   // A chat at work stays in its place in the list.

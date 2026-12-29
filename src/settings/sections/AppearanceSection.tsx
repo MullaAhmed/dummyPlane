@@ -4,8 +4,10 @@ import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { PALETTES, readThemeChoice, setThemeChoice, usePalette, type ThemeChoice } from "@/app/theme";
 import { shellMessages } from "@/shell/messages";
+import { setChatSetting, useChatSetting } from "../chatSettings";
 import { settingsMessages } from "../messages";
 import { GroupBlock, SETTING_HINT, SettingsGroup } from "../parts";
+import { ChoiceRow, choicesOf } from "./ChoiceRow";
 
 /**
  * A palette in a small frame: its canvas, and its ink as two lines of text would stand on it. Lines, not a dot: the
@@ -31,8 +33,9 @@ function Preview({ palette, chosen }: { palette: ThemeChoice; chosen: boolean })
 /** Appearance: the theme, one of the two palettes, as the gear menu offers it. */
 export function AppearanceSection() {
   const t = useMessages(shellMessages).settings;
-  const hints = useMessages(settingsMessages).hints;
+  const { hints, diffColours } = useMessages(settingsMessages);
   const choice = usePalette();
+  const colours = useChatSetting("diffColorScheme");
   return (
     <SettingsGroup label={t.theme}>
       <GroupBlock>
@@ -62,6 +65,8 @@ export function AppearanceSection() {
         ))}
       </ToggleGroup>
       </GroupBlock>
+      {/* Every diff the app draws, the Chat view's too (`../diffLook.ts`). */}
+      <ChoiceRow name="diffColorScheme" label={diffColours.label} hint={diffColours.hint} value={colours} choices={choicesOf(diffColours.choices)} onChoose={(value) => setChatSetting("diffColorScheme", value)} />
     </SettingsGroup>
   );
 }

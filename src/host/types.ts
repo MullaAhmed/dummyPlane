@@ -44,6 +44,8 @@ export interface Host {
   getCurrentWindow: () => HostWindow;
   check: typeof check;
   getVersion: typeof getVersion;
+  /** The window's own zoom: 1 as it is. */
+  setZoom: (factor: number) => Promise<void>;
   /** A line in the host's log file. */
   log: (level: LogLine, message: string) => Promise<void>;
 }

@@ -2,6 +2,7 @@ import { ChevronRight, FileText, LifeBuoy } from "lucide-react";
 // The notices of what dummyPlane is built from: the MIT text of the chat engine, whose source the engine and the Chat view come from.
 import NOTICES from "../../../THIRD-PARTY-NOTICES.md?raw";
 import { openLogDir } from "@/app/logs";
+import { askPage } from "@/chat/client/pageAsks";
 import { showShortcutsWindow } from "@/commands/shortcutsWindow";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
@@ -13,7 +14,7 @@ import { ButtonRow, GroupBlock, SETTING_HINT, SettingRow, SettingsGroup } from "
 /** Help: what dummyPlane sees on this PC, and its logs. */
 export function HelpSection() {
   const t = useMessages(shellMessages).settings;
-  const { hints, groups, shortcuts } = useMessages(settingsMessages);
+  const { hints, groups, shortcuts, packageLicences } = useMessages(settingsMessages);
   return (
     <SettingsGroup label={groups.help}>
       <GroupBlock>
@@ -37,6 +38,20 @@ export function HelpSection() {
           </Button>
         )}
       />
+      {/* The packages of the Chat view's page are listed by the page, which shows the list over the chat. */}
+      {"__TAURI_INTERNALS__" in window && (
+        <SettingRow
+          data-setting="package-licences"
+          label={packageLicences.label}
+          hint={packageLicences.hint}
+          labels={false}
+          control={() => (
+            <Button type="button" variant="outline" size="sm" onClick={() => askPage("licences")}>
+              {packageLicences.view}
+            </Button>
+          )}
+        />
+      )}
       <GroupBlock>
         <details data-licences="">
           {/* The app's own chevron, not the browser's triangle. */}

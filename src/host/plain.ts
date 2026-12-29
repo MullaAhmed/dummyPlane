@@ -41,6 +41,7 @@ export function plainHost(answer?: (command: string, args?: InvokeArgs, options?
     getCurrentWindow: () => pageWindow,
     check: () => refused("updating the app"),
     getVersion: () => refused("the app's version"),
+    setZoom: () => refused("zooming the window"),
     // Warnings and errors are on the console already, and writing them there again would come back here.
     log: (level, message) => Promise.resolve(level === "info" ? console.info(message) : undefined),
   };

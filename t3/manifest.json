@@ -7268,6 +7268,60 @@
           "    (bitmap.width - width) / 2,\n    (bitmap.height - height) / 2,\n    width,\n    height,\n    0,\n    0,\n    surface.canvas.width,\n    surface.canvas.height,\n"
         ]
       ]
+    },
+    "apps/web/src/components/settings/SidebarRowLayoutRow.tsx": {
+      "upstreamBlob": "13bbeb53fdf1b9d09aaac67a548b1401d48a55a2",
+      "why": "dummyPlane's Settings > Chat > Rows > Customize opens this editor alone, over the chat: the page's Settings is not shown in the window",
+      "edits": [
+        [
+          "  useLayoutEffect,\n  useRef,\n  useState,\n} from \"react\";",
+          "  useEffect,\n  useLayoutEffect,\n  useRef,\n  useState,\n  type ComponentProps,\n} from \"react\";"
+        ],
+        [
+          "export function SidebarRowLayoutRow() {",
+          "export function SidebarRowLayoutRow({ dp }: { dp?: { open: boolean; onOpenChange: (open: boolean) => void } } = {}) {"
+        ],
+        [
+          "  return (\n    <SettingsRow\n      {...searchableSetting(\"sidebar-row-layout\")}",
+          "  return (\n    <DpRow\n      dp={dp}\n      {...searchableSetting(\"sidebar-row-layout\")}"
+        ],
+        [
+          "        <Dialog\n          onOpenChange={(open) => {\n",
+          "        <Dialog\n          {...(dp ? { open: dp.open } : {})}\n          onOpenChange={(open) => {\n            dp?.onOpenChange(open);\n"
+        ],
+        [
+          "const LINES = [\"top\", \"middle\", \"bottom\", \"hidden\"] as const;",
+          "// dummyPlane: opened by the app, the editor's dialog stands alone, with no settings row behind it.\nfunction DpRow({ dp, control, ...row }: ComponentProps<typeof SettingsRow> & { dp?: { open: boolean } | undefined }) {\n  return dp ? <div hidden>{control}</div> : <SettingsRow {...row} control={control} />;\n}\n\nexport function DpSidebarRows() {\n  const [open, setOpen] = useState(false);\n  useEffect(() => {\n    const held = window as { __dpAsked?: string | undefined };\n    const ask = () => {\n      held.__dpAsked = undefined;\n      setOpen(true);\n    };\n    // Asked before this stood: the page was only just opened.\n    if (held.__dpAsked === \"dp:sidebar-rows\") ask();\n    window.addEventListener(\"dp:sidebar-rows\", ask);\n    return () => window.removeEventListener(\"dp:sidebar-rows\", ask);\n  }, []);\n  return open ? <SidebarRowLayoutRow dp={{ open, onOpenChange: setOpen }} /> : null;\n}\n\nconst LINES = [\"top\", \"middle\", \"bottom\", \"hidden\"] as const;"
+        ]
+      ]
+    },
+    "apps/web/src/components/AppSidebarLayout.tsx": {
+      "upstreamBlob": "bf7f498a42668ecb35efaefac94e5d43d89c3d15",
+      "why": "the row editor dummyPlane's Settings opens stands over the chat, wherever the page is (SidebarRowLayoutRow.tsx)",
+      "edits": [
+        [
+          "import { SharedTooltipTrigger } from \"./ui/shared-tooltip\";",
+          "import { SharedTooltipTrigger } from \"./ui/shared-tooltip\";\nimport { DpSidebarRows } from \"./settings/SidebarRowLayoutRow\";\nimport { DpLicences } from \"./settings/OpenSourceLicenses\";"
+        ],
+        [
+          "        <BackgroundThreadAnnouncer />\n",
+          "        <BackgroundThreadAnnouncer />\n        <DpSidebarRows />\n        <DpLicences />\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/settings/OpenSourceLicenses.tsx": {
+      "upstreamBlob": "eb431f1c4df417948f03ce6de3a2726d3b1304c6",
+      "why": "dummyPlane's Settings > General > Help opens the list of the packages' licences over the chat: the page's Settings is not shown in the window",
+      "edits": [
+        [
+          "import { useState } from \"react\";",
+          "import { useEffect, useState } from \"react\";\nimport { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from \"../ui/dialog\";"
+        ],
+        [
+          "export function OpenSourceLicensesPanel() {",
+          "// dummyPlane: opened by the app, the list stands alone in a dialog (the app's \"licences\" message).\nexport function DpLicences() {\n  const [open, setOpen] = useState(false);\n  useEffect(() => {\n    const held = window as { __dpAsked?: string | undefined };\n    const ask = () => {\n      held.__dpAsked = undefined;\n      setOpen(true);\n    };\n    // Asked before this stood: the page was only just opened.\n    if (held.__dpAsked === \"dp:licences\") ask();\n    window.addEventListener(\"dp:licences\", ask);\n    return () => window.removeEventListener(\"dp:licences\", ask);\n  }, []);\n  return open ? (\n    <Dialog open onOpenChange={setOpen}>\n      <DialogPopup className=\"max-w-3xl\">\n        <DialogHeader>\n          <DialogTitle>Open-source licences</DialogTitle>\n        </DialogHeader>\n        <DialogPanel>\n          <OpenSourceLicensesPanel />\n        </DialogPanel>\n      </DialogPopup>\n    </Dialog>\n  ) : null;\n}\n\nexport function OpenSourceLicensesPanel() {"
+        ]
+      ]
     }
   }
 }

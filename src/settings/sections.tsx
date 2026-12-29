@@ -1,11 +1,12 @@
 import type { ComponentType } from "react";
-import { Bot, FolderGit2, Globe, Menu, Palette, Settings, type LucideIcon } from "lucide-react";
+import { Bot, FolderGit2, Globe, Menu, MessageSquare, Palette, Settings, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import { lazyAhead } from "@/lib/lazyAhead";
 import type { settingsMessages } from "./messages";
 import type { SettingsSectionId } from "./sectionIds";
 import { AgentsSection } from "./sections/AgentsSection";
+import { ChatSection } from "./sections/ChatSection";
 import { GeneralSection } from "./sections/GeneralSection";
 import { ThemesSection } from "./sections/ThemesSection";
 
@@ -50,6 +51,7 @@ const MenusSection = lazyAhead(() => import("./sections/MenusSection"));
 export const SETTINGS_SECTIONS = [
   { id: "general", label: (t) => t.sections.general, icon: Settings, description: (t) => t.descriptions.general, component: GeneralSection, layout: "form", width: "form" },
   { id: "themes", label: (t) => t.sections.themes, icon: Palette, description: (t) => t.descriptions.themes, component: ThemesSection, layout: "form", width: "form" },
+  { id: "chat", label: (t) => t.sections.chat, icon: MessageSquare, description: (t) => t.descriptions.chat, component: ChatSection, layout: "form", width: "form" },
   { id: "agents", label: (t) => t.sections.agents, icon: Bot, description: (t) => t.descriptions.agents, component: AgentsSection, layout: "form", width: "form" },
   { id: "worktrees", label: (t) => t.sections.worktrees, icon: FolderGit2, description: (t) => t.descriptions.worktrees, component: WorktreesSection, layout: "full", width: "form" },
   { id: "web-access", label: (t) => t.sections.webAccess, icon: Globe, description: (t) => t.descriptions.webAccess, component: WebAccessSection, layout: "form", width: "form" },

@@ -2,6 +2,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { LogLevel } from "@tauri-apps/plugin-log";
@@ -22,6 +23,7 @@ export const tauriHost: Host = {
   getCurrentWindow: () => getCurrentWindow(),
   check: (...args) => check(...args),
   getVersion: () => getVersion(),
+  setZoom: (factor) => getCurrentWebview().setZoom(factor),
   // The plugin names the log's target after the caller's stack (`webview::write@http://localhost:1420/src/app/log.ts:12:54`): a short one reads better.
   log: (level, message) => invoke<void>("plugin:log|log", { level: levels()[level], message, location: "webview" }),
 };

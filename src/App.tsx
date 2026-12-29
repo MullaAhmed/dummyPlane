@@ -50,6 +50,7 @@ import { freshStore } from "@/worktrees/fresh/freshStore";
 import { SetupApproval } from "@/worktrees/fresh/SetupApproval";
 import { installSelectCopy } from "@/app/selectCopySetting";
 import { wearDiffLook } from "@/settings/diffLook";
+import { loadTextSize } from "@/settings/textSize";
 
 // With the code that makes the worktree and its chat: nothing the app needs before it is asked for.
 const FreshChatDialog = lazy(() => import("@/worktrees/fresh/FreshChatDialog"));
@@ -101,6 +102,8 @@ export default function App() {
   useEffect(() => installSelectCopy(), []);
   // Every diff wraps and takes its colours as Settings says (`@/settings/diffLook`).
   useEffect(() => wearDiffLook(), []);
+  // Settings > Themes > "Text size".
+  useEffect(() => void loadTextSize(), []);
 
   return (
     <TooltipProvider delayDuration={HINT_DELAY_MS}>

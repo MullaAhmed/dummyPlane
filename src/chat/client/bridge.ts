@@ -29,6 +29,7 @@ import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readS
 import { pressFromPage } from "./pageKeys";
 import { keepSetting } from "./pageSettings";
 import { onChatSettingSet, pageValues } from "@/settings/chatSettings";
+import { pageAsksStore, takePageAsks } from "./pageAsks";
 import { groundStore } from "@/app/ground";
 import { currentPalette, currentTheme, themeStore } from "@/app/theme";
 import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
@@ -498,6 +499,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       endModels = sayModels(tellClient, sendAgents);
       drafts.ready();
       sendAsked();
+      for (const dp of takePageAsks()) tellClient({ dp });
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
       late = setTimeout(() => clientTiedStore.setState({ tied: frame !== null }), DRAWN_LATEST);
     }
@@ -607,6 +609,10 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     selectCopyStore.subscribe(() => tellClient(copyMessage())),
     // A setting changed in dummyPlane's Settings (`@/settings/chatSettings`).
     onChatSettingSet((values) => tellClient({ dp: "settings", values })),
+    // Asked while the page stands ready (`./pageAsks`); else it goes with `ready`.
+    pageAsksStore.subscribe(() => {
+      if (frame) for (const dp of takePageAsks()) tellClient({ dp });
+    }),
   ];
   return () => {
     window.removeEventListener("message", onMessage);

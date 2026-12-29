@@ -153,6 +153,8 @@ type FromApp =
   | GroundMessage
   | { dp: "toasts"; room: number }
   | { dp: "settings"; values: unknown }
+  | { dp: "sidebarRows" }
+  | { dp: "licences" }
   | { dp: "outputs"; items: Record<string, string | null>; unread?: string[]; outputs: Record<string, OutputState> }
   | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string>; others?: OtherRow[]; otherWords?: OtherWords; open?: string }
@@ -357,6 +359,12 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
 /** Whether the app says over the page that the engine is out of reach: the page's own band is then left out. */
 let engineSaid = false;
 
+/** What the app asks the page to show: held on the window too, for a part of the page that is not mounted yet. */
+function askPage(event: string) {
+  (window as { __dpAsked?: string }).__dpAsked = event;
+  window.dispatchEvent(new CustomEvent(event));
+}
+
 /** What the app says, from its window or, in a browser of the person's, from the page's own server. */
 function take(message: FromApp) {
   if (!message || typeof message !== "object" || !("dp" in message)) return;
@@ -370,6 +378,10 @@ function take(message: FromApp) {
   }
   if (message.dp === "ground" && inWindow) ground(message);
   if (message.dp === "settings" && inWindow) takeSettings(window, message.values);
+  // Settings > Chat > Rows > Customize: the page's own editor, over the chat (the SidebarRowLayoutRow.tsx patch).
+  if (message.dp === "sidebarRows" && inWindow) askPage("dp:sidebar-rows");
+  // Settings > General > Help: the packages' licences, over the chat (the OpenSourceLicenses.tsx patch).
+  if (message.dp === "licences" && inWindow) askPage("dp:licences");
   if (message.dp === "toasts" && inWindow) takeToasts(document.documentElement, message.room);
   if (message.dp === "outputs") outputs.take(message);
   if (message.dp === "draft" && inWindow) drafts.hear(message);

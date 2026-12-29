@@ -1,5 +1,5 @@
 /**
- * The window itself never zooms: only the canvas does.
+ * No gesture zooms the window: only the canvas does. Its zoom is Settings > Themes > "Text size" alone (`@/settings/textSize`).
  *
  * On Windows the WebView's zoom is on (src-tauri/src/lib.rs), because WebView2
  * drops a touchpad pinch unless it is: the pinch comes to the page as a wheel

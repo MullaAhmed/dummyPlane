@@ -23,4 +23,5 @@ export const save: Host["save"] = (...args) => host.save(...args);
 export const getCurrentWindow: Host["getCurrentWindow"] = () => host.getCurrentWindow();
 export const check: Host["check"] = (...args) => host.check(...args);
 export const getVersion: Host["getVersion"] = () => host.getVersion();
+export const setZoom: Host["setZoom"] = (factor) => host.setZoom(factor);
 export const log: Host["log"] = (...args) => host.log(...args);
