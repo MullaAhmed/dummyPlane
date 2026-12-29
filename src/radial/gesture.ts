@@ -22,7 +22,7 @@ export const DISC_RADIUS = DIAL_RADIUS;
  * so that a name written across a wedge at the side, along the band, keeps clear of both its ends.
  */
 export const LABEL_RADIUS = 108;
-/** A wedge's glyph over its name: a 20 px glyph, a 4 px gap and one line of 12/600 text. */
+/** A wedge's glyph over its name: a 20 px glyph, a 4 px gap and one line of 12/500 text. */
 export const LABEL_H = 40;
 /** A name is never wider than the band less 8 px: written across a wedge at the side, it runs along the band. */
 const LABEL_MAX = DIAL_RADIUS - INNER_RADIUS - 8;
@@ -34,9 +34,6 @@ export function labelWidth(count: number): number {
   if (count < 2) return LABEL_MAX;
   return Math.min(LABEL_MAX, Math.floor(2 * LABEL_RADIUS * Math.sin(Math.PI / count) - 6));
 }
-/** How far the wedge pointed at moves out, along its direction; it also grows by LIFT_SCALE, from the hub. */
-export const POP = 4;
-export const LIFT_SCALE = 1.025;
 /** Past the dial, the pointer still points at the wedge in its direction, up to this far; farther, a click closes the ring. */
 export const HOVER_SLACK = 16;
 /** The circle that catches the pointer: the dial and the slack around it. */
@@ -48,8 +45,8 @@ export const PRESS_DEAD_ZONE = 24;
 /** Farther from the press, the right button slides rather than clicks. */
 export const SLIDE_THRESHOLD = 6;
 const MARGIN = 8;
-/** The dial's reach from its center: the wedge pointed at, moved out and grown, included. */
-export const REACH = Math.ceil(DIAL_RADIUS * LIFT_SCALE + POP);
+/** The dial's reach from its center, and 8 px of clear canvas round it. */
+export const REACH = DIAL_RADIUS + 8;
 
 /** The places of a full ring. */
 export const FULL_RING = 8;
@@ -66,16 +63,9 @@ export function slotPosition(slot: number, count: number = FULL_RING, radius: nu
   return { x: Math.round(radius * Math.cos(angle)) + 0, y: Math.round(radius * Math.sin(angle)) + 0 };
 }
 
-/** The pointed wedge's move outward, along its direction. */
-export function popOffset(slot: number, count: number = FULL_RING): Point {
-  const angle = slotAngle(slot, count);
-  return { x: +(POP * Math.cos(angle)).toFixed(2) + 0, y: +(POP * Math.sin(angle)).toFixed(2) + 0 };
-}
-
 /**
  * The slot the pointer points at, from its distance and direction to the
- * center, never from the element under it: the wedge pointed at moves out, and
- * its edge would flicker. Nothing on the hub, nothing past the slack around the
+ * center, never from the element under it. Nothing on the hub, nothing past the slack around the
  * dial; each wedge owns its share of the circle, the gaps between wedges included.
  */
 export function slotAt(center: Point, pointer: Point, count: number = FULL_RING): number | null {

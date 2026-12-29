@@ -178,25 +178,17 @@ describe("design tokens", () => {
     expect(tokens).not.toMatch(/Argile|Ivoire/);
   });
 
-  it("keeps every ground token opaque in each palette, and the blurs to the radial dial's glass and the glass chrome's", () => {
+  it("keeps every ground token opaque in each palette, and the blurs to the glass chrome's", () => {
     for (const palette of Object.keys(PALETTE_SELECTORS) as PaletteId[]) {
       const t = cssBlock(tokens, PALETTE_SELECTORS[palette]);
       for (const name of SURFACES) expect(t[name], `${palette} ${name}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
     }
-    // The blurs, both the user's choice: the radial dial's glass, and the glass chrome's (its panes, its nodes and its
-    // groups). Nothing else blurs, and nothing is a transparency fallback. The chrome's is shared by every palette. The
-    // dial's is each palette's own: after the blur it also draws the tones behind it toward that palette's ground, lighter
-    // in calm and darker in expressive, which is what lets the tints over it stay thin.
+    // The blurs are the glass chrome's alone (its panes, its nodes and its groups), shared by every palette; the radial
+    // wheel wears the panes'. Nothing else blurs, and nothing is a transparency fallback.
     const shared = cssBlock(tokens, ":root");
-    for (const palette of Object.keys(PALETTE_SELECTORS) as PaletteId[]) {
-      const glass = cssBlock(tokens, PALETTE_SELECTORS[palette])["--dp-dial-glass"];
-      expect(glass, palette).toMatch(/^blur\(\d+px\)( contrast\([\d.]+\)| brightness\([\d.]+\))? brightness\([\d.]+\) saturate\([\d.]+\)$/);
-      const brightness = Number(/brightness\(([\d.]+)\) saturate/.exec(glass)![1]);
-      if (palette === "calm") expect(brightness).toBeGreaterThan(1);
-      else expect(brightness).toBeLessThan(1);
-    }
+    expect(tokens).not.toMatch(/--dp-dial-(glass|disc|wedge|hub|edge|rim|sheen|shadow|text)/);
     for (const name of ["--dp-glass-blur", "--dp-glass-blur-node"]) expect(shared[name], name).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
-    const blurs = /--dp-(dial-glass|glass-blur|glass-blur-node|glass-group-blur): [^;]*;/g;
+    const blurs = /--dp-(glass-blur|glass-blur-node|glass-group-blur): [^;]*;/g;
     const code = tokens.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(code.replace(blurs, "")).not.toMatch(/--dp-blur|--dp-head\b|data-transparency|prefers-reduced-transparency|blur\(/);
     // No palette of its own for the glass any more.

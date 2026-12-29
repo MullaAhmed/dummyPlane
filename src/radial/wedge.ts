@@ -3,9 +3,15 @@ import { DIAL_RADIUS, HUB_RADIUS, INNER_RADIUS, WEDGE_CORNER, WEDGE_GAP } from "
 /**
  * The outline of a wedge of the dial, as Open Tangerine draws its wheel (RadialView.swift, WedgeShape): the band from
  * INNER_RADIUS to DIAL_RADIUS, its share of the circle less half the gap on each side, its four corners rounded. An SVG
- * path in a box of the dial's size, the dial's center at its middle: a wedge's button clips itself to it, and draws its
- * edge along it.
+ * path in a box of the dial's size, the dial's center at its middle.
  */
+
+/**
+ * How far inside the outline the glass, its tint and the 1 px edge's middle run: the edge fills the outline exactly, and
+ * covers where the glass ends. Each contour is smoothed on its own, so several on one outline (a mask, a clip and a rim
+ * half outside them) read as a jagged, doubled edge at 125 to 175 %: only the edge's is seen.
+ */
+export const EDGE_INSET = 0.5;
 
 const fmt = (n: number) => +n.toFixed(2);
 
@@ -19,10 +25,13 @@ export function wedgeCorner(count: number): number {
 
 /**
  * Wedge `slot` of a ring of `count`, clockwise from the top. Angles are a circle's own (counter-clockwise, 0 at the
- * right) and turned into the screen's (y down) at the last step. A ring of one is the whole band, with no gap.
+ * right) and turned into the screen's (y down) at the last step. A ring of one is the whole band, with no gap. `inset` draws
+ * it that far inside its own outline, all round.
  */
-export function wedgePath(slot: number, count: number, r0: number = INNER_RADIUS, r1: number = DIAL_RADIUS): string {
+export function wedgePath(slot: number, count: number, inset = 0): string {
   const c = DIAL_RADIUS;
+  const r0 = INNER_RADIUS + inset;
+  const r1 = DIAL_RADIUS - inset;
   if (count <= 1) {
     // Two circles, the hole cut by the even-odd rule.
     const ring = (r: number) => `M${fmt(c - r)} ${c}A${r} ${r} 0 1 0 ${fmt(c + r)} ${c}A${r} ${r} 0 1 0 ${fmt(c - r)} ${c}Z`;
@@ -32,8 +41,8 @@ export function wedgePath(slot: number, count: number, r0: number = INNER_RADIUS
   const mid = Math.PI / 2 - slice * slot;
   const a0 = mid - slice / 2;
   const a1 = mid + slice / 2;
-  const k = wedgeCorner(count);
-  const half = WEDGE_GAP / 2;
+  const k = wedgeCorner(count) - inset;
+  const half = WEDGE_GAP / 2 + inset;
   const phiOuter = Math.asin((k + half) / (r1 - k));
   const phiInner = Math.asin((k + half) / (r0 + k));
   const point = (r: number, a: number) => ({ x: c + Math.cos(a) * r, y: c - Math.sin(a) * r });
@@ -68,12 +77,13 @@ export function wedgePath(slot: number, count: number, r0: number = INNER_RADIUS
   ].join("");
 }
 
-/** The outline of the hub, in the same box. */
-const HUB_PATH = `M${DIAL_RADIUS - HUB_RADIUS} ${DIAL_RADIUS}a${HUB_RADIUS} ${HUB_RADIUS} 0 1 0 ${2 * HUB_RADIUS} 0a${HUB_RADIUS} ${HUB_RADIUS} 0 1 0 ${-2 * HUB_RADIUS} 0Z`;
+/** The outline of the hub, in the same box, under the middle of its edge. */
+const HUB = HUB_RADIUS - EDGE_INSET;
+const HUB_PATH = `M${DIAL_RADIUS - HUB} ${DIAL_RADIUS}a${HUB} ${HUB} 0 1 0 ${2 * HUB} 0a${HUB} ${HUB} 0 1 0 ${-2 * HUB} 0Z`;
 
-/** What a dial of `count` covers: its wedges at `places` (an empty place has none) and its hub, as one path (even-odd). */
+/** What a dial of `count` covers: its wedges at `places` (an empty place has none) and its hub, as one path (even-odd), under the middle of their edges. */
 export function dialPath(places: readonly number[], count: number): string {
-  return places.map((place) => wedgePath(place, count)).join("") + HUB_PATH;
+  return places.map((place) => wedgePath(place, count, EDGE_INSET)).join("") + HUB_PATH;
 }
 
 const maskLayer = (path: string): string => {
@@ -84,9 +94,9 @@ const maskLayer = (path: string): string => {
 
 /**
  * The mask of the dial's one layer of glass: its wedges at `places` and its hub, and nothing between them, where what lies
- * behind shows sharp. One mask image per outline, never one for them all: a petal that is picked leaves the list, and the
- * others keep images already drawn, where a new image would leave the glass unmasked or gone until it loads.
+ * behind shows sharp. One mask image per outline, never one for them all: a level that holds fewer wedges
+ * leaves some out, and the others keep images already drawn, where a new image would leave the glass unmasked or gone until it loads.
  */
 export function glassMask(places: readonly number[], count: number): string {
-  return [...places.map((place) => wedgePath(place, count)), HUB_PATH].map(maskLayer).join(", ");
+  return [...places.map((place) => wedgePath(place, count, EDGE_INSET)), HUB_PATH].map(maskLayer).join(", ");
 }

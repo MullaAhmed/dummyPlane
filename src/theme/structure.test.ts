@@ -25,8 +25,8 @@ it("puts menus, popovers, lists, dialogs and toasts on opaque raised surfaces", 
   expect(index).toMatch(/\[data-slot="dialog-overlay"\] \{\s*background: var\(--dp-scrim\);\s*\}/);
 });
 
-/** The dial's glass, the user's choice (src/radial): its own rule in index.css, worn in every palette. */
-const DIAL_GLASS = /\.dp-dial-glass \{\s*-webkit-backdrop-filter: var\(--dp-dial-glass\);\s*backdrop-filter: var\(--dp-dial-glass\);\s*\}/;
+/** The wheel's glass (src/radial): the panes' own blur, so the Frost slider moves it with the bars. */
+const DIAL_GLASS = /:root\[data-palette\] \.dp-dial-glass \{\s*-webkit-backdrop-filter: var\(--dp-glass-blur\);\s*backdrop-filter: var\(--dp-glass-blur\);\s*\}/;
 /** The glass chrome's rules (index.css), the user's other choice, worn in every palette: each keyed on the palette the root always carries. */
 const GLASS_CHROME = /:root\[data-palette\][^{]*\{[^}]*\}/g;
 /**
