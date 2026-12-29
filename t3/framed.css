@@ -95,6 +95,52 @@ html[data-dp-framed] [data-slot="tooltip-popup"]:not(.dropdown-glass) [data-slot
   color: var(--dp-hint);
 }
 
+/*
+ * And it points at what it names, as the app's: a 10 px square turned, its middle 2 px inside the edge, under the words;
+ * the hint stands 10 px off, as the app's arrow holds it. The arrow itself is the tooltip.tsx patch's.
+ */
+html[data-dp-framed] [data-slot="tooltip-popup"]:not(.dropdown-glass) [data-slot="tooltip-arrow"] {
+  display: block;
+  z-index: -1;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.125rem;
+  background: var(--app-theme-accent);
+  rotate: 45deg;
+}
+
+html[data-dp-framed] [data-slot="tooltip-popup"]:not(.dropdown-glass)[data-side="top"] {
+  margin-bottom: 0.375rem;
+}
+
+html[data-dp-framed] [data-slot="tooltip-popup"]:not(.dropdown-glass)[data-side="bottom"] {
+  margin-top: 0.375rem;
+}
+
+html[data-dp-framed] [data-slot="tooltip-popup"]:not(.dropdown-glass):is([data-side="left"], [data-side="inline-start"]) {
+  margin-right: 0.375rem;
+}
+
+html[data-dp-framed] [data-slot="tooltip-popup"]:not(.dropdown-glass):is([data-side="right"], [data-side="inline-end"]) {
+  margin-left: 0.375rem;
+}
+
+html[data-dp-framed] [data-slot="tooltip-arrow"][data-side="top"] {
+  bottom: -0.1875rem;
+}
+
+html[data-dp-framed] [data-slot="tooltip-arrow"][data-side="bottom"] {
+  top: -0.1875rem;
+}
+
+html[data-dp-framed] [data-slot="tooltip-arrow"]:is([data-side="left"], [data-side="inline-start"]) {
+  right: -0.1875rem;
+}
+
+html[data-dp-framed] [data-slot="tooltip-arrow"]:is([data-side="right"], [data-side="inline-end"]) {
+  left: -0.1875rem;
+}
+
 /* The search of a picker is a field, as every other, where the page draws a line in full ink. */
 html[data-dp-framed] .dropdown-glass label.cursor-text:has(> .border-b) {
   padding: 0.375rem 0.375rem 0.25rem;

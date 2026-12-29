@@ -7358,6 +7358,16 @@
           "// dummyPlane: opened by the app, the list stands alone in a dialog (the app's \"licences\" message).\nexport function DpLicences() {\n  const [open, setOpen] = useState(false);\n  useEffect(() => {\n    const held = window as { __dpAsked?: string | undefined };\n    const ask = () => {\n      held.__dpAsked = undefined;\n      setOpen(true);\n    };\n    // Asked before this stood: the page was only just opened.\n    if (held.__dpAsked === \"dp:licences\") ask();\n    window.addEventListener(\"dp:licences\", ask);\n    return () => window.removeEventListener(\"dp:licences\", ask);\n  }, []);\n  return open ? (\n    <Dialog open onOpenChange={setOpen}>\n      <DialogPopup className=\"max-w-3xl\">\n        <DialogHeader>\n          <DialogTitle>Open-source licences</DialogTitle>\n        </DialogHeader>\n        <DialogPanel>\n          <OpenSourceLicensesPanel />\n        </DialogPanel>\n      </DialogPopup>\n    </Dialog>\n  ) : null;\n}\n\nexport function OpenSourceLicensesPanel() {"
         ]
       ]
+    },
+    "apps/web/src/components/ui/tooltip.tsx": {
+      "upstreamBlob": "e518f71636bd1bb53c9e8c9a886358da549bf7f7",
+      "why": "a hint has the arrow the app's bubble has, drawn by framed.css alone",
+      "edits": [
+        [
+          "              children\n            )}\n          </div>\n        </TooltipPrimitive.Popup>",
+          "              children\n            )}\n          </div>\n          {/* dummyPlane: the app's bubble points at what it names (src/components/ui/tooltip.tsx); t3/framed.css draws it. */}\n          <TooltipPrimitive.Arrow className=\"hidden\" data-slot=\"tooltip-arrow\" />\n        </TooltipPrimitive.Popup>"
+        ]
+      ]
     }
   }
 }
