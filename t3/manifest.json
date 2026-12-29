@@ -7414,6 +7414,24 @@
           "      if (isMarkdownFileLinkLabel(plainText(node), normalizeMarkdownLinkHrefKey(href))) {\n        text += plainText(node).trim() || chipLabel(meta);"
         ]
       ]
+    },
+    "apps/web/src/components/ConfirmDialogHost.tsx": {
+      "upstreamBlob": "59a5a72ba1a84629958298dc9432f5425894e57e",
+      "why": "a confirm's button names the act, as the app's dialogs do: the question's own verb (a confirm is given its words alone)",
+      "edits": [
+        [
+          "  const copy = resolveConfirmDialogCopy(state.status === \"idle\" ? \"\" : state.message, m);",
+          "  const copy = resolveConfirmDialogCopy(state.status === \"idle\" ? \"\" : state.message, m);\n  // dummyPlane: \"Restore default settings?\" is answered by \"Restore\", as the app's dialogs name the act.\n  const dpVerb = /^(?:Permanently )?(restore|delete|remove|archive|disable|sign out|close|send sigkill)\\b/i.exec(copy.title)?.[1];\n  const dpAct = dpVerb ? dpVerb.charAt(0).toUpperCase() + dpVerb.slice(1) : null;"
+        ],
+        [
+          "            <AlertDialogAction onClick={onConfirm}>\n              <T>Confirm</T>",
+          "            <AlertDialogAction onClick={onConfirm}>\n              {dpAct ?? <T>Confirm</T>}"
+        ],
+        [
+          "            <Button variant={confirmVariant} onClick={onConfirm}>\n              <T>Confirm</T>",
+          "            <Button variant={confirmVariant} onClick={onConfirm}>\n              {dpAct ?? <T>Confirm</T>}"
+        ]
+      ]
     }
   }
 }
