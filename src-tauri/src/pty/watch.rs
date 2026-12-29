@@ -103,6 +103,30 @@ pub fn find_agent(procs: &[Proc], root: u32) -> Option<(Agent, u32)> {
     None
 }
 
+/// The conversation a Claude under `root` (the terminal's own process, or one below it) runs now, as its session record
+/// says: a `/resume`, a `/clear` or a `/branch` changes it. The shallowest interactive one; none when no record is there.
+pub fn claude_session_under(procs: &[Proc], root: u32, probe: &dyn Probe) -> Option<String> {
+    let mut level = vec![root];
+    let mut visited = HashSet::from([root]);
+    for _ in 0..MAX_DEPTH {
+        let mut records = level
+            .iter()
+            .filter_map(|pid| Some((*pid, probe.claude_record(*pid)?)))
+            .filter(|(_, record)| record.interactive)
+            .collect::<Vec<_>>();
+        records.sort_by_key(|(pid, _)| *pid);
+        if let Some((_, record)) = records.into_iter().next() {
+            return Some(record.session_id);
+        }
+        level = procs
+            .iter()
+            .filter(|proc| level.contains(&proc.parent) && visited.insert(proc.pid))
+            .map(|proc| proc.pid)
+            .collect();
+    }
+    None
+}
+
 /// How far below a terminal's shell a Codex is looked for: a package manager's starter may stand between.
 const CODEX_DEPTH: usize = 6;
 

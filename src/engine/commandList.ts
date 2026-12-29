@@ -5,12 +5,15 @@
 import { profileNamed } from "@/accounts/store";
 import { presetAsExtras } from "@/agentPresets/fingerprint";
 import { launchPresetOf } from "@/agentPresets/launch";
+import { messages } from "@/i18n";
 import { claudeExtensions, isOn } from "@/ipc/claudeExtensions";
 import { nodesStore, sessionOf } from "@/store/nodes";
+import { APP_COMMANDS } from "./appCommandText";
 import { instanceOf } from "./chatSession";
 import type { EngineConnection } from "./connection";
 import { DEFAULT_INSTANCE, ensureKit, loadsAlone } from "./engine";
 import { engineLink } from "./link";
+import { engineMessages } from "./messages";
 import { skillsOf } from "./together/tools";
 
 export interface ChatCommand {
@@ -36,7 +39,7 @@ const LEFT_OUT = new Set([
 ]);
 
 /** The everyday ones, before any letter is typed. */
-const FIRST = ["compact", "context", "usage"];
+const FIRST = ["compact", "context", "resume", "usage"];
 
 const named = (name: string) => name.trim().toLowerCase();
 
@@ -92,10 +95,12 @@ export async function chatCommands(nodeId: string): Promise<ChatCommand[]> {
   const provider = answer.providers?.find((one) => one.instanceId === instance);
   const known = new Set([...(provider?.skills ?? []), ...(provider?.workspaceSnapshots ?? []).flatMap((one) => one.skills ?? [])].map(({ name }) => named(name)));
   const own = instance === DEFAULT_INSTANCE ? [...cards].filter(([name, card]) => card.on && !known.has(name)).map(([name, card]) => ({ name, description: card.description })) : [];
-  const listed = [...commands.map((one) => ({ ...one, skill: cards.has(named(one.name)) })), ...[...skills, ...own].map((one) => ({ ...one, skill: true }))];
+  const ours = APP_COMMANDS.map((name) => ({ name, skill: false, description: messages(engineMessages).resume.commands[name] }));
+  const listed = [...ours, ...commands.map((one) => ({ ...one, skill: cards.has(named(one.name)) })), ...[...skills, ...own].map((one) => ({ ...one, skill: true }))];
   const seen = new Set<string>();
-  const kept = listed.flatMap(({ name, description, skill }): ChatCommand[] => {
-    if (off(name) || seen.has(named(name))) return [];
+  const kept = listed.flatMap(({ name, description, skill }, at): ChatCommand[] => {
+    // The app's own stand whatever the engine leaves out under their name.
+    if ((at >= ours.length && off(name)) || seen.has(named(name))) return [];
     seen.add(named(name));
     return [{ name, skill, ...(description ? { description } : {}) }];
   });

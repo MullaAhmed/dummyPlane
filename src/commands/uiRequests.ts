@@ -34,7 +34,7 @@ export type UiRequest =
   /** Every closed canvas (src/shell/ClosedCanvases.tsx). */
   | { kind: "closedCanvases" }
   /** The picker of "Open a conversation…" (src/agents/ConversationPicker.tsx); `at`, a scene point, is where its chat opens; `words`, what it searches first. */
-  | { kind: "openConversation"; at?: Point; link?: true; words?: string };
+  | { kind: "openConversation"; at?: Point; link?: true; words?: string; forChat?: string };
 
 type RequestOf<K extends UiRequest["kind"]> = Extract<UiRequest, { kind: K }>;
 

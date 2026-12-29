@@ -250,6 +250,7 @@ pub fn run() {
             commands::engine::engine_bind_chat,
             commands::claude_sessions::claude_session_touch,
             commands::claude_sessions::claude_session_live,
+            commands::claude_sessions::claude_terminal_session,
             commands::claude_sessions::claude_session_info,
             commands::claude_sessions::claude_session_turns,
             commands::claude_sessions::claude_sessions_list,

@@ -42,6 +42,7 @@ const READ: &[&str] = &[
     "agent_process_snapshot",
     "agent_processes",
     "claude_session_live",
+    "claude_terminal_session",
     "claude_session_info",
     "claude_session_turns",
     "claude_sessions_list",

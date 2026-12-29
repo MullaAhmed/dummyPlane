@@ -13,7 +13,9 @@ import { engineMessages } from "@/engine/messages";
 import { useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
 import { toastError } from "@/lib/errorToast";
+import { offerCard } from "@/engine/offerCard";
 import { linkMessages } from "@/links/messages";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { parseLink } from "@/links/t3Link";
 import { currentWorkArea } from "@/shell/lane";
 import { screenTabId } from "@/store/screen";
@@ -32,6 +34,9 @@ const QUIET_MS = 250;
 export function ConversationPicker() {
   const t = useMessages(engineMessages).picker;
   const forLink = useMessages(linkMessages).palette;
+  const forResume = useMessages(engineMessages).resume;
+  /** The chat that asked (`/resume`): the pick is its own, not a new card. */
+  const [chat, setChat] = useState<string | undefined>(undefined);
   const [at, setAt] = useState<Point | null | undefined>(undefined);
   /** Opened by "Open a link": the same picker, asking for a link first. */
   const [linkFirst, setLinkFirst] = useState(false);
@@ -43,6 +48,7 @@ export function ConversationPicker() {
   const open = at !== undefined;
   useUiRequest("openConversation", (request) => {
     setAt(request.at ?? null);
+    setChat(request.forChat);
     setQuery(request.words ?? "");
     setLinkFirst(request.link === true);
     return true;
@@ -57,7 +63,9 @@ export function ConversationPicker() {
       engine()
         .then(({ conversations }) => {
           let said: Conversation[] | null = null;
-          return conversations({ words: query, limit: 30 }, (list) => {
+          // A chat takes those of its own folder, as `/resume` in its terminal lists.
+          const folder = chat ? terminalOf(nodesStore.getState().nodes[chat])?.cwd : undefined;
+          return conversations({ words: query, limit: 30, ...(folder ? { folder } : {}) }, (list) => {
             said = list;
             if (gone) return;
             setFound(list);
@@ -78,7 +86,7 @@ export function ConversationPicker() {
       gone = true;
       clearTimeout(timer);
     };
-  }, [open, query, t.readFailed]);
+  }, [open, query, chat, t.readFailed]);
 
   /** A T3 thread link typed or pasted in the search opens its thread (`@/links/openLink`), and the picker closes. */
   const search = (text: string) => {
@@ -88,6 +96,15 @@ export function ConversationPicker() {
   };
 
   const pick = async (conversation: Conversation) => {
+    if (chat) {
+      setBusy(conversation.id);
+      const { switchChat } = await import("@/engine/switchConversation");
+      const done = await switchChat(chat, conversation.kind === "chat" ? { thread: conversation.id } : { session: conversation.id });
+      setBusy(null);
+      if (!done.ok) return void toastError(forResume.failed, { error: done.why, ...offerCard(done.card) });
+      setAt(undefined);
+      return showNode(chat);
+    }
     const workspaceId = screenTabId();
     if (!workspaceId) return;
     setBusy(conversation.id);
@@ -137,8 +154,8 @@ export function ConversationPicker() {
       {/* Opened by a request (the ＋ menu's row, the palette): at once, as every overlay a request opens. */}
       <DialogContent instant className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{linkFirst ? forLink.title : t.title}</DialogTitle>
-          <DialogDescription>{t.description}</DialogDescription>
+          <DialogTitle>{chat ? forResume.title : linkFirst ? forLink.title : t.title}</DialogTitle>
+          <DialogDescription>{chat ? forResume.description : t.description}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex max-h-[60vh] flex-col gap-2">
           <Input autoFocus value={query} placeholder={linkFirst ? forLink.hint : t.search} aria-label={t.search} onChange={(event) => search(event.target.value)} />

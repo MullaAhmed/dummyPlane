@@ -78,7 +78,7 @@ export function whyNotTerminal(nodeId: string): string | null {
 }
 
 /** What a switch answers: done, or why not, in the person's words. */
-export type Switched = { ok: true } | { ok: false; why: string };
+export type Switched = { ok: true } | { ok: false; why: string; card?: string };
 
 /** A refusal raised on the way, its words the person's already. */
 class Refused extends Error {}
@@ -128,7 +128,7 @@ const command = (connection: EngineConnection, threadId: string, what: Record<st
   connection.call("orchestration.dispatchCommand", { ...what, commandId: crypto.randomUUID(), threadId });
 
 /** Stops thread `threadId`'s run and detaches every agent session of it: its Claude ends (`chatSession.ts` tellToStop). */
-async function stopAgent(connection: EngineConnection, threadId: string) {
+export async function stopAgent(connection: EngineConnection, threadId: string) {
   await command(connection, threadId, { type: "thread.stop" });
   const projection = (await connection.call("orchestration.getThreadProjection", { threadId, fields: ["providerSessions"] })) as { providerSessions?: { id?: unknown; status?: unknown }[] } | undefined;
   const open = (projection?.providerSessions ?? []).flatMap(({ id, status }) => (typeof id === "string" && status !== "stopped" ? [id] : []));
@@ -192,8 +192,8 @@ export async function continueAsTerminal(nodeId: string, { remote = false }: { r
       // A rewind pins where the engine resumes: a CLI would take up the turns it cut.
       if (read.rewound) throw new Refused(t().why.rewound);
       if (read.background > 0) throw new Refused(t().why.background);
-      if (read.sessionId && sessionId && read.sessionId !== sessionId) throw new Refused(t().why.noSession);
-      sessionId ??= read.sessionId;
+      // The engine's is the one that holds: a `/clear` in the chat moves it, and the card's may be the one before.
+      sessionId = read.sessionId ?? sessionId;
     }
     // With no engine, the session it named is taken up: no engine runs its agent then.
     if (!sessionId) throw new Refused(t().why.noSession);

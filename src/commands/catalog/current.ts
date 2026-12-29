@@ -1,3 +1,4 @@
+import { offerCard } from "@/engine/offerCard";
 import { toast } from "sonner";
 import { showNode } from "@/canvas/arrive";
 import { focusGroup } from "@/canvas/canvasFocus";
@@ -126,7 +127,7 @@ async function carryOver(ctx: CommandContext) {
   const t = messages(engineMessages).carry;
   const carried = await continueAsChat(id);
   if (carried.ok) toast.success(t.done(name), { description: t.doneNote });
-  else toastError(t.failed(name), { error: carried.why, next: t.failedNext });
+  else toastError(t.failed(name), { error: carried.why, next: t.failedNext, ...offerCard(carried.card) });
 }
 
 /** Chat view of a chat in terminal view: back to its own thread, quietly when it goes. */
@@ -135,7 +136,7 @@ async function backToChat(ctx: CommandContext) {
   if (!id) return;
   const name = payloadOf(ctx)?.name || payloadOf(ctx)?.title || "";
   const back = await continueAsChat(id);
-  if (!back.ok) toastError(messages(engineMessages).terminal.failedBack(name), { error: back.why });
+  if (!back.ok) toastError(messages(engineMessages).terminal.failedBack(name), { error: back.why, ...offerCard(back.card) });
 }
 
 /** A restart of the terminal in the given way, by hand. */

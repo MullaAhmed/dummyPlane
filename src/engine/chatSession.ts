@@ -6,6 +6,7 @@ import type { TerminalPayload } from "@/nodes/types";
 import { nodeNameOf, nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import type { FromBrowser } from "@/agents/startQuestion";
 import { forgetQuestion, reflectQuestion } from "@/agents/textQuestions";
+import { appCommand } from "./appCommandText";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, drawUnsent, sendingOf, type ChatLink } from "./chatStore";
 import { judgeLater } from "./keptFields";
@@ -928,12 +929,22 @@ export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean>
   const live = ready(nodeId);
   const nothing = () => !filesToSend(nodeId) || (!sendingOf(nodeId).field.text.trim() && filesToSend(nodeId)?.length === 0);
   if (!live || nothing()) return false;
+  // A command the app has its own place for is never sent (`./appCommands.ts`).
+  const own = filesToSend(nodeId)?.length === 0 ? appCommand(sendingOf(nodeId).field.text) : null;
+  if (own) {
+    chatStore.getState().setDraft(nodeId, "");
+    // Loaded when typed: it opens the app's windows, which a chat needs for nothing else.
+    void import("./appCommands").then(({ runAppCommand }) => runAppCommand(nodeId, own));
+    return true;
+  }
   // Waited for only when something is asked: the field empties at once, or a second Enter would send it twice.
   if (asksNow(nodeId, live.session.threadId).length > 0 && !(await declineAsked(nodeId, live.session.threadId))) return false;
   const files = filesToSend(nodeId);
   if (!files) return false;
   const { state, message } = send(sendingOf(nodeId), freshIds(), files);
   if (!message) return false;
+  // `/clear` moves the chat to a new session of Claude's: the one its card names is over (`./threadSession.ts`).
+  if (/^\/clear(\s|$)/.test(message.text)) forgetSession(nodeId);
   chatStore.getState().setSending(nodeId, state);
   chatStore.getState().setFiles(nodeId, []);
   // A chat has no hook to report what it was told: its field's words are read here, and its first one seeds its quick
@@ -941,6 +952,12 @@ export async function sendDraft(nodeId: string, how: How = {}): Promise<boolean>
   heardFrom(nodeId, message.text);
   personSaid(nodeId, message.text);
   return handOver(nodeId, message, how);
+}
+
+/** The card's session id is over: the engine names the next one at the end of its turn (`noteSession`). */
+function forgetSession(nodeId: string) {
+  const engine = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
+  if (engine?.sessionId) updateSession(nodeId, { engine: { ...engine, sessionId: undefined } });
 }
 
 /** Sends again a message that stayed in the chat as not sent. */

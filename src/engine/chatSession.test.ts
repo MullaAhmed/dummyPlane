@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   engineHoldChat: vi.fn(),
   claudeSessionLive: vi.fn(),
 }));
+vi.mock("./appCommands", () => ({ runAppCommand: vi.fn() }));
 vi.mock("@/ipc/claudeSessions", () => ({ claudeSessionLive: mocks.claudeSessionLive }));
 /** The chats dummyPlane stopped itself, owed a word of it. */
 const owed = vi.hoisted(() => new Set<string>());
@@ -528,6 +529,14 @@ describe("missingEnginePath", () => {
 });
 
 describe("sendChat", () => {
+  it("never sends a command the app has its own place for, and empties the field (/resume)", async () => {
+    const connection = await openedKnown();
+    store.chatStore.getState().setDraft("n1", "/resume");
+    await expect(session.sendDraft("n1")).resolves.toBe(true);
+    expect(connection.dispatches("message.dispatch")).toEqual([]);
+    expect(store.chatStore.getState().drafts.n1 ?? "").toBe("");
+  });
+
   it("goes on with a thread the engine has already, its message sent as any other", async () => {
     const connection = await openedNew();
     const there = new EngineCallError("The thread was not launched", [{ _tag: "Fail", error: { cause: { name: "OrchestratorThreadAlreadyExistsError" } } }]);

@@ -1,3 +1,4 @@
+import { offerCard } from "@/engine/offerCard";
 import { memo, useState, useSyncExternalStore } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { continueAsChat, whyNotConvertible } from "@/engine/continueAsChat";
@@ -47,7 +48,7 @@ export const AgentViewSwitch = memo(function AgentViewSwitch({ nodeId, payload }
     try {
       const done = inChat ? await continueAsTerminal(nodeId) : await continueAsChat(nodeId);
       const name = payload.name || payload.title;
-      if (!done.ok) toastError(inChat ? t.failed(name) : t.failedBack(name), { error: done.why });
+      if (!done.ok) toastError(inChat ? t.failed(name) : t.failedBack(name), { error: done.why, ...offerCard("card" in done ? done.card : undefined) });
     } finally {
       setSwitching(false);
     }

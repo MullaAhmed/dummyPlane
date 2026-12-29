@@ -1,5 +1,7 @@
 import { createContext, memo, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
-import { Check, ChevronRight, Info, ShieldQuestion, SquareTerminal, Undo2 } from "lucide-react";
+import { EARLIER_LINE, openEarlier } from "@/engine/earlierConversation";
+import { engineMessages } from "@/engine/messages";
+import { Check, ChevronRight, History, Info, ShieldQuestion, SquareTerminal, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
 import { STEP_LOOK } from "@/components/marks";
@@ -123,6 +125,8 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
   if (row.kind === "proposal") return <ProposalRow id={row.id} markdown={row.markdown} />;
   if (row.entry.type === VISIT_NOTICE) return <VisitRow id={row.id} text={row.entry.text} />;
   // dummyPlane's own line about a step (Full auto let it through): its quiet line, never the agent's words.
+  // The conversation before this one (`@/engine/earlierConversation`): the line leads to it.
+  if (row.id.startsWith(EARLIER_LINE)) return <EarlierRow id={row.id} text={row.entry.text} />;
   if (row.entry.type === "full-auto") return <NoticeRow id={row.id} text={row.entry.text} />;
   if (row.entry.type === "error") return (
     <div data-find={row.id} className="min-w-0">
@@ -137,6 +141,22 @@ const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow,
     </p>
   );
 });
+
+/** The chat turned to another conversation: one quiet line, with the way to the one before. */
+function EarlierRow({ id, text }: { id: string; text: string }) {
+  const t = useMessages(engineMessages).resume;
+  return (
+    <p data-find={id} className="flex items-start gap-1.5 text-xs leading-4 text-dp-text-3">
+      <History aria-hidden className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0 break-words">
+        {text}{" "}
+        <button type="button" className="rounded-sm text-dp-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-dp-accent" onClick={() => void openEarlier(id.slice(EARLIER_LINE.length))}>
+          {t.earlier}
+        </button>
+      </span>
+    </p>
+  );
+}
 
 /** A stay in its terminal view (`@/engine/visits`): one marked line, what was said there folded under it. */
 function VisitRow({ id, text }: { id: string; text: string }) {

@@ -4553,7 +4553,7 @@
         ],
         [
           "      {row.kind === \"turn-fold\" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}",
-          "      {(row.kind as string) === \"dp-full-auto\" ? (\n        <div className=\"flex min-w-0 items-center gap-2 py-1 text-xs text-muted-foreground\" data-dp-sender=\"app\" data-dp-full-auto=\"\">\n          <span aria-hidden=\"true\" className=\"h-px min-w-3 flex-1 bg-border/70\" />\n          <span className=\"min-w-0 max-w-[85%] truncate select-text\" title={(row as unknown as { text: string }).text}>\n            <span className=\"font-medium\">dummyPlane</span> · {(row as unknown as { text: string }).text}\n          </span>\n          <span aria-hidden=\"true\" className=\"h-px min-w-3 flex-1 bg-border/70\" />\n        </div>\n      ) : null}\n      {row.kind === \"turn-fold\" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}"
+          "      {(row.kind as string) === \"dp-full-auto\" ? (\n        <div className=\"flex min-w-0 items-center gap-2 py-1 text-xs text-muted-foreground\" data-dp-sender=\"app\" data-dp-full-auto=\"\">\n          <span aria-hidden=\"true\" className=\"h-px min-w-3 flex-1 bg-border/70\" />\n          <span className={row.id.startsWith(\"earlier:\") ? \"min-w-0 max-w-[85%] cursor-pointer truncate underline underline-offset-2\" : \"min-w-0 max-w-[85%] truncate select-text\"} title={(row as unknown as { text: string }).text} onClick={row.id.startsWith(\"earlier:\") ? () => (window as { __dpBridge?: { openEarlier?: (threadId: string) => void } }).__dpBridge?.openEarlier?.(row.id.slice(8)) : undefined}>\n            <span className=\"font-medium\">dummyPlane</span> · {(row as unknown as { text: string }).text}\n          </span>\n          <span aria-hidden=\"true\" className=\"h-px min-w-3 flex-1 bg-border/70\" />\n        </div>\n      ) : null}\n      {row.kind === \"turn-fold\" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}"
         ],
         [
           "import { TimelinePendingApprovalRow } from \"./TimelinePendingApprovalRow\";\n",
@@ -5629,11 +5629,15 @@
     },
     "apps/web/src/components/chat/useComposerSend.ts": {
       "upstreamBlob": "6fde79abf0ac3851452c705746d35768d4aa1446",
-      "why": "a message sent while an approval waits declines it first: the app is asked before that whether the message may go, so one the gate refuses has stopped nothing (t3/closing.ts)",
+      "why": "a message sent while an approval waits declines it first: the app is asked before that whether the message may go, so one the gate refuses has stopped nothing (t3/closing.ts); `/resume` and the other commands the app has its own place for open there, and are not sent (t3/bridge.ts)",
       "edits": [
         [
           "      const draftBeforeDecline = useComposerDraftStore",
           "      // dummyPlane: a message the gate would refuse must not have declined what the chat asks.\n      if (approvalFeedbackTarget === undefined) {\n        const dpWhy = (await (window as { __dpBridge?: { maySend?: (threadId: string) => Promise<string | null> } }).__dpBridge?.maySend?.(threadIdForSend)) ?? null;\n        if (dpWhy !== null || currentRouteThreadKeyRef.current !== routeThreadKey) {\n          sendInFlightRef.current = false;\n          setDockedDraftHeroThreadKey((currentThreadKey) =>\n            currentThreadKey === activeThreadKey ? null : currentThreadKey,\n          );\n          if (dpWhy !== null) setThreadError(threadIdForSend, dpWhy);\n          return;\n        }\n      }\n      const draftBeforeDecline = useComposerDraftStore"
+        ],
+        [
+          "    if (\n      usageLimitsOffered &&\n",
+          "    // dummyPlane: a command the app has its own place for is asked of it, never sent (t3/bridge.ts).\n    if (\n      activeThread &&\n      !directAnnotation &&\n      !queuedRunEdit.isEditing &&\n      !draftHasNonPromptContent(composerDraftTarget) &&\n      (window as { __dpBridge?: { appCommand?: (threadId: string, text: string) => boolean } }).__dpBridge?.appCommand?.(activeThread.id, promptAtSend)\n    ) {\n      setComposerDraftPrompt(composerDraftTarget, \"\");\n      if (currentRouteThreadKeyRef.current === routeThreadKey) {\n        promptRef.current = \"\";\n        composerRef.current?.resetCursorState();\n      }\n      return;\n    }\n    if (\n      usageLimitsOffered &&\n"
         ]
       ]
     },
@@ -6110,6 +6114,20 @@
         [
           "                <T>Select an existing thread or create a new one to get started.</T>\n              </EmptyDescription>",
           "                Pick a chat in the list, or start a new one.\n              </EmptyDescription>\n              <button type=\"button\" onClick={() => openCommandPalette({ open: \"new-thread-in\" })} className=\"mt-3 inline-flex cursor-pointer items-center rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent\">\n                New chat\n              </button>"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/useComposerMenuItems.ts": {
+      "upstreamBlob": "0bd43b65374cb6b949d0c6051aac248eeedc7107",
+      "why": "the app's own commands in the `/` menu: `/resume` and its like (t3/bridge.ts)",
+      "edits": [
+        [
+          "      const providerSlashCommandItems = getProviderSlashCommandsForSlashMenu(\n",
+          "      // dummyPlane: the app's own commands stand among the engine's (t3/bridge.ts).\n      const dpWith = (window as { __dpBridge?: { withCommands?: <T>(threadId: string | null, commands: readonly T[]) => readonly T[] } }).__dpBridge?.withCommands ?? (<T,>(_: string | null, commands: readonly T[]) => commands);\n      const providerSlashCommandItems = dpWith(activeThreadId, getProviderSlashCommandsForSlashMenu(\n"
+        ],
+        [
+          "        showSkillsInSlashMenu,\n      ).map((command) => ({\n",
+          "        showSkillsInSlashMenu,\n      )).map((command) => ({\n"
         ]
       ]
     }

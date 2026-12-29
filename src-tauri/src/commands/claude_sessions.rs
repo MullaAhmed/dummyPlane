@@ -4,9 +4,11 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use tauri::State;
+
 use crate::agents::claude_sessions::{self, ClaudeSession, SessionTurns};
 use crate::agents::claude_settings::claude_config_dir;
-use crate::pty::watch;
+use crate::pty::{PtyManager, watch};
 
 /// How many sessions a list gives at most.
 const MOST: usize = 200;
@@ -44,6 +46,23 @@ pub async fn claude_session_live(session_id: String) -> bool {
     .await
     // A check that could not run says held: never two processes.
     .unwrap_or(true)
+}
+
+/// The conversation the Claude in terminal `node_id` runs now (`watch::claude_session_under`); none when no terminal
+/// runs or its Claude says none.
+#[tauri::command]
+pub async fn claude_terminal_session(
+    pty: State<'_, PtyManager>,
+    node_id: String,
+) -> Result<Option<String>, String> {
+    let Some((_, root)) = pty.roots_of(&[node_id]).pop() else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        watch::claude_session_under(&watch::processes(), root, &watch::SystemProbe)
+    })
+    .await
+    .map_err(|err| format!("the terminal's conversation was not read: {err}"))
 }
 
 /// Session `session_id` of the default account: its folder, its first message, whether an engine started it.

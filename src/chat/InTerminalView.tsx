@@ -1,3 +1,4 @@
+import { offerCard } from "@/engine/offerCard";
 import { useState, type ReactNode } from "react";
 import { SquareTerminal } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
@@ -24,7 +25,7 @@ export function InTerminalView({ nodeId, payload, menu, bar }: { nodeId: string;
     setGoing(true);
     try {
       const done = await continueAsChat(nodeId);
-      if (!done.ok) toastError(t.failedBack(name), { error: done.why });
+      if (!done.ok) toastError(t.failedBack(name), { error: done.why, ...offerCard(done.card) });
     } finally {
       setGoing(false);
     }
