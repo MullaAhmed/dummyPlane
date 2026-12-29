@@ -33,6 +33,7 @@ import { projectOfWorkspace } from "@/agentPresets/launch";
 import { ceilingOf, nextChatModeOf, stricter } from "./chatMode";
 import { followArchive } from "./archivedCards";
 import { capped, modeAsked } from "./clientGateModes";
+import { expectThread } from "./comingThreads";
 
 export { capped, modeAsked };
 import { instanceOf, openChat, ready, turnReady } from "./chatSession";
@@ -86,11 +87,24 @@ async function liveCard(threadId: string): Promise<string | undefined> {
   return ready(nodeId) ? nodeId : undefined;
 }
 
-/** A thread the client's sidebar starts: its card first, then its kit, its mode and its name. */
+/** A thread the client's sidebar starts: its card stands before the engine has it. */
 async function launch(ask: GateAsk): Promise<GateAnswer> {
-  const { payload } = ask;
   // A launch may leave its thread's id to the engine: it is given one here, which its card is placed on.
-  const threadId = text(payload.threadId) ?? crypto.randomUUID();
+  const threadId = text(ask.payload.threadId) ?? crypto.randomUUID();
+  const came = expectThread(threadId);
+  let launched = false;
+  try {
+    const answer = await launchAt(ask, threadId);
+    launched = answer.kind === "payload";
+    return answer;
+  } finally {
+    came(launched);
+  }
+}
+
+/** Its card first, then its kit, its mode and its name. */
+async function launchAt(ask: GateAsk, threadId: string): Promise<GateAnswer> {
+  const { payload } = ask;
   // A thread that is goes on from its own card, in its own mode (an import came in full access): only a new one here.
   if (isImported(threadId) || chatOfThread(threadId) || shellStore.getState().shell.records[threadId]) return refuse(words().reuse);
   const projectId = text(payload.projectId);

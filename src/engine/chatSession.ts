@@ -8,6 +8,7 @@ import type { FromBrowser } from "@/agents/startQuestion";
 import { forgetQuestion, reflectQuestion } from "@/agents/textQuestions";
 import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore, drawUnsent, sendingOf, type ChatLink } from "./chatStore";
+import { askedTooEarly } from "./comingThreads";
 import { judgeLater } from "./keptFields";
 import { noteSession } from "./threadSession";
 import { beginTurn, detachSessions, endingOf, openSessions } from "./endAgent";
@@ -548,6 +549,8 @@ function follow(session: Session) {
     },
     onRefused: (error) => {
       if (!isMissingThread(error)) return say(error);
+      // The Chat view's page is launching it: its card asked too early.
+      if (askedTooEarly(session.threadId, () => !session.over && follow(session))) return;
       if (chatOf(nodeId).launched || sessionOf(nodesStore.getState().nodes[nodeId])?.engine?.launched) return setGone(session);
       settleSent(session, true);
       ready();
