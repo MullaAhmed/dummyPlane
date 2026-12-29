@@ -229,6 +229,7 @@ const WINDOW: &[&str] = &[
     "worktree_make",
     "worktree_warm",
     "worktree_clear_left_parts",
+    "worktrees_names",
     "worktrees_offers",
     "worktrees_plans",
     "worktrees_scratch",

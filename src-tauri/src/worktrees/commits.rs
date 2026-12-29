@@ -113,8 +113,9 @@ fn patch_ids(
         .collect())
 }
 
-/// What a removal of the worktree at `path` would leave held by nothing (`Lost`). Read only.
-pub fn lost(path: &Path) -> Result<Lost, String> {
+/// The held commits of the worktree at `path` alone: quick, where telling the loose ones apart reads the changes of
+/// every kept commit of a month or more. Read only.
+pub fn held(path: &Path) -> Result<Vec<String>, String> {
     let mut held_starts = vec!["HEAD".to_string()];
     held_starts.extend(lines(&git(
         path,
@@ -126,7 +127,12 @@ pub fn lost(path: &Path) -> Result<Lost, String> {
             "refs/rewritten/",
         ],
     )?));
-    let held = unheld(path, &held_starts)?;
+    unheld(path, &held_starts)
+}
+
+/// What a removal of the worktree at `path` would leave held by nothing (`Lost`). Read only.
+pub fn lost(path: &Path) -> Result<Lost, String> {
+    let held = held(path)?;
     let mut loose_starts =
         lines(&git(path, &["reflog", "show", "--format=%H", "HEAD"]).unwrap_or_default());
     if let Ok(orig) = git(

@@ -38,7 +38,7 @@ export const worktreesMessages = defineMessages({
   tabs: { list: "Worktrees", fresh: "New ones" },
   in: (folder: string) => `In ${folder}`,
   nothingByItself: "Nothing is removed by itself",
-  groups: { removable: "Can be removed", kept: "Kept" },
+  groups: { removable: "Can be removed", kept: "Kept", judged: "Being checked" },
   /** Every row says the same thing first: what the chats are, unknown until the engine runs. */
   chatsUnread: "The chats are not read yet, so no worktree can be removed",
   chatsUnreadNext: "Open a chat to start the engine, then look again",

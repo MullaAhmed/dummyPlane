@@ -5,13 +5,15 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::worktrees::safe::{git, git_raw, inventory, litter, status_entries, status_of};
+use crate::worktrees::safe::{
+    Same, git, git_raw, inventory_by, litter, same_bytes, same_copy, status_entries, status_of,
+};
 
 /// How many ignored files an offer names; past it the offer says the list is cut.
 pub(super) const LISTED: usize = 200;
 
 /// How long one offer may take to size the files it keeps aside: the list is never held up.
-const SIZED_WITHIN: Duration = Duration::from_secs(2);
+pub(super) const SIZED_WITHIN: Duration = Duration::from_secs(2);
 
 /// An ignored file or folder that nothing makes again, as the person is shown it before a removal.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,8 +59,18 @@ fn overlooked(path: &Path) -> Result<Vec<String>, String> {
     Ok(changed)
 }
 
-/// Reads the worktree at `path`; `root`, the project's folder.
+/// Reads the worktree at `path`; `root`, the project's folder. Its copies of the project's files are read byte by byte:
+/// what a removal goes by.
 pub(crate) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
+    read(root, path, same_bytes)
+}
+
+/// The same for what is only shown, its copies told by their size and date (`same_copy`): seconds less for each.
+pub(crate) fn shown(root: &Path, path: &Path) -> Result<Found, String> {
+    read(root, path, same_copy)
+}
+
+fn read(root: &Path, path: &Path, same: Same) -> Result<Found, String> {
     let status = status_of(path)?;
     let entries = status_entries(&status);
     let mut lost: Vec<String> = entries
@@ -67,7 +79,7 @@ pub(crate) fn unsaved(root: &Path, path: &Path) -> Result<Found, String> {
         .map(|(_, file)| file.to_string())
         .collect();
     lost.extend(overlooked(path)?);
-    let found = inventory(&status, root, path);
+    let found = inventory_by(&status, root, path, same);
     let mut rebuildable = found.built.clone();
     rebuildable.sort();
     let moves: Vec<String> = found
@@ -112,14 +124,15 @@ pub(crate) fn size(path: &Path, until: Instant) -> (u64, bool) {
     (bytes, false)
 }
 
-/// The first `LISTED` ignored files of `found` with their sizes, the kept ones first, and how many there are.
-pub(super) fn ignored(path: &Path, found: &Found) -> (Vec<Ignored>, usize) {
+/// The first `LISTED` ignored files of `found` with their sizes, the kept ones first, and how many there are. Sized
+/// `within` that time: past it, and all of them within none, they are told by name alone (0 bytes "at least").
+pub(super) fn ignored(path: &Path, found: &Found, within: Duration) -> (Vec<Ignored>, usize) {
     let all = found
         .moves
         .iter()
         .map(|file| (file, false))
         .chain(found.copies.iter().map(|file| (file, true)));
-    let until = Instant::now() + SIZED_WITHIN;
+    let until = Instant::now() + within;
     let listed = all
         .take(LISTED)
         .map(|(file, copy)| {

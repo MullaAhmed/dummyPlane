@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readAgentsFolder } from "../agentsFolder";
-import { worktreeOffers, worktreeRebuildable, type Offers, type Rebuildable } from "../ipc";
+import { worktreeNames, worktreeOffers, worktreeRebuildable, type Named, type Offers, type Rebuildable } from "../ipc";
 import { mayGo } from "./view";
 
 export interface WorktreesRead {
   offers: Offers | null;
+  /** Those being judged, by name, while there are no offers to show yet. */
+  names: readonly Named[] | null;
   /** Being read: for the first time, or again with the last list still shown. */
   reading: boolean;
   error: unknown;
@@ -19,6 +21,7 @@ export interface WorktreesRead {
  */
 export function useWorktrees(project: string, base: string): WorktreesRead {
   const [offers, setOffers] = useState<Offers | null>(null);
+  const [names, setNames] = useState<readonly Named[] | null>(null);
   const [reading, setReading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [sizes, setSizes] = useState<WorktreesRead["sizes"]>({});
@@ -29,6 +32,8 @@ export function useWorktrees(project: string, base: string): WorktreesRead {
     const mine = ++turn.current;
     setReading(true);
     setError(null);
+    // Unread names only leave the page as it was without them: the offers say what failed.
+    void worktreeNames(project).then((read) => mine === turn.current && setNames(read), () => {});
     try {
       // The folder too, which the empty list names: it is read whether or not the list can be.
       const [read] = await Promise.all([worktreeOffers(project, base), readAgentsFolder(project).catch(() => null)]);
@@ -53,10 +58,11 @@ export function useWorktrees(project: string, base: string): WorktreesRead {
 
   useEffect(() => {
     setOffers(null);
+    setNames(null);
     setSizes({});
     void look();
     return () => void turn.current++;
   }, [look]);
 
-  return { offers, reading, error, sizes, look };
+  return { offers, names, reading, error, sizes, look };
 }

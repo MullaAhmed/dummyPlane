@@ -113,6 +113,7 @@ const ipc = (offers: unknown = OFFERS, space: Space = SPACE) => ({
   worktrees_plans: PLANS as object,
   worktrees_sweep: { ran: "cleaned", why: null, firstLook: false, plans: PLANS, gone: [], freed: 0, stopped: [] },
   worktrees_bring_back: `${ROOT}/tab-menu`,
+  worktrees_names: (OFFERS as { worktrees: { name: string; path: string; branch: string | null }[] }).worktrees.map(({ name, path, branch }) => ({ name, path, branch })),
   worktrees_offers: offers as object,
   worktrees_folder: FOLDER,
   worktrees_scratch: SCRATCH,
@@ -173,6 +174,8 @@ const PICK_TWO = ['[aria-label="Pick glass-controls"]', '[aria-label="Pick stick
 
 /** Those that may go first, each kept one with every reason. */
 export const Listed: Story = {};
+/** Named at once, while each is judged: on a busy PC that takes seconds. */
+export const BeingChecked: Story = { parameters: withOffers(() => new Promise(() => {})) };
 /** One opened: what git does not have, kept aside, copies and what can be made again. */
 export const Opened: Story = { play: press('[aria-label="What is in sticky-head"]') };
 /** A kept one opened: its files not committed. */

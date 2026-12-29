@@ -2,6 +2,7 @@
 //! checked again at the click. A removal keeps the branch.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +16,7 @@ mod holders;
 mod remove;
 mod sizes;
 pub use files::Ignored;
-use files::{holds_submodule, unsaved};
+use files::{holds_submodule, shown, unsaved};
 pub use holders::{Holder, used_by};
 pub use remove::remove;
 pub use sizes::{Rebuildable, rebuildable};
@@ -227,6 +228,8 @@ struct Question<'a> {
     saved: &'a Saved,
     /// The links of the project's checkouts, or why they could not be read.
     links: super::links::Links,
+    /// For the page alone (`page`): of a worktree that stays, `kept_commits` is not asked nor its ignored files sized.
+    page: bool,
 }
 
 /// Every reason against the worktree `listed`, not the first alone.
@@ -234,9 +237,7 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
     let path = native(&listed.path);
     let branch = listed.branch.clone();
     let mut offer = Offer {
-        name: path
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        name: name_of(&path),
         path: path.to_string_lossy().into_owned(),
         branch: branch.clone(),
         committed: branch
@@ -278,10 +279,9 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
             Err(what) => reasons.push(unreadable(what)),
         },
     }
-    match unsaved(question.root, &path) {
-        Ok(found) => {
-            (offer.ignored, offer.ignored_count) = files::ignored(&path, &found);
-            offer.ignored_cut = offer.ignored_count > offer.ignored.len();
+    let mut files = None;
+    match shown(question.root, &path) {
+        Ok(mut found) => {
             offer.rebuildable_count = found.rebuildable.len();
             offer.rebuildable = found
                 .rebuildable
@@ -291,9 +291,10 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
                 .collect();
             if !found.lost.is_empty() {
                 let count = found.lost.len();
-                let files = found.lost.into_iter().take(SHOWN_FILES).collect();
+                let files = found.lost.drain(..).take(SHOWN_FILES).collect();
                 reasons.push(Reason::Unsaved { files, count });
             }
+            files = Some(found);
         }
         Err(err) => reasons.push(unreadable(safe::first_line(&err))),
     }
@@ -303,12 +304,17 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
         Err(err) => reasons.push(unreadable(safe::first_line(&err))),
     }
     let mut kept_commits = 0;
-    match super::commits::lost(&path) {
-        Ok(lost) => {
-            if lost.held > 0 {
-                reasons.push(Reason::LostCommits { commits: lost.held });
+    let lost = if question.page {
+        super::commits::held(&path).map(|held| (held.len(), 0))
+    } else {
+        super::commits::lost(&path).map(|lost| (lost.held, lost.loose_count))
+    };
+    match lost {
+        Ok((held, loose)) => {
+            if held > 0 {
+                reasons.push(Reason::LostCommits { commits: held });
             }
-            kept_commits = lost.loose_count;
+            kept_commits = loose;
         }
         Err(err) => reasons.push(unreadable(safe::first_line(&err))),
     }
@@ -365,7 +371,24 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
     if question.known.launching {
         reasons.push(unreadable("a mission is being launched".to_string()));
     }
+    // Said beside one that may go, and nowhere else.
+    if question.page && reasons.is_empty() {
+        match super::commits::lost(&path) {
+            Ok(lost) => kept_commits = lost.loose_count,
+            Err(err) => reasons.push(unreadable(safe::first_line(&err))),
+        }
+    }
     offer.kept_commits = kept_commits;
+    if let Some(found) = files {
+        let stays = question.page && !reasons.is_empty();
+        let within = if stays {
+            Duration::ZERO
+        } else {
+            files::SIZED_WITHIN
+        };
+        (offer.ignored, offer.ignored_count) = files::ignored(&path, &found, within);
+        offer.ignored_cut = offer.ignored_count > offer.ignored.len();
+    }
     offer
 }
 
@@ -377,8 +400,74 @@ pub fn offers(
     known: &Known,
     saved: &Saved,
 ) -> Result<Offers, String> {
+    asked(project, base, known, saved, false)
+}
+
+/// A worktree by what git's list alone says of it: nothing is read in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Named {
+    pub name: String,
+    pub path: String,
+    pub branch: Option<String>,
+}
+
+/// The worktrees `offers` judges, by name alone: at once, however many they are and however busy the PC is. The page
+/// shows them while they are judged.
+pub fn names(project: &Path) -> Result<Vec<Named>, String> {
+    let (root, _) = locate(project)?;
+    let listed = listed_worktrees(&root)?;
+    Ok(ours(&root, &listed)
+        .into_iter()
+        .map(|one| {
+            let path = native(&one.path);
+            Named {
+                name: name_of(&path),
+                path: path.to_string_lossy().into_owned(),
+                branch: one.branch.clone(),
+            }
+        })
+        .collect())
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+}
+
+/// Those of `listed` that stand in the project's folders of worktrees (`home::homes`).
+fn ours<'a>(root: &Path, listed: &'a [Listed]) -> Vec<&'a Listed> {
+    let homes = super::home::homes(root);
+    listed
+        .iter()
+        .filter(|l| {
+            let parent = PathBuf::from(&l.path)
+                .parent()
+                .map(|p| p.to_string_lossy().into_owned());
+            parent.is_some_and(|p| homes.iter().any(|home| same_folder(&p, home)))
+                && !same_folder(&l.path, root)
+        })
+        .collect()
+}
+
+/// The same for the page's list: of a worktree that stays, the commits a removal would keep aside are not counted, as
+/// nothing says them there, and its ignored files are told by name alone. Both take seconds.
+pub fn page(
+    project: &Path,
+    base: Option<&str>,
+    known: &Known,
+    saved: &Saved,
+) -> Result<Offers, String> {
+    asked(project, base, known, saved, true)
+}
+
+fn asked(
+    project: &Path,
+    base: Option<&str>,
+    known: &Known,
+    saved: &Saved,
+    page: bool,
+) -> Result<Offers, String> {
     let (root, dir) = locate(project)?;
-    let homes = super::home::homes(&root);
     let listed = listed_worktrees(&root)?;
     let question = Question {
         root: &root,
@@ -388,17 +477,9 @@ pub fn offers(
         known,
         saved,
         links: super::links::links_of(&super::links::checkouts(&listed)),
+        page,
     };
-    let ours: Vec<&Listed> = listed
-        .iter()
-        .filter(|l| {
-            let parent = PathBuf::from(&l.path)
-                .parent()
-                .map(|p| p.to_string_lossy().into_owned());
-            parent.is_some_and(|p| homes.iter().any(|home| same_folder(&p, home)))
-                && !same_folder(&l.path, &root)
-        })
-        .collect();
+    let ours = ours(&root, &listed);
     let worktrees = in_parallel(&ours, |listed| judge(&question, listed));
     Ok(Offers {
         main: question.main.ok(),

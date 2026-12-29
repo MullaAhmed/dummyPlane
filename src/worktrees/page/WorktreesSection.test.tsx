@@ -15,10 +15,11 @@ import { CHATS_UNREAD, reasonWords } from "./view";
 import WorktreesSection from "./WorktreesSection";
 import { freshStore } from "../fresh/freshStore";
 
-const app = vi.hoisted(() => ({ offers: vi.fn(), remove: vi.fn(), rebuildable: vi.fn(), file: vi.fn(), setup: vi.fn(), branches: vi.fn(), success: vi.fn(), plans: vi.fn(), space: vi.fn(), sweep: vi.fn(), back: vi.fn(), info: vi.fn(), rules: vi.fn(), change: vi.fn(), reveal: vi.fn(() => Promise.resolve()) }));
+const app = vi.hoisted(() => ({ offers: vi.fn(), names: vi.fn(), remove: vi.fn(), rebuildable: vi.fn(), file: vi.fn(), setup: vi.fn(), branches: vi.fn(), success: vi.fn(), plans: vi.fn(), space: vi.fn(), sweep: vi.fn(), back: vi.fn(), info: vi.fn(), rules: vi.fn(), change: vi.fn(), reveal: vi.fn(() => Promise.resolve()) }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: app.reveal }));
 vi.mock("../ipc", () => ({
   worktreeOffers: app.offers,
+  worktreeNames: app.names,
   worktreeRemove: app.remove,
   worktreeRebuildable: app.rebuildable,
   worktreeProjectFile: app.file,
@@ -99,6 +100,7 @@ beforeEach(() => {
   app.setup.mockResolvedValue([]);
   app.branches.mockResolvedValue([{ name: "main", isDefault: true }, { name: "develop", isDefault: false }]);
   app.rebuildable.mockResolvedValue({ entries: [{ path: "node_modules/", bytes: 2 * GB, atLeast: false }], count: 1, bytes: 2 * GB, atLeast: false });
+  app.names.mockResolvedValue([]);
   app.plans.mockResolvedValue([]);
   app.space.mockResolvedValue(SPACE);
   app.sweep.mockResolvedValue({ ran: "cleaned", why: null, firstLook: false, plans: [], gone: [], freed: 0, stopped: [] });
@@ -169,6 +171,42 @@ describe("the worktrees' list", () => {
     await act(async () => answers[0]());
     expect(row("merged").textContent).toContain("frees at least 3.0 GB");
     expect(app.rebuildable.mock.calls[1]).toEqual(["C:/api", "C:/api.worktrees/kept"]);
+  });
+
+  it("names the worktrees at once, with nothing to pick, while each is judged", async () => {
+    let answer = (_: Offers) => {};
+    app.offers.mockImplementation(() => new Promise<Offers>((done) => (answer = done)));
+    app.names.mockResolvedValue([KEPT, offer("merged")].map(({ name, path, branch }) => ({ name, path, branch })));
+    await act(async () => root.render(<WorktreesSection />));
+    expect([...document.querySelectorAll("[data-judged]")].map((each) => each.textContent)).toEqual(["keptfeat/keptNot checked yet", "mergedfeat/mergedNot checked yet"]);
+    expect(query("[role=checkbox]")).toBeNull();
+    await act(async () => answer(list(KEPT, offer("merged"))));
+    expect(query("[data-judged]")).toBeNull();
+    expect(rows()).toEqual(["merged", "kept"]);
+  });
+
+  it("does without the names when they cannot be read", async () => {
+    app.names.mockRejectedValue(new Error("no"));
+    await open(list(KEPT));
+    expect(rows()).toEqual(["kept"]);
+  });
+
+  it("shows the list before it asks for the cleanup's plans and the sizes, which would hold it up", async () => {
+    let answer = (_: Offers) => {};
+    app.offers.mockImplementation(() => new Promise<Offers>((done) => (answer = done)));
+    await act(async () => root.render(<WorktreesSection />));
+    expect(app.offers).toHaveBeenCalledOnce();
+    expect([app.plans.mock.calls, app.space.mock.calls]).toEqual([[], []]);
+    await act(async () => answer(list(KEPT)));
+    expect(rows()).toEqual(["kept"]);
+    expect(app.plans).toHaveBeenCalledOnce();
+    expect(app.space.mock.calls).toEqual([["C:/api", false]]);
+    // Looked at again: the list first once more, then every size walked again, and only that once.
+    await click(button("Look again"));
+    expect(app.space).toHaveBeenCalledOnce();
+    await act(async () => answer(list(KEPT)));
+    expect(app.plans).toHaveBeenCalledTimes(2);
+    expect(app.space.mock.calls[1]).toEqual(["C:/api", true]);
   });
 
   it("says what failed, and looks again when asked", async () => {

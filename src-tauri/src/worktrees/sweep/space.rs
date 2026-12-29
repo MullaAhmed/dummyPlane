@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::worktrees::offer::files::{size, unsaved};
+use crate::worktrees::offer::files::{shown, size};
 use crate::worktrees::safe::{in_parallel, listed_worktrees, locate, native, same_folder};
 
 const SIZING: Duration = Duration::from_secs(20);
@@ -67,7 +67,7 @@ pub fn size_of(root: &Path, path: &Path, fresh: bool) -> Size {
     }
     let until = Instant::now() + SIZING;
     let (bytes, cut) = size(path, until);
-    let read = unsaved(root, path);
+    let read = shown(root, path);
     let whole = read.is_ok();
     let build_entries = read.map(|found| found.rebuildable).unwrap_or_default();
     let (take, stay) = super::auto_build(path, &build_entries);

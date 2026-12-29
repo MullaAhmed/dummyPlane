@@ -730,3 +730,198 @@ fn a_click_on_a_folder_that_is_no_worktree_of_the_project_removes_nothing() {
     assert_eq!(done.kept.len(), 1);
     assert!(repo.root.join("a.txt").exists());
 }
+
+/// The page's list, as `Repo::offers` gives the cleanup's.
+fn page_of(repo: &Repo) -> Vec<Offer> {
+    let read = page(&repo.root, None, &read(), &Saved::default());
+    read.unwrap().worktrees
+}
+
+/// Gives `file` in `at` the date of the one in `from`, as a copy has it.
+fn dated_as(at: &Path, from: &Path, file: &str) {
+    let date = std::fs::metadata(from.join(file))
+        .unwrap()
+        .modified()
+        .unwrap();
+    let copy = std::fs::File::options()
+        .write(true)
+        .open(at.join(file))
+        .unwrap();
+    copy.set_modified(date).unwrap();
+}
+
+#[test]
+fn the_list_tells_a_copy_by_its_size_and_date_and_a_removal_by_its_bytes() {
+    let repo = repo();
+    let at = repo.worktree("copies");
+    for (file, text) in [
+        ("data/same.txt", "one"),
+        ("data/rewritten.txt", "one"),
+        ("data/swapped.txt", "one"),
+    ] {
+        write(&repo.root, file, text);
+        write(&at, file, text);
+        dated_as(&at, &repo.root, file);
+    }
+    // The same bytes under another date is a copy still: its bytes are read.
+    write(&at, "data/same.txt", "one");
+    // Written since, as long: another date, so its bytes are read.
+    write(&at, "data/rewritten.txt", "two");
+    let later = std::time::SystemTime::now() + Duration::from_secs(60);
+    let file = std::fs::File::options()
+        .write(true)
+        .open(at.join("data/rewritten.txt"))
+        .unwrap();
+    file.set_modified(later).unwrap();
+    // As long and of the same date, with other bytes: only a removal, which reads them, can tell.
+    write(&at, "data/swapped.txt", "two");
+    dated_as(&at, &repo.root, "data/swapped.txt");
+
+    let listed = page_of(&repo);
+    let kept: Vec<_> = named(&listed[0]).into_iter().filter(|f| !f.2).collect();
+    assert_eq!(kept, [("data/rewritten.txt", 3, false)]);
+
+    let done = repo.click(&listed);
+    assert_eq!(done.removed, ["copies"], "{done:#?}");
+    let aside = PathBuf::from(&done.moved[0].folder).join("data");
+    for name in ["rewritten.txt", "swapped.txt"] {
+        let text = std::fs::read_to_string(aside.join(name));
+        assert_eq!(text.unwrap(), "two", "{name}");
+    }
+    assert!(!aside.join("same.txt").exists());
+}
+
+#[test]
+fn the_page_says_what_the_cleanup_does_but_for_what_a_removal_keeps_of_one_that_stays() {
+    let repo = repo();
+    write(&repo.worktree("changed"), "a.txt", "changed\n");
+    write(&repo.worktree("files"), "local.db", "rows");
+    commit(&repo.worktree("ahead"), "b.txt", "b\n", "work");
+    // Each with a commit only its reflog holds; one of them stays for another reason.
+    for name in ["reset", "reset-and-changed"] {
+        let at = repo.worktree(name);
+        commit(&at, "c.txt", name, "work");
+        git(&at, &["reset", "-q", "--hard", "HEAD~1"]);
+    }
+    let changed = repo.folder().join("reset-and-changed");
+    write(&changed, "a.txt", "changed\n");
+    write(&changed, "local.db", "rows");
+
+    let (page, full) = (page_of(&repo), repo.offers().worktrees);
+    assert_eq!(full.len(), 5);
+    for (shown, whole) in page.iter().zip(&full) {
+        let mut expected = whole.clone();
+        if !whole.reasons.is_empty() {
+            expected.kept_commits = 0;
+            // By name alone: their sizes are not read.
+            for file in &mut expected.ignored {
+                (file.bytes, file.at_least) = (0, true);
+            }
+        }
+        assert_eq!(*shown, expected, "{}", whole.name);
+    }
+    let of = |all: &[Offer], name: &str| {
+        let found = all.iter().find(|offer| offer.name == name);
+        found.unwrap().kept_commits
+    };
+    assert_eq!(of(&page, "reset"), 1);
+    assert_eq!(of(&full, "reset-and-changed"), 1);
+    assert_eq!(of(&page, "reset-and-changed"), 0);
+    // Named at once, the same ones in the same order.
+    let named: Vec<_> = names(&repo.root).unwrap();
+    let whole = full.iter().map(|offer| Named {
+        name: offer.name.clone(),
+        path: offer.path.clone(),
+        branch: offer.branch.clone(),
+    });
+    assert_eq!(named, whole.collect::<Vec<_>>());
+}
+
+/// How long each part of the page's list takes on a real project, read only:
+/// `WORKTREES_OF=D:/work/example-project cargo test --lib how_long_the_list_takes -- --ignored --nocapture`.
+#[test]
+#[ignore = "reads a real project"]
+fn how_long_the_list_takes() {
+    let project = PathBuf::from(std::env::var("WORKTREES_OF").expect("WORKTREES_OF"));
+    let timed = |what: &str, work: &mut dyn FnMut() -> String| {
+        let started = std::time::Instant::now();
+        let said = work();
+        eprintln!("{:>7} ms  {what}  {said}", started.elapsed().as_millis());
+    };
+    let (root, _) = locate(&project).unwrap();
+    let listed = listed_worktrees(&root).unwrap();
+    let main = main_branch(&root, None).unwrap();
+    for _ in 0..2 {
+        timed("the names", &mut || {
+            format!("{} worktrees", names(&project).unwrap().len())
+        });
+        timed("the page's list", &mut || {
+            let read = page(&project, None, &Known::default(), &Saved::default()).unwrap();
+            format!("{} worktrees", read.worktrees.len())
+        });
+        timed("the cleanup's list", &mut || {
+            let read = offers(&project, None, &Known::default(), &Saved::default()).unwrap();
+            format!("{} worktrees", read.worktrees.len())
+        });
+    }
+    for folder in crate::worktrees::links::checkouts(&listed) {
+        timed(&format!("links of {}", folder.display()), &mut || {
+            let links = crate::worktrees::links::links_of(std::slice::from_ref(&folder));
+            format!(
+                "{} links, whole: {}",
+                links.found.len(),
+                links.unread.is_empty()
+            )
+        });
+    }
+    // Not the project's own folder: the page lists its worktrees alone.
+    for one in listed.iter().filter(|one| !same_folder(&one.path, &root)) {
+        let path = native(&one.path);
+        eprintln!("{}", path.display());
+        timed("status", &mut || {
+            let status = safe::status_of(&path).unwrap_or_default();
+            format!("{} entries", safe::status_entries(&status).len())
+        });
+        let head = safe::git(&path, &["rev-parse", "HEAD"]).unwrap_or_default();
+        timed("main has it", &mut || {
+            format!("{:?}", main_has(&root, &main, &head))
+        });
+        timed("unsaved", &mut || {
+            format!("{:?}", unsaved(&root, &path).map(|found| found.lost.len()))
+        });
+        timed("unsaved, as shown", &mut || {
+            format!("{:?}", shown(&root, &path).map(|found| found.lost.len()))
+        });
+        timed("submodules", &mut || {
+            format!("{:?}", holds_submodule(&path))
+        });
+        timed("held commits", &mut || {
+            format!(
+                "{:?}",
+                crate::worktrees::commits::held(&path).map(|c| c.len())
+            )
+        });
+        timed("ignored, sized", &mut || {
+            let found = shown(&root, &path).unwrap();
+            let started = std::time::Instant::now();
+            let count = files::ignored(&path, &found, files::SIZED_WITHIN).1;
+            format!("{count} files, {} ms of it", started.elapsed().as_millis())
+        });
+        timed("under way, its log, its record", &mut || {
+            let branch = one.branch.as_deref().unwrap_or_default();
+            format!(
+                "{} {} {}",
+                operation_under_way(&path),
+                committed(&root, branch),
+                safe::record(&path).is_some()
+            )
+        });
+        timed("lost commits", &mut || {
+            let lost = crate::worktrees::commits::lost(&path);
+            format!(
+                "{:?}",
+                lost.map(|lost| (lost.held, lost.superseded, lost.loose_count))
+            )
+        });
+    }
+}

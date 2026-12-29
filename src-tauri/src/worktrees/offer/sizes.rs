@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use super::files::{LISTED, size, unsaved};
+use super::files::{LISTED, shown, size};
 use crate::worktrees::safe::{in_parallel, listed_worktrees, locate, native, same_folder};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -49,7 +49,7 @@ pub fn rebuildable(
         ));
     }
     let path = native(&worktree.to_string_lossy());
-    let found = unsaved(&root, &path)?.rebuildable;
+    let found = shown(&root, &path)?.rebuildable;
     let mut entries = in_parallel(&found, |file| {
         let (bytes, at_least) = size(&path.join(file.trim_end_matches('/')), until);
         Measured {

@@ -114,6 +114,12 @@ export async function knownNow(project: string): Promise<Known> {
   return knownFrom(Object.values(shellStore.getState().shell.records), archived, liveSlugs(project), openNow(), roots);
 }
 
+/** A worktree by what git's list alone says of it. */
+export type Named = Pick<Offer, "name" | "path" | "branch">;
+
+/** The worktrees `worktreeOffers` judges, at once: to show while they are judged, which takes seconds on a busy PC. */
+export const worktreeNames = (project: string) => call<Named[]>("worktrees_names", { project });
+
 /** `base`: the project's base branch setting, "" for its default one. Read only. */
 export const worktreeOffers = async (project: string, base: string) => call<Offers>("worktrees_offers", { project, base: base || null, known: await knownNow(project) });
 

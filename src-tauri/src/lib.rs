@@ -439,6 +439,7 @@ pub fn run() {
             widget::widget_go,
             widget::widget_dismiss,
             widget::widget_fit,
+            worktrees::commands::worktrees_names,
             worktrees::commands::worktrees_offers,
             worktrees::commands::worktrees_remove,
             worktrees::commands::worktrees_folder,

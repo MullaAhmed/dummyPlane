@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use super::home;
-use super::offer::{self, Known, Offer, Offers, Rebuildable, Removal, Saved};
+use super::offer::{self, Known, Named, Offer, Offers, Rebuildable, Removal, Saved};
 use super::safe::{git, listed_worktrees, locate, same_folder};
 use super::scratch_files::{self, AtWork, Scratch};
 use super::setup::{self, ProjectFile, Ran, SetupCommand};
@@ -53,6 +53,12 @@ fn approvals(app: &AppHandle) -> AppResult<PathBuf> {
     Ok(data.join("worktree-approvals.json"))
 }
 
+/// The project's worktrees by name, to show while `worktrees_offers` judges them.
+#[tauri::command]
+pub async fn worktrees_names(project: String) -> AppResult<Vec<Named>> {
+    blocking(move || offer::names(Path::new(&project))).await
+}
+
 #[tauri::command]
 pub async fn worktrees_offers(
     db: State<'_, Db>,
@@ -61,7 +67,7 @@ pub async fn worktrees_offers(
     known: Known,
 ) -> AppResult<Offers> {
     let saved = saved(&db)?;
-    blocking(move || offer::offers(Path::new(&project), base.as_deref(), &known, &saved)).await
+    blocking(move || offer::page(Path::new(&project), base.as_deref(), &known, &saved)).await
 }
 
 /// The folders the person chose for their agents to work in (`home::Chosen`).

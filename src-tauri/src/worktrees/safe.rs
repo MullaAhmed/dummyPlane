@@ -433,6 +433,22 @@ pub(crate) fn same_bytes(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// How two files are told to be the same: byte by byte (`same_bytes`), or as a list tells it (`same_copy`).
+pub(crate) type Same = fn(&Path, &Path) -> bool;
+
+/// Whether `a` is a copy of `b`, for what is only shown: the same size and the same date is one, as a copy keeps both and
+/// a file written since has another date; only where they differ are the bytes read. A worktree starts with the project's
+/// `.claude`, some 1,700 files: opening each and its original held the list up for seconds. Never for a removal, which
+/// reads every byte (`offer::remove`).
+pub(crate) fn same_copy(a: &Path, b: &Path) -> bool {
+    let (Ok(meta_a), Ok(meta_b)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
+        return false;
+    };
+    let dated = matches!((meta_a.modified(), meta_b.modified()), (Ok(a), Ok(b)) if a == b);
+    let same = meta_a.is_file() && meta_b.is_file() && meta_a.len() == meta_b.len();
+    same && (dated || same_bytes(a, b))
+}
+
 /// The first line of what git said, trimmed: a reason stays one line.
 pub(crate) fn first_line(text: &str) -> String {
     text.lines().next().unwrap_or_default().trim().to_string()
@@ -525,7 +541,7 @@ pub(crate) fn env_file(path: &str) -> bool {
 
 /// What is kept under the ignored folder `dir` (relative to the worktree, ending in `/`): each entry that is not a folder
 /// a tool is proven to make again (`rebuild_proof`, added to `built`, with what in it is kept all the same), the system's
-/// litter, nor a copy of the user's own (the same bytes in their checkout `root`); the folder itself when nothing in it
+/// litter, nor a copy of the user's own (`same` as the file in their checkout `root`); the folder itself when nothing in it
 /// goes. A link (a symbolic link, a junction) is kept as a link, never followed; a folder that cannot be read is kept
 /// whole.
 pub(crate) fn keepers_under(
@@ -533,6 +549,7 @@ pub(crate) fn keepers_under(
     root: &Path,
     dir: &str,
     built: &mut Vec<String>,
+    same: Same,
 ) -> Vec<String> {
     let whole = || vec![dir.to_string()];
     let Ok(entries) = std::fs::read_dir(worktree.join(dir)) else {
@@ -557,7 +574,7 @@ pub(crate) fn keepers_under(
                 kept.extend(inner);
                 continue;
             }
-            let inner = keepers_under(worktree, root, &format!("{child}/"), &mut gone);
+            let inner = keepers_under(worktree, root, &format!("{child}/"), &mut gone, same);
             if inner.len() != 1 || inner[0] != format!("{child}/") {
                 all = false;
             }
@@ -565,7 +582,7 @@ pub(crate) fn keepers_under(
         } else if kind.is_file()
             && (litter(&child)
                 || (!precious(&entry.file_name().to_string_lossy())
-                    && same_bytes(&entry.path(), &root.join(&child))))
+                    && same(&entry.path(), &root.join(&child))))
         {
             all = false;
         } else {
@@ -600,6 +617,11 @@ pub(crate) struct Inventory {
 }
 
 pub(crate) fn inventory(status: &str, root: &Path, path: &Path) -> Inventory {
+    inventory_by(status, root, path, same_bytes)
+}
+
+/// `inventory`, the user's own copies told by `same`.
+pub(crate) fn inventory_by(status: &str, root: &Path, path: &Path, same: Same) -> Inventory {
     let mut found = Inventory::default();
     for (xy, entry) in status_entries(status) {
         if xy == "!!" {
@@ -616,11 +638,11 @@ pub(crate) fn inventory(status: &str, root: &Path, path: &Path) -> Inventory {
                 } else {
                     found
                         .keep
-                        .extend(keepers_under(path, root, entry, &mut found.built));
+                        .extend(keepers_under(path, root, entry, &mut found.built, same));
                 }
             } else if !litter(entry)
                 && (precious(entry.rsplit('/').next().unwrap_or(entry))
-                    || !same_bytes(&path.join(entry), &root.join(entry)))
+                    || !same(&path.join(entry), &root.join(entry)))
             {
                 found.keep.push(entry.to_string());
             }

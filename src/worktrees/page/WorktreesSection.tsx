@@ -18,7 +18,7 @@ import { planOf, useCleanup, type CleanupRead } from "../cleanup/useCleanup";
 import { worktreesFolder } from "../folders";
 import { askFresh } from "../fresh/freshStore";
 import { freshMessages as f } from "../fresh/messages";
-import type { Offer, Offers, ProjectFile } from "../ipc";
+import type { Named, Offer, Offers, ProjectFile } from "../ipc";
 import { resolveSettings, worktreeSettingsStore } from "../projectSettings";
 import { diskSize, worktreesMessages as t } from "./messages";
 import { ScratchList } from "./ScratchList";
@@ -58,7 +58,7 @@ function OfProject({ project }: { project: string }) {
 function Tabs({ project, base, file }: { project: string; base: string; file: Asked<ProjectFile> }) {
   const [tab, setTab] = useState<"list" | "fresh">("list");
   const worktrees = useWorktrees(project, base);
-  const cleanup = useCleanup(project, base);
+  const cleanup = useCleanup(project, base, worktrees.reading);
   const on = useStore(cleanupRulesStore, (s) => s.rules?.on === true);
   const last = useStore(removalStore, (s) => (s.state?.project === project ? s.state : null));
   const removing = last !== null && last.running > 0;
@@ -103,7 +103,7 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
   );
 }
 
-function List({ project, base, worktrees: { offers, reading, error, sizes, look }, last, cleanup }: { project: string; base: string; worktrees: WorktreesRead; last: RemovalState | null; cleanup: CleanupRead }) {
+function List({ project, base, worktrees: { offers, names, reading, error, sizes, look }, last, cleanup }: { project: string; base: string; worktrees: WorktreesRead; last: RemovalState | null; cleanup: CleanupRead }) {
   const removing = last !== null && last.running > 0;
   const cleanupOn = useStore(cleanupRulesStore, (s) => s.rules?.on === true);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -117,7 +117,7 @@ function List({ project, base, worktrees: { offers, reading, error, sizes, look 
 
   if (!offers) {
     if (error) return <InlineProblem title={t.failed} error={errorText(error)} action={{ label: t.retry, onClick: look }} />;
-    return <Reading />;
+    return names?.length ? <Judged names={names} /> : <Reading />;
   }
   const view = worktreesView(offers);
   // Only what is listed as removable now: one that changed since it was picked is picked no more.
@@ -255,6 +255,27 @@ function Ended({ state: { running, ended }, offers }: { state: RemovalState; off
       <QuietButton size="sm" onClick={putAway}>
         {t.done.close}
       </QuietButton>
+    </div>
+  );
+}
+
+/** The worktrees there are, while each is judged: nothing can be picked before its verdict is in. */
+function Judged({ names }: { names: readonly Named[] }) {
+  return (
+    <div className={FORM_PAGE}>
+      <div aria-busy className={FORM_COLUMN}>
+        <CleanupGroup id="judged" title={t.groups.judged} hint={t.readingLong} count={names.length}>
+          {names.map(({ name, path, branch }) => (
+            <li key={path} data-judged={name} className="flex flex-col py-2.5">
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-(length:--text-ui) leading-5">
+                <span className="font-medium text-dp-text">{name}</span>
+                <span className="min-w-0 truncate font-mono text-xs text-dp-text-2">{branch ?? t.noBranch}</span>
+              </span>
+              <span className="text-xs leading-4 text-dp-text-2">{t.waitsForChats}</span>
+            </li>
+          ))}
+        </CleanupGroup>
+      </div>
     </div>
   );
 }
