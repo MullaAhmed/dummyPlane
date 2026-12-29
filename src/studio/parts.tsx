@@ -29,7 +29,7 @@ export const FULL_WINDOW: ComponentProps<typeof DialogContent>["style"] = {
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The Input of a panel's bar (the file filter, the notes' search): shadcn's Input at h-7. */
-export const BAR_FIELD = "h-7 px-2 text-xs";
+export const BAR_FIELD = "h-7 px-2 text-(length:--text-ui)";
 
 /**
  * Where a tab's close question lies: under the tab strip, over the file's own bar (path, Save) and its disk question,

@@ -235,7 +235,7 @@ describe("what agents learned", () => {
   it("searches the facts by their text, subject and author", async () => {
     await mount();
     const search = host.querySelector<HTMLInputElement>('input[aria-label="Search what agents learned"]')!;
-    expect(search.placeholder).toBe("Search 5 facts…");
+    expect(search.placeholder).toBe("Search 5 facts");
     await type(search, "flash snapshot");
     expect([...host.querySelectorAll("[data-fact]")].map((li) => (li as HTMLElement).dataset.fact)).toEqual(["snapshots-rewritten"]);
     // The rail counts what the search keeps.

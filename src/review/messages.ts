@@ -39,7 +39,7 @@ export const reviewMessages = defineMessages(
     remarkPlaceholder: "Comment for the agent · Enter to keep, Esc to cancel",
     readingFiles: "Reading the files…",
     filterLabel: "Filter the files",
-    filterPlaceholder: (count: number) => `Filter ${count} files…`,
+    filterPlaceholder: (count: number) => `Filter ${count} files`,
     readingFile: "Reading the file…",
     binaryFile: (size: number) => `Binary file (${size} bytes)`,
     longFile: "Long file: only the start is shown",

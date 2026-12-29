@@ -42,7 +42,7 @@ const ROW =
 const ROW_ON = "bg-dp-accent-soft text-dp-text hover:bg-dp-accent-soft";
 
 /** A field of the panel: shadcn's Input at the panel's density. */
-const FIELD = "h-7 rounded-md px-2 text-xs md:text-xs";
+const FIELD = "h-7 rounded-md px-2";
 
 /** A read that failed, in the panel's words: `title` names what was being read, git's telling line is the detail. */
 interface ReadProblem {

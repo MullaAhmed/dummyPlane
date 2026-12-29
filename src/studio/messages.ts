@@ -18,7 +18,7 @@ export const studioMessages = defineMessages({
   tryAgain: "Try again",
   refresh: "Refresh the tree",
   filterLabel: "Filter the files",
-  filterPlaceholder: "Filter the files…",
+  filterPlaceholder: "Filter the files",
   readingTree: "Reading the repository…",
   treeFailed: "Could not read the project's files",
   treeNext: "Refresh the tree to read them again",

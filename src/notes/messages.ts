@@ -10,7 +10,7 @@ export const notesMessages = defineMessages({
   tabRead: "Read",
   tabGraph: "Graph",
   searchLabel: "Search the notes",
-  searchPlaceholder: (count: number) => `Search ${plural(count, "note", "notes")}…`,
+  searchPlaceholder: (count: number) => `Search ${plural(count, "note", "notes")}`,
   noResult: "No note matches",
   newNote: "New note",
   nameLabel: "Name of the note",

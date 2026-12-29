@@ -6,7 +6,7 @@ export const commandsMessages = defineMessages({
     palette: {
       label: "Search",
       placeholderGoTo: "Go to an agent, a tab, a file (file:line)… (> for actions)",
-      placeholderFunctions: "Search for an action…",
+      placeholderFunctions: "Search for an action",
       loading: "Loading…",
       empty: "No results",
       // Read out by a screen reader once the list settles (the visible list says it by itself).

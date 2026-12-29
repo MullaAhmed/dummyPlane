@@ -14,7 +14,7 @@ it("Code studio", () => {
 });
 
 it("Notes", () => {
-  expect([1, 4].map((n) => messages(notesMessages).searchPlaceholder(n))).toEqual(["Search 1 note…", "Search 4 notes…"]);
+  expect([1, 4].map((n) => messages(notesMessages).searchPlaceholder(n))).toEqual(["Search 1 note", "Search 4 notes"]);
   expect(messages(notesMessages).tabGraph).toBe("Graph");
 });
 
