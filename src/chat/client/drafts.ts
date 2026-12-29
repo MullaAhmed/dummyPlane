@@ -52,7 +52,7 @@ const threadOf = (nodeId: string) => (nodesStore.getState().isClosed(nodeId) ? u
 const wantsBytes = ({ image, state }: Attachment) => image === true && state.status === "ready" && !heldFile(state.uploadedId);
 
 /** A file as the page is told it. */
-function toldFile({ id, name, image, state }: Attachment): DraftFile {
+function toldFile({ id, name, image, pick, state }: Attachment): DraftFile {
   const up = state.status === "ready" ? state.uploadedId : id;
   const bytes = heldFile(up);
   const sent = fileSent(up);
@@ -64,6 +64,7 @@ function toldFile({ id, name, image, state }: Attachment): DraftFile {
     ...(state.status === "ready" && !gone ? { uploadedId: state.uploadedId } : {}),
     ...(bytes && (image || state.status !== "ready") ? { bytes } : {}),
     ...(state.status === "failed" ? { failed: state.reason } : gone ? { failed: "" } : {}),
+    ...(pick ? { pick } : {}),
   };
 }
 

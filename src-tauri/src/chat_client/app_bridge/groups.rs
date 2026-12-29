@@ -303,6 +303,8 @@ const DESKTOP: &[&str] = &[
     "browser_native_place",
     "browser_native_focus",
     "browser_native_picture",
+    "browser_native_pick",
+    "browser_native_pick_cancel",
     "browser_native_dialog",
     "browser_native_download",
     "browser_native_auth_pending",

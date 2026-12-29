@@ -33,6 +33,7 @@ import { activeRun, applyItem, chatPhase, pendingApprovals, emptyChat, holdsMess
 import { callCut, confirmed, discard, hold, notArrived, release, send, sendAgain as again, withFiles, snapshotCame, type MessageIds, type SentFile, type SentMessage } from "./sentMessages";
 import type { EngineLink } from "./supervisor";
 import { personSaid } from "./personSaid";
+import { toEngine } from "./picked";
 import { personSendsOn, Undecided } from "./undecided";
 
 /**
@@ -726,7 +727,7 @@ async function launch(live: Live, message: Outgoing, how: How, asks: boolean): P
         modelSelection: modelSelection(modelOf(session), instance, effort),
         ...modeSettings(mode),
         workspaceStrategy: session.worktree ? { type: "existing_worktree", worktreePath: session.worktree.path, branch: session.worktree.branch } : { type: "root" },
-        initialMessage: { messageId: message.messageId, text: message.text, attachments: message.files ?? [] },
+        initialMessage: { messageId: message.messageId, ...toEngine(message.text, message.files) },
       });
       const engine = sessionOf(nodesStore.getState().nodes[session.nodeId])?.engine;
       if (engine) updateSession(session.nodeId, { engine: { ...engine, effort: engine.effort ?? effort, instance } });
@@ -760,8 +761,7 @@ async function dispatch({ session, connection }: Live, { messageId, commandId, t
     commandId,
     threadId: session.threadId,
     messageId,
-    text,
-    attachments: files,
+    ...toEngine(text, files),
     dispatchMode: working ? { type: "steer_active", targetRunId: working.id } : { type: "queue_after_active" },
   });
 }

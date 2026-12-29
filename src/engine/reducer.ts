@@ -8,6 +8,7 @@
 import { readAttached, type NamedFile } from "./together/attached";
 import { ownWords } from "./connection";
 import { withoutMark } from "./requests";
+import { fromEngine } from "./picked";
 import type { SentFile } from "./sentMessages";
 import { stopBy, type StopBy } from "./stops";
 
@@ -318,8 +319,10 @@ function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   const told = str(payload.text) ?? "";
   // A saved session keeps a file as a line of text: read back as the file, and only there.
   const read = unknown ? readAttached(told) : { text: told };
-  const files = [...filesOf(payload.attachments), ...(read.files ?? [])];
-  return { kind: "message", id, role, text: read.text, ...(read.named ? { named: read.named } : {}), ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : unknown ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), ...(role === "user" && typeof payload.createdAt === "string" ? { createdAt: payload.createdAt } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+  // What was picked in the browser, and any link of the chat page's, as this app's own field writes them.
+  const own = role === "user" ? fromEngine(read.text, payload.context, filesOf(payload.attachments)) : { text: read.text, files: filesOf(payload.attachments) };
+  const files = [...own.files, ...(read.files ?? [])];
+  return { kind: "message", id, role, text: own.text, ...(read.named ? { named: read.named } : {}), ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : unknown ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), ...(role === "user" && typeof payload.createdAt === "string" ? { createdAt: payload.createdAt } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
 }
 
 function withMessage(state: ChatState, payload: Rec): ChatState {

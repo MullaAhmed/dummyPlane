@@ -2,7 +2,7 @@
 //! the main window, driven over CDP. Design: `docs/design/native-browser.md`; contract: `src/ipc/nativeBrowser.ts`.
 //!
 //! `host` holds every view and runs on the UI thread alone; `cdp` is its Chrome DevTools Protocol side; `commands` is
-//! what the interface calls; `rules` is what needs no window and is tested on its own; `proxy` is the guard every page's
+//! what the interface calls; `pick` is the person's own pick of an element for the chat; `rules` is what needs no window and is tested on its own; `proxy` is the guard every page's
 //! traffic runs through.
 
 #[cfg(windows)]
@@ -12,6 +12,10 @@ pub(crate) mod check;
 pub mod commands;
 #[cfg(windows)]
 mod host;
+#[cfg(windows)]
+mod pick;
+#[cfg(any(windows, test))]
+mod picked;
 #[cfg(windows)]
 pub mod proxy;
 #[cfg(any(windows, test))]

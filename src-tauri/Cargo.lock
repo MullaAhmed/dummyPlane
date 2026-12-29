@@ -935,6 +935,7 @@ dependencies = [
  "flate2",
  "log",
  "memchr",
+ "png",
  "portable-pty",
  "qrcodegen",
  "reqwest",

@@ -10,6 +10,8 @@
  * the editing of a message still queued. Plain data in, plain data out: the caller makes the ids and the engine's calls.
  */
 
+import type { Picked } from "./picked";
+
 export interface MessageIds {
   messageId: string;
   commandId: string;
@@ -24,6 +26,8 @@ export interface SentFile {
   sizeBytes: number;
   /** Not up in the engine yet: `id` is the app's own, and its bytes are in this run of the app alone (`./chatFiles.ts`). */
   here?: true;
+  /** Something picked in the browser: what this picture is of (`./picked.ts`). */
+  pick?: Picked;
 }
 
 export interface SentMessage extends MessageIds {

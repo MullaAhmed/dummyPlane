@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { useStore } from "zustand";
 import { routeThreadLink } from "@/links/route";
 import { AGENTS } from "@/agents/catalog";
+import { useCanvas } from "@/canvas/canvasStore";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { followBrowser, type Browser } from "@/engine/browser/live";
 import { followNativeBrowser, forgetNativeClosed, frameSilentIn, inAgentsProfile, inLockedTab, lockLeftIn, nativeClosedStore, nativeProxyStore, popupsDroppedOf, type NativeBrowser } from "@/engine/browser/native";
 import { moveEngineTabs, previewOffers, takeOffer } from "@/engine/browser/nativeRoutes";
 import { nativeOpen, nativeOpenShown } from "@/ipc/nativeBrowser";
+import { ZOOM_EPS } from "@/engine/browser/nativeSwap";
 import { tabSleep } from "@/engine/browser/sleep";
 import type { PreviewStreamInput } from "@/engine/browser/stream";
 import { noTabs, shownTabs, tabsToShow, tabToOpen, type BrowserTab, type ThreadTabs } from "@/engine/browser/tabs";
@@ -28,6 +30,7 @@ import { TabStrip, Toolbar } from "./Bars";
 import { browserMessages } from "./messages";
 import { Picture, type Hand } from "./Picture";
 import { NativeView } from "./NativeView";
+import { notNowOf, usePicking, type NotNow } from "./picking";
 import { useEngineLink, useProjectFolder } from "./useEngine";
 
 /** The tab each chat was last looked at in: the pane closed and opened again shows it. */
@@ -102,6 +105,7 @@ export function ChatBrowser({
   cover,
   covered = false,
   onTab,
+  onPicked,
 }: {
   /** The chat's card. */
   nodeId: string;
@@ -115,6 +119,8 @@ export function ChatBrowser({
   covered?: boolean;
   /** The tab on screen, for a frame that names it. */
   onTab?: (tab: BrowserTab | null) => void;
+  /** Something was picked in the page and is in the message field: where the keyboard goes, the card's field when not said. */
+  onPicked?: () => void;
 }) {
   const t = useMessages(browserMessages);
   const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
@@ -250,6 +256,30 @@ export function ChatBrowser({
   const offline = link.phase === "blocked" || (link.phase === "waiting" && link.error !== null);
   const status = current?.navStatus;
 
+  // Pointing at something in the page for the chat: the built-in browser alone, and never where an agent works.
+  const [asks, setAsks] = useState(false);
+  // On the canvas a page is live at 100 % alone (`NativeView`); `zoom` comes in steps.
+  const atFull = useCanvas((s) => Math.abs(s.view.zoom - 1) < ZOOM_EPS);
+  const picking = usePicking({
+    nodeId,
+    tabId: native && guardUp && sees && !cover && !dozing ? (current?.tabId ?? null) : null,
+    onPicked,
+    onFailed: (error) => {
+      const why = notNowOf(error);
+      if (!why) logError(t.pick.failed, error);
+      setFailed(why ? { title: t.pick.why[why], error: undefined } : { title: t.pick.failed, error });
+    },
+  });
+  const notNow = (): NotNow | null => {
+    if (!current || dozing || status?._tag === "Idle" || status?._tag === "LoadFailed") return "noPage";
+    if (!guardUp) return "guard";
+    if (current.automationOwner !== undefined || inAgentsProfile(current.tabId) || inLockedTab(current.tabId)) return "agent";
+    if (frameSilentIn(current.tabId) || lockLeftIn(current.tabId)) return "reload";
+    if (asks) return "asks";
+    return place === "node" && !atFull ? "zoom" : null;
+  };
+  const why = notNow();
+
   const bars = cover ? "hidden" : "contents";
 
   return (
@@ -275,6 +305,18 @@ export function ChatBrowser({
               onHistory={(delta) => history(delta < 0 ? "back" : "forward")}
               onReload={() => history("reload")}
               onViewport={resize}
+              pick={
+                native === true
+                  ? {
+                      on: picking.tabId !== null,
+                      why: why && t.pick.why[why],
+                      toggle: () => {
+                        setFailed(null);
+                        picking.toggle();
+                      },
+                    }
+                  : undefined
+              }
             />
           </div>
           {failed && <InlineProblem place="band" title={failed.title} error={failed.error} />}
@@ -321,7 +363,7 @@ export function ChatBrowser({
               <p className="text-(length:--text-ui) text-dp-text-2">{t.native.guardRestarting}</p>
             </div>
           ) : current && threadId && native ? (
-            <NativeView key={`${threadId}:${current.tabId}`} tab={current} place={place} visible={inSight && onScreen} covered={covered} chat={agent} project={projectName(projectFolder)} />
+            <NativeView key={`${threadId}:${current.tabId}`} tab={current} place={place} visible={inSight && onScreen} covered={covered} picking={picking.tabId === current.tabId} onAsks={setAsks} chat={agent} project={projectName(projectFolder)} />
           ) : current && threadId ? (
             <Picture
               key={`${threadId}:${current.tabId}:${attempt}`}
