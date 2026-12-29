@@ -141,7 +141,7 @@ let swept = false;
  * user that cannot be left out alone, so none of its files is loaded but its `CLAUDE.md` and rules). They do not change
  * during a run: the engine would close every chat of the instance.
  */
-export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn, guard, addDirs }: KitFiles) =>
+export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn, guard }: KitFiles) =>
   [
     `--settings ${launchArg(settings)} --append-system-prompt-file ${launchArg(prompt)}`,
     // The app's own add-on first: it decides what code the others may bring.
@@ -149,8 +149,6 @@ export const kitArgs = ({ settings, prompt, plugins, mcp, aloneIn, guard, addDir
     `--plugin-dir ${launchArg(plugins)}`,
     ...(mcp ? [`--mcp-config ${launchArg(mcp)} --strict-mcp-config`] : []),
     ...(aloneIn ? [`--setting-sources user --add-dir ${launchArg(aloneIn)}`] : []),
-    // A mission's scratch, a fleet type's folder.
-    ...(addDirs ?? []).map((dir) => `--add-dir ${launchArg(dir)}`),
   ].join(" ");
 
 /** How kit `instanceId` is registered: its launch arguments, and the Claude folder of another account than the default. */

@@ -212,11 +212,21 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
     })
 }
 
-/// What a chat of `choices` in `folder` goes without now (`library::hold`). `node_id`: its node, when it is known.
-fn hold_in(app: &AppHandle, node_id: &str, choices: Option<&Choices>, folder: &Path) -> Hold {
+/// What a chat of the kit `spec` in `folder` goes without now (`library::hold`). `node_id`: its node, when it is known.
+fn hold_in(app: &AppHandle, node_id: &str, spec: &KitSpec, folder: &Path) -> Hold {
+    let choices = spec.choices.as_ref();
     let style = choices.and_then(|choices| choices.output_style.as_deref());
     let config_dir = choices.and_then(|choices| choices.config_dir.as_deref());
-    agents::hold_of(app, node_id, Agent::Claude, style, folder, config_dir, &[])
+    let added = &spec.add_dirs;
+    agents::hold_of(
+        app,
+        node_id,
+        Agent::Claude,
+        style,
+        folder,
+        config_dir,
+        added,
+    )
 }
 
 /// Writes the kit of a chat in `folder`: the one `spec` makes, for what that folder holds as it stands.
@@ -227,7 +237,7 @@ fn kit_in(
     folder: &Path,
 ) -> Result<KitFiles, String> {
     let kits = kits_dir(app)?;
-    let hold = hold_in(app, node_id, spec.choices.as_ref(), folder);
+    let hold = hold_in(app, node_id, &spec, folder);
     if let Some(why) = hold.refusal() {
         return Err(chat_kit::failed("the chat's kit", why));
     }
@@ -475,9 +485,8 @@ pub async fn engine_write_kit(app: AppHandle, instance_id: String) -> Result<Kit
         let kits = kits_dir(&app)?;
         chat_kit::rewrite(&kits, &instance_id, &guard_url(&app)?, |spec| {
             // The folder is the record's, the same kit whatever it holds now: a turn moves the chat to its own.
-            let hold = (spec.held.as_ref()).map_or_else(Hold::default, |held| {
-                hold_in(&app, "", spec.choices.as_ref(), &held.folder)
-            });
+            let hold = (spec.held.as_ref())
+                .map_or_else(Hold::default, |held| hold_in(&app, "", spec, &held.folder));
             composed(&app, &kits, spec, hold)
         })
     })

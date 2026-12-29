@@ -250,11 +250,14 @@ pub struct HeldIn {
 }
 
 impl HeldIn {
+    /// Where Claude Code may load of a folder added to the chat, the kit is its folder's own, whatever lies there now: what is
+    /// turned off of that is written into the kit the chat has (`Hold::ours`).
     pub fn of(hold: &Hold, folder: &Path) -> Option<HeldIn> {
-        (!hold.is_free()).then(|| HeldIn {
+        let ours = hold.ours.as_deref().unwrap_or(hold);
+        (!ours.is_free() || hold.from_added).then(|| HeldIn {
             folder: folder.to_path_buf(),
-            alone: alone(hold),
-            what: hold.digest(),
+            alone: alone(ours),
+            what: ours.digest(),
         })
     }
 }
@@ -315,7 +318,7 @@ pub struct KitSpec {
     pub project: Option<PathBuf>,
     pub choices: Option<Choices>,
     pub held: Option<HeldIn>,
-    /// Folders its chats work in besides their own (`--add-dir`: a mission's scratch, a fleet type's).
+    /// Folders its chats work in besides their own, given by its settings: the project's scratch folder, a mission's.
     pub add_dirs: Vec<PathBuf>,
     /// A night's rule: nothing reaches the remote (`claude_settings::MISSION_DENIES`, `shell::NO_PUSH_ENV`).
     pub no_push: bool,
@@ -411,9 +414,6 @@ pub struct KitFiles {
     pub unsearched: bool,
     /// What may refuse a call, is off, and the user neither approved nor started without: to ask about before a turn.
     pub undecided: Vec<String>,
-    /// Folders its chats work in besides their own, each an `--add-dir`.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub add_dirs: Vec<String>,
     /// The Claude folder of another account than the default: the instance's `homePath` (`CLAUDE_CONFIG_DIR`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home: Option<String>,
@@ -924,6 +924,21 @@ pub fn write(
     if let Some(proxy) = &composed.proxy {
         proxy.write(&mut made, &file)?;
     }
+    // A folder the person or the system's temp cleanup removed is made again, as for a terminal. One that cannot be made is
+    // left out, never a refusal. Not by `--add-dir`: Claude Code would load the skills agents write there
+    // (`claude_settings::Grants::add_dirs`).
+    let add_dirs: Vec<String> = (spec.add_dirs.iter())
+        .map(|dir| slashes(dir))
+        .filter(|dir| usable_add_dir(dir))
+        .filter(|dir| {
+            fs::create_dir_all(dir)
+                .inspect_err(|err| log::warn!("folder {dir:?} of kit {id} not made: {err}"))
+                .is_ok()
+        })
+        .collect();
+    if !add_dirs.is_empty() {
+        made["permissions"]["additionalDirectories"] = json!(add_dirs);
+    }
     let held = match composed.hold.claude() {
         None => made,
         Some(hold) => {
@@ -961,22 +976,10 @@ pub fn write(
     put_prompt(&told, &composed.prompt)?;
     let plugins = plugin_folder(kits, spec);
     ensure_plugin(&plugins)?;
-    // A folder the person or the system's temp cleanup removed is made again, as for a terminal: Claude does not start
-    // with one that is not there. One that cannot be made is left out, never a refusal.
-    let add_dirs = (spec.add_dirs.iter())
-        .map(|dir| slashes(dir))
-        .filter(|dir| usable_add_dir(dir))
-        .filter(|dir| {
-            fs::create_dir_all(dir)
-                .inspect_err(|err| log::warn!("folder {dir:?} of kit {id} not made: {err}"))
-                .is_ok()
-        })
-        .collect();
     let home = (spec.choices.as_ref())
         .and_then(|choices| choices.config_dir.as_deref())
         .map(slashes);
     Ok(KitFiles {
-        add_dirs,
         home,
         instance_id: id,
         settings: slashes(&file),
@@ -1860,12 +1863,17 @@ mod tests {
         // Not the Decider: what it reads is not opened to an agent.
         assert!(!deny.contains(&json!(reads().deny[0])));
         assert_eq!(settings["permissions"]["allow"], json!(["mcp__dummyplane"]));
-        // The extra folder is made, and a relative one is left out.
-        assert_eq!(kit.add_dirs, [slashes(&scratch)]);
+        // The extra folder is made, and a relative one is left out. The settings give it, and no launch argument: by the
+        // flag, Claude Code would load the skills agents write there.
+        assert_eq!(
+            settings["permissions"]["additionalDirectories"],
+            json!([slashes(&scratch)])
+        );
+        assert!(!serde_json::to_string(&kit).unwrap().contains("scratch"));
         assert!(scratch.is_dir());
         assert_eq!(kit.home, None);
 
-        let (kit, settings) = written(&KitSpec {
+        let (_, settings) = written(&KitSpec {
             role: KitRole::Decider,
             ..KitSpec::default()
         });
@@ -1876,7 +1884,11 @@ mod tests {
         );
         assert!(deny.contains(&json!(reads().deny[0])));
         assert!(!deny.contains(&json!("Bash(git push)")));
-        assert!(kit.add_dirs.is_empty());
+        assert!(
+            settings["permissions"]
+                .get("additionalDirectories")
+                .is_none()
+        );
 
         let account = KitSpec {
             choices: Some(Choices {

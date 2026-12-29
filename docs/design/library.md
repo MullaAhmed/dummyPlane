@@ -68,15 +68,18 @@ agents' programs load by themselves. One approval covers both.
   disk, though not for settings. In a repository it stops at its top. They are looked at too, each named by its whole path; your own `~/.claude` is yours.
 - **A folder added to a start** (the project's scratch folder, a mission's): agents write there, so nothing of it is anybody's setup.
   It is always left out, there is nothing to approve, and the person is not told of it (all below tried on 2.1.353 to 2.1.358).
-  - **A Claude terminal's settings give it** (`permissions.additionalDirectories`), not `--add-dir`: by the flag Claude Code loads its
-    skills, commands and subagents, one written while it runs too. By the settings it loads none, and asks no more and no less.
+  - **The settings of a Claude terminal and of a chat's kit give it** (`permissions.additionalDirectories`), not `--add-dir`: by the flag
+    Claude Code loads its skills, commands and subagents, one written while it runs too. By the settings it loads none, and asks no
+    more and no less, in each mode of a chat too.
   - Nor is anything of it turned off by name: `skillOverrides` with the name of a copy takes your own skill of that name along, and
     the project's; a plugin's stays.
   - **What is left:** where the folder lies in the one the agent works in and git does not ignore it, Claude Code loads the skills below
     it once it works there. There they are looked for and turned off by name, and the agent is told. It loads those in
     `node_modules`, `target` and `.git` too, so none is passed over. The look stops after 500 ms or 5,000 folders, and the agent is told
     that as well: it is no silence of git's.
-  - **A chat still gets its folders by `--add-dir`,** and nothing of them is looked at.
+  - **A chat's kit is not named by what is found there.** Agents write there all the time and the look may stop sooner or later: each
+    time, every open chat would move to another kit, and so to another Claude. Where git says that the folder is not ignored, the kit is
+    that chat's folder's own; what is found is written into it, for its next Claude, as a terminal hears of it at its next start.
 - Only these places are read, never all of `.claude/`: its `worktrees/` can hold whole copies of the project.
 - **Runs programs or gives rights:** hooks, scheduled prompts, servers, plugins, rules, settings. Settings are compared one by one (below).
 - **An add-on with code of its own,** kept in a folder of `.claude/skills`, is more than a skill: it can refuse a call, and it can answer

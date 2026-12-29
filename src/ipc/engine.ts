@@ -42,8 +42,6 @@ export interface KitFiles {
   unsearched?: boolean;
   /** What may refuse a call, is off, and the user neither approved nor started without: to ask about before the turn. */
   undecided?: string[];
-  /** Folders its chats work in besides their own, each an `--add-dir`. */
-  addDirs?: string[];
   /** The Claude folder of another account than the default: the instance's `homePath`. */
   home?: string;
 }
@@ -121,7 +119,7 @@ export const engineBindChat = (nodeId: string, threadId: string, folder: string)
 /** What a kit's chats are, as a terminal's role and its Decider say. */
 export type KitRole = "agent" | "manager" | "fleet" | "decider";
 
-/** What makes a kit besides its choices: its role, its extra folders (`--add-dir`) and a night's no-push rule. */
+/** What makes a kit besides its choices: its role, its extra folders (its settings give them, not `--add-dir`) and a night's no-push rule. */
 export interface KitShape {
   role?: KitRole;
   addDirs?: string[];
