@@ -41,7 +41,7 @@ export function onAgentBackground(handler: (event: BackgroundEvent) => void): Pr
 /** Mirrors Rust's `WithoutEvent`, at each launch: what of the project's setup it went without, not approved by the user. */
 export interface WithoutEvent {
   nodeId: string;
-  /** Each thing by its kind and its name, in one sentence; null when it has everything. */
+  /** Each thing by its kind and its name, in one sentence; null when it lacks nothing that is the person's to approve. */
   line: string | null;
   /** One of them may refuse a call: nothing checks at this start what it checks. */
   refuses: boolean;

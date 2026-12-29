@@ -58,15 +58,25 @@ agents' programs load by themselves. One approval covers both.
   - **A worktree under `.claude/worktrees/`.** Looking into them adds about 40 ms a worktree to each start (0.7 s for 16, git's two lists
     alone, measured on 2026-12-20), and a copy that differs would turn the project's own skill of that name off too. The way: ask nothing
     for a file approved at the same place in the project, and turn off the copy alone by its long name (`<folder>:<skill>`), which
-    2.1.353 takes only while a second skill of that name is loaded.
+    2.1.353 takes only while a second skill of that name is loaded: once the project's own goes away, the copy comes on under the
+    short name (tried on 2.1.358).
   - **A subfolder whose `.claude` alone is ignored** (`pkg/.claude/skills/x`, with `.claude/` in a `.gitignore` and `pkg` not). 2.1.353 loads
     it, and not one whose folder is ignored itself (tried). The way: look for a `.claude/skills` in each folder git lists.
 - **A file where a program wants a folder holds nothing back:** no program loads anything by it. Git on Windows writes a link as a small
   text file, so a `.claude/skills` that links to `.agents/skills` is one there.
 - **Above the project, outside a repository,** Claude Code looks for skills, commands and subagents in every folder up to the top of the
   disk, though not for settings. In a repository it stops at its top. They are looked at too, each named by its whole path; your own `~/.claude` is yours.
-- **A folder added to a start** (`--add-dir`, such as a mission's scratch folder): Claude Code takes its skills, commands and subagents
-  too, and those of a folder below it once it works there, but neither its hooks nor an add-on's code. Agents write there, so nothing of it is anybody's setup: it is always left out, and there is nothing to approve.
+- **A folder added to a start** (the project's scratch folder, a mission's): agents write there, so nothing of it is anybody's setup.
+  It is always left out, there is nothing to approve, and the person is not told of it (all below tried on 2.1.353 to 2.1.358).
+  - **A Claude terminal's settings give it** (`permissions.additionalDirectories`), not `--add-dir`: by the flag Claude Code loads its
+    skills, commands and subagents, one written while it runs too. By the settings it loads none, and asks no more and no less.
+  - Nor is anything of it turned off by name: `skillOverrides` with the name of a copy takes your own skill of that name along, and
+    the project's; a plugin's stays.
+  - **What is left:** where the folder lies in the one the agent works in and git does not ignore it, Claude Code loads the skills below
+    it once it works there. There they are looked for and turned off by name, and the agent is told. It loads those in
+    `node_modules`, `target` and `.git` too, so none is passed over. The look stops after 500 ms or 5,000 folders, and the agent is told
+    that as well: it is no silence of git's.
+  - **A chat still gets its folders by `--add-dir`,** and nothing of them is looked at.
 - Only these places are read, never all of `.claude/`: its `worktrees/` can hold whole copies of the project.
 - **Runs programs or gives rights:** hooks, scheduled prompts, servers, plugins, rules, settings. Settings are compared one by one (below).
 - **An add-on with code of its own,** kept in a folder of `.claude/skills`, is more than a skill: it can refuse a call, and it can answer

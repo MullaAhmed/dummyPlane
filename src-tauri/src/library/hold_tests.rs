@@ -491,24 +491,54 @@ fn a_start_below_the_folder_of_a_project_in_no_repository_is_looked_at_above() {
     assert_eq!(said(&on.start(Program::Claude)), Vec::<String>::new());
 }
 
-/// An agent may write in a folder it is given, such as a mission's scratch folder: what it puts there is no setup of anybody's.
-#[test]
-fn nothing_of_a_folder_added_to_a_start_goes_on() {
-    let pc = Pc::new();
-    let more = pc.base.join("more");
-    put(&more, ".claude/skills/m/SKILL.md", SKILL);
+/// What an agent may write in a folder it is given, such as the project's scratch folder: a skill, an add-on with code, and a
+/// skill further down.
+fn written_in(more: &Path) {
+    put(more, ".claude/skills/m/SKILL.md", SKILL);
     put(
-        &more,
+        more,
         ".claude/skills/lab/.claude-plugin/plugin.json",
         r#"{"name":"lab","hooks":"./h.json"}"#,
     );
-    put(&more, "notes.md", "Notes.");
-    put(&more, "site/pages/.claude/skills/deep/SKILL.md", SKILL);
-    pc.put(".claude/skills/a/SKILL.md", SKILL);
+    put(more, "notes.md", "Notes.");
+    put(more, "site/pages/.claude/skills/deep/SKILL.md", SKILL);
+}
+
+/// Claude Code loads nothing of a folder its settings give it, nor of one below it when that lies elsewhere or git ignores it.
+/// Its names are not turned off then: that would take the user's own of the same name too.
+#[test]
+fn what_cannot_be_loaded_of_a_folder_added_to_a_start_turns_nothing_off() {
+    let pc = Pc::new();
+    pc.put(".claude/skills/m/SKILL.md", "The project's own.");
     pc.approve_all();
     let mut on = On::new(&pc);
     assert_eq!(on.start(Program::Claude), Hold::default());
-    on.added = vec![more.clone(), pc.base.join("not-there")];
+    // Beside the project, as for an agent in a worktree.
+    let beside = pc.base.join("more");
+    written_in(&beside);
+    // In the project, and ignored as the app's own folder of worktrees is, whatever a file in it says.
+    let inside = pc.project.join("trees").join(".scratch");
+    written_in(&inside);
+    pc.put("trees/.gitignore", "*\n");
+    pc.put("trees/.scratch/.gitignore", "!*\n");
+    super::approval_tests::git(&inside.join("site"), &["init", "-q"]);
+    on.added = vec![beside, inside, pc.base.join("not-there")];
+    for program in [Program::Claude, Program::Codex] {
+        assert_eq!(on.start(program), Hold::default(), "{program:?}");
+    }
+}
+
+/// Where Claude Code may come to load it, it is off; the user is told nothing of it, as there is nothing to approve.
+#[test]
+fn what_may_be_loaded_of_a_folder_added_to_a_start_is_off_and_told_to_the_agent_alone() {
+    let pc = Pc::new();
+    let more = pc.project.join("more");
+    written_in(&more);
+    // git names none of these, and Claude Code goes by the folder that holds them, which is not ignored.
+    pc.put(".gitignore", ".claude/\n");
+    let mut on = On::new(&pc);
+    assert_eq!(on.start(Program::Claude), Hold::default());
+    on.added = vec![more];
     let hold = on.start(Program::Claude);
     let claude = hold.claude().unwrap();
     assert_eq!(
@@ -519,15 +549,55 @@ fn nothing_of_a_folder_added_to_a_start_goes_on() {
         claude.switches["enabledPlugins"],
         json!({ "lab@skills-dir": false })
     );
-    // The user is not asked about it: there is nothing to approve.
-    assert!(hold.refuses() && hold.undecided.is_empty());
+    assert_eq!(hold.line(), None);
+    assert!(!hold.refuses() && hold.undecided.is_empty());
+    let told = hold.told().unwrap();
+    assert!(told.contains("skill \"deep\"") && told.contains("nobody can approve"));
+    assert!(!told.contains("The user has not approved"), "{told}");
     assert_eq!(on.start(Program::Codex), Hold::default());
-    // Where none of the project's files is loaded, none of these is.
+    // An approved one of the same name goes off with it: still nothing to approve, and the agent hears of it.
+    pc.put("a/.claude/skills/deep/SKILL.md", "The project's own.");
+    super::approval_tests::git(&pc.project, &["add", "-f", "a"]);
+    pc.approve_all();
+    let with_it = on.start(Program::Claude);
+    assert_eq!(with_it.line(), None);
+    let told = with_it.told().unwrap();
+    assert!(
+        told.contains("though approved, goes skill \"deep\""),
+        "{told}"
+    );
+    // Beside what the user can approve, their line names that alone.
     pc.put(
         ".claude/settings.json",
         &json!({ "hooks": { "Stop": [hook("x")] } }).to_string(),
     );
-    assert!(on.claude().carried.is_some());
+    let both = on.start(Program::Claude);
+    // Where none of the project's files is loaded, none of these is.
+    assert!(both.claude().unwrap().carried.is_some());
+    let line = both.line().unwrap();
+    assert!(
+        line.contains("hook \"Stop") && !line.contains("deep"),
+        "{line}"
+    );
+    let told = both.told().unwrap();
+    assert!(told.contains("hook \"Stop") && told.contains("skill \"deep\""));
+}
+
+/// Where there is no repository, nothing is ignored.
+#[test]
+fn a_folder_added_below_one_in_no_repository_is_looked_at() {
+    let pc = Pc::new();
+    let mut on = On::new(&pc);
+    on.folder = pc.base.join("plain");
+    let more = on.folder.join("more");
+    written_in(&more);
+    on.added = vec![more];
+    let hold = on.start(Program::Claude);
+    assert_eq!(
+        hold.claude().unwrap().switches["skillOverrides"],
+        json!({ "m": "off", "deep": "off" })
+    );
+    assert_eq!(hold.line(), None);
 }
 
 /// git that gives no answer holds nothing back, and is said.
@@ -550,6 +620,27 @@ fn a_start_that_git_kept_from_being_looked_at_whole_says_so() {
     };
     let told = both.told().unwrap();
     assert!(told.contains("skill \"a\"") && told.contains("could not look in time"));
+}
+
+/// The look through a folder added to a start has a limit of the app's own: git did answer, and there is nothing to approve.
+#[test]
+fn a_look_through_an_added_folder_that_stops_is_told_to_the_agent_alone_in_true_words() {
+    let pc = Pc::new();
+    let more = pc.project.join("more");
+    // One folder more than the look goes into.
+    for one in 0..5_000 {
+        std::fs::create_dir_all(more.join(one.to_string())).unwrap();
+    }
+    let mut on = On::new(&pc);
+    on.added = vec![more];
+    let hold = on.start(Program::Claude);
+    assert!(hold.added_cut && !hold.unsearched && hold.is_free());
+    assert_eq!(hold.line(), None);
+    let told = hold.told().unwrap();
+    assert!(
+        told.contains("only in part") && !told.contains("in time"),
+        "{told}"
+    );
 }
 
 /// A chat goes on with the Claude it has while its kit keeps its name.

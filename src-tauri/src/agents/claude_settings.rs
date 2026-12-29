@@ -21,7 +21,7 @@ use crate::library::carry::laid_over;
 use crate::library::hold::ClaudeHold;
 use crate::process::{hide_window, output_within};
 use crate::pty::shell::{Permission, Role};
-use crate::pty::shell::{real_program, which_locate};
+use crate::pty::shell::{real_program, usable_add_dir, which_locate};
 use crate::sync::lock;
 use crate::worktrees::safe::{KEPT_FOLDER, TRASH_FOLDER};
 
@@ -391,6 +391,10 @@ pub struct Grants<'a> {
     pub ask: &'a [String],
     /// What a Decider reads without being asked (`read_rules`): none for every other session.
     pub reads: Option<&'a Reads>,
+    /// The folders it may read and write beside its own (`ClaudeLaunch::add_dirs`), all but one no launch can name. Given
+    /// here, not by `--add-dir`: by the flag, Claude Code loads the skills, commands and subagents agents write there, one
+    /// written while it runs too, and turning one off by its name takes the person's own of that name along (tried on 2.1.358).
+    pub add_dirs: &'a [String],
 }
 
 pub type Version = (u32, u32, u32);
@@ -710,6 +714,18 @@ pub fn write_with(
             all.extend(rules.iter().map(|rule| json!(rule)));
             settings["permissions"][list] = Value::Array(all);
         }
+    }
+    let folders: Vec<&String> = (grants.add_dirs.iter())
+        .filter(|dir| usable_add_dir(dir))
+        .collect();
+    if folders.len() < grants.add_dirs.len() {
+        log::warn!(
+            "folders of {node_id} left out, not absolute: {:?}",
+            grants.add_dirs
+        );
+    }
+    if !folders.is_empty() {
+        settings["permissions"]["additionalDirectories"] = json!(folders);
     }
     if let Some(patch) = extensions {
         super::extensions::apply(&mut settings, patch);
@@ -1107,6 +1123,46 @@ mod tests {
         assert_eq!(with["allow"], added("allow", &reads.allow));
         assert_eq!(with["deny"], added("deny", &reads.deny));
         assert_eq!(with["ask"], without["ask"]);
+    }
+
+    #[test]
+    fn a_folder_it_may_work_in_is_given_by_its_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let scratch = dir
+            .path()
+            .join("it's a scratch")
+            .to_string_lossy()
+            .into_owned();
+        let given_as = |role: Role, add_dirs: &[String], hold: Option<&ClaudeHold>| {
+            let grants = Grants {
+                add_dirs,
+                ..Grants::default()
+            };
+            let written = write_with(dir.path(), "n1", URL, role, None, grants, None, None, hold);
+            let settings: Value =
+                serde_json::from_slice(&std::fs::read(written.unwrap()).unwrap()).unwrap();
+            settings["permissions"]["additionalDirectories"].clone()
+        };
+        let given = |add_dirs: &[String], hold| given_as(Role::Agent, add_dirs, hold);
+        assert_eq!(given(&[], None), Value::Null);
+        // One read against the folder Claude starts in, or that no folder is named by, is left out.
+        let dirs = [
+            scratch.clone(),
+            String::new(),
+            "scratch".into(),
+            format!("{scratch}\n"),
+        ];
+        assert_eq!(given(&dirs, None), json!([scratch]));
+        assert_eq!(given(&dirs[1..], None), Value::Null);
+        for role in [Role::Fleet, Role::Manager] {
+            assert_eq!(given_as(role, &dirs, None), json!([scratch]), "{role:?}");
+        }
+        // Beside what goes on of the project's own.
+        let hold = ClaudeHold {
+            carried: Some(json!({ "permissions": { "additionalDirectories": ["../other"] } })),
+            ..ClaudeHold::default()
+        };
+        assert_eq!(given(&dirs, Some(&hold)), json!(["../other", scratch]));
     }
 
     #[test]

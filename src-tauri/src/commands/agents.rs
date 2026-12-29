@@ -948,16 +948,21 @@ struct WithoutEvent<'a> {
     unsearched: bool,
 }
 
-/// Says to the interface what a start goes without; nothing, for one that has everything.
+impl<'a> WithoutEvent<'a> {
+    fn of(node_id: &'a str, hold: &Hold) -> Self {
+        WithoutEvent {
+            node_id,
+            line: hold.line(),
+            refuses: hold.refuses(),
+            fault: hold.fault,
+            unsearched: hold.unsearched,
+        }
+    }
+}
+
+/// Says to the interface what a start goes without, at every start: one that has everything takes the last one's line away.
 pub fn went_without(app: &AppHandle, node_id: &str, hold: &Hold) {
-    let event = WithoutEvent {
-        node_id,
-        line: hold.line(),
-        refuses: hold.refuses(),
-        fault: hold.fault,
-        unsearched: hold.unsearched,
-    };
-    let _ = app.emit("agent-without", event);
+    let _ = app.emit("agent-without", WithoutEvent::of(node_id, hold));
 }
 
 /// What a start of `agent` in `cwd` goes without, as the user has not approved it. Looked at in the folder it starts in, right
@@ -1296,6 +1301,7 @@ fn hooks_with(
                     own_code: own_code.as_deref().unwrap_or_default(),
                     ask: &ask,
                     reads: reads.as_ref(),
+                    add_dirs: claude.map(|c| c.add_dirs.as_slice()).unwrap_or_default(),
                     ..Default::default()
                 },
                 places.as_ref(),
@@ -1333,7 +1339,7 @@ fn hooks_with(
                 );
             }
             let chrome = picked.chrome;
-            // A folder it may work in outside its own (`--add-dir`, a fleet type's scratch folder) is made
+            // A folder it may work in outside its own (a fleet type's scratch folder) is made
             // again here: one the user or the system's temp cleanup removed would start Claude with a
             // folder that does not exist. A folder not made never refuses the launch.
             make_add_dirs(
@@ -1728,7 +1734,7 @@ pub async fn gemini_link_extension(app: AppHandle) -> AppResult<()> {
     .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
 }
 
-/// Makes each absolute folder of `dirs` (`ClaudeLaunch::add_dirs`) before Claude starts with it as `--add-dir`: a
+/// Makes each absolute folder of `dirs` (`ClaudeLaunch::add_dirs`) before the agent starts with it: a
 /// scratch folder the user, or the system's temp cleanup, removed since the last launch is made again. One the launch
 /// line leaves out (`shell::usable_add_dir`: relative, blank, or holding a control character) is not made; a folder
 /// that cannot be made is logged, never a refusal.
@@ -2261,6 +2267,26 @@ mod tests {
                 "{role}"
             );
         }
+    }
+
+    #[test]
+    fn a_start_with_nothing_for_the_person_says_so_and_takes_the_last_line_away() {
+        let said = |hold: &Hold| serde_json::to_value(WithoutEvent::of("n1", hold)).unwrap();
+        let nothing = serde_json::json!({
+            "nodeId": "n1", "line": null, "refuses": false, "fault": false, "unsearched": false,
+        });
+        assert_eq!(said(&Hold::default()), nothing);
+        // The look through an added folder that stopped is the agent's to know, a look that git cut short the person's too.
+        let cut = Hold {
+            added_cut: true,
+            ..Hold::default()
+        };
+        assert_eq!(said(&cut), nothing);
+        let missed = Hold {
+            unsearched: true,
+            ..Hold::default()
+        };
+        assert_eq!(said(&missed)["unsearched"], true);
     }
 
     #[test]

@@ -62,7 +62,7 @@ export interface ClaudeLaunch {
   preset?: PresetLaunch;
   /** The repo has agent presets: its prompt says that a preset is spawn_agent's shortcut (Rust's `prompts::with_presets_hint`). */
   presetsHint?: boolean;
-  /** `--add-dir`, one per folder: what it may read and write beyond its folder (a typed mission's scratch folder). */
+  /** Claude: in its settings; Codex: `--add-dir`, one per folder. What it may read and write beyond its folder (a typed mission's scratch folder). */
   addDirs?: string[];
   /** A typed fleet's block (`@/mission/fleetType`), after a Fleet's or a Manager's role prompt (Rust's `prompts::with_fleet_type`). */
   fleetType?: string;
