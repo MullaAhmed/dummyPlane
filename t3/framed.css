@@ -396,6 +396,50 @@ html[data-dp-framed][data-theme-id]:not([data-diff-color-scheme="blue-orange"]) 
   --diff-deletion-foreground: var(--dp-danger);
 }
 
+/*
+ * A state the page writes in a raw colour (a pull request's and an issue's, their checks and reviews, a note's alert) takes
+ * the app's, as its own pulls pane does (src/chat/beside/pulls/marks.ts): open green, merged the ink, closed red, a draft
+ * the third ink. The page uses these hues for states alone; its blue stays, as blue and orange diffs are made of it. The
+ * chips' colours are written on the root by the page: !important is what reaches past that.
+ */
+html[data-dp-framed][data-theme-id] {
+  --color-emerald-300: var(--dp-ok);
+  --color-emerald-400: var(--dp-ok);
+  --color-emerald-500: var(--dp-ok);
+  --color-emerald-600: var(--dp-ok);
+  --color-emerald-700: var(--dp-ok);
+  --color-amber-300: var(--dp-wait);
+  --color-amber-400: var(--dp-wait);
+  --color-amber-500: var(--dp-wait);
+  --color-amber-600: var(--dp-wait);
+  --color-amber-700: var(--dp-wait);
+  --color-red-300: var(--dp-danger);
+  --color-red-400: var(--dp-danger);
+  --color-red-500: var(--dp-danger);
+  --color-red-600: var(--dp-danger);
+  --color-red-700: var(--dp-danger);
+  --color-violet-300: var(--dp-ink);
+  --color-violet-400: var(--dp-ink);
+  --color-violet-500: var(--dp-ink);
+  --color-violet-600: var(--dp-ink);
+  --color-violet-700: var(--dp-ink);
+  --color-zinc-400: var(--dp-text-3);
+  --color-zinc-500: var(--dp-text-3);
+  --context-chip-pr-open: var(--dp-ok) !important;
+  --context-chip-pr-draft: var(--dp-text-3) !important;
+  --context-chip-pr-merged: var(--dp-ink) !important;
+  --context-chip-pr-closed: var(--dp-danger) !important;
+}
+
+/* A note's, an important's and an insight's alert are in the ink: the app has no colour for them. */
+html[data-dp-framed] [data-markdown-alert]:is([data-markdown-alert="note"], [data-markdown-alert="important"], [data-markdown-alert="insight"]) {
+  border-color: var(--dp-line-strong);
+}
+
+html[data-dp-framed] [data-markdown-alert]:is([data-markdown-alert="note"], [data-markdown-alert="important"], [data-markdown-alert="insight"]) > [data-markdown-alert-label] {
+  color: var(--dp-ink);
+}
+
 /* On a chosen row the red goes toward the ink, as the app's does there; the green and the amber a little. */
 html[data-dp-framed] :is(.bg-sidebar-row-active, .bg-sidebar-row-selected) {
   --destructive-foreground: var(--dp-danger-on-soft);
