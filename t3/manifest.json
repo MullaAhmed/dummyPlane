@@ -4438,16 +4438,16 @@
           "label: \"Edit files\","
         ],
         [
-          "description: msg(\"Ask before commands and file changes.\"),",
-          "description: \"Asks before each edit and command\","
-        ],
-        [
           "description: msg(\"Auto-approve edits, ask before other actions.\"),",
           "description: \"Changes files in its folder, asks before each command\","
         ],
         [
           "description: msg(\"Supported providers approve routine actions; others still ask.\"),",
           "description: \"Runs commands and changes files. Still asks to delete outside its folder, to write on GitHub or Linear, and to overwrite or delete a pushed branch. Does not notice files being sent out\","
+        ],
+        [
+          "    description: msg(\"Ask before commands and file changes.\"),\n    icon: LockIcon,\n",
+          "    description: \"Asks before each edit and command\",\n    // dummyPlane: the shield, as on the card.\n    icon: ShieldCheckIcon,\n"
         ]
       ]
     },
@@ -4913,7 +4913,7 @@
     },
     "apps/web/src/components/settings/SettingsSidebarNav.tsx": {
       "upstreamBlob": "40cdaab7f9ff47595674d6a55a7c2f7ffa53c317",
-      "why": "in the window, the menu ends on links to what dummyPlane sets itself",
+      "why": "in the window, the menu ends on links to what dummyPlane sets itself; General and Worktrees with the glyphs of the app's Settings",
       "edits": [
         [
           "                    </div>\n                  ))}\n                </div>\n              </div>\n            )}\n",
@@ -4921,7 +4921,19 @@
         ],
         [
           "export function SettingsSidebarNav({ pathname }: { pathname: string }) {\n",
-          "const DP_PLACE_ICONS: Record<string, ComponentType<{ className?: string }>> = {\n  agents: BotIcon,\n  themes: PaletteIcon,\n  plugins: PlugIcon,\n  worktrees: FolderTreeIcon,\n  \"web-access\": GlobeIcon,\n};\n\n/** dummyPlane: what it sets itself, one press away in its own Settings (t3/shown.ts). Nothing in a browser. */\nfunction DpPlaces({ compact }: { compact: boolean }) {\n  const dp = (window as { __dpBridge?: { places?: () => readonly { place: string; label: string }[]; openSettings: (place: string) => void } }).__dpBridge;\n  const places = dp?.places?.() ?? [];\n  if (places.length === 0) return null;\n  return (\n    <div className=\"flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4\">\n      <h3 id=\"settings-nav-group-dp\" className={cn(\"px-2 text-xs font-medium text-sidebar-muted-foreground/80\", compact && \"max-md:sr-only\")}>\n        In dummyPlane\n      </h3>\n      <div role=\"group\" aria-labelledby=\"settings-nav-group-dp\">\n        <SidebarMenu>\n          {places.map(({ place, label }) => {\n            const Icon = DP_PLACE_ICONS[place] ?? Settings2Icon;\n            return (\n              <SidebarMenuItem key={place}>\n                <SidebarMenuButton data-dp-place={place} onClick={() => dp?.openSettings(place)}>\n                  <Icon />\n                  <span className={cn(\"truncate\", compact && \"max-md:sr-only\")}>{label}</span>\n                </SidebarMenuButton>\n              </SidebarMenuItem>\n            );\n          })}\n        </SidebarMenu>\n      </div>\n    </div>\n  );\n}\n\nexport function SettingsSidebarNav({ pathname }: { pathname: string }) {\n"
+          "const DP_PLACE_ICONS: Record<string, ComponentType<{ className?: string }>> = {\n  agents: BotIcon,\n  themes: PaletteIcon,\n  plugins: PlugIcon,\n  worktrees: FolderGit2Icon,\n  \"web-access\": GlobeIcon,\n};\n\n/** dummyPlane: what it sets itself, one press away in its own Settings (t3/shown.ts). Nothing in a browser. */\nfunction DpPlaces({ compact }: { compact: boolean }) {\n  const dp = (window as { __dpBridge?: { places?: () => readonly { place: string; label: string }[]; openSettings: (place: string) => void } }).__dpBridge;\n  const places = dp?.places?.() ?? [];\n  if (places.length === 0) return null;\n  return (\n    <div className=\"flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4\">\n      <h3 id=\"settings-nav-group-dp\" className={cn(\"px-2 text-xs font-medium text-sidebar-muted-foreground/80\", compact && \"max-md:sr-only\")}>\n        In dummyPlane\n      </h3>\n      <div role=\"group\" aria-labelledby=\"settings-nav-group-dp\">\n        <SidebarMenu>\n          {places.map(({ place, label }) => {\n            const Icon = DP_PLACE_ICONS[place] ?? Settings2Icon;\n            return (\n              <SidebarMenuItem key={place}>\n                <SidebarMenuButton data-dp-place={place} onClick={() => dp?.openSettings(place)}>\n                  <Icon />\n                  <span className={cn(\"truncate\", compact && \"max-md:sr-only\")}>{label}</span>\n                </SidebarMenuButton>\n              </SidebarMenuItem>\n            );\n          })}\n        </SidebarMenu>\n      </div>\n    </div>\n  );\n}\n\nexport function SettingsSidebarNav({ pathname }: { pathname: string }) {\n"
+        ],
+        [
+          "  FolderTreeIcon,\n",
+          "  FolderTreeIcon,\n  FolderGit2Icon,\n  SettingsIcon,\n"
+        ],
+        [
+          "  \"/settings/general\": Settings2Icon,\n",
+          "  // dummyPlane: the glyphs of the app's own Settings (src/settings/sections.tsx).\n  \"/settings/general\": SettingsIcon,\n"
+        ],
+        [
+          "  \"/settings/worktrees\": FolderTreeIcon,\n",
+          "  \"/settings/worktrees\": FolderGit2Icon,\n"
         ]
       ]
     },

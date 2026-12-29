@@ -79,7 +79,7 @@ const none = () => () => undefined;
 const zero = () => 0;
 
 /** The page's own icons of its modes, and one for Plan only, which it has none for. */
-const MODE_ICONS: Record<Mode, LucideIcon> = { plan: NotebookPenIcon, asks: LockIcon, edits: PenLineIcon, auto: ShieldCheckIcon };
+const MODE_ICONS: Record<Mode, LucideIcon> = { plan: NotebookPenIcon, asks: ShieldCheckIcon, edits: PenLineIcon, auto: ShieldCheckIcon };
 const modesDrawn = new WeakMap<ModeShown, { mode: Mode; options: object[] }>();
 
 /**
