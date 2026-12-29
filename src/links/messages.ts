@@ -1,6 +1,6 @@
 import { defineMessages } from "@/i18n";
 
-/** The texts of T3 thread links opened in dummyPlane (src/links). */
+/** The texts of upstream thread links opened in dummyPlane (src/links). */
 export const linkMessages = defineMessages({
   openFailed: "Could not open this link",
   notALink: "This is not a thread link",

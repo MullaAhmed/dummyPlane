@@ -1,5 +1,5 @@
 /**
- * A thread of the person's own T3 Code on this PC (not dummyPlane's engine): shown read-only, with "Continue in
+ * A thread of the person's own upstream app on this PC (not dummyPlane's engine): shown read-only, with "Continue in
  * dummyPlane", which carries its conversation over by the path "Continue as chat" uses. That install is never changed:
  * dummyPlane reads it through a read-only session the person made themselves (`src-tauri/src/t3_home.rs`); until they
  * have, the link says how, and the conversation can be picked by hand (`./homeThreadDialog.tsx`).
@@ -9,7 +9,7 @@ import { t3HomeState, t3HomeTicket } from "@/ipc/links";
 import { openHomeThread } from "./homeThreadDialog";
 import type { T3ThreadRef } from "./t3Link";
 
-/** What is shown of a thread of the person's own T3 Code. */
+/** What is shown of a thread of the person's own upstream app. */
 export interface HomeThread {
   title: string;
   /** Running a turn now: it cannot be carried over meanwhile. */
@@ -43,8 +43,8 @@ export function homeThreadOf(projection: Raw): HomeThread {
 }
 
 /**
- * Reads thread `threadId` of the person's own T3 Code through the read-only connection; null when it has none such,
- * "refused" when T3 Code no longer takes the connection (revoked or expired).
+ * Reads thread `threadId` of the person's own upstream app through the read-only connection; null when it has none such,
+ * "refused" when the upstream app no longer takes the connection (revoked or expired).
  */
 export async function readHomeThread(threadId: string): Promise<HomeThread | null | "refused"> {
   const granted = await t3HomeTicket();
@@ -61,7 +61,7 @@ export async function readHomeThread(threadId: string): Promise<HomeThread | nul
   }
 }
 
-/** Shows thread `ref` of the person's own T3 Code: read when connected, else the way to connect and to pick it by hand. */
+/** Shows thread `ref` of the person's own upstream app: read when connected, else the way to connect and to pick it by hand. */
 export async function showHomeThread(ref: T3ThreadRef, workspaceId: string): Promise<void> {
   const state = await t3HomeState().catch(() => null);
   openHomeThread(ref, workspaceId, state?.connected === true);

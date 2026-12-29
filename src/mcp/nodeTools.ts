@@ -87,7 +87,7 @@ export async function outputGuideTool(): Promise<ToolResult> {
 }
 
 /**
- * A node's link (`dummyplane://<stored kind>/<id>`), or its bare id; null when it is neither. A chat's T3 link (what its
+ * A node's link (`dummyplane://<stored kind>/<id>`), or its bare id; null when it is neither. A chat's upstream link (what its
  * "Copy link" gives, `@/links/t3Link`) names its card: none (an empty id) when no card shows that thread.
  */
 export function parseNodeLink(raw: string): { kind: string | null; id: string } | null {

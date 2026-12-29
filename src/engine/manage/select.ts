@@ -1,5 +1,5 @@
 /*
- * Code from T3 Code v0.1.16, apps/web/src/threadSelectionStore.ts, without its store.
+ * Code from upstream v0.1.16, apps/web/src/threadSelectionStore.ts, without its store.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 

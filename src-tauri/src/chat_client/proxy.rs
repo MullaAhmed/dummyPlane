@@ -6,7 +6,7 @@
 //! rebinding), the engine's API answers same-origin calls only (another site's page sends its own Origin and
 //! `Sec-Fetch-Site`), and only the app may frame the page (`frame-ancestors`). The page never sees the engine's
 //! token: every call it makes is sent on with the proxy's own, scoped session (`Authorization: Bearer`), its cookies
-//! (a T3 Code of the person's own on another port shares them) taken off.
+//! (an upstream app of the person's own on another port shares them) taken off.
 //!
 //! A connection is kept for the next request (`Conn`), and gives it nothing: each request is looked at as if it were the
 //! first, its Host, its Origin, its cookie and what its browser may do. It must be so: Tailscale sends the requests of

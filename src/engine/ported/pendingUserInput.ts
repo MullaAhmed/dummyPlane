@@ -1,5 +1,5 @@
 /*
- * Copied from T3 Code v0.1.16, packages/client-runtime/src/state/pendingUserInput.ts, with its imports changed.
+ * Copied from upstream v0.1.16, packages/client-runtime/src/state/pendingUserInput.ts, with its imports changed.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 /** The question fields answer handling reads. Web and mobile question types both fit it. */

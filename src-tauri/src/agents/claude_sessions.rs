@@ -203,7 +203,7 @@ fn holds_words(path: &Path, words: &[String]) -> bool {
 /// The sessions saved under `config`: those started in `cwd` when given (as Claude names its folder), else all; those
 /// whose transcript holds all `words` when given. Newest first, `limit` at most. Never an engine's own (`engine`): those
 /// are its chats, and once every agent is a chat they would fill the list before any terminal's. With `engines`, only
-/// those: for the person who continues a thread of their own T3 Code in dummyPlane (`src/links/homeThread.ts`). With `keep`,
+/// those: for the person who continues a thread of their own upstream app in dummyPlane (`src/links/homeThread.ts`). With `keep`,
 /// those alone whose own folder passes it: the name of Claude's folder may stand for several.
 pub fn sessions(
     config: &Path,

@@ -62,7 +62,7 @@ it("holds a conversation opened by another tool's agent that names no permission
 const ENV = "42918a75-1b2c-4d3e-8f90-0123456789ab";
 const THREAD = "a146d979-0b1c-4d2e-9f30-abcdefabcdef";
 
-it("opens a T3 link of this engine as its thread, by the same gate, and refuses the rest plainly", async () => {
+it("opens an upstream link of this engine as its thread, by the same gate, and refuses the rest plainly", async () => {
   await call("batman", { link: `https://app.t3.codes/threads/${ENV}/${THREAD}` });
   expect(openConversation).toHaveBeenCalledWith({ thread: THREAD }, expect.objectContaining({ by: "batman", ceiling: "edits" }));
   vi.mocked(ownerOf).mockResolvedValueOnce("t3-home");

@@ -81,7 +81,7 @@ export async function openConversationTool(nodeId: string, args: Record<string, 
     const connection = await connected(20_000).catch(() => null);
     if (!connection) return refused(m.noEngine);
     const owner = await ownerOf(ref, connection);
-    // The person's own T3 Code: shown to them read only, once they connected it; continuing it is theirs alone.
+    // The person's own upstream app: shown to them read only, once they connected it; continuing it is theirs alone.
     if (owner === "t3-home") {
       const workspaceId = nodesStore.getState().nodes[nodeId]?.workspaceId;
       if (!workspaceId || !(await t3HomeState().catch(() => null))?.connected) return refused(m.homeLink);

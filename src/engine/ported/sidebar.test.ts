@@ -1,5 +1,5 @@
 /*
- * Cases ported from T3 Code v0.1.16, apps/web/src/components/Sidebar.logic.test.ts (order keys, group moves,
+ * Cases ported from upstream v0.1.16, apps/web/src/components/Sidebar.logic.test.ts (order keys, group moves,
  * drops and what can settle), rewritten against dummyPlane's own code.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

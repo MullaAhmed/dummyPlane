@@ -134,7 +134,7 @@ export const settingsMessages = defineMessages({
     arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
     autoUpdates: "Looks at the start, then every 6 hours",
     help: "What dummyPlane sees here, and logs for a report",
-    licences: "From the T3 Code source, MIT. Unofficial: not affiliated with T3 Tools",
+    licences: "The code dummyPlane builds on, and its licences",
     textApp: "The quieter text follows it. Each theme keeps its own",
     textTerminal: "What agents and shells write, in open terminals too",
     background: "Shown behind the canvas, under the frosted panes",

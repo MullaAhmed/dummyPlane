@@ -9,7 +9,7 @@ import { toastError } from "@/lib/errorToast";
 import { linkMessages } from "./messages";
 
 /**
- * "Connect T3 Code (read only)": the steps to make a pairing code in T3 Code, and the field it is pasted in. Nothing is
+ * The card that connects it, read only: the steps to make a pairing code in the upstream app, and the field it is pasted in. Nothing is
  * reached before the person pastes one; Rust keeps only a read-only session (`src-tauri/src/t3_home.rs`).
  */
 export function HomeConnect({ onConnected }: { onConnected: () => void }) {
@@ -53,7 +53,7 @@ export function HomeConnect({ onConnected }: { onConnected: () => void }) {
   );
 }
 
-/** The conversations T3 Code saved on this PC, to continue one by hand before T3 Code is connected. */
+/** The conversations the upstream app saved on this PC, to continue one by hand before the upstream app is connected. */
 export function HomePick({ onPick }: { onPick: (sessionId: string) => Promise<boolean> }) {
   const t = useMessages(linkMessages).home;
   const [found, setFound] = useState<ClaudeSession[] | null>(null);

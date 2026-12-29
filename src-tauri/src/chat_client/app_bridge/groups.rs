@@ -258,7 +258,7 @@ const NEVER: &[&str] = &[
     "library_import",
     "library_import_look",
     "plugins_run",
-    // Accounts, logins, the T3 home
+    // Accounts, logins, the upstream home
     "accounts_list",
     "account_add",
     "account_remove",

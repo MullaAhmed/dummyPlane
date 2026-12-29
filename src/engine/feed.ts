@@ -1,5 +1,5 @@
 /*
- * Its rules follow T3 Code v0.1.16, packages/client-runtime/src/work-log/threadFeed.ts and presentation.ts,
+ * Its rules follow upstream v0.1.16, packages/client-runtime/src/work-log/threadFeed.ts and presentation.ts,
  * written anew for dummyPlane's own shapes.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

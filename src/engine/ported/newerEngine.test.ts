@@ -1,5 +1,5 @@
 /*
- * Cases ported from T3 Code v0.1.16, packages/contracts/src/orchestrationV2.test.ts,
+ * Cases ported from upstream v0.1.16, packages/contracts/src/orchestrationV2.test.ts,
  * rewritten against dummyPlane's own code.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

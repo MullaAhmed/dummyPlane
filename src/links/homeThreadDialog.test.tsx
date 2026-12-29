@@ -25,7 +25,7 @@ afterEach(async () => {
   clearMocks();
 });
 
-/** Opens a thread of a connected T3 Code whose ticket is answered by `ticket`. */
+/** Opens a thread of a connected upstream app whose ticket is answered by `ticket`. */
 async function open(ticket: () => unknown) {
   mockIPC((cmd) => {
     asked.push(cmd);
@@ -38,7 +38,7 @@ async function open(ticket: () => unknown) {
 
 const button = (name: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === name);
 
-it("offers to connect again when T3 Code refuses the kept connection, and reads again once connected", async () => {
+it("offers to connect again when the upstream app refuses the kept connection, and reads again once connected", async () => {
   await open(() => null);
   await vi.waitFor(() => expect(button("Connect again")).toBeDefined());
   expect(document.querySelector("[data-home-connect]")).toBeNull();
@@ -54,7 +54,7 @@ it("offers to connect again when T3 Code refuses the kept connection, and reads 
   await vi.waitFor(() => expect(asked).toEqual(["t3_home_connect", "t3_home_ticket"]));
 });
 
-it("keeps its message and offers no new connection when T3 Code does not answer", async () => {
+it("keeps its message and offers no new connection when the upstream app does not answer", async () => {
   await open(() => Promise.reject("T3 Code does not answer on port 3773: is it running?"));
   await vi.waitFor(() => expect(document.body.textContent).toContain("Could not read the thread"));
   expect(button("Connect again")).toBeUndefined();

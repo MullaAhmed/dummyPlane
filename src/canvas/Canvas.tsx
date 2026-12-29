@@ -473,11 +473,11 @@ function LoadedCanvas({ workspaceId, scene, covered, letGo }: { workspaceId: str
  */
 function keepNodeLinks(element: ExcalidrawElement, event: CustomEvent) {
   if (nodeKindOf(element)) event.preventDefault();
-  // A shape that links to a T3 thread opens it here, not in the browser.
+  // A shape that links to an upstream thread opens it here, not in the browser.
   else if (element.link && openLinkText(element.link, "person")) event.preventDefault();
 }
 
-/** A T3 thread link pasted on the canvas opens its thread instead of becoming a text shape (`@/links/openLink`). */
+/** An upstream thread link pasted on the canvas opens its thread instead of becoming a text shape (`@/links/openLink`). */
 function openPastedLink(data: { text?: string }): boolean {
   const text = data.text?.trim();
   return !(text && openLinkText(text, "person"));

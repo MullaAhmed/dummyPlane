@@ -34,7 +34,7 @@ export function openTerminalLink(uri: string, now: number = Date.now()): void {
   if (!isWebLink(uri)) return;
   if (last && last.uri === uri && now - last.at < SAME_CLICK_MS) return;
   last = { uri, at: now };
-  // A T3 thread link opens its thread in dummyPlane.
+  // An upstream thread link opens its thread in dummyPlane.
   if (routeThreadLink(uri)) return;
   void openUrl(uri).catch((error: unknown) => console.warn("link not opened", error));
 }

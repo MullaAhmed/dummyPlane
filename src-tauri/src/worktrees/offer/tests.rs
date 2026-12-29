@@ -1,4 +1,4 @@
-//! The first five cases are ported from T3 Code v0.1.16, apps/web/src/worktreeCleanup.test.ts, rewritten against
+//! The first five cases are ported from upstream v0.1.16, apps/web/src/worktreeCleanup.test.ts, rewritten against
 //! dummyPlane's own code. Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
 //! The rest are dummyPlane's own.
 

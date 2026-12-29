@@ -1,5 +1,5 @@
 /*
- * How a file is named in a message is T3 Code v0.1.16's, packages/shared/src/composerTrigger.ts, cut down for dummyPlane.
+ * How a file is named in a message is upstream v0.1.16's, packages/shared/src/composerTrigger.ts, cut down for dummyPlane.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 

@@ -1,5 +1,5 @@
 /*
- * Copied from T3 Code v0.1.16, packages/shared/src/hostClassification.ts, as it is.
+ * Copied from upstream v0.1.16, packages/shared/src/hostClassification.ts, as it is.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 export const normalizeHostname = (host: string): string =>

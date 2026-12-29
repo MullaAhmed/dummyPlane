@@ -1,5 +1,5 @@
 /*
- * Parts copied from T3 Code v0.1.16, apps/web/src/components/settings/scheduledTasksSettings.logic.ts, changed.
+ * Parts copied from upstream v0.1.16, apps/web/src/components/settings/scheduledTasksSettings.logic.ts, changed.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 /** The engine's scheduled tasks: what can be read and changed. A webhook task is read and switched, not edited here. */

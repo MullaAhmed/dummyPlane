@@ -188,7 +188,7 @@ export function ChatBrowser({
     } else if (current && current.tabId !== picked) pick(current.tabId);
   }, [state, current?.tabId]);
   useEffect(() => onTab?.(current), [current?.tabId, current?.navStatus.title, current?.navStatus.url]);
-  // A T3 thread link the person follows in a page opens its thread in dummyPlane too, once per address; the agent's own
+  // An upstream thread link the person follows in a page opens its thread in dummyPlane too, once per address; the agent's own
   // browsing opens nothing.
   const routed = useRef<string | null>(null);
   const shownUrl = current?.navStatus.url;
@@ -219,7 +219,7 @@ export function ChatBrowser({
   const resize = (viewport: ViewportSetting) => current && failing(t.sizeFailed, (held) => held.resize(current.tabId, viewport));
   const send = (input: PreviewStreamInput) => hand?.send(input) ?? false;
   const goTo = (url: string) => {
-    // A T3 thread link opens its thread in dummyPlane, not a page.
+    // An upstream thread link opens its thread in dummyPlane, not a page.
     if (routeThreadLink(url)) return;
     if (!current) return open(url);
     const held = browser.current as NativeBrowser | null;

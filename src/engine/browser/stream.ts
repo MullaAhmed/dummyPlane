@@ -1,5 +1,5 @@
 /*
- * Copied from T3 Code v0.1.16, packages/client-runtime/src/preview/serverBrowserStream.ts, with its imports changed and its texts left to the screen.
+ * Copied from upstream v0.1.16, packages/client-runtime/src/preview/serverBrowserStream.ts, with its imports changed and its texts left to the screen.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 // oxlint-disable effecttsgo/global-timers -- This transport runs in the window.

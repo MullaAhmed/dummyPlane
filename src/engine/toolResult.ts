@@ -1,5 +1,5 @@
 /*
- * Parts copied from T3 Code v0.1.16, packages/shared/src/toolOutput.ts and
+ * Parts copied from upstream v0.1.16, packages/shared/src/toolOutput.ts and
  * packages/client-runtime/src/work-log/itemDetail.ts, shortened and changed.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

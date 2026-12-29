@@ -32,7 +32,7 @@ const SECTIONS = [
   ["docs", "Documentation"],
 ];
 
-/** The first release, whatever number the code carried before (it came from OpenVibe). */
+/** The first release, whatever number the code carried from before the fork. */
 export const FIRST_RELEASE = "0.1.0";
 
 /** `{ type, breaking }` of a commit subject; `type` is null when it is not a conventional header. */

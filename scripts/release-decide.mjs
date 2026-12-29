@@ -71,7 +71,7 @@ if (!bump) {
   process.exit(0);
 }
 
-// The base is the last release, not package.json: the code started at OpenVibe's
+// The base is the last release, not package.json: the code started at an older
 // version, and a development branch may lag behind main.
 const target = tag ? nextVersion(tag.slice(1), bump) : FIRST_RELEASE;
 let version = target;

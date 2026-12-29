@@ -1,5 +1,5 @@
 /*
- * Copied from T3 Code v0.1.16, packages/shared/src/preview.ts, with its imports changed and only what the address field needs.
+ * Copied from upstream v0.1.16, packages/shared/src/preview.ts, with its imports changed and only what the address field needs.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 /** What the address field of a browser opens: an address as typed, else a search. */

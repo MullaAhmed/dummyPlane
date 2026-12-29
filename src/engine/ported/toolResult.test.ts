@@ -1,5 +1,5 @@
 /*
- * Cases ported from T3 Code v0.1.16, packages/shared/src/toolOutput.test.ts and packages/client-runtime/src/work-log/itemDetail.test.ts,
+ * Cases ported from upstream v0.1.16, packages/shared/src/toolOutput.test.ts and packages/client-runtime/src/work-log/itemDetail.test.ts,
  * rewritten against dummyPlane's own code.
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */

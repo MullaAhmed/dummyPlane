@@ -37,7 +37,7 @@ export function httpUrl(raw: unknown): string | null {
   return text;
 }
 
-/** Opens an http(s) link in the user's browser (a T3 thread link in dummyPlane, `@/links/route`); any other is ignored. */
+/** Opens an http(s) link in the user's browser (an upstream thread link in dummyPlane, `@/links/route`); any other is ignored. */
 export function openLink(raw: string) {
   const url = httpUrl(raw);
   if (url && !routeThreadLink(url)) void openUrl(url).catch((error: unknown) => console.warn("link not opened", error));

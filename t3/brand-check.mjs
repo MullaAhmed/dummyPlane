@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fails when the built Chat view client shows T3's brand (TRADEMARK.md): its name, a link to its sites or its
+// Fails when the built Chat view client shows upstream's brand (TRADEMARK.md): its name, a link to its sites or its
 // repository (t3/links.mjs), its wordmark's drawing or one of its icons, anywhere in the bundle but the licence manifest (whose copyright lines stay as written).
 //   node t3/brand-check.mjs [<built client folder>]   (default src-tauri/chat-client)
 import { createHash } from "node:crypto";
@@ -20,7 +20,7 @@ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** Words that must not be shown. */
 const WORDS = [/T3 Code/, /T3 Connect/, /T3 Tools/];
-/** The licence manifest: the MIT notices of T3 and of every package keep their copyright lines. */
+/** The licence manifest: the MIT notices of upstream and of every package keep their copyright lines. */
 const NOTICES = new Set(["third-party-licenses.json"]);
 
 // The wordmark's drawing: the start of each path of T3Wordmark.tsx, as upstream has it.

@@ -12,7 +12,7 @@ export const threadOfCard = (nodeId: string): string | undefined => terminalOf(n
 
 /**
  * A chat's "Copy link": dummyPlane's own (`dummyplane://open/threads/<environment>/<thread>`), the same as the Chat
- * view's; never one to T3's site (the user, 2026-12-26). Pasted in dummyPlane it opens this chat, and read_node and link_agent take it.
+ * view's; never one to upstream's site (the user, 2026-12-26). Pasted in dummyPlane it opens this chat, and read_node and link_agent take it.
  */
 export async function copyChatLink(nodeId: string): Promise<void> {
   const m = messages(linkMessages).copy;
