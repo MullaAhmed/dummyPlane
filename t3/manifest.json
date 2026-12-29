@@ -5339,7 +5339,7 @@
     },
     "packages/client-runtime/src/operations/commands.ts": {
       "upstreamBlob": "f26c862191d1fe08946c3b6f58cf71e69cc83c8d",
-      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts). A change to a waiting message never names a model: the gate refuses the whole command for it, as such a change is not asked of the app (t3/gate.json), and the message keeps the model it waits with. The /compact that 'Compact and send' puts before a message goes as one that is typed: the mark of who asked for it (idleCompaction) only names its row, and the gate refuses it, so nothing could be sent to a large chat left for an hour. No message asks for a fresh session (freshContext), which the gate refuses: ChatView.tsx offers none",
+      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts). A change to a waiting message never names a model: the gate refuses the whole command for it, as such a change is not asked of the app (t3/gate.json), and the message keeps the model it waits with. The /compact that 'Compact and send' puts before a message goes as one that is typed: the mark of who asked for it (idleCompaction) only names its row, and the gate refuses it, so nothing could be sent to a large chat left for an hour. No message asks for a fresh session (freshContext), which the gate refuses: ChatView.tsx offers none. A launch names no group, which the gate refuses: the app is told it first, and puts the chat's card in it (t3/groupStart.ts)",
       "edits": [
         [
           "      answers: input.answers,\n",
@@ -5364,6 +5364,14 @@
         [
           "      ...(input.freshContext ? { freshContext: true } : {}),\n      ...(requestedMode !== \"queue\"",
           "      ...(requestedMode !== \"queue\""
+        ],
+        [
+          "    const launch = request(ORCHESTRATION_V2_WS_METHODS.launchThread, {\n",
+          "    // dummyPlane: the group is the card's, so the app is told it (t3/groupStart.ts).\n    const dpGroup = bootstrap?.group;\n    if (dpGroup !== undefined) {\n      const dp = (globalThis as { __dpBridge?: { startsIn?: (threadId: string, group: string) => Promise<void> } }).__dpBridge;\n      yield* Effect.promise(() => dp?.startsIn?.(input.threadId, dpGroup.id) ?? Promise.resolve());\n    }\n    const launch = request(ORCHESTRATION_V2_WS_METHODS.launchThread, {\n"
+        ],
+        [
+          "      ...(bootstrap?.group === undefined ? {} : { group: bootstrap.group }),\n",
+          ""
         ]
       ]
     },
@@ -6091,7 +6099,7 @@
     },
     "apps/web/src/components/sidebar/SidebarThreadGroup.tsx": {
       "upstreamBlob": "2e6b6582fb8c1a201f2dad3e2c6b48ed3d947b35",
-      "why": "a group of chats with cards has no 'Rename group' nor 'Ungroup': it is the canvas's group, changed there, and the gate refuses both here; the finished sub-agents' line at a group's end, and which of them are open, kept over a start as the folded groups are (t3/finished.ts)",
+      "why": "a group of chats with cards has no 'Rename group' nor 'Ungroup': it is the canvas's group, changed there, and the gate refuses both here; the finished sub-agents' line at a group's end, and which of them are open, kept over a start as the folded groups are (t3/finished.ts). 'New chat in group' in the app's window alone: the app puts the chat in it, and a browser has none beside it to tell (t3/groupStart.ts)",
       "edits": [
         [
           "          <MenuSeparator />\n          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"rename\")}>\n            <PencilIcon />\n            <T>Rename group</T>\n          </MenuItem>\n          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit(\"dissolve\")}>\n            <UngroupIcon />\n            <T>Ungroup threads</T>\n          </MenuItem>\n",
@@ -6120,6 +6128,14 @@
         [
           "export function SidebarThreadGroup(props: {\n",
           "/**\n * dummyPlane: the finished sub-agents of a group, as one line at its end, on its tree (t3/finished.ts). Closed, it stands\n * in the list's order at the place of the first row it hides, so a drag moves it with the rows around it.\n */\nexport function DpFinishedLine(props: {\n  id: string;\n  parent: string;\n  firstKey: string;\n  count: number;\n  open: boolean;\n  active: boolean;\n  followsGroupDrag: boolean;\n  contextDrag: boolean;\n  onToggle: () => void;\n}) {\n  const { setNodeRef, transform, transition } = useSortable({\n    id: props.open ? props.id : props.firstKey,\n    disabled: SIDEBAR_SORTABLE_DRAG_DISABLED,\n    animateLayoutChanges: animateSidebarLayoutChanges,\n  });\n  const words = (window as { __dpBridge?: { finishedWord?: (count: number) => string } }).__dpBridge?.finishedWord?.(props.count) ?? `${props.count} finished`;\n  return (\n    <li\n      ref={setNodeRef}\n      data-dp-finished=\"\"\n      className={cn(\"relative list-none ps-5\", props.followsGroupDrag && \"z-20 bg-sidebar\")}\n      style={{\n        transform: props.followsGroupDrag\n          ? `translate3d(0, var(${SIDEBAR_GROUP_DRAG_OFFSET}, 0px), 0)`\n          : props.contextDrag || transform?.scaleY === 0\n            ? undefined\n            : CSS.Translate.toString(transform),\n        transition: props.followsGroupDrag ? \"none\" : transition,\n      }}\n    >\n      <span aria-hidden className={cn(\"pointer-events-none absolute start-3 -top-px bottom-0 w-2 text-sidebar-foreground\", props.active ? \"opacity-40\" : \"opacity-20\")}>\n        <span className=\"absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current\" />\n      </span>\n      <button\n        type=\"button\"\n        data-sidebar-row={props.id}\n        data-sidebar-parent={props.parent}\n        aria-expanded={props.open}\n        onClick={props.onToggle}\n        className=\"flex h-9 w-full cursor-pointer items-center gap-2 rounded-md ps-3 pe-2.5 text-left text-sm text-sidebar-foreground/75 outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring\"\n      >\n        <ChevronDownIcon aria-hidden className={cn(\"size-3 shrink-0 text-icon-muted\", !props.open && \"-rotate-90\")} />\n        <CircleCheckIcon aria-hidden className=\"size-3.5 shrink-0 text-success-foreground\" />\n        <span className=\"min-w-0 truncate tabular-nums\">{words}</span>\n      </button>\n    </li>\n  );\n}\n\nexport function SidebarThreadGroup(props: {\n"
+        ],
+        [
+          "          {destinations.length > 1 ? (\n",
+          "          {(window as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow === false ? null : destinations.length > 1 ? (\n"
+        ],
+        [
+          "          <MenuSeparator />\n          {pinnable ? (\n",
+          "          {(window as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow === false ? null : <MenuSeparator />}\n          {pinnable ? (\n"
         ]
       ]
     },

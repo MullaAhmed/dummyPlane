@@ -32,9 +32,8 @@ const REFUSED: Record<string, string[]> = {
   "project.create": ["scripts", "trackedFolders"],
   "project.update": ["scripts", "trackFolders", "trackedFolders", "untrackFolders"],
   "project.delete": ["*"],
-  // "New chat in group": its first message is refused; the words stay, and a line at the top says it is kept off.
-  // `reuseExistingThread`: a launch that goes on from a chat that is.
-  launch: ["group", "reuseExistingThread"],
+  // A launch that goes on from a chat that is.
+  launch: ["reuseExistingThread"],
   // A worktree the engine would make.
   "/workspaceStrategy": ["baseRef", "repositories", "startFromOrigin"],
 };

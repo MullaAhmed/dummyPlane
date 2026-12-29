@@ -3,13 +3,12 @@
   "madeOf": {
     "contracts": "3367892b4a0298663383f4819d1d5a6429c6ca054f9d165adecc7f29ed39f6ee",
     "sender": "f26c862191d1fe08946c3b6f58cf71e69cc83c8d",
-    "edits": "4e1fd9b0bb6862c01f66569767fa5e4222b333a6e49f4747b0481cb737a9b5ed"
+    "edits": "bd77e9793b48ad93d47cf833d98b60e22ffc1e0e831d7fcb92422d42f6d65a3b"
   },
   "launch": [
     "commandId",
     "creationSource",
     "generateTitle",
-    "group",
     "initialMessage",
     "interactionMode",
     "modelSelection",

@@ -33,13 +33,20 @@ const READS_MOST = 3;
 
 export const groupIdOf = (frameId: string) => `${GROUP_PREFIX}${frameId.replace(/[^a-zA-Z0-9_-]/g, "_")}`.slice(0, ID_MAX);
 
-/** The engine group a card in `frames` belongs in: its canvas group's, or none. */
-export function groupFor(frames: readonly SceneFrame[], nodeId: string, unnamed: string): ChatGroup | null {
-  const frame = groupOf(frames, nodeId);
-  if (!frame) return null;
+/** What a group of the canvas with no name is called in the engine. */
+const UNNAMED = "Group";
+
+/** The engine group of a canvas group. */
+export function engineGroupOf(frame: SceneFrame, unnamed = UNNAMED): ChatGroup {
   // eslint-disable-next-line no-control-regex
   const name = frame.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, NAME_MAX).trim();
   return { id: groupIdOf(frame.id), name: name || unnamed };
+}
+
+/** The engine group a card in `frames` belongs in: its canvas group's, or none. */
+export function groupFor(frames: readonly SceneFrame[], nodeId: string, unnamed: string): ChatGroup | null {
+  const frame = groupOf(frames, nodeId);
+  return frame && engineGroupOf(frame, unnamed);
 }
 
 /** What to send, if anything, for a chat whose thread is in `current` and whose card says `wanted`. */
@@ -67,12 +74,12 @@ interface Sent {
 const sameGroup = (a: ChatGroup | null, b: ChatGroup | null) => a?.id === b?.id && a?.name === b?.name;
 
 /** The group the engine's own list says, without what was only asked for. */
-function groupInList(threadId: string): ChatGroup | null {
+export function groupInList(threadId: string): ChatGroup | null {
   const group = shellStore.getState().shell.records[threadId]?.group as Partial<ChatGroup> | null | undefined;
   return typeof group?.id === "string" ? { id: group.id, name: String(group.name ?? "") } : null;
 }
 
-export function installChatGroups(unnamed = "Group"): () => void {
+export function installChatGroups(unnamed = UNNAMED): () => void {
   let stopped = false;
   const sent = new Map<string, Sent>();
   /** The canvases not opened this run, as they are stored. An edit of one opens it first, and its scene counts from then on. */

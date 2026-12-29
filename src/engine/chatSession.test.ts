@@ -1223,6 +1223,60 @@ describe("a chat the engine no longer has", () => {
     expect(connection.launches()).toEqual([]);
   });
 
+  describe("started from the Chat view's page, whose card stands before the engine has the thread", () => {
+    const early = async () => {
+      const { expectThread } = await import("./comingThreads");
+      const { shellStore } = await import("./roster");
+      const came = expectThread("t1");
+      await card({ launched: true });
+      const connection = await opened();
+      connection.streams[0].fail(NO_SUCH_THREAD);
+      await flush();
+      return { connection, came, arrives: () => shellStore.setState(({ shell }) => ({ shell: { ...shell, records: { ...shell.records, t1: { id: "t1" } } } }) as never) };
+    };
+
+    it("waits for it, and follows it once it is there: never a deleted chat", async () => {
+      const { connection, came, arrives } = await early();
+      expect(link()).toEqual({ state: "connecting" });
+      came(true);
+      expect(connection.streams).toHaveLength(1);
+      arrives();
+      await vi.waitFor(() => expect(connection.streams).toHaveLength(2));
+      connection.streams[1].emit(SNAPSHOT);
+      expect(link()).toEqual({ state: "ready" });
+    });
+
+    it("forgives one answer that was on its way when the thread came; the next is a deleted chat's", async () => {
+      const { connection, came, arrives } = await early();
+      came(true);
+      arrives();
+      await vi.waitFor(() => expect(connection.streams).toHaveLength(2));
+      connection.streams[1].fail(NO_SUCH_THREAD);
+      await vi.waitFor(() => expect(connection.streams).toHaveLength(3));
+      expect(link()).toEqual({ state: "connecting" });
+      connection.streams[2].fail(NO_SUCH_THREAD);
+      await vi.waitFor(() => expect(link()).toEqual({ state: "gone" }));
+    });
+
+    it("says at once that it was deleted, once it was there", async () => {
+      const { connection, came, arrives } = await early();
+      came(true);
+      arrives();
+      await vi.waitFor(() => expect(connection.streams).toHaveLength(2));
+      connection.streams[1].emit(SNAPSHOT);
+      connection.streams[1].emit({ kind: "event", sequence: 5, event: { type: "thread.deleted", payload: { id: "t1" } } });
+      expect(link()).toEqual({ state: "gone" });
+    });
+
+    it("reads as gone when the launch was refused, as nothing comes of it", async () => {
+      const { connection, came } = await early();
+      came(false);
+      await vi.waitFor(() => expect(connection.streams).toHaveLength(2));
+      connection.streams[1].fail(NO_SUCH_THREAD);
+      await vi.waitFor(() => expect(link()).toEqual({ state: "gone" }));
+    });
+  });
+
   it("reads as gone the moment it is deleted, and stays so through a lost connection", async () => {
     const connection = await openedKnown();
     connection.streams[0].emit({ kind: "event", sequence: 5, event: { type: "thread.deleted", payload: { id: "t1", deletedAt: "2026-12-20" } } });
