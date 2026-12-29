@@ -6745,11 +6745,15 @@
     },
     "packages/contracts/src/settings.ts": {
       "upstreamBlob": "e37a63ec8fa947fdf4a1a7de98a4b2dae1409ce7",
-      "why": "a limit counts what is used, never what is left, as dummyPlane counts it everywhere",
+      "why": "a limit counts what is used, never what is left, as dummyPlane counts it everywhere. A working chat stays in its place in the list, as its card stays on the canvas: the Working section, which folds it away at the foot, is off unless the person turns it on",
       "edits": [
         [
           "  usageLimitsShowUsed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),\n",
           "  usageLimitsShowUsed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),\n"
+        ],
+        [
+          "  sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),\n",
+          "  sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),\n"
         ]
       ]
     },

@@ -113,3 +113,9 @@ describe.skipIf(!synced)("the list's foot", () => {
     inOrder(patched("apps/web/src/components/sidebar/SidebarChrome.tsx"), ["{isOnUtilityPage ? (", "<T>Back</T>", "__dpBridge?.inWindow ? null : (", "icon={<SettingsIcon />}", "onClick={handlePullRequestsClick}", "onClick={handleIssuesClick}", "onClick={handleUsageClick}"]);
   });
 });
+
+describe.skipIf(!synced)("a working chat", () => {
+  it("stays in its place in the list: the section that folds it away is off until a person turns it on", () => {
+    expect(patched("packages/contracts/src/settings.ts")).toContain("sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),");
+  });
+});
