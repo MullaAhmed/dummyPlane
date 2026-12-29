@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type SetStateAction } from "react";
-import { ChevronDown, ChevronRight, Code2, Eye, File, Folder, PanelLeft, PanelTopOpen, PencilLine, RotateCw, Save, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Code2, Eye, File, Folder, PanelLeft, PanelTopOpen, PencilLine, Save, Search, X } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { useStore } from "zustand";
 import { openPalette } from "@/commands/paletteState";
 import { commandContext } from "@/commands/registry";
@@ -191,7 +192,7 @@ function StudioContent({ project }: { project: string }) {
             : (
                 <span className="flex shrink-0 items-center gap-1">
                   <IconButton label={git.refresh} onClick={() => void again()}>
-                    <RotateCw />
+                    <ICONS.refresh />
                   </IconButton>
                   {state && <PushButton repo={state} pushing={repo.pushing} quiet={repo.failure?.pullFirst === true} onPush={() => void repo.push().then(branch.look)} />}
                 </span>
@@ -400,7 +401,7 @@ function FileTree({ tree: { entries, cut: listCut, error, refresh }, quiet, acti
           />
         </span>
         <IconButton label={t.refresh} onClick={refresh}>
-          <RotateCw />
+          <ICONS.refresh />
         </IconButton>
       </div>
       <div className="min-h-0 flex-1 overflow-auto py-1">

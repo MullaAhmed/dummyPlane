@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
-import { ChevronRight, RotateCw, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, TriangleAlert, X } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { EmptyState } from "@/components/EmptyState";
 import { Figures } from "@/components/Figures";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -45,7 +46,7 @@ export function ChangesView({ shown, actions }: { shown: ChangesShown; actions: 
         }
       >
         <IconButton label={t.refresh} onClick={actions.refresh}>
-          <RotateCw />
+          <ICONS.refresh />
         </IconButton>
       </PaneHead>
       {shown.state !== "noTurns" && shown.state !== "noRepo" && <Toolbar shown={shown} actions={actions} />}

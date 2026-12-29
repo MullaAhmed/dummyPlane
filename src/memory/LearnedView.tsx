@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FolderInput, Lightbulb, Pencil, RotateCw, Trash2 } from "lucide-react";
+import { FolderInput, Lightbulb, Pencil, Trash2 } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { Figures } from "@/components/Figures";
@@ -529,7 +530,7 @@ export function LearnedView({ projectId }: { projectId: string }) {
           </ToggleGroupItem>
         </ToggleGroup>
         <IconButton label={t.refresh} onClick={() => void refresh()}>
-          <RotateCw />
+          <ICONS.refresh />
         </IconButton>
       </header>
       <div className="flex min-h-0 flex-1">

@@ -45,6 +45,7 @@ import {
   Moon,
   Network,
   NotebookText,
+  PaintRoller,
   Pause,
   Pencil,
   Play,
@@ -124,7 +125,9 @@ export const ICONS = {
   /** Finds words in a chat. */
   find: Search,
   /** A chat card drawn anew. */
-  redraw: RefreshCw,
+  redraw: PaintRoller,
+  /** What is shown, read or checked again: a file, a list, a repository's sync. */
+  refresh: RefreshCw,
   minimize: Minimize2,
   copyLink: Link2,
   /** A node's dummyplane:// address, which another agent reads: beside `copyLink`, never its twin. */

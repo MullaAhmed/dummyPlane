@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { FileDiff, RotateCw, X } from "lucide-react";
+import { FileDiff, X } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -145,7 +146,7 @@ function ReviewDrawer({ nodeId }: { nodeId: string }) {
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-1">
           <IconButton label={t.refresh} onClick={() => setRefresh((n) => n + 1)}>
-            <RotateCw />
+            <ICONS.refresh />
           </IconButton>
           <IconButton label={t.close} onClick={dismiss}>
             <X />

@@ -308,6 +308,7 @@ One meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line t
 | Copy · Paste · Duplicate · Add to a chat | `Copy` · `ClipboardPaste` · `CopyPlus` · `MessageCirclePlus` | Close (a terminal, a group, a Fleet), in danger ink | `X` |
 | Rename · Quick note · Write an instruction | `Pencil` · `StickyNote` · `MessageSquare` | Delete (gone for good: a drawing, a note, a board, a column, a canvas) · Off a list | `Trash2` · `ListX` |
 | Review changes · Zoom to group | `FileDiff` · `Focus` | Stop · Pause · Resume · Restart | `Square` · `Pause` · `Play` · `RotateCw` |
+| Refresh (read or check again) · Draw again | `RefreshCw` · `PaintRoller` | | |
 | Arrange | `LayoutGrid` | Bring to front · Send to back | `BringToFront` · `SendToBack` |
 | Group · Ungroup · Fold · Unfold · Leave the group | `Group` · `Ungroup` · `FoldVertical` · `UnfoldVertical` · `LogOut` | Lock · Unlock | `Lock` · `LockOpen` |
 | New terminal (console) · In folder | `Terminal` · `FolderOpen` | Add an agent · Other agent | `UserPlus` · `Plus` |

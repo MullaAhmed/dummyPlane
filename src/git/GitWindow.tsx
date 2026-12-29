@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
-import { Check, ChevronDown, FileCode2, GitBranch, RotateCw, Undo2, X } from "lucide-react";
+import { Check, ChevronDown, FileCode2, GitBranch, Undo2, X } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -187,7 +188,7 @@ function GitDrawer({ path }: { path: string }) {
           {/* After a refused push, Push is not the way on: the problem's "Pull and push again" is, and Push steps back to the outline. */}
           {repo && <PushButton repo={repo} pushing={pushing} quiet={failure?.pullFirst === true} onPush={() => void push()} />}
           <IconButton label={t.refresh} onClick={() => void again()}>
-            <RotateCw />
+            <ICONS.refresh />
           </IconButton>
           <IconButton label={t.close} onClick={dismiss}>
             <X />

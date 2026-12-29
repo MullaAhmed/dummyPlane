@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Plus, RotateCw, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { useStore } from "zustand";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -176,7 +177,7 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
               {saving ? t.saving : t.save}
             </AccentButton>
             <IconButton label={t.refresh} onClick={() => void refresh()}>
-              <RotateCw />
+              <ICONS.refresh />
             </IconButton>
           </span>
         </header>
