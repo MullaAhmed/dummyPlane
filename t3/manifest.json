@@ -4471,7 +4471,7 @@
     },
     "apps/web/src/components/threadActionMenu.logic.ts": {
       "upstreamBlob": "cf9d0cbce05fc7635ca0e8a6aa0289f3c68333c8",
-      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts)",
+      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts); an icon on every row of the list's menu, as in the header's and a card's ⋯",
       "edits": [
         [
           "  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
@@ -4491,11 +4491,19 @@
         ],
         [
           "withShortcutDetails(groupedItems, state.shortcutLabel)",
-          "withShortcutDetails((window as { __dpBridge?: { closingItems?: <T>(items: readonly T[], threadIds: readonly string[], counted?: boolean) => readonly T[] } }).__dpBridge?.closingItems?.(groupedItems, state.dpThreadId ? [state.dpThreadId] : []) ?? groupedItems, state.shortcutLabel)"
+          "withShortcutDetails((window as { __dpBridge?: { closingItems?: <T>(items: readonly T[], threadIds: readonly string[], counted?: boolean) => readonly T[] } }).__dpBridge?.closingItems?.(dpWithIcons(groupedItems), state.dpThreadId ? [state.dpThreadId] : []) ?? dpWithIcons(groupedItems), state.shortcutLabel)"
         ],
         [
           "withShortcutDetails(menuItems, state.shortcutLabel)",
           "withShortcutDetails((window as { __dpBridge?: { closingItems?: <T>(items: readonly T[], threadIds: readonly string[], counted?: boolean) => readonly T[] } }).__dpBridge?.closingItems?.(menuItems, state.dpThreadId ? [state.dpThreadId] : []) ?? menuItems, state.shortcutLabel)"
+        ],
+        [
+          "copyChildren(state.branch, resolve).map(({ icon: _icon, ...child }) => child)",
+          "copyChildren(state.branch, resolve)"
+        ],
+        [
+          "function withShortcutDetails(\n",
+          "/** dummyPlane: an icon on every row of the list's menu too, as the header's and a card's ⋯ have. */\nconst dpListIcons: Record<string, string> = {\n  pin: \"pin\",\n  unpin: \"pin-off\",\n  snooze: \"clock\",\n  unsnooze: \"clock\",\n  settle: \"circle-check\",\n  unsettle: \"circle-check\",\n  \"mark-unread\": \"mail-open\",\n  group: \"folder-plus\",\n  ungroup: \"ungroup\",\n  organize: \"folder\",\n  \"move-workspace\": \"folder\",\n  \"turn-into-project\": \"folder-plus\",\n  rename: \"pencil\",\n  \"regenerate-title\": \"refresh-cw\",\n  popout: \"monitor-up\",\n  copy: \"copy\",\n  archive: \"archive\",\n  delete: \"trash\",\n};\nconst dpWithIcons = <T extends { id: string; icon?: string | undefined }>(items: ReadonlyArray<T>): ReadonlyArray<T> =>\n  items.map((item) => (dpListIcons[item.id] ? { ...item, icon: dpListIcons[item.id] } : item));\n\nfunction withShortcutDetails(\n"
         ]
       ]
     },
