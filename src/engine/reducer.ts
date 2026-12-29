@@ -221,6 +221,14 @@ function runOrdinal(state: ChatState, runId: unknown): number {
   return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
 }
 
+/**
+ * Where a message or a step of the engine's stands. One brought in with a saved session is no run's (t3 0.1.16: an
+ * `import:` thread, `runId` none): it was said before every run of the chat's own, never last as one not placed yet.
+ */
+function orderOf(state: ChatState, raw: Rec): number {
+  return !str(raw.runId) && str(raw.threadId)?.startsWith("import:") ? 0 : runOrdinal(state, raw.runId);
+}
+
 /** The run took place, and still stands: not taken back by a rewind. */
 const stands = (run: ChatRun) => run.begun && run.status !== "rolled_back";
 
@@ -286,7 +294,7 @@ function withPlace(state: ChatState, item: Rec): ChatState {
   const id = str(item.messageId);
   const at = num(item.ordinal);
   if (!id || at === undefined) return state;
-  const place = { run: runOrdinal(state, item.runId), at };
+  const place = { run: orderOf(state, item), at };
   const move = <T extends ChatEntry>(entry: T): T => (entry.id === id ? { ...entry, ...place } : entry);
   return sorted({ ...state, places: { ...state.places, [id]: place }, entries: ordered(state.entries.map(move)), unbegun: state.unbegun.map(move) });
 }
@@ -322,7 +330,7 @@ function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   // What was picked in the browser, and any link of the chat page's, as this app's own field writes them.
   const own = role === "user" ? fromEngine(read.text, payload.context, filesOf(payload.attachments)) : { text: read.text, files: filesOf(payload.attachments) };
   const files = [...own.files, ...(read.files ?? [])];
-  return { kind: "message", id, role, text: own.text, ...(read.named ? { named: read.named } : {}), ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : unknown ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), ...(role === "user" && typeof payload.createdAt === "string" ? { createdAt: payload.createdAt } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+  return { kind: "message", id, role, text: own.text, ...(read.named ? { named: read.named } : {}), ...(role === "user" && sentByAgent(payload) ? { by: "agent" as const } : unknown ? { origin: "unknown" as const } : {}), ...(files.length > 0 ? { files } : {}), ...(role === "user" && typeof payload.createdAt === "string" ? { createdAt: payload.createdAt } : {}), streaming: payload.streaming === true, run: place?.run ?? orderOf(state, payload), at: place?.at ?? 0 };
 }
 
 function withMessage(state: ChatState, payload: Rec): ChatState {
@@ -384,7 +392,7 @@ function lineOf(state: ChatState, item: Rec): ChatEntry | null {
   const type = str(item.type);
   // The engine readies the folder before each run and says so with a command of its own: no step of the agent's.
   if (!id || !type || id.includes("workspace-preparation")) return null;
-  const run = runOrdinal(state, item.runId);
+  const run = orderOf(state, item);
   if (type === "approval_request") {
     const requestId = str(item.requestId);
     const prompt = str(item.prompt);
@@ -535,7 +543,7 @@ export function fromSnapshot(previous: ChatState, projection: Rec, snapshotSeque
     const at = num(item.ordinal);
     const messageId = item.type === "user_message" || item.type === "assistant_message" ? str(item.messageId) : undefined;
     if (messageId) {
-      if (at !== undefined) places[messageId] = { run: runOrdinal(state, item.runId), at };
+      if (at !== undefined) places[messageId] = { run: orderOf(state, item), at };
       // An item whose message the snapshot leaves out says its words itself.
       if (!messages.has(messageId)) messages.set(messageId, { ...item, id: messageId, role: item.type === "user_message" ? "user" : "assistant" });
       continue;

@@ -223,3 +223,21 @@ describe("what a chat says went wrong", () => {
     expect(applyItem(ended, event("run.updated", { id: "r2", ordinal: 2, status: "running" })).errors).toEqual([]);
   });
 });
+
+describe("a conversation brought in from a saved session, then gone on with", () => {
+  it("keeps its history before the chat's own turns", () => {
+    const thread = "import:claudeAgent:s1";
+    // As the engine writes both (t3 0.1.16): what was imported is no run's, the chat's own turns are.
+    const item = (id: string, type: "user_message" | "assistant_message", ordinal: number, runId: string | null, text: string) => ({ id: `item:${id}`, threadId: thread, type, messageId: id, ordinal, runId, text, status: "completed" });
+    const run = "run:thread:s1:ordinal:1";
+    const state = applyItem(emptyChat, {
+      kind: "snapshot",
+      snapshotSequence: 1,
+      projection: {
+        runs: [{ id: run, ordinal: 1, status: "completed" }],
+        turnItems: [item("old-q", "user_message", 1, null, "said in the terminal"), item("old-a", "assistant_message", 2, null, "heard"), item("new-q", "user_message", 1000001, run, "said in the chat"), item("new-a", "assistant_message", 1000002, run, "heard again")],
+      },
+    });
+    expect(state.entries.map((entry) => entry.id)).toEqual(["old-q", "old-a", "new-q", "new-a"]);
+  });
+});
