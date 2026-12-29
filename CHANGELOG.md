@@ -8,6 +8,26 @@ dummyPlane's first release will be 0.1.0; until then, its changes are listed und
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
+### Added
+
+- **shell:** the rail's first button says the collaborative canvas is coming soon
+
+### Fixed
+
+- **shell:** an opening tab stays whole in a full bar, and its close button does not bring the tab menu in
+- **shell:** a workspace tab keeps no room for its close button until the pointer is on it
+- **kanban:** an agent that works and changes nothing on its board is reminded of it
+- **agents:** the Decider and Managers never sleep; an agent can be switched to Manager
+- **shell:** the title bar's count opens the Agents panel
+- **ui:** list sub-agents in the Agents panel; the title bar's count lists what it counts
+- **agents:** a prompt clicked away no longer leaves its agent waiting
+
+### Documentation
+
+- **agents:** comments no longer name the rail's panel button
+
 ## [0.11.0] - 2026-12-20
 
 ### Added
