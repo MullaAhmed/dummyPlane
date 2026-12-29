@@ -246,3 +246,23 @@ html[data-dp-ground] .chat-markdown-codeblock pre {
 html[data-dp-ground] [data-slot="composer-shell"]::before {
   background-color: var(--dp-field);
 }
+
+/*
+ * What waits for the person's yes stands on the glass a question stands on, which ends with the message field: the plate is
+ * the page's own ground, unseen on a plain one, and over a picture it was a slab down to the window's foot.
+ */
+html[data-dp-ground] [data-dp-dock] > div {
+  background-color: transparent;
+  isolation: isolate;
+}
+
+html[data-dp-ground] [data-dp-dock] > div::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 1.25rem;
+  border-radius: 1rem;
+  background-color: color-mix(in srgb, var(--app-theme-surface-raised) var(--glass-opacity), transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+}

@@ -17,4 +17,11 @@ describe("an approval, as on the card", () => {
     expect(row).toContain(`"${card.approval.reason} "`);
     expect(row).not.toContain("rounded-xl");
   });
+
+  it("stands on glass over the app's background, down to the message field and no slab to the window's foot", () => {
+    const css = readFileSync(join(__dirname, "cohesive.css"), "utf8").replace(/\r/g, "");
+    expect(css).toContain("html[data-dp-ground] [data-dp-dock] > div {\n  background-color: transparent;");
+    expect(css).toContain("html[data-dp-ground] [data-dp-dock] > div::before {");
+    expect(readFileSync(join(__dirname, "../src/t3-overrides/apps/web/src/components/chat/ChatBannerLane.tsx"), "utf8")).toMatch(/data-dp-dock="">[^<]*(?:\{\/\*[^*]*\*\/\}\s*)?<div className="[^"]*bg-background"/);
+  });
 });

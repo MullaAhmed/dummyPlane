@@ -264,7 +264,7 @@ its chat's state in the card's word with the card's mark, Done only after a repo
 (`src/chat/client/said.ts`), one table chooses between it and what the page hears first (`standOf`, `t3/needsYou.ts`), and
 the marks are drawn by `t3/parts.css` in the app's colours (`src/chat/client/markColours.ts`).
 The finished sub-agents of a family (two or more) stand under one line at their group's end, "17 finished", which opens to a short line
-each; which are open is kept with the page's folded groups. Once the family's main chat is settled they stand in Settled beside it. Both
+each; which are open is kept with the page's folded groups. One whose report says it failed keeps its row. Once the family's main chat is settled they stand in Settled beside it. Both
 are read from how the chats stand now (`t3/finished.ts`): nothing is sent to the engine, so a new message, or the main chat coming back,
 undoes it. A main chat with a card that the page has not loaded is an older settled one, as upstream leaves out no other.
 In the frame the sidebar's wordmark is not drawn: the title bar right above it carries the mark (`t3/cohesive.css`).
