@@ -883,9 +883,6 @@ fn full_auto_of_terminal(
     cut: bool,
 ) -> full_auto::Judged {
     use full_auto::Judged;
-    if let Some(refused) = full_auto::question(json) {
-        return Judged::Decide(refused);
-    }
     if cut || command_too_long(json) {
         return Judged::Decide(pre_tool_use_unread(&unattended(json), terminals, manager));
     }
@@ -913,9 +910,6 @@ fn full_auto_of_chat(
     use full_auto::Judged;
     if browser_guard::reads(json) {
         return browser_guard::hook_full_auto(chat, folder, json, cut);
-    }
-    if let Some(refused) = full_auto::question(json) {
-        return Judged::Decide(refused);
     }
     if cut || command_too_long(json) {
         return Judged::Decide(for_a_chat(pre_tool_use_unread(
@@ -1213,7 +1207,11 @@ fn chat_guard_of(
             None => (204, None),
         };
     }
-    // Full auto, where the person turned it on and the app saw this chat run in auto: nothing asks, and what goes on is
+    // The agent's own question goes to the person, under Full auto too: there is nothing to judge.
+    if json["tool_name"] == full_auto::QUESTION_TOOL {
+        return (204, None);
+    }
+    // Full auto, where the person turned it on and the app saw this chat run in auto: no call asks, and what goes on is
     // written down. A chat nobody bound, or one held to a stricter mode, gets today's answers.
     // Full auto's switch count before anything is decided on it: a browser ticket issued now carries it.
     crate::browser::stamp_epoch(full_auto::epoch());
@@ -1244,10 +1242,6 @@ fn chat_guard_of(
                 (204, None)
             }
         };
-    }
-    // The agent's own question is heard for Full auto alone: otherwise it goes on as it did before it was heard.
-    if json["tool_name"] == full_auto::QUESTION_TOOL {
-        return (204, None);
     }
     let decision = if browser_guard::reads(&json) {
         let folder = home.as_ref().map(|(_, folder)| folder.as_path());
@@ -1393,7 +1387,7 @@ fn status_of(
                 let terminals = SUBAGENT_TERMINALS.load(Ordering::Relaxed);
                 let manager = from_manager(request.url());
                 // Full auto, where the person turned it on and this process launched the terminal in a mode that runs
-                // unasked: nothing asks, and what goes on is written down.
+                // unasked: no call asks, and what goes on is written down. The agent's own question goes to the person.
                 let bound = node_authorized(request.url(), header.as_deref(), &node_id);
                 if full_auto::terminal_applies(&node_id, &json, bound) {
                     let tool = json["tool_name"].as_str().unwrap_or_default().to_string();
@@ -4241,11 +4235,12 @@ mod tests {
         assert_eq!(passed.len(), 1);
         assert_eq!(passed[0].node, "fa-work");
         assert!(passed[0].what.contains(&old), "{:?}", passed[0]);
-        // The agent's own question: decide yourself.
-        let (status, decision, reason) =
-            post("fa-work", "s-work", "dontAsk", "AskUserQuestion", json!({}));
-        assert_eq!((status, decision.as_deref()), (200, Some("deny")));
-        assert!(reason.contains("decide yourself"), "{reason}");
+        // The agent's own question goes to the person, as when it is off, and is no call let through.
+        assert_eq!(
+            post("fa-work", "s-work", "dontAsk", "AskUserQuestion", json!({})).0,
+            204
+        );
+        assert_eq!(full_auto::passed().len(), 1);
         // Still refused, saying why: the home folder, a target known only when it runs.
         let (_, decision, reason) = post(
             "fa-work",
@@ -4444,9 +4439,8 @@ mod tests {
                 .as_deref(),
             Some("deny")
         );
-        let (_, decision, reason) = post("fa-s1", "AskUserQuestion", json!({}));
-        assert_eq!(decision.as_deref(), Some("deny"));
-        assert!(reason.contains("decide yourself"), "{reason}");
+        // The agent's own question goes to the person, as when it is off.
+        assert_eq!(post("fa-s1", "AskUserQuestion", json!({})).0, 204);
         // Held to a stricter mode: today's answers.
         sink.chats.hold("fa-thread", Some(Held::Asks));
         assert_eq!(post("fa-s1", "Bash", outside()).1.as_deref(), Some("ask"));

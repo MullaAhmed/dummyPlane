@@ -13,7 +13,7 @@ export const fullAutoMessages = defineMessages({
     "Under Full auto, a delete outside an agent's own folder goes on only in the system's temp folder, in the agents' scratch files and in leftover worktree folders whose git worktree is gone: anything else is refused, such as the rest of your projects, their live worktrees, your home folder, a drive's root and dummyPlane's own data. What a build made in a worktree the agent made counts as its own.",
     "Pushes go only plainly on a branch: force pushes, remote branch deletes, deletes and forced changes on GitHub, and git or gh commands that run something else are refused, as is the use of your own browser profiles in dummyPlane's browser. Claude's own Chrome add-on is not covered.",
     "dummyPlane reads the commands agents run. It cannot see what a script or program does once it runs: that can still delete anything you can, with or without Full auto. Full auto guards against an agent's mistakes and the plain ways of a misled one, not against one that sets out to cheat, which a script can do anyway. Only folders are judged: a single file is not.",
-    "Only agents whose whole line of parents runs in auto take it; an agent another agent asks acts by these rules. An agent's own question is answered: decide yourself. Questions already waiting still need your answer.",
+    "Only agents whose whole line of parents runs in auto take it; an agent another agent asks acts by these rules. An agent's own questions still reach you, and it waits for your answer.",
     "Off again each time dummyPlane starts.",
   ],
   since: (time: string) => `Let through since ${time}`,
@@ -21,7 +21,7 @@ export const fullAutoMessages = defineMessages({
   show: "Show",
   notChanged: "Full auto was not changed",
   mark: "Full auto",
-  markTip: "Full auto is on: agents do not ask. Click × to turn it off.",
+  markTip: "Full auto is on: agents act without asking you first. Click × to turn it off.",
   turnOff: "Turn off Full auto",
   /** Whether it is on is not known: never shown as off. */
   unread: {

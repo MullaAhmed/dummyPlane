@@ -1,4 +1,4 @@
-//! Full auto: the person's switch that has agents in auto go on without stopping to ask them (Settings > Agents).
+//! Full auto: the person's switch that has agents in auto act without asking them first (Settings > Agents).
 //!
 //! Its state is this process's alone: an atomic, off at every start, never written to a file, the database, the
 //! settings, the environment or the engine, so nothing an agent writes can turn it on or make it read as on. Only the
@@ -14,8 +14,9 @@
 //! While it applies: a recursive delete outside the agent's folder goes on unasked in the few places named for it (the
 //! system's temp folder, the agents' scratch files, leftover worktrees), once no link in the tree leads out of it
 //! (`tree`), and so do a chat's own browser and the engine's posts to GitHub and Linear; every other question of
-//! dummyPlane's becomes the refusal it already gives where nobody can answer; the agent's own question is refused with
-//! "decide yourself". What went on is written down here, and in the app's log.
+//! dummyPlane's becomes the refusal it already gives where nobody can answer. What went on is written down here, and in
+//! the app's log. The agent's own question is none of these: it reaches the person as without Full auto, and the agent
+//! waits for the answer (the person, 2026-12-30; it was refused with "decide yourself" before).
 
 mod keep;
 pub mod tree;
@@ -58,9 +59,6 @@ pub const MOST_PASSED: usize = 500;
 
 /// The tool by which an agent asks the person a question of its own.
 pub const QUESTION_TOOL: &str = "AskUserQuestion";
-
-/// What the agent's own question is told while Full auto applies.
-pub const DECIDE_YOURSELF: &str = "In dummyPlane, Full auto is on: the user is not asked questions now. Do not ask again: decide yourself with what you have, go on, and say in your answer what you chose and why.";
 
 /// What a question no rule lets through is told while Full auto applies.
 const REFUSED_INSTEAD: &str = "dummyPlane refused it instead of asking: Full auto is on, the user is not asked, and this is not something Full auto lets through. Do not retry it or go round it: do the rest of your work, and say what you left out.";
@@ -296,12 +294,7 @@ pub fn deny(reason: &str) -> Value {
     })
 }
 
-/// What the agent's own question to the person gets back, if this call is one.
-pub fn question(json: &Value) -> Option<Value> {
-    (json["tool_name"].as_str() == Some(QUESTION_TOOL)).then(|| deny(DECIDE_YOURSELF))
-}
-
-/// A question left in a decision becomes a refusal: while Full auto applies, nothing asks the person.
+/// A question left in a decision becomes a refusal: while Full auto applies, no call is put to the person.
 pub fn refuse_asks(decision: &mut Value) {
     let said = &mut decision["hookSpecificOutput"];
     if said["permissionDecision"] != "ask" {

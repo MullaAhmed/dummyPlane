@@ -138,7 +138,7 @@ describe("the setting", () => {
     await act(async () => void more.dispatchEvent(press));
     expect(press.defaultPrevented).toBe(true);
     const words = document.querySelector("[data-more-about-text]")?.textContent ?? "";
-    for (const part of ["Edit and run", "GitHub and Linear", "each noted here and in the chat", "Chrome add-on is not covered", "cannot see what a script or program does", "a drive's root", "your home folder", "force pushes", "decide yourself", "Questions already waiting still need your answer", "Off again each time dummyPlane starts"]) {
+    for (const part of ["Edit and run", "GitHub and Linear", "each noted here and in the chat", "Chrome add-on is not covered", "cannot see what a script or program does", "a drive's root", "your home folder", "force pushes", "own questions still reach you, and it waits for your answer", "Off again each time dummyPlane starts"]) {
       expect(words).toContain(part);
     }
   });

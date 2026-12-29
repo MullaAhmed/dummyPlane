@@ -26,7 +26,7 @@ They can delete folders outside their own folder without asking, and post, merge
 Under Full auto, a delete outside an agent's own folder goes on only in the system's temp folder, in the agents' scratch files and in leftover worktree folders whose git worktree is gone: anything else is refused, such as the rest of your projects, their live worktrees, your home folder, a drive's root and dummyPlane's own data. What a build made in a worktree the agent made counts as its own.\n\n\
 Pushes go only plainly on a branch: force pushes, remote branch deletes, deletes and forced changes on GitHub, and git or gh commands that run something else are refused, as is the use of your own browser profiles in dummyPlane's browser. Claude's own Chrome add-on is not covered.\n\n\
 dummyPlane reads the commands agents run. It cannot see what a script or program does once it runs: that can still delete anything you can, with or without Full auto. Full auto guards against an agent's mistakes and the plain ways of a misled one, not against one that sets out to cheat, which a script can do anyway. Only folders are judged: a single file is not.\n\n\
-An agent that another agent asks to do something acts by Full auto's rules. Questions already waiting still need your answer.\n\n\
+An agent that another agent asks to do something acts by Full auto's rules. An agent's own questions still reach you, and it waits for your answer.\n\n\
 Full auto turns off when you close dummyPlane.";
 
 #[derive(Debug, Serialize, PartialEq)]
