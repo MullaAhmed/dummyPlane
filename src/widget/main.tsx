@@ -4,9 +4,11 @@ import "@/host/choose";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { WidgetApp } from "./WidgetApp";
+import { installNativeMenuRule } from "@/lib/nativeMenu";
 import "@/index.css";
 
 document.documentElement.lang = "en";
+installNativeMenuRule(window);
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

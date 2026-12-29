@@ -28,6 +28,7 @@ import { keepColumns } from "./columns";
 import { forwardShortcuts } from "./keys";
 import { isTakenFromPage, type PageBinding } from "../src/commands/pageShortcuts";
 import { installPageZoomGuard } from "../src/app/pageZoom";
+import { installNativeMenuRule } from "../src/lib/nativeMenu";
 import { pageDrafts, type Page } from "./drafts";
 import { holdPress } from "./pressRelease";
 import { keepStrayFiles } from "./strayFiles";
@@ -734,6 +735,7 @@ const dock = pageDock({ here: (threadId) => bridge.terminalHere(threadId), tell:
 if (inWindow) {
   forwardShortcuts(window, { framed: () => parentOrigin !== null, tell: (shortcut) => tell({ shortcut }) });
   installPageZoomGuard(window);
+  installNativeMenuRule(window);
 }
 if (isRemote(window)) {
   remote = connectRemote(window, (message) => take(message as FromApp), () => {
