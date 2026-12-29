@@ -281,7 +281,7 @@ export const shellMessages = defineMessages(
       agents: "Agents",
       notFound: "not found",
       gitMissing: "Missions and the git chip need it",
-      gitBashMissing: "Claude's usage meter needs it: without it, the meter never shows",
+      gitBashMissing: "Claude's terminals need it to tell their limits to the usage meter",
       server: "Local server",
       running: "running",
       stopped: "stopped",
@@ -462,7 +462,8 @@ export const shellMessages = defineMessages(
       name: "Usage",
       /** Before the figures, for who hears them: every one is what is used, never what is left. */
       used: "Usage, how much is used:",
-      hint: "How much of your plans is used",
+      /** What the bar shows when it has little room, in full: "Nearest its limit: Codex, 5 hours, 74% used". */
+      nearest: (cli: string, window: string, percent: number) => `Nearest its limit: ${cli}, ${window}, ${percent}% used`,
       hintNone: "What your agents used",
     },
   },

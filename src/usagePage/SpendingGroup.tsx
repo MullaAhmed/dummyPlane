@@ -4,7 +4,7 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { PanelToggleItem } from "@/components/PanelTabs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
-import { formatDecimal } from "@/i18n/format";
+import { formatClock, formatDecimal } from "@/i18n/format";
 import { cn } from "@/lib/utils";
 import { GroupBlock, SETTING_HINT, SettingsGroup } from "@/settings/parts";
 import { formatTokens } from "@/usage/usage";
@@ -19,7 +19,7 @@ export const costText = (usd: number): string =>
 
 /** "1 Dec", or "14:05" for an hour. */
 const whenOf = (key: string, byHour: boolean) =>
-  byHour ? new Date(key).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : new Date(`${key}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  byHour ? formatClock(Date.parse(key), Date.parse(key)) : new Date(`${key}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 function Stat({ label, value, about, ...data }: { label: string; value: string; about: string } & { [key: `data-${string}`]: string | undefined }) {
   return (

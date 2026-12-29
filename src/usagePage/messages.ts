@@ -83,7 +83,7 @@ export const usagePageMessages = defineMessages({
     elapsed: "Elapsed time",
     lines: "Lines changed",
     co2: "CO₂, an estimate",
-    co2Source: "An order of magnitude, from the claude-carbon factors (Jegham et al. 2025)",
+    co2Source: "CO₂ is an order of magnitude, from the claude-carbon factors (Jegham et al. 2025)",
     cliTokens: (cli: string) => `${cli} tokens`,
     cache: "Prompt cache",
     cold: "cold",

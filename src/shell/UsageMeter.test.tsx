@@ -45,6 +45,8 @@ let root: Root;
 /** The meter's own width, and what its figures take. */
 let room = { has: 1000, needs: 400 };
 let resized: (() => void)[] = [];
+/** What it takes in a step that shows less. */
+let shrinks: Record<string, number> = {};
 
 beforeEach(async () => {
   mockIPC(() => undefined);
@@ -58,6 +60,7 @@ beforeEach(async () => {
   await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
   room = { has: 1000, needs: 400 };
   resized = [];
+  shrinks = {};
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -70,7 +73,9 @@ beforeEach(async () => {
     },
   );
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => room.has);
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(() => room.needs);
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+    return shrinks[this.dataset.room ?? ""] ?? room.needs;
+  });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -134,9 +139,18 @@ it("shows the figure nearest its limit alone in a bar with no room for all, and 
   await terminal(42, 31, 2_000);
   expect(meter().dataset.room).toBe("all");
   expect(nearest()).toBe("Codex5 hours 74%");
+  // The search and the tabs give way first and leave it a pixel short: that is no lack of room.
+  room = { has: 399, needs: 400 };
+  await act(async () => resized.forEach((heard) => heard()));
+  expect(meter().dataset.room).toBe("all");
   room = { has: 180, needs: 400 };
+  shrinks = { one: 170 };
   await act(async () => resized.forEach((heard) => heard()));
   expect(meter().dataset.room).toBe("one");
+  // The smallest window: its percentage alone, its name in the hint and for who hears it.
+  room = { has: 90, needs: 400 };
+  await act(async () => resized.forEach((heard) => heard()));
+  expect(meter().dataset.room).toBe("least");
   room = { has: 500, needs: 400 };
   await act(async () => resized.forEach((heard) => heard()));
   expect(meter().dataset.room).toBe("all");
@@ -157,5 +171,5 @@ it("says that it counts what is used, to who hears it and in its hint, with no n
   expect(meter().textContent).toMatch(/^Usage, how much is used:/);
   expect(meter().hasAttribute("title")).toBe(false);
   await act(async () => tabTo(meter()));
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("How much of your plans is used");
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Nearest its limit: Claude, Week, 93% used");
 });

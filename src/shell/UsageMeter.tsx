@@ -12,7 +12,7 @@ import { shellMessages } from "./messages";
 
 /** The CLI whose plan the figures after it are of. */
 function Source({ cli }: { cli: Plan["cli"] }) {
-  return cli === "claude" ? <span className="text-dp-text-3">{AGENTS.claude.label}</span> : <span className="text-dp-text-3">{AGENTS.codex.label}</span>;
+  return <span className="group-data-[room=least]/usage:sr-only">{cli === "claude" ? <span className="text-dp-text-3">{AGENTS.claude.label}</span> : <span className="text-dp-text-3">{AGENTS.codex.label}</span>}</span>;
 }
 
 function Figure({ window, usedPercent }: { window: PlanWindow; usedPercent: number }) {
@@ -20,15 +20,19 @@ function Figure({ window, usedPercent }: { window: PlanWindow; usedPercent: numb
   const { percent } = useMessages(shellMessages);
   return (
     <span data-figure={window.key} className="flex items-center gap-1">
-      {short(window)} {percent(Math.round(usedPercent))}
+      <span>
+        <span className="group-data-[room=least]/usage:sr-only">{short(window)} </span>
+        {percent(Math.round(usedPercent))}
+      </span>
       <LimitBar usedPercent={usedPercent} className="h-1 w-8" />
     </span>
   );
 }
 
 /**
- * Whether the bar has room for every figure: written on the button itself (`data-room`), before the frame is painted, each
- * time the bar's parts change size. Every figure is laid out to know it, so a wider bar gives them back.
+ * How much the bar has room for: every figure ("all"), the one nearest its limit ("one"), its percentage alone ("least").
+ * Written on the button itself (`data-room`) before the frame is painted, each time the bar's parts change size: the most is
+ * tried first, so a wider bar gives it back.
  */
 function useRoom(figures: string) {
   const button = useRef<HTMLButtonElement>(null);
@@ -36,8 +40,11 @@ function useRoom(figures: string) {
     const own = button.current;
     if (!own) return;
     const measure = () => {
-      own.dataset.room = "all";
-      if (own.scrollWidth > own.clientWidth) own.dataset.room = "one";
+      for (const room of ["all", "one", "least"]) {
+        own.dataset.room = room;
+        // What gives way before it takes nearly all of a shortage, never quite: a pixel or two is no lack of room.
+        if (own.scrollWidth <= own.clientWidth + 2) return;
+      }
     };
     measure();
     const bar = own.closest("[data-title-columns]");
@@ -51,11 +58,12 @@ function useRoom(figures: string) {
 
 /**
  * The title bar's usage: how much of each plan is used, by chats and terminals alike, and the way to the Usage page. A bar
- * with no room for all of it shows the figure nearest its limit alone, whose it is and of what. Nothing known yet: its
- * name, quiet, so the page has a way in and the bar no hole.
+ * with no room for all of it shows the figure nearest its limit alone, whose it is and of what (the hint says so at every
+ * width). Nothing known yet: its name, quiet, so the page has a way in and the bar no hole.
  */
 export function UsageMeter() {
   const t = useMessages(shellMessages).usage;
+  const { short } = useMessages(usageMessages);
   const plans = barPlans(usePlans());
   const now = useNow(60_000);
   const here = useUsageTabOnScreen();
@@ -65,7 +73,7 @@ export function UsageMeter() {
   return (
     <HintedButton
       ref={button}
-      hint={nearest ? t.hint : t.hintNone}
+      hint={nearest ? t.nearest(AGENTS[nearest.plan.cli].label, short(nearest.window), Math.round(nearest.usedPercent)) : t.hintNone}
       variant="ghost"
       size="xs"
       data-usage
@@ -77,7 +85,7 @@ export function UsageMeter() {
       {nearest ? (
         <>
           <span className="sr-only">{t.used}</span>
-          <span data-every className="flex items-center gap-2 group-data-[room=one]/usage:hidden">
+          <span data-every className="hidden items-center gap-2 group-data-[room=all]/usage:flex">
             {plans.map((plan) => (
               <span key={plan.id} data-plan={plan.cli} className="flex items-center gap-2">
                 <Source cli={plan.cli} />
@@ -85,7 +93,7 @@ export function UsageMeter() {
               </span>
             ))}
           </span>
-          <span data-nearest className="hidden items-center gap-2 group-data-[room=one]/usage:flex">
+          <span data-nearest className="flex items-center gap-2 group-data-[room=all]/usage:hidden">
             <Source cli={nearest.plan.cli} />
             <Figure window={nearest.window} usedPercent={nearest.usedPercent} />
           </span>

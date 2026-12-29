@@ -25,11 +25,14 @@ function WindowRow({ window, now }: { window: PlanWindow; now: number }) {
   return (
     <div data-limit={window.key} className="flex flex-col gap-1.5 py-2.5 last:pb-0">
       <div className="flex items-baseline gap-2 text-(length:--text-ui) leading-5">
-        <span className="min-w-0 font-medium text-dp-text">{whole(window)}</span>
-        <span className="min-w-0 text-xs text-dp-text-3">
-          {state && <span className={usedPercent >= 100 ? "text-dp-danger" : "text-dp-text"}>{state}</span>}
-          {state && resetsAt !== null && " · "}
-          {resetsAt !== null && t.resets(formatClock(resetsAt, now))}
+        {/* Side by side, or the second under the first, whole: neither is broken in two. */}
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 whitespace-nowrap">
+          <span className="font-medium text-dp-text">{whole(window)}</span>
+          <span className="text-xs leading-5 text-dp-text-3">
+            {state && <span className={usedPercent >= 100 ? "text-dp-danger" : "text-dp-text"}>{state}</span>}
+            {state && resetsAt !== null && " · "}
+            {resetsAt !== null && t.resets(formatClock(resetsAt, now))}
+          </span>
         </span>
         <span className="ml-auto shrink-0 font-mono whitespace-nowrap text-dp-text tabular-nums">{t.used(Math.round(usedPercent))}</span>
       </div>

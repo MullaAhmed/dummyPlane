@@ -45,7 +45,7 @@ function Answers() {
       <AccentButton data-usage-allow onClick={() => say("allowed")}>
         {t.allow}
       </AccentButton>
-      <Button type="button" variant="ghost" data-usage-not-now onClick={() => say("denied")} className="text-dp-text-2 hover:text-dp-text">
+      <Button type="button" variant="ghost" data-usage-not-now onClick={() => say("denied")} className="text-(length:--text-ui) text-dp-text-2 hover:text-dp-text">
         {t.notNow}
       </Button>
     </>
