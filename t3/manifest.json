@@ -4423,7 +4423,7 @@
     },
     "apps/web/src/components/chat/runtimeModeConfig.ts": {
       "upstreamBlob": "8a1d80a88539f50b321be6fed10849b813459f03",
-      "why": "no Full access among the modes offered (the gate refuses it); the modes have the names the chat's card gives them, in a new chat as in a started one",
+      "why": "no Full access among the modes offered (the gate refuses it); the modes have the names the chat's card gives them, in a new chat as in a started one; each says what it does in the card's lines",
       "edits": [
         [
           "export const runtimeModeOptions = Object.keys(runtimeModeConfig) as RuntimeMode[];",
@@ -4436,6 +4436,18 @@
         [
           "label: msg(\"Auto-accept edits\"),",
           "label: \"Edit files\","
+        ],
+        [
+          "description: msg(\"Ask before commands and file changes.\"),",
+          "description: \"Asks before each edit and command\","
+        ],
+        [
+          "description: msg(\"Auto-approve edits, ask before other actions.\"),",
+          "description: \"Changes files in its folder, asks before each command\","
+        ],
+        [
+          "description: msg(\"Supported providers approve routine actions; others still ask.\"),",
+          "description: \"Runs commands and changes files. Still asks to delete outside its folder, to write on GitHub or Linear, and to overwrite or delete a pushed branch. Does not notice files being sent out\","
         ]
       ]
     },
@@ -5745,15 +5757,23 @@
     },
     "apps/web/src/components/chat/ComposerFooterControls.tsx": {
       "upstreamBlob": "5aa9abeac3ccd1afa24b2265352ecfa9e9c7c82e",
-      "why": "see ChatComposer.tsx: while a looser mode waits for the next turn, the button's icon is of the one in force; the card's descriptions run to five lines, whose room is kept so that no mode moves from under the pointer",
+      "why": "see ChatComposer.tsx: while a looser mode waits for the next turn, the button's icon is of the one in force; the permission picker is the card's list, four named rows with what each does (src/chat/ModeChoice.tsx), not a strip of icons",
       "edits": [
         [
           "  const RuntimeModeIcon = runtimeModeOption.icon;\n",
           "  const RuntimeModeIcon = runtimeModeOption.nowIcon ?? runtimeModeOption.icon;\n"
         ],
         [
-          "<span className=\"min-h-8 text-muted-foreground text-xs leading-4\">",
-          "<span className=\"min-h-8 text-muted-foreground text-xs leading-4\" style={shown.nowIcon ? { minHeight: \"5rem\" } : undefined}>"
+          "import { T, useGT, useMessages } from \"gt-react\";\n",
+          "import { T, useGT, useMessages } from \"gt-react\";\nimport { CheckIcon } from \"lucide-react\";\n"
+        ],
+        [
+          "export function ComposerPermissionsSection(props: {\n",
+          "/** Upstream's strip, unused: dummyPlane's list stands in its place. */\nfunction dpUpstreamPermissionsSection(props: {\n"
+        ],
+        [
+          "export const ComposerFooterPrimaryActions = memo(",
+          "/**\n * dummyPlane: the card's list (src/chat/ModeChoice.tsx) in place of upstream's strip of icons: its heading, then every mode by\n * name with what it does, from the one that asks nothing. Each is a menu's radio item, as before: a pick closes the menu.\n */\nexport function ComposerPermissionsSection(props: {\n  runtimeMode: RuntimeMode;\n  runtimeModeOptions: ReadonlyArray<RuntimeModeOption>;\n  onRuntimeModeChange: (mode: RuntimeMode) => void;\n}) {\n  const gt = useGT();\n  // Mounted only while a picker is open, so this asks the server again each time one opens.\n  useProviderRuntimeModeLimits(use(RuntimeModeLimitsTargetContext), \"picker\");\n  return (\n    <div data-composer-permissions data-dp-permissions className=\"grid w-72 gap-0.5 p-1\">\n      <div className=\"px-2 py-1 font-medium text-muted-foreground text-xs\">What it does without asking</div>\n      <MenuPrimitive.RadioGroup\n        aria-label={gt`Permissions`}\n        value={props.runtimeMode}\n        onValueChange={(value: RuntimeMode) => {\n          if (value !== props.runtimeMode) props.onRuntimeModeChange(value);\n        }}\n      >\n        {[...props.runtimeModeOptions].reverse().map((option) => (\n          <MenuPrimitive.RadioItem\n            key={option.mode}\n            value={option.mode}\n            disabled={option.disabledReason !== undefined}\n            label={option.label}\n            closeOnClick\n            data-mode={option.mode}\n            className=\"flex w-full cursor-pointer select-none items-start gap-2 rounded-md px-2 py-1.5 outline-none data-disabled:cursor-not-allowed data-highlighted:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset\"\n          >\n            <span className=\"flex min-w-0 flex-1 flex-col gap-0.5\">\n              <span className={option.disabledReason === undefined ? \"text-foreground text-sm\" : \"text-muted-foreground text-sm\"}>{option.label}</span>\n              {(option.disabledReason ?? option.description).split(\". \").map((line) => (\n                <span key={line} className=\"text-muted-foreground text-xs leading-4\">\n                  {line}\n                </span>\n              ))}\n            </span>\n            <CheckIcon aria-hidden=\"true\" className={option.mode === props.runtimeMode ? \"mt-0.5 size-3.5 shrink-0\" : \"invisible mt-0.5 size-3.5 shrink-0\"} />\n          </MenuPrimitive.RadioItem>\n        ))}\n      </MenuPrimitive.RadioGroup>\n    </div>\n  );\n}\n\nexport const ComposerFooterPrimaryActions = memo("
         ]
       ]
     },
