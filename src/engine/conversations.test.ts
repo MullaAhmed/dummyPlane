@@ -90,6 +90,17 @@ describe("the conversations to open", () => {
   });
 });
 
+describe("chats that bear one name", () => {
+  it("each say how they began, when asked to (/resume in a chat)", async () => {
+    engine.threads = [thread("t-one", { title: "Robin" }), thread(`import:claudeAgent:${OTHER}`, { modelSelection: on("dp-kit"), title: "Robin" }), thread("t-new", { title: "Robin" })];
+    engine.native = { "t-one": SESSION };
+    vi.mocked(claudeSessionInfo).mockImplementation(async (id) => session(id));
+    const found = await conversations({ began: true });
+    expect(Object.fromEntries(found.map(({ id, line }) => [id, line]))).toEqual({ "t-one": "about 1111", [`import:claudeAgent:${OTHER}`]: "about cccc", "t-new": undefined });
+    expect((await conversations()).every(({ line }) => line === undefined)).toBe(true);
+  });
+});
+
 describe("words said in a chat", () => {
   const listed = (more?: (tag: string) => unknown) => {
     engine.threads = [thread("t-title", { title: "Login page" }), thread("t-said", { title: "Slow start" })];

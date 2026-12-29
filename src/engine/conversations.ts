@@ -26,6 +26,7 @@ import { cardOfThread, closedCardOf, reopenOn } from "./openThread";
 import { placeChatOf } from "./placeChat";
 import type { Raw } from "./reducer";
 import { connected, forget, gateThread, holdBack, importSession, isImportOf, unarchive } from "./sessions";
+import { readThreadSession } from "./threadSession";
 import { applyShellItem, emptyShell } from "./shell";
 
 const t = () => messages(engineMessages).carry;
@@ -117,7 +118,7 @@ async function saidIn(connection: EngineConnection, words: string): Promise<Map<
  * `later` is called once with them and, after the chats among them, those whose messages have the words. A search that
  * fails or takes too long calls it with the title matches alone.
  */
-export async function conversations(query: { words?: string; folder?: string; limit?: number } = {}, later?: (list: Conversation[]) => void): Promise<Conversation[]> {
+export async function conversations(query: { words?: string; folder?: string; limit?: number; began?: true } = {}, later?: (list: Conversation[]) => void): Promise<Conversation[]> {
   const words = (query.words ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const limit = query.limit ?? 50;
   const connection = await connected();
@@ -140,6 +141,8 @@ export async function conversations(query: { words?: string; folder?: string; li
     .filter((chat) => !query.folder || (chat.folder !== undefined && sameFolder(chat.folder, query.folder)))
     .sort((a, b) => b.at - a.at);
   const chats = all.filter((chat) => holds(chat.title, words)).slice(0, limit);
+  // A chat bears its agent's name, so several read alike: with `began`, each also says how it began.
+  if (query.began) await Promise.all(chats.map(async (chat) => void (chat.line = await beganWith(connection, chat.id))));
   // A session carried into a chat already is that chat, listed or not (another folder's, past the limit).
   const asChats = Object.entries(rows).filter(([id, { record }]) => isImported(id) && !heldImport(id, record)).map(([id]) => id);
   const listed: ClaudeSession[] = await claudeSessionsList({ cwd: query.folder, words: query.words, limit: limit * 2 }).catch(() => []);
@@ -170,6 +173,12 @@ export async function conversations(query: { words?: string; folder?: string; li
     });
   }
   return titled;
+}
+
+/** The first message of chat `threadId`, of its session's transcript; none when it names no one session. */
+async function beganWith(connection: EngineConnection, threadId: string): Promise<string | undefined> {
+  const sessionId = isImported(threadId) ? threadId.slice(threadId.lastIndexOf(":") + 1) : await readThreadSession(connection, threadId).then((read) => read.sessionId, () => null);
+  return sessionId ? (await claudeSessionInfo(sessionId).catch(() => null))?.first : undefined;
 }
 
 /** Where a conversation is opened, and by whom: an agent's own mode is the most it is given (`ceiling`). */

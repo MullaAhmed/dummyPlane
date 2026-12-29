@@ -65,12 +65,15 @@ export function ConversationPicker() {
           let said: Conversation[] | null = null;
           // A chat takes those of its own folder, as `/resume` in its terminal lists.
           const folder = chat ? terminalOf(nodesStore.getState().nodes[chat])?.cwd : undefined;
-          return conversations({ words: query, limit: 30, ...(folder ? { folder } : {}) }, (list) => {
+          // Not the one it is on: `/resume` in a terminal lists the others too.
+          const others = (list: Conversation[]) => (chat ? list.filter((one) => one.card?.nodeId !== chat) : list);
+          return conversations({ words: query, limit: 30, ...(folder ? { folder } : {}), ...(chat ? { began: true as const } : {}) }, (all) => {
+            const list = others(all);
             said = list;
             if (gone) return;
             setFound(list);
             setSearching(false);
-          }).then((titles) => said ?? titles);
+          }).then((titles) => said ?? others(titles));
         })
         .then(
         (list) => !gone && setFound(list),
