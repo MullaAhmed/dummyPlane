@@ -107,6 +107,11 @@ const ON_PICTURE: Record<string, Role> = {
 const LAID: Record<string, Role> = {
   "--dp-side": ["--dp-client-side"],
   "--dp-plate": (token) => `color-mix(in srgb, ${token("--dp-canvas")} 55%, transparent)`,
+  // Laid on the pane's opaque reading: seen through, over the lightest picture, the words selected fell to 3.8:1.
+  "--dp-selection": (token) => {
+    const tint = /^rgba\((.+),\s*([\d.]+)\)$/.exec(token("--dp-selection"));
+    return tint ? `color-mix(in srgb, rgb(${tint[1]}) ${Math.round(Number(tint[2]) * 100)}%, ${token("--dp-glass-solid")})` : token("--dp-selection");
+  },
 };
 /**
  * The app's own tokens, for the page's parts that take its look in the app's window (t3/framed.css): what floats over the
