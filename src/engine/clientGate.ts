@@ -5,7 +5,8 @@
  * `chat_client_gate_answer`:
  * - a launch from the client's sidebar gets a card on the canvas on screen, its kit (with the Library's holds: the
  *   person is asked first, as for a start), the mode picked, no looser than a chat starts in (`./startMode.ts`: auto, or its
- *   project's Default preset; one a paired browser starts asks first), and the agent's name;
+ *   project's Default preset; one a paired browser starts asks first), and the agent's name; one started in a group of the
+ *   list, which the page says over the bridge, stands in that group's frame (`@/chat/groupStarts`);
  * - a send goes on once its chat's kit is ready (the same question first);
  * - a mode picked is capped at the chat's ceiling; a model picked stays on the chat's kit;
  * - an imported thread opens through the gate of "Continue as chat", never as it came (full access, no guard), and a
@@ -23,6 +24,7 @@
 import { listen } from "@/host";
 import { call } from "@/ipc/invoke";
 import { messages } from "@/i18n";
+import { groupStartOf, type GroupStart } from "@/chat/groupStarts";
 import { claudeLists } from "@/modelProxy/models";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { agentBrowserAllowed } from "./browser/access";
@@ -87,23 +89,25 @@ async function liveCard(threadId: string): Promise<string | undefined> {
   return ready(nodeId) ? nodeId : undefined;
 }
 
-/** A thread the client's sidebar starts: its card stands before the engine has it. */
+/** A thread the client's sidebar starts, in the group it was started in, if any. */
 async function launch(ask: GateAsk): Promise<GateAnswer> {
   // A launch may leave its thread's id to the engine: it is given one here, which its card is placed on.
   const threadId = text(ask.payload.threadId) ?? crypto.randomUUID();
+  const start = await groupStartOf(threadId);
   const came = expectThread(threadId);
   let launched = false;
   try {
-    const answer = await launchAt(ask, threadId);
+    const answer = await launchAt(ask, threadId, start);
     launched = answer.kind === "payload";
     return answer;
   } finally {
     came(launched);
+    start?.end(launched);
   }
 }
 
 /** Its card first, then its kit, its mode and its name. */
-async function launchAt(ask: GateAsk, threadId: string): Promise<GateAnswer> {
+async function launchAt(ask: GateAsk, threadId: string, start: GroupStart | null): Promise<GateAnswer> {
   const { payload } = ask;
   // A thread that is goes on from its own card, in its own mode (an import came in full access): only a new one here.
   if (isImported(threadId) || chatOfThread(threadId) || shellStore.getState().shell.records[threadId]) return refuse(words().reuse);
@@ -121,7 +125,9 @@ async function launchAt(ask: GateAsk, threadId: string): Promise<GateAnswer> {
   // it) gives way to the one the person's chats start on.
   const picked = text((payload.modelSelection as Raw | undefined)?.model);
   const model = picked && (claudeLists(picked) ?? picked.startsWith("claude")) ? picked : await launchModel(cwd).catch(() => CHAT_MODEL);
-  const nodeId = await placeChatOf(at.workspaceId, at.center, { threadId, cwd, model });
+  // Started in a group: in its frame, on whichever canvas holds it; in none when the group has no frame, or is gone.
+  const { workspaceId, center } = start?.frame ?? at;
+  const nodeId = await placeChatOf(workspaceId, center, { threadId, cwd, model, ...(start && { groupId: start.frame?.id ?? null }) });
   if (!nodeId) return refuse(words().noCard);
   const connection = await connected();
   let instance: string;
@@ -138,7 +144,9 @@ async function launchAt(ask: GateAsk, threadId: string): Promise<GateAnswer> {
   const asked = picked === model ? selectionOfThread(payload).effort : undefined;
   const effort = asked ?? terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.effort ?? (await launchEffort(cwd, model));
   // Only what the window's page is known to have sent goes past asking first: a browser's, or one nothing is said of, does not.
-  const most = ask.paired === false ? await startCeiling(projectOfWorkspace(at.workspaceId)) : "asks";
+  // In a group on another project's canvas, that project's rule holds as well.
+  const rules = await Promise.all([...new Set([at.workspaceId, workspaceId].map(projectOfWorkspace))].map(startCeiling));
+  const most = ask.paired === false ? rules.reduce((held, rule) => stricter(held, rule)) : "asks";
   // A stricter one picked on its card meanwhile (the Library's question can wait long) holds as well.
   const ceiling = stricter(most, nextChatModeOf(nodeId) ?? most);
   const out = capped({ ...payload, threadId, modelSelection: modelSelection(model, instance, effort), ...(name ? { title: name } : {}) }, ceiling);

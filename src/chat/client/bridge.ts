@@ -73,12 +73,13 @@ import { blockedFor, hearThread } from "./needs";
 import { outputsFor } from "./outputs";
 import { notePlace } from "./place";
 import { sayStarts } from "./starts";
+import { joiningStore, noteGroupStart } from "../groupStarts";
 import { fetchFile } from "@/engine/chatFiles";
 import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -221,8 +222,9 @@ export function agentsMessage() {
   });
   // What the client's list shows: the chats that have a card, of every project, read as the own list reads its own project's (`../list/canvasChats.ts`).
   const { cards, unlaunched } = cardsOfChats(nodes, isClosed, everyWorkspace());
-  // A card whose thread the engine does not have yet is not one the list could load.
-  const listed = Object.keys(cards).filter((threadId) => !unlaunched.has(threadId));
+  // A card whose thread the engine does not have yet is not one the list could load; one on its way into its group would show outside it first (`../groupStarts.ts`).
+  const joining = joiningStore.getState().threads;
+  const listed = Object.keys(cards).filter((threadId) => !unlaunched.has(threadId) && !joining.has(threadId));
   // Who spawned whom: each family lists as its tree in its group (t3/families.ts).
   const parents = Object.fromEntries(Object.entries(cards).flatMap(([threadId, card]) => (card.parent ? [[threadId, card.parent]] : [])));
   // What is no chat: the terminal agents and the Fleets, listed under the chats' own rules (t3/agentRows.ts).
@@ -471,6 +473,9 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.signIn !== undefined) signInOnCard(message.signIn);
     if (message.close !== undefined) requestCloseChats(message.close).catch((error: unknown) => toastError(messages(chatMessages).client.closeFailed, { error }));
     if (message.maySend !== undefined) void maySend(message.maySend).then((said) => said && tellClient(said));
+    // The group a new chat is started in, told just before its launch, which waits for this answer.
+    const startsIn = message.startsIn === undefined ? null : noteGroupStart(message.startsIn);
+    if (startsIn) tellClient({ dp: "startsIn", threadId: startsIn });
     if (message.mode !== undefined) void pickMode(message.mode, false).then((answer) => answer && tellClient(answer));
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (typeof message.canvas === "string") {
@@ -494,6 +499,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     nodesStore.subscribe(sendAgents),
     workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && sendAgents()),
     canvasAgentsStore.subscribe(sendAgents),
+    joiningStore.subscribe(sendAgents),
     agentActivityStore.subscribe(sendAgents),
     onAsked(sendAsked),
     terminalStatusStore.subscribe(sendAgents),

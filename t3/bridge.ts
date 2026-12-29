@@ -24,6 +24,7 @@ import { gripKey } from "./grips";
 import { drawAgentRows, rowsFound, type OtherRow, type OtherWords } from "./agentRows";
 import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
+import { groupStarts } from "./groupStart";
 import { keepColumns } from "./columns";
 import { forwardShortcuts } from "./keys";
 import { isTakenFromPage, type PageBinding } from "../src/commands/pageShortcuts";
@@ -140,6 +141,7 @@ type FromApp =
   | { dp: "release"; x: number; y: number }
   | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; closed?: string; close?: string; finished?: string; archived?: { word: string; takeOut: string; failed: string } }
   | { dp: "maySend"; ask: number; why: string | null }
+  | { dp: "startsIn"; threadId: string }
   | { dp: "modeAnswer"; ask: number; why: string | null }
   | { dp: "notSent"; threadId: string; key: string; why: string }
   | { dp: "handed"; marks: Record<string, Handed | null>; files?: Record<string, FromSaved> }
@@ -361,6 +363,7 @@ function take(message: FromApp) {
   if (message.dp === "words" && typeof message.finished === "string") finishedWords = message.finished;
   if (message.dp === "words" && typeof message.archived?.word === "string") archivedWords = { ...archivedWords, ...message.archived };
   if (message.dp === "maySend") closing.heardMaySend(message);
+  if (message.dp === "startsIn") startsInGroup.heardStartsIn(message);
   if (message.dp === "words" && message.asks) askWords = { ...askWords, ...message.asks };
   if (message.dp === "words" && message.errors) errors.words(message.errors);
   if (message.dp === "words" && message.modes) modeWords = message.modes;
@@ -490,6 +493,9 @@ const inWindow = inAppWindow(window);
 /** Close in place of Delete for a chat with a card, and whether a message may go (`./closing.ts`). */
 const closing = closingDoors({ hasCard: (threadId) => bridge.agent(threadId) !== undefined, inWindow, tell, word: () => closeWord });
 
+/** The group a new chat is started in, told to the app before its launch (`./groupStart.ts`). */
+const startsInGroup = groupStarts({ inWindow, tell });
+
 /** Where the person reads in each chat, for the page that comes after this one (`./place.ts`). */
 const positions = positionsKept(tabStorage(window));
 window.addEventListener("pagehide", positions.flush);
@@ -497,6 +503,7 @@ window.addEventListener("pagehide", positions.flush);
 const bridge = {
   positions,
   ...closing,
+  startsIn: startsInGroup.startsIn,
   /** What the page's settings show here (`./shown.ts`): its rows and sections, its shortcuts, its pages. */
   settingHidden: (id: string | undefined): boolean => settingHidden(id, inWindow),
   commandHidden,

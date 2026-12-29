@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { markHanded, markSentFiles } from "@/engine/together/handed";
+import { joiningStore } from "../groupStarts";
 import { agentsMessage, connectClient, handedMessage, maySend, nodeOnPage, pageThreadStore, wordsMessage } from "./bridge";
 import { showFile, showTurn } from "./files";
 import { canvasAgentsStore } from "@/agents/canvasAgents";
@@ -89,6 +90,18 @@ describe("the app's side of the handshake (N5)", () => {
     expect(asked.toast).toHaveBeenCalledExactlyOnceWith("The changes of that turn are gone", expect.anything());
   });
 
+  it("hears the group a new chat is started in, and answers for the launch that waits on it", () => {
+    const { iframe, posted } = frame();
+    off = connectClient(iframe, PAGE, "env");
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, ready: true });
+    const heard = () => posted.map(({ message }) => message).filter((message) => (message as { dp: string }).dp === "startsIn");
+    from(iframe.contentWindow, "http://evil.localhost", { dpClient: true, startsIn: { threadId: "t1", group: "dp-g" } });
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, startsIn: { threadId: "t1", group: "no such id" } });
+    expect(heard()).toEqual([]);
+    from(iframe.contentWindow, ORIGIN, { dpClient: true, startsIn: { threadId: "t1", group: "dp-g" } });
+    expect(heard()).toEqual([{ dp: "startsIn", threadId: "t1" }]);
+  });
+
   it("answers no hello from another origin or another window", () => {
     const { iframe, posted } = frame();
     off = connectClient(iframe, PAGE, "env");
@@ -103,6 +116,11 @@ describe("what the client lists", () => {
     const chat = (threadId: string, workspaceId = "w") => ({ workspaceId, kind: "terminal", payload: { title: "", name: threadId, agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId, model: "m", launched: true } } }) as NodeRecord;
     workspacesStore.setState({ projectId: "p", activeId: "w", workspaces: [{ id: "w", kind: "canvas", name: "w" } as unknown as Workspace] });
     nodesStore.setState({ nodes: { a: chat("boss"), b: chat("quill"), c: chat("other-project", "elsewhere") } });
+    expect(agentsMessage().listed.sort()).toEqual(["boss", "quill"]);
+    // On its way into its group: its row waits, or it would show outside it first.
+    joiningStore.setState({ threads: new Set(["quill"]) });
+    expect(agentsMessage().listed).toEqual(["boss"]);
+    joiningStore.setState({ threads: new Set() });
     expect(agentsMessage().listed.sort()).toEqual(["boss", "quill"]);
     nodesStore.getState().close("b");
     expect(agentsMessage().listed).toEqual(["boss"]);

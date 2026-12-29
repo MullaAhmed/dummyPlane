@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { addTerminal } from "@/agents/terminals";
+import { rememberScene } from "@/canvas/sceneCache";
 import { addChat, CHAT_MODEL, newChatPayload, placeChatOf } from "./placeChat";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -50,6 +51,21 @@ describe("addChat", () => {
     answer(false);
     expect(await placing).toBeNull();
     expect(addTerminal).not.toHaveBeenCalled();
+  });
+
+  it("goes into the group it is given, whatever stands at the point, or into none", async () => {
+    const group = (id: string, x: number) => ({ id, type: "frame", name: id, x, y: 0, width: 100, height: 100, isDeleted: false, customData: { dummyplane: { kind: "group", role: "backend", pantheon: "marvel" } } });
+    rememberScene("w2", [group("here", 0), group("asked", 500)] as never, {} as never, {}, []);
+    const groupOfCard = () => vi.mocked(addTerminal).mock.lastCall![3];
+    await placeChatOf("w2", { x: 50, y: 50 }, { cwd: "C:/api", threadId: "t1" });
+    expect(groupOfCard()).toBe("here");
+    await placeChatOf("w2", { x: 50, y: 50 }, { cwd: "C:/api", threadId: "t1", groupId: "asked" });
+    expect(groupOfCard()).toBe("asked");
+    await placeChatOf("w2", { x: 50, y: 50 }, { cwd: "C:/api", threadId: "t1", groupId: null });
+    expect(groupOfCard()).toBeNull();
+    // Gone between the look and the placing: in none, never in the one that happens to be there.
+    await placeChatOf("w2", { x: 50, y: 50 }, { cwd: "C:/api", threadId: "t1", groupId: "gone" });
+    expect(groupOfCard()).toBeNull();
   });
 
   it("goes on with the thread of a chat the engine has", async () => {
