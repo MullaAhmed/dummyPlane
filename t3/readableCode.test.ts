@@ -20,7 +20,7 @@ it("leaves alone a colour that reads, and what is no hex colour", () => {
 it("is what the page's dark code is drawn with", () => {
   const { patches } = JSON.parse(readFileSync("t3/manifest.json", "utf8")) as { patches: Record<string, { edits: [string, string][] }> };
   const text = (file: string) => patches[file]?.edits.map(([, now]) => now).join("\n") ?? "";
-  expect(text("apps/web/src/lib/readableSyntaxTheme.ts")).toContain('import { readableOnDarkCode } from "dp:code";');
+  expect(text("apps/web/src/lib/readableSyntaxTheme.ts")).toContain('import { inAppHues, readableOnDarkCode } from "dp:code";');
   expect(text("apps/web/src/lib/diffRendering.ts")).toContain("dark: READABLE_DARK_THEME_NAME");
   expect(readFileSync("t3/vite.config.ts", "utf8")).toContain('source === "dp:code"');
 });

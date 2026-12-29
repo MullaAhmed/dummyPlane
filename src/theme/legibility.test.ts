@@ -1081,9 +1081,10 @@ describe("the glass chrome's panes read over any background, in each palette (to
   it("lays the glass through the tokens, so a pane's hover, pressed state and focus ring still win", () => {
     const bare = index.replace(/\/\*[\s\S]*?\*\//g, "");
     // No glass rule sets a pane's background or its shadow outright, but the words' backing, the terminal's frame and
-    // body, a group's frost (no pane, no state of its own), and the nodes' light, which keeps a focus ring's own shadows.
+    // body, a group's frost (no pane, no state of its own), the frame round the Chat view's still background (clear on it),
+    // and the nodes' light, which keeps a focus ring's own shadows.
     for (const [, selectors, body] of bare.matchAll(/(:root\[data-palette\][^{]*)\{([^}]*)\}/g)) {
-      if (/data-empty-canvas|data-step-label|data-terminal\]|data-terminal-body|dp-ambient|data-frost/.test(selectors)) continue;
+      if (/data-empty-canvas|data-step-label|data-terminal\]|data-terminal-body|dp-ambient|data-frost|data-chat-ground/.test(selectors)) continue;
       expect(body, selectors).not.toMatch(/(^|;)\s*background(-color)?:/);
       if (/box-shadow:/.test(body)) expect(body, selectors).toMatch(/box-shadow: var\(--dp-glass-light\), var\(--tw-ring-offset-shadow, 0 0 #0000\), var\(--tw-ring-shadow, 0 0 #0000\);/);
     }

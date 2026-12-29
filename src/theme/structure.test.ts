@@ -36,8 +36,11 @@ const GLASS_CHROME = /:root\[data-palette\][^{]*\{[^}]*\}/g;
 const TERMINAL_FROST = /:root\[data-terminal-frost\][^{]*\{[^}]*\}/g;
 /** The one other place that draws the glass's pane: Settings › Background's preview of the background. */
 const GLASS_PREVIEW = "settings/sections/BackgroundSection.tsx";
-/** The two that write the glass's tokens, never a rule: the module that works them out (Frost, Opacity, the lifted inks) and the first paint that sets them before the app loads. */
-const GLASS_WRITERS = ["theme/glass.ts", "../public/first-paint.js"];
+/**
+ * Those that write the glass's tokens, never a rule: the module that works them out (Frost, Opacity, the lifted inks), the
+ * first paint that sets them before the app loads, and what hands them to the chat page, which is a document of its own.
+ */
+const GLASS_WRITERS = ["theme/glass.ts", "../public/first-paint.js", "chat/client/colours.ts"];
 
 it("blurs nothing but the radial dial's glass, the glass chrome's panes and the frosted terminals, and has no transparency switch: every other surface of the app is opaque", () => {
   const files: Record<string, string> = { ...sourceFiles(), "../public/first-paint.js": readSource("../public/first-paint.js") };

@@ -2,6 +2,7 @@
 // touched). It talks with the app that frames the page, by postMessage, with that page's origin alone:
 // - the app opens a thread (`open`), gives its look (`theme`: CSS variables over the page's own) and its words (`words`), and says what a
 //   chat's thread must tell the person (`agents`: what it waits on, why it is read only), which the slot in it shows;
+// - its background, when it is a picture, comes with its look (`ground`: `./ground.ts`), and stands under the page;
 // - the page tells the app the thread on screen (`route`), asks for a chat's card (`canvas`) and for dummyPlane's
 //   terminal dock (`terminal`: the page's own terminal is not served), which says back whether it is open (`dock`);
 // - a drag that began in the page (its sidebar's edge) and is let go over the app, outside the frame, is ended by the
@@ -16,11 +17,14 @@ import { agentMark, whoSent as readWho } from "dp:sender";
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reading of a chat's errors (src/engine/errorKinds.ts).
 import { errorKind as readKind, sameWords as readSame } from "dp:errors";
 import "./cohesive.css";
+import "@fontsource-variable/jetbrains-mono";
+import "./framed.css";
 import { errorsOf, type ErrorWords } from "./errors";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";
 import { familyUnder, inFamilyOrder } from "./families";
 import { gripKey } from "./grips";
+import { holdGround, type GroundMessage } from "./ground";
 import { drawAgentRows, rowsFound, type OtherRow, type OtherWords } from "./agentRows";
 import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
@@ -42,6 +46,8 @@ import { holdRoom } from "./headerRoom";
 import { restOf, type Finishable } from "./finished";
 import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
+import { takeToasts } from "./toasts";
+import { watchVeil } from "./veil";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
 import { positionsKept, tabStorage } from "./place";
@@ -130,6 +136,8 @@ type Around = {
 type FromApp =
   | { dp: "open"; path: string }
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string>; look?: Omit<OutputLook, "scheme"> }
+  | GroundMessage
+  | { dp: "toasts"; room: number }
   | { dp: "outputs"; items: Record<string, string | null>; unread?: string[]; outputs: Record<string, OutputState> }
   | { dp: "outputImage"; ask: number; frame?: ArrayBuffer | number[]; refused?: string }
   | { dp: "agents"; agents: Agent[]; terminals?: Terminal[]; listed?: string[]; parents?: Record<string, string>; others?: OtherRow[]; otherWords?: OtherWords }
@@ -276,6 +284,9 @@ watchSelectCopy(window, { enabled: () => copyOn, inScope: () => true, write: asy
 /** The page's column widths, seeded from the address and told to the app as they are saved (`./columns.ts`): the page's storage is new at every start. */
 keepColumns(window, tell);
 
+/** The app's background, drawn under the page (`./ground.ts`). */
+const ground = holdGround(document);
+
 /** Light or dark, as the page's own code asks it: the app's, never the system's (`./scheme.ts`). */
 const sayScheme = holdScheme(window);
 
@@ -320,6 +331,8 @@ function take(message: FromApp) {
     holdTheme();
     if (message.look && typeof message.look.palette === "string") outputs.look({ ...message.look, scheme: theme.scheme });
   }
+  if (message.dp === "ground" && inWindow) ground(message);
+  if (message.dp === "toasts" && inWindow) takeToasts(document.documentElement, message.room);
   if (message.dp === "outputs") outputs.take(message);
   if (message.dp === "draft" && inWindow) drafts.hear(message);
   if (message.dp === "newDrafts" && inWindow) drafts.hearNew(message);
@@ -494,6 +507,7 @@ const linesKept = new Map<string, { sent: unknown; lines: FullAutoLine[] }>();
  * must not change under it. A browser of the person's has no Settings, canvas or Windows notifications beside it.
  */
 const inWindow = inAppWindow(window);
+if (inWindow) watchVeil(document, (veil) => tell({ veil }));
 
 /** Close in place of Delete for a chat with a card, and whether a message may go (`./closing.ts`). */
 const closing = closingDoors({ hasCard: (threadId) => bridge.agent(threadId) !== undefined, inWindow, tell, word: () => closeWord });

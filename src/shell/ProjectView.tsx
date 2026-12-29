@@ -20,6 +20,8 @@ import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
 import { ChatWorkspace } from "@/chat/ChatWorkspace";
 import { ChatClientWorkspace } from "@/chat/client/ChatClientWorkspace";
+import { ChatGround } from "@/chat/client/ChatGround";
+import { ChatVeil } from "@/chat/client/ChatVeil";
 import { CHAT_VIEW } from "@/chat/client/switch";
 import { useChatOnScreen } from "@/chat/chatViewStore";
 import { AddToChatMenu } from "@/chat/terminal/AddToChatMenu";
@@ -139,7 +141,7 @@ export function ProjectView() {
   return (
     // Docked over the Chat view, the Code page and the Library: the bar and the rail stand as an app's frame, the page fills the rest (`./layout.ts`).
     // An attribute, never a variable: one here would style the whole canvas anew (rootVariables.test.ts).
-    <div data-docked={chat.open || code || library ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">
+    <div data-docked={chat.open ? "chat" : code || library ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">
       {status === "ready" && activeId ? (
         <>
           <CanvasLayer chatOpen={chat.open} fallback={workspaceCrash} />
@@ -169,6 +171,9 @@ export function ProjectView() {
               <LibraryWorkspace />
             </ErrorBoundary>
           </DockFrame>
+          {/* Before the frame, the rail and the bar: each lies clear on it (index.css, `[data-chat-ground]`). */}
+          <ChatGround open={chat.open} />
+          <ChatVeil open={chat.open} />
           <DockFrame name="data-chat-frame" open={chat.open}>
             <ErrorBoundary scope="chat view" fallback={panelCrash}>
               {CHAT_VIEW === "client" ? <ChatClientWorkspace nodeId={chat.nodeId} /> : <ChatWorkspace nodeId={chat.nodeId} />}

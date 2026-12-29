@@ -5871,11 +5871,11 @@
     },
     "apps/web/src/lib/readableSyntaxTheme.ts": {
       "upstreamBlob": "22d1eb7896a84c7c33bc0874b4ba4d9222285824",
-      "why": "code reads at 4.5:1 on dummyPlane's grounds: the light colours are fitted to the calm theme's cream, darker than upstream's white, and the dark ones, which upstream leaves faint, are lightened (t3/readableCode.ts)",
+      "why": "code reads at 4.5:1 on dummyPlane's grounds: the light colours are fitted to the calm theme's cream, darker than upstream's white, and the dark ones, which upstream leaves faint, are lightened (t3/readableCode.ts); in the app's window its parts take the app's six hues (t3/codeHues.ts)",
       "edits": [
         [
           "import { getResolvedOrResolveTheme, registerCustomTheme, type DiffsTheme } from \"@pierre/diffs\";\n",
-          "import { getResolvedOrResolveTheme, registerCustomTheme, type DiffsTheme } from \"@pierre/diffs\";\n// @ts-expect-error resolved by t3/vite.config.ts: t3/readableCode.ts.\nimport { readableOnDarkCode } from \"dp:code\";\n"
+          "import { getResolvedOrResolveTheme, registerCustomTheme, type DiffsTheme } from \"@pierre/diffs\";\n// @ts-expect-error resolved by t3/vite.config.ts: t3/readableCode.ts.\nimport { inAppHues, readableOnDarkCode } from \"dp:code\";\n"
         ],
         [
           "export const READABLE_LIGHT_THEME_NAME = \"t3-light\";\n",
@@ -5903,7 +5903,31 @@
         ],
         [
           "// Themes resolve on the main thread and reach the diff workers already resolved.\n",
-          "// Themes resolve on the main thread and reach the diff workers already resolved.\nregisterCustomTheme(\n  READABLE_DARK_THEME_NAME,\n  async () => {\n    const base = await getResolvedOrResolveTheme(\"pierre-dark\", \"highlights\");\n    if (!base.zed) throw new Error(\"pierre-dark has no Highlights palette\");\n    return withReadableSyntax(base.zed, READABLE_DARK_THEME_NAME, readableOnDarkCode);\n  },\n  \"zed\",\n);\n"
+          "// Themes resolve on the main thread and reach the diff workers already resolved.\nregisterCustomTheme(\n  READABLE_DARK_THEME_NAME,\n  async () => {\n    const base = await getResolvedOrResolveTheme(\"pierre-dark\", \"highlights\");\n    if (!base.zed) throw new Error(\"pierre-dark has no Highlights palette\");\n    return withReadableSyntax(inAppHues(base.zed, \"dark\"), READABLE_DARK_THEME_NAME, readableOnDarkCode);\n  },\n  \"zed\",\n);\n"
+        ],
+        [
+          "    return withReadableSyntax(base.zed);\n",
+          "    return withReadableSyntax(inAppHues(base.zed, \"light\"));\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/ui/toast.tsx": {
+      "upstreamBlob": "515a3f976dfe152e7fb9851cfd803496584fa280",
+      "why": "in the app's window the page's notices stand where the app's do, at the bottom right (t3/framed.css, t3/toasts.ts)",
+      "edits": [
+        [
+          "function ToastProvider({ children, position = \"top-right\", ...props }: ToastProviderProps) {\n",
+          "// dummyPlane: where the app's own notices stand, in its window.\nconst dpPlace = (): ToastPosition =>\n  (globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow ? \"bottom-right\" : \"top-right\";\n\nfunction ToastProvider({ children, position = dpPlace(), ...props }: ToastProviderProps) {\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ThreadFindBar.tsx": {
+      "upstreamBlob": "3e3e7c0c58594be7420814948a0d581705cdaa6c",
+      "why": "in the app's window the field says what the app's own Find says: Find in this chat",
+      "edits": [
+        [
+          "          placeholder={gt`Find in thread`}\n",
+          "          placeholder={(globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow ? gt`Find in this thread` : gt`Find in thread`}\n"
         ]
       ]
     },

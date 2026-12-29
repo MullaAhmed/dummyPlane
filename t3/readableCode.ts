@@ -2,6 +2,8 @@
 // (its lib/readableSyntaxTheme.ts) and leaves the dark ones as they come: brackets at 2.8:1 on a code block, comments
 // at 3.6:1, functions at 3.4:1 on a changed word. A patch of that file (t3/manifest.json) passes them through here.
 
+export { inAppHues } from "./codeHues";
+
 /** The brightest ground dark code stands on, a changed word on an added line (#0e3d30, luminance 0.036), with a margin. */
 const BRIGHTEST_GROUND = 0.038;
 const LEAST = 4.5;

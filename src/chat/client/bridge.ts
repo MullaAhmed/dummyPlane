@@ -9,7 +9,8 @@
  * - a question a reply only ends on is asked over the page's field as on the card, answered and put aside here (`./asks.ts`);
  * - a conversation a terminal on the canvas writes is told by its session: the client shows its imported thread read
  *   only, and Show on canvas goes to the terminal;
- * - the app's colours (Calm, Expressive) are laid over the client's own variables, live.
+ * - the app's colours (Calm, Expressive) are laid over the client's own variables, live, and its background is drawn under
+ *   the page, when it is a picture (`./ground.ts`).
  */
 import { appCommand } from "@/engine/appCommandText";
 import { runAppCommand } from "@/engine/appCommands";
@@ -27,12 +28,16 @@ import { sayChangesGone } from "./changesGone";
 import { isWidthKey, keepFolds, keepSidebar, panelWidthsToDrop, readFolds, readSidebar, readWidth, splitKeyOf } from "./layout";
 import { pressFromPage } from "./pageKeys";
 import { keepSetting } from "./pageSettings";
+import { groundStore } from "@/app/ground";
 import { currentPalette, currentTheme, themeStore } from "@/app/theme";
 import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
 import { engineMessages } from "@/engine/messages";
 import { isEnginePayload } from "@/engine/nodes";
 import { messages } from "@/i18n";
 import { clientColours } from "./colours";
+import { groundFor, hasPicture } from "./ground";
+import { tellToasts } from "./toasts";
+import { chatVeilStore, readVeils } from "./veil";
 import { agentMarks, whoSent, type AgentMark } from "@/engine/together/sender";
 import type { ChatMessage, ChatState } from "@/engine/reducer";
 import { readAttached, type NamedFile } from "@/engine/together/attached";
@@ -83,7 +88,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -113,12 +118,13 @@ export function handedMessage(who: unknown) {
   return { dp: "handed", marks, files } as const;
 }
 
-export function themeMessage() {
+/** `framed`: for the page in the app's window, whose background is the app's (`./ground.ts`); a browser of the person's has none. */
+export function themeMessage(framed = false) {
   const style = getComputedStyle(document.documentElement);
   // For the outputs drawn there in the app's own parts (`@/outputPage`): its palette, and the text colours the person chose.
   const own = document.documentElement.style;
   const chosen = Object.fromEntries(Array.from(own).filter((name) => /^--dp-(?:text|accent-ink|selection)/.test(name)).map((name) => [name, own.getPropertyValue(name)]));
-  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim()), look: { palette: currentPalette(), vars: chosen } } as const;
+  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim(), !framed ? "browser" : hasPicture() ? "picture" : "window"), look: { palette: currentPalette(), vars: chosen } } as const;
 }
 
 /**
@@ -419,6 +425,11 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     async (file) => new File([await fetchFile({ id: file.uploadedId ?? "", name: file.name, mimeType: file.mimeType })], file.name, { type: file.mimeType }),
   );
   let endStarts: (() => void) | undefined;
+  // The background the page draws, as the app does round it (`./ground.ts`).
+  const ground = groundFor(iframe, tellClient);
+  let grounded: Promise<void> = Promise.resolve();
+  // Its notices stand above the app's own (`./toasts.ts`).
+  const toasts = tellToasts(iframe, tellClient);
   const onMessage = (event: MessageEvent<FromClient>) => {
     if (event.source !== iframe.contentWindow || event.origin !== origin || !event.data?.dpClient) return;
     const message = event.data;
@@ -443,7 +454,9 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.hello) iframe.contentWindow?.postMessage({ dp: "hello" }, origin);
     if (message.ready) {
       frame = { window: iframe.contentWindow!, origin, environmentId };
-      tellClient(themeMessage());
+      tellClient(themeMessage(true));
+      grounded = ground.ready();
+      toasts.ready();
       tellClient(wordsMessage());
       tellClient(copyMessage());
       tellClient(agentsMessage());
@@ -457,8 +470,10 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
       late = setTimeout(() => clientTiedStore.setState({ tied: frame !== null }), DRAWN_LATEST);
     }
-    // The page's shell is in the page, in the app's colours: a frame later it is what the person sees.
-    if (message.drawn === true && frame) requestAnimationFrame(() => clientTiedStore.setState({ tied: frame !== null }));
+    // The page's shell is in the page, in the app's colours and on its background: a frame later it is what the person sees.
+    if (message.drawn === true) void grounded.then(() => frame && requestAnimationFrame(() => clientTiedStore.setState({ tied: frame !== null })));
+    const veils = readVeils(message.veil);
+    if (veils !== null) chatVeilStore.setState({ veils });
     if (message.browser !== undefined) wishes.take(message.browser);
     if (message.guard !== undefined) guardWishes.take(message.guard);
     if (message.changesGone === true) sayChangesGone();
@@ -525,6 +540,13 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       tellClient(agentsMessage());
     }, 250);
   };
+  let themeQueued = 0;
+  const sayTheme = () => {
+    themeQueued ||= requestAnimationFrame(() => {
+      themeQueued = 0;
+      tellClient(themeMessage(true));
+    });
+  };
   const unsubscribe = [
     nodesStore.subscribe(sendAgents),
     workspacesStore.subscribe((state, before) => (state.workspaces !== before.workspaces || state.held !== before.held) && sendAgents()),
@@ -537,7 +559,9 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     fullAutoLinesStore.subscribe(sendAgents),
     onAsks(sendAgents),
     onModes(sendAgents),
-    themeStore.subscribe(() => requestAnimationFrame(() => tellClient(themeMessage()))),
+    themeStore.subscribe(sayTheme),
+    // The background and its sliders move the inks too (theme/glass.ts lifts them over a picture).
+    groundStore.subscribe(sayTheme),
     backendStore.subscribe((state, before) => state.native !== before.native && tellClient(browserMessage())),
     selectCopyStore.subscribe(() => tellClient(copyMessage())),
   ];
@@ -550,6 +574,10 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     frame = null;
     clearTimeout(late);
     clientTiedStore.setState({ tied: false });
+    cancelAnimationFrame(themeQueued);
+    ground.stop();
+    toasts.stop();
+    chatVeilStore.setState({ veils: 0 });
     wishes.stop();
     guardWishes.stop();
     outputs.stop();

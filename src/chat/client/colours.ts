@@ -70,6 +70,81 @@ const ROLES: Record<string, Role> = {
   "sidebar-row-selected": ["--dp-accent-soft"],
   "sidebar-border": ["--dp-line"],
 };
+/**
+ * On the app's background (`./ground.ts`) the page is a pane: what it lays over its ground are the veils a pane holds, worked
+ * out so that every ink reads on them over any picture (theme/glass.ts), and what must hide what is under it takes the
+ * pane's opaque reading.
+ */
+const VEIL = ["--dp-glass-hover"];
+const CHOSEN = ["--dp-glass-soft"];
+const PANE = ["--dp-glass-solid"];
+/**
+ * What is left of a veil where another of the same ink lies under it already: a chosen row of the list, which has a tint of
+ * its own, is as light as one on the bare pane, the lightest the inks were worked out for.
+ */
+const over = (veil: string, laid: string) => (token: (name: string) => string) => {
+  const [whole, under] = [veil, laid].map((name) => /^(rgba\(.+,\s*)([\d.]+)\)$/.exec(token(name)));
+  if (!whole || !under || whole[1] !== under[1]) return token(veil);
+  return `${whole[1]}${Math.max(0, Math.floor((1 - (1 - Number(whole[2])) / (1 - Number(under[2]))) * 1000) / 1000)})`;
+};
+const ON_PICTURE: Record<string, Role> = {
+  canvas: PANE,
+  chrome: PANE,
+  toolbar: PANE,
+  sidebar: PANE,
+  "toolbar-control": VEIL,
+  "toolbar-control-hover": VEIL,
+  secondary: VEIL,
+  muted: VEIL,
+  "accent-surface": VEIL,
+  "sidebar-control-surface": VEIL,
+  "sidebar-row-hover": VEIL,
+  "sidebar-row-active": over("--dp-glass-soft", "--dp-client-side"),
+  "sidebar-row-selected": over("--dp-glass-soft", "--dp-client-side"),
+  "message-surface": CHOSEN,
+};
+/** What the page's own rules lay on that background (t3/cohesive.css, `data-dp-ground`): the list's tint and the plate code stands on. */
+const LAID: Record<string, Role> = {
+  "--dp-side": ["--dp-client-side"],
+  "--dp-plate": (token) => `color-mix(in srgb, ${token("--dp-canvas")} 55%, transparent)`,
+  // Laid on the pane's opaque reading: seen through, over the lightest picture, the words selected fell to 3.8:1.
+  "--dp-selection": (token) => {
+    const tint = /^rgba\((.+),\s*([\d.]+)\)$/.exec(token("--dp-selection"));
+    return tint ? `color-mix(in srgb, rgb(${tint[1]}) ${Math.round(Number(tint[2]) * 100)}%, ${token("--dp-glass-solid")})` : token("--dp-selection");
+  },
+};
+/**
+ * The app's own tokens, for the page's parts that take its look in the app's window (t3/framed.css): what floats over the
+ * page, its fields, its marks. As the app's own menus and dialogs read them, on a plain background and on a picture.
+ */
+const OURS: Record<string, Role> = {
+  "--dp-over": ["--dp-glass-over"],
+  "--dp-over-blur": ["--dp-glass-blur"],
+  "--dp-over-hover": ["--dp-glass-hover"],
+  "--dp-over-chosen": CHOSEN,
+  "--dp-float-edge": ["--dp-float-edge"],
+  "--dp-float-shadow": (token) => `${token("--dp-glass-light")}, ${token("--dp-glass-shadow")}`,
+  "--dp-line": ["--dp-line"],
+  "--dp-line-strong": ["--dp-line-strong"],
+  "--dp-field": ["--dp-glass-field"],
+  "--dp-field-edge": ["--dp-field-edge"],
+  "--dp-field-edge-hover": ["--dp-field-edge-hover"],
+  "--dp-scrim": ["--dp-scrim"],
+  "--dp-selection": ["--dp-selection"],
+  "--dp-ink": ["--dp-accent-ink"],
+  "--dp-text-3": ["--dp-text-3"],
+  "--dp-ok": ["--dp-ok"],
+  "--dp-wait": ["--dp-wait"],
+  "--dp-danger": ["--dp-danger"],
+  "--dp-danger-on-soft": ["--dp-danger-on-soft"],
+};
+/** In the app's window, the page's status words are the app's own, not drawn toward the ink. */
+const IN_WINDOW: Record<string, Role> = {
+  "error-foreground": ["--dp-danger"],
+  "error-surface": mix("--dp-danger", 10, "--dp-canvas"),
+  "warning-foreground": ["--dp-wait"],
+  "warning-surface": mix("--dp-wait", 10, "--dp-canvas"),
+};
 /** The page's older names, read where no theme of its own is applied. */
 const PLAIN: Record<string, string> = {
   "--background": "canvas",
@@ -90,15 +165,22 @@ const PLAIN: Record<string, string> = {
   "--sidebar-foreground": "sidebar-foreground",
 };
 
-/** Every colour the client is given, from the tokens `token` reads: the page's roles, then its older names. */
-export function clientColours(token: (name: string) => string): Record<string, string> {
-  const roles = Object.fromEntries(
-    Object.entries(ROLES).flatMap(([role, ours]) => {
-      const value = typeof ours === "function" ? ours(token) : (ours.map(token).find(Boolean) ?? "");
-      return value ? [[role, value]] : [];
-    }),
-  );
+/** Where the page stands: in a browser of the person's, in the app's window, or there on the app's background, a picture. */
+export type PageAt = "browser" | "window" | "picture";
+
+/** Every colour the client is given, from the tokens `token` reads: the page's roles, then its older names; in the app's window, the app's own tokens too. */
+export function clientColours(token: (name: string) => string, at: PageAt = "browser"): Record<string, string> {
+  const read = (all: Record<string, Role>) =>
+    Object.fromEntries(
+      Object.entries(all).flatMap(([role, ours]) => {
+        const value = typeof ours === "function" ? ours(token) : (ours.map(token).find(Boolean) ?? "");
+        return value ? [[role, value]] : [];
+      }),
+    );
+  const roles = read({ ...ROLES, ...(at === "browser" ? {} : IN_WINDOW), ...(at === "picture" ? ON_PICTURE : {}) });
   return {
+    ...(at === "browser" ? {} : read(OURS)),
+    ...(at === "picture" ? read(LAID) : {}),
     ...Object.fromEntries(Object.entries(roles).map(([role, value]) => [`--app-theme-${role}`, value])),
     ...Object.fromEntries(Object.entries(PLAIN).flatMap(([name, role]) => (roles[role] ? [[name, roles[role]]] : []))),
   };

@@ -174,7 +174,8 @@ function shownIn({ settings, failed }: GroundState): GroundId {
   return settings.id === "image" && failed !== null && failed === settings.file ? DEFAULT_GROUND : settings.id;
 }
 
-function shownGround(): GroundId {
+/** The background drawn now, whatever was chosen: a picture that could not be read is not. */
+export function shownGround(): GroundId {
   return shownIn(groundStore.getState());
 }
 
