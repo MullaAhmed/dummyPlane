@@ -77,6 +77,13 @@ describe("Windows' menu", () => {
     expect(opens(words, { x: 50, y: 60 })).toBe(false);
   });
 
+  it("stays between two lines of selected text, which the tint covers", () => {
+    const words = page('<p id="at" style="line-height: 30px">Sign-out clears the cookie</p>', "#at");
+    select(words);
+    expect(opens(words, { x: 50, y: 44 })).toBe(true);
+    expect(opens(words, { x: 50, y: 46 })).toBe(false);
+  });
+
   it("stays for the Menu key where the selection is, and nowhere else", () => {
     document.body.innerHTML = '<p id="words">Sign-out clears the cookie</p><button id="other">Notes</button>';
     select(document.getElementById("words")!);

@@ -25,7 +25,14 @@ function onSelection(target: Element, event: MouseEvent): boolean {
   const ranges = Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i));
   if (event.button !== 2) return ranges.some((range) => range.intersectsNode(target));
   const { clientX: x, clientY: y } = event;
-  return ranges.some((range) => [...range.getClientRects()].some((rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom));
+  // A line's rectangle is as tall as its letters, the tint drawn on it as its line: a press between two lines is on it too.
+  const line = Number.parseFloat(target.ownerDocument.defaultView?.getComputedStyle(target).lineHeight ?? "") || 0;
+  return ranges.some((range) =>
+    [...range.getClientRects()].some((rect) => {
+      const spare = Math.max(0, (line - (rect.bottom - rect.top)) / 2);
+      return x >= rect.left && x <= rect.right && y >= rect.top - spare && y <= rect.bottom + spare;
+    }),
+  );
 }
 
 /** Whether Windows' menu stays for this right click. */
