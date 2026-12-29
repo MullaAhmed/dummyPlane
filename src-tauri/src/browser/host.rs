@@ -43,7 +43,7 @@ use super::{
     TabState, mirror_tab,
     proxy::{
         AGENTS_LOAD, LOAD_HEADER, ProxyConfig, ProxyHandle, REFUSAL_POLICY, Starter, Starts,
-        start_key,
+        UpstreamStatus, start_key,
     },
     rules::{self, Rect},
 };
@@ -585,13 +585,10 @@ fn ensure_proxy() -> Result<u16, String> {
         Ok(handle) => {
             let port = handle.port;
             let health = handle.health();
-            let pac = matches!(
-                handle.upstream_status(),
-                super::proxy::UpstreamStatus::Unsupported
-            );
+            let upstream = handle.upstream_status();
             ui(|ui| ui.proxy = Some(handle));
-            emit(proxy_event(true, pac));
-            watch_proxy(health, pac);
+            emit(proxy_event(true, upstream == UpstreamStatus::Unsupported));
+            watch_proxy(health, upstream);
             Ok(port)
         }
         Err(err) => {
@@ -608,7 +605,7 @@ fn proxy_event(up: bool, pac: bool) -> Value {
         return json!({ "kind": "proxy", "up": false, "reason": "stopped" });
     }
     if pac {
-        // The PC's proxy is a PAC script or auto-detect, which the guard cannot follow: public traffic goes direct.
+        // The PC's proxy is a PAC script, which the guard cannot follow: public traffic goes direct.
         return json!({ "kind": "proxy", "up": true, "reason": "pac" });
     }
     json!({ "kind": "proxy", "up": true })
@@ -619,12 +616,26 @@ pub(super) fn proxy_change(was: bool, now: bool, pac: bool) -> Option<Value> {
     (was != now).then(|| proxy_event(now, pac))
 }
 
+/// Whether the PC's proxy is a script. Auto-detect alone does not say: `find` looks for one on the network, and is asked
+/// only then.
+pub(super) fn has_script(upstream: UpstreamStatus, find: impl FnOnce() -> bool) -> bool {
+    match upstream {
+        UpstreamStatus::Unsupported => true,
+        UpstreamStatus::Detects => find(),
+        UpstreamStatus::Direct | UpstreamStatus::Chained => false,
+    }
+}
+
 /// Watches the guard proxy from its own thread: the UI hears when it stops (pages cut off) and when it listens again
-/// (its supervisor listens again on the same port by itself).
-fn watch_proxy(health: super::proxy::ProxyHealth, pac: bool) {
+/// (its supervisor listens again on the same port by itself). First, that auto-detect found a script, when it did.
+fn watch_proxy(health: super::proxy::ProxyHealth, upstream: UpstreamStatus) {
     let spawned = std::thread::Builder::new()
         .name("browser-guard-watch".into())
         .spawn(move || {
+            let pac = has_script(upstream, super::proxy::detects_script);
+            if pac && upstream == UpstreamStatus::Detects && health.is_up() {
+                emit(proxy_event(true, pac));
+            }
             let mut was = true;
             while !health.stopped() {
                 let now = health.is_up();
@@ -3847,6 +3858,16 @@ mod watch_tests {
             body("fn mark_start(")
                 .contains("matches!(at, StartAt::Address(_)) || lock_starts().passed(uri)")
         );
+    }
+
+    #[test]
+    fn auto_detect_alone_is_a_script_only_when_the_network_has_one() {
+        let never = || -> bool { panic!("the network is asked for auto-detect alone") };
+        assert!(has_script(UpstreamStatus::Unsupported, never));
+        assert!(!has_script(UpstreamStatus::Direct, never));
+        assert!(!has_script(UpstreamStatus::Chained, never));
+        assert!(has_script(UpstreamStatus::Detects, || true));
+        assert!(!has_script(UpstreamStatus::Detects, || false));
     }
 
     #[test]

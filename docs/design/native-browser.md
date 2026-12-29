@@ -265,7 +265,8 @@ pub fn start(config: ProxyConfig) -> std::io::Result<ProxyHandle>;
   process and its children). Anything else is refused.
 - Public destinations go straight through: CONNECT tunnels as they are (HTTP/2 inside, speed kept); plain HTTP
   forwarded with `Connection: close`. If the PC has a manual proxy (WinHTTP / IE setting), public traffic is chained
-  through it. If it has a PAC or auto-detect, the proxy says it cannot chain, and the UI tells the person.
+  through it. If it has a PAC, the proxy says it cannot chain, and the UI tells the person. Auto-detect alone is Windows'
+  default and no PAC: the person is told only when the network hands out a script (`detects_script`, off the UI thread).
 - Local destinations: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, 0.0.0.0, ::1, fc00::/7 and
   fe80::/10, by literal **or by the name resolved by the proxy itself** (pinned: the checked address is the one connected to).
   - The app's own ports (hooks server, chat-client proxy, engine) are always refused.

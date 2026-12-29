@@ -317,8 +317,33 @@ pub enum UpstreamStatus {
     Direct,
     /// A manual proxy server is set: public traffic is chained through it.
     Chained,
-    /// Only a PAC url or auto-detect is set: the proxy cannot follow it, public traffic goes direct (the UI says so).
+    /// A PAC url is set: the proxy cannot follow it, public traffic goes direct (the UI says so).
     Unsupported,
+    /// Only auto-detect is on, as Windows has it by default: public traffic goes direct. Whether the network has a script
+    /// is not known until it is looked for (`detects_script`).
+    Detects,
+}
+
+/// Whether the network the PC is on hands out a proxy script (WPAD, by DHCP or DNS), as Windows itself looks for one when
+/// auto-detect is on. It asks the network and can take seconds: never on the UI thread.
+pub fn detects_script() -> bool {
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::Networking::WinHttp::{
+        WINHTTP_AUTO_DETECT_TYPE_DHCP, WINHTTP_AUTO_DETECT_TYPE_DNS_A,
+        WinHttpDetectAutoProxyConfigUrl,
+    };
+    let mut url: *mut u16 = std::ptr::null_mut();
+    // SAFETY: on success the system hands over a string that this frees once; on failure it writes none.
+    unsafe {
+        let found = WinHttpDetectAutoProxyConfigUrl(
+            WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A,
+            &mut url,
+        ) != 0;
+        if !url.is_null() {
+            GlobalFree(url as *mut core::ffi::c_void);
+        }
+        found
+    }
 }
 
 /// How the PC reaches the internet (the IE / WinHTTP setting), read at most every 30 seconds.
@@ -2023,7 +2048,7 @@ fn parse_bypass(s: &str) -> (Vec<String>, bool) {
 }
 
 /// What the PC's setting says, from the strings it holds.
-fn upstream_from(proxy: &str, bypass: &str, pac_or_autodetect: bool) -> Upstream {
+fn upstream_from(proxy: &str, bypass: &str, script: bool, detects: bool) -> Upstream {
     let (http, https) = parse_proxy_servers(proxy);
     if http.is_some() || https.is_some() {
         let (bypass, bypass_local) = parse_bypass(bypass);
@@ -2035,8 +2060,10 @@ fn upstream_from(proxy: &str, bypass: &str, pac_or_autodetect: bool) -> Upstream
             bypass_local,
         };
     }
-    let status = if pac_or_autodetect {
+    let status = if script {
         UpstreamStatus::Unsupported
+    } else if detects {
+        UpstreamStatus::Detects
     } else {
         UpstreamStatus::Direct
     };
@@ -2089,7 +2116,7 @@ fn read_system_upstream() -> Upstream {
         let pac = take(cfg.lpszAutoConfigUrl).filter(|s| !s.trim().is_empty());
         let proxy = take(cfg.lpszProxy).unwrap_or_default();
         let bypass = take(cfg.lpszProxyBypass).unwrap_or_default();
-        upstream_from(&proxy, &bypass, cfg.fAutoDetect != 0 || pac.is_some())
+        upstream_from(&proxy, &bypass, pac.is_some(), cfg.fAutoDetect != 0)
     }
 }
 

@@ -665,7 +665,12 @@ fn proxy_strings_of_the_system_setting() {
 
 #[test]
 fn the_setting_becomes_chained_unsupported_or_direct() {
-    let u = upstream_from("a:1", "<local>;*.corp.com;10.*;https://x.org:8443", false);
+    let u = upstream_from(
+        "a:1",
+        "<local>;*.corp.com;10.*;https://x.org:8443",
+        false,
+        false,
+    );
     assert_eq!(u.status, UpstreamStatus::Chained);
     assert!(u.bypass_local);
     assert_eq!(u.bypass, ["*.corp.com", "10.*", "x.org"]);
@@ -680,18 +685,25 @@ fn the_setting_becomes_chained_unsupported_or_direct() {
     );
     // A manual proxy wins over a PAC url.
     assert_eq!(
-        upstream_from("a:1", "", true).status,
+        upstream_from("a:1", "", true, true).status,
         UpstreamStatus::Chained
     );
-    let pac = upstream_from("", "", true);
+    let pac = upstream_from("", "", true, true);
     assert_eq!(pac.status, UpstreamStatus::Unsupported);
     assert!(
         pac.proxy_for("example.org", true).is_none(),
         "public traffic goes direct"
     );
-    assert_eq!(upstream_from("", "", false).status, UpstreamStatus::Direct);
+    // Windows' own default, auto-detect alone, is no script: the person is not warned of one for it.
+    let detects = upstream_from("", "", false, true);
+    assert_eq!(detects.status, UpstreamStatus::Detects);
+    assert!(detects.proxy_for("example.org", true).is_none());
     assert_eq!(
-        upstream_from("socks=s:1", "", false).status,
+        upstream_from("", "", false, false).status,
+        UpstreamStatus::Direct
+    );
+    assert_eq!(
+        upstream_from("socks=s:1", "", false, false).status,
         UpstreamStatus::Direct
     );
 }
@@ -710,11 +722,14 @@ fn globs() {
 
 #[test]
 fn the_system_setting_can_be_read() {
-    // Whatever this PC has set, reading it works and gives one of the three answers.
+    // Whatever this PC has set, reading it works and gives one of the four answers.
     let s = upstream_status();
     assert!(matches!(
         s,
-        UpstreamStatus::Direct | UpstreamStatus::Chained | UpstreamStatus::Unsupported
+        UpstreamStatus::Direct
+            | UpstreamStatus::Chained
+            | UpstreamStatus::Unsupported
+            | UpstreamStatus::Detects
     ));
 }
 
