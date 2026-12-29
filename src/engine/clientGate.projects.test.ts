@@ -9,8 +9,11 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { projectsStore, type Project } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { forgetReadProjects } from "./cardsAnywhere";
+import { chatStore } from "./chatStore";
+import { emptyChat } from "./reducer";
 import { emptyShell } from "./shell";
 import { shellStore } from "./roster";
+import { owedNote, watchUnheard } from "./unheardCalls";
 
 /*
  * The gate, asked about a chat of a project the window does not show ("b", while "a" is open): each ask is judged by that
@@ -72,6 +75,7 @@ beforeEach(async () => {
     if (cmd === "list_workspaces") return canvases[args.projectId].map((id, position) => ({ id, projectId: args.projectId, name: id, position, pantheon: null, kind: "canvas", folder: null }));
     if (cmd === "agent_nodes") return canvases[args.projectId].flatMap((workspaceId) => rows[workspaceId].map((row) => ({ ...row, workspaceId })));
     if (cmd === "list_closed_workspaces") return [];
+    if (cmd === "engine_missed_calls") return { since: 0, calls: ["call-1"] };
     if (cmd === "load_workspace") return { elementsJson: "[]", appStateJson: null, files: [], nodes: rows[args.id] };
     if (cmd === "get_setting") return args.key === "ui.activeWorkspaceId.b" ? "b2" : null;
     return undefined;
@@ -233,4 +237,34 @@ it("follows an archive and its undoing in the page, so that the chat's card goes
   // A chat in terminal view is refused, and nothing is followed.
   expect(await ask("unarchive", "t-bob", {}, { command: "thread.unarchive" })).toMatchObject({ kind: "refuse" });
   expect(followed).toHaveBeenCalledTimes(2);
+});
+
+describe("the first message from a page after dummyPlane stopped a turn", () => {
+  const message = (text: string) => ({ type: "message.dispatch", threadId: "t-bea", messageId: "m", text });
+  /** dummyPlane stops the turn of "bea": a call of it ran that its guard was not asked about. */
+  async function stopped() {
+    chatStore.setState({ chats: { bea: emptyChat }, links: {} });
+    const end = watchUnheard(() => {});
+    const step = { id: "i", type: "command_execution", status: "completed", startedAt: "2026-12-20T11:00:00Z", nativeItemRef: { driver: "claudeAgent", nativeId: "call-1" }, output: "a" };
+    chatStore.getState().update("bea", (chat) => ({ ...chat, records: { ...chat.records, items: { i: step } } }));
+    await vi.waitFor(() => expect(owedNote("bea")).not.toBeNull());
+    end();
+  }
+
+  it("says who stopped it, once: the next one goes as it was written", async () => {
+    await stopped();
+    const note = owedNote("bea");
+    expect(await ask("send", "t-bea", message("go on"))).toEqual({ kind: "payload", payload: message(`${note}\n\ngo on`) });
+    expect(owedNote("bea")).toBeNull();
+    expect(await ask("send", "t-bea", message("and then"))).toEqual({ kind: "pass" });
+  });
+
+  it("is a later one when the first is a command, which goes as it is, or did not go", async () => {
+    await stopped();
+    expect(await ask("send", "t-bea", message("/compact"))).toEqual({ kind: "pass" });
+    world.turnReady = false;
+    expect((await ask("send", "t-bea", message("go on"))).kind).toBe("refuse");
+    world.turnReady = true;
+    expect((await ask("send", "t-bea", message("go on"))).kind).toBe("payload");
+  });
 });
