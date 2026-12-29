@@ -63,7 +63,7 @@ beforeEach(async () => {
     if (cmd === "load_workspace") return { elementsJson: JSON.stringify(scenes[args.id]), appStateJson: null, files: [], nodes: nodes[args.id] };
     return null;
   });
-  projectsStore.setState({ projects: [{ id: "a", name: "a", path: "C:/api", lastOpenedAt: 0, missing: false } as Project], currentId: "a" });
+  projectsStore.setState({ projects: [{ id: "a", name: "a", path: "C:/api", lastOpenedAt: 0, missing: false } as Project] });
   await workspacesStore.getState().load("a");
   records(record("t-ada", { id: "dp-f-one", name: "Here" }), record("t-bea", { id: "dp-f-two", name: "Sign-in" }), record("t-list", { id: "mine", name: "Mine" }));
 });
