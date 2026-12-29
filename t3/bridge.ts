@@ -16,6 +16,7 @@ import { agentMark, whoSent as readWho } from "dp:sender";
 // @ts-expect-error resolved by t3/vite.config.ts: the app's own reading of a chat's errors (src/engine/errorKinds.ts).
 import { errorKind as readKind, sameWords as readSame } from "dp:errors";
 import "./cohesive.css";
+import "./parts.css";
 import { errorsOf, type ErrorWords } from "./errors";
 import { appOrigins, parentOriginOf } from "./handshake";
 import { pageDock, type DockState } from "./dock";
@@ -37,7 +38,7 @@ import { offerWholeApp } from "./wholeApp";
 import { panelAsks } from "./panelAsks";
 import { watchSlot } from "./panelSlot";
 import { holdRoom } from "./headerRoom";
-import { needsYou, rowStatus, stillFailed, waitsHeard } from "./needsYou";
+import { inkOf, markOf, needsYou, rowStatus, standOf, STATE_WORDS, stillFailed, waitsHeard, type Stand, type StateWords } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
@@ -102,6 +103,8 @@ type Agent = {
   fullAuto?: FullAutoLine[];
   /** What it is on, in its card's words (its step under way, else its task): the third line of its row in the list. */
   doing?: string;
+  /** Its state as its card says it (src/chat/client/said.ts): none for a chat of a canvas the app has not read. */
+  said?: Stand;
   /** Its agents' marks, as the card draws them (src/engine/together/sender.ts `agentMarks`). */
   marks?: Record<string, { initial: string; tint: string }>;
 };
@@ -137,7 +140,7 @@ type FromApp =
   | { dp: "dock"; open: boolean }
   | { dp: "engine"; said: boolean; back?: true }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; closed?: string; close?: string; archived?: { word: string; takeOut: string; failed: string } }
+  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; states?: StateWords; closed?: string; close?: string; archived?: { word: string; takeOut: string; failed: string } }
   | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "modeAnswer"; ask: number; why: string | null }
   | { dp: "notSent"; threadId: string; key: string; why: string }
@@ -167,6 +170,7 @@ const savedFiles = new Map<string, Saved>();
 const asking = new Map<string, { text: string; saved: boolean }>();
 let version = 0;
 let around: Around | null = null;
+let stateWords: StateWords = STATE_WORDS;
 let closedWord = "Closed";
 let closeWord = "Close";
 let archivedWords = { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" };
@@ -353,6 +357,7 @@ function take(message: FromApp) {
     for (const listener of listeners) listener();
   }
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = { ...words, ...message.sender };
+  if (message.dp === "words" && typeof message.states?.ready === "string") stateWords = { ...stateWords, ...message.states };
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
   if (message.dp === "words" && typeof message.archived?.word === "string") archivedWords = { ...archivedWords, ...message.archived };
@@ -553,6 +558,28 @@ const bridge = {
   rowStatus,
   stillFailed,
   needsYou,
+  /** The app's word for a thread's state as one string: it differs only when the word or its mark does. */
+  saidKey(threadId: string): string {
+    const said = bridge.agent(threadId)?.said;
+    return said ? `${said.dot} ${said.word}` : "";
+  },
+  /**
+   * What a row shows as its state (`standOf`, the SidebarThreadRow.tsx patch), in the place of `theirs`: the page's
+   * word and icon, which stay where the page says its own (a woken chat, its connection). A chat read and at rest shows
+   * its time, as in the page. `_said` (`saidKey`): as `withFullAuto`'s `_key`, what the answer hangs on.
+   */
+  rowStand<T extends { label: string; icon: string; className: string } | null>(threadId: string, status: string, theirs: T, _said?: string): T {
+    if (theirs?.icon === "woke") return theirs;
+    const stand = standOf(status, bridge.agent(threadId)?.said, stateWords);
+    if (!stand) return theirs;
+    if (!theirs && stand.dot === "idle" && stand.word === stateWords.ready) return theirs;
+    return { label: stand.word, icon: theirs?.icon ?? "done", className: `${inkOf(stand.dot)} ${markOf(stand.dot)}` } as T;
+  },
+  /** The same for a search result, which says only who needs the person: null for any other. */
+  rowNeeds(threadId: string, status: string) {
+    const stand = needsYou(status) ? standOf(status, bridge.agent(threadId)?.said, stateWords) : null;
+    return stand ? { label: stand.word, icon: stand.dot === "error" ? ("failed" as const) : ("input" as const), className: `${inkOf(stand.dot)} ${markOf(stand.dot)}` } : null;
+  },
   /** What a row of the list says its agent is on: null for a thread with no card, or an agent with nothing said. */
   doing(threadId: string, _version?: number): string | null {
     return agents.get(threadId)?.doing ?? null;

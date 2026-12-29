@@ -70,6 +70,8 @@ import { takeUsageAnswer } from "../usageAnswer";
 import { answerAsk, askOf, onAsks } from "./asks";
 import { modeFor, onModes, pickMode } from "./modes";
 import { blockedFor, hearThread } from "./needs";
+import { markColours } from "./markColours";
+import { saidOf } from "./said";
 import { outputsFor } from "./outputs";
 import { notePlace } from "./place";
 import { sayStarts } from "./starts";
@@ -113,7 +115,8 @@ export function themeMessage() {
   // For the outputs drawn there in the app's own parts (`@/outputPage`): its palette, and the text colours the person chose.
   const own = document.documentElement.style;
   const chosen = Object.fromEntries(Array.from(own).filter((name) => /^--dp-(?:text|accent-ink|selection)/.test(name)).map((name) => [name, own.getPropertyValue(name)]));
-  return { dp: "theme", scheme: currentTheme(), vars: clientColours((name) => style.getPropertyValue(name).trim()), look: { palette: currentPalette(), vars: chosen } } as const;
+  const token = (name: string) => style.getPropertyValue(name).trim();
+  return { dp: "theme", scheme: currentTheme(), vars: { ...clientColours(token), ...markColours(token) }, look: { palette: currentPalette(), vars: chosen } } as const;
 }
 
 /**
@@ -128,7 +131,8 @@ export function wordsMessage() {
   const { runStopped, runNext, plainErrors } = messages(chatMessages);
   const known = errorWords();
   const errors = { ...known, notSignedIn: { ...known.notSignedIn, next: plainErrors.notSignedInView }, other: { title: runStopped, next: runNext } };
-  return { dp: "words", modes, errors, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, archived: { ...messages(chatMessages).archived } } as const;
+  const { ready, working, waiting, failed: broke } = messages(stateWords);
+  return { dp: "words", modes, errors, states: { ready, working, waiting, failed: broke }, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, archived: { ...messages(chatMessages).archived } } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
@@ -160,6 +164,7 @@ export function agentsMessage() {
   const nodes = knownNodes();
   const activities = agentActivityStore.getState().activities;
   const words = messages(stateWords);
+  const { statuses } = terminalStatusStore.getState();
   const agents = Object.entries(nodes).flatMap(([nodeId, record]) => {
     const payload = terminalOf(record);
     if (!payload || !isEnginePayload(payload) || isClosed(nodeId) || !payload.engine) return [];
@@ -170,9 +175,12 @@ export function agentsMessage() {
     const asks = askOf(nodeId);
     const mode = modeFor(nodeId, payload.engine);
     const blocked = blockedFor(nodeId, payload);
+    const said = saidOf(statuses[nodeId], activities[nodeId], payload);
     return [
       {
         threadId: payload.engine.threadId,
+        // Its state as its card says it, for its row in the page's list.
+        ...(said ? { said } : {}),
         // What it is on, for its row in the page's list: a name alone says nothing of the work.
         ...(doingOf(payload) ? { doing: doingOf(payload) } : {}),
         ...(guarded.length > 0 ? { guarded } : {}),
@@ -226,7 +234,7 @@ export function agentsMessage() {
   // Who spawned whom: each family lists as its tree in its group (t3/families.ts).
   const parents = Object.fromEntries(Object.entries(cards).flatMap(([threadId, card]) => (card.parent ? [[threadId, card.parent]] : [])));
   // What is no chat: the terminal agents and the Fleets, listed under the chats' own rules (t3/agentRows.ts).
-  const others = otherAgents(nodes, isClosed, everyWorkspace(), terminalStatusStore.getState().statuses, activities);
+  const others = otherAgents(nodes, isClosed, everyWorkspace(), statuses, activities);
   return { dp: "agents", agents: [...agents, ...aside], terminals, listed, parents, others, otherWords: messages(chatMessages).otherAgents } as const;
 }
 

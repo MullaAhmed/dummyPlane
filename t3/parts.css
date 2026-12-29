@@ -1,0 +1,96 @@
+/*
+ * Parts the Chat view must show as the canvas's cards do (./bridge.ts imports it). Its own file: cohesive.css holds the
+ * page's frame and surfaces. The colours are the app's (src/chat/client/markColours.ts).
+ */
+
+/* The app's 13 px step on the parts that are the card's: the page's scale has none, and src/ takes no size in pixels. */
+.dp-text-ui {
+  font-size: 13px !important;
+}
+
+/* A chat's state in the list and in search: the card's mark (src/nodes/terminal/StatusDot.tsx), never the page's icon. */
+.dp-state > svg {
+  display: none;
+}
+
+.dp-state::before {
+  content: "";
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin-inline: 1px;
+}
+
+.dp-state-working::before {
+  border-radius: 9999px;
+  background: var(--dp-accent, currentColor);
+}
+
+/* A solid dot inside a ring: what waits for the person reads without its colour. */
+.dp-state-waiting::before {
+  border-radius: 9999px;
+  background: var(--dp-wait-mark, currentColor);
+  margin-inline: 3px;
+  outline: 1.5px solid var(--dp-wait-mark, currentColor);
+  outline-offset: 1px;
+  animation: dp-state-pulse 2.4s steps(6, end) infinite;
+}
+
+.dp-state-idle::before {
+  border-radius: 9999px;
+  border: 1.5px solid var(--dp-text-2, currentColor);
+}
+
+.dp-state-done::before {
+  border-radius: 9999px;
+  border: 1.5px solid var(--dp-ok-mark, currentColor);
+}
+
+.dp-state-starting::before {
+  border-radius: 9999px;
+  border: 1.5px solid var(--dp-text-3, currentColor);
+}
+
+.dp-state-stopped::before {
+  border-radius: 2px;
+  border: 1.5px solid var(--dp-text-3, currentColor);
+}
+
+.dp-state-asleep::before {
+  border-radius: 9999px;
+  border: 1.5px dashed var(--dp-text-3, currentColor);
+}
+
+.dp-state-error::before {
+  border-radius: 2px;
+  background: var(--dp-danger-mark, currentColor);
+}
+
+/* The app's breath (src/index.css `dp-pulse`), slower and shallower under reduced motion (`dp-breath`). */
+@keyframes dp-state-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes dp-state-breath {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dp-state-waiting::before {
+    animation: dp-state-breath 3s steps(6, end) infinite;
+  }
+}
+
+/*
+ * No chat that waits or failed fades (a rule of 2026-12-28): the page lets a row step back once its turn is seen, though
+ * its report says it failed or is blocked.
+ */
+li:has(.dp-state-error, .dp-state-waiting) [class*="text-sidebar-foreground/75"] {
+  color: var(--sidebar-foreground);
+  font-weight: 500;
+}

@@ -242,7 +242,10 @@ The room these controls take is
 measured (`t3/headerRoom.ts`): the chat's name, or the open panel's tabs, keep clear of it, and short of room the controls say
 less before the tabs lose any; in a narrow panel they stand on a line under its tabs.
 A chat that waits for the person or failed
-keeps its mark and full strength in the list until that is settled, seen or not, as its card does (`t3/needsYou.ts`).
+keeps its mark and full strength in the list until that is settled, seen or not, as its card does (`t3/needsYou.ts`). A row says
+its chat's state in the card's word with the card's mark, Done only after a report: the app sends it
+(`src/chat/client/said.ts`), one table chooses between it and what the page hears first (`standOf`, `t3/needsYou.ts`), and
+the marks are drawn by `t3/parts.css` in the app's colours (`src/chat/client/markColours.ts`).
 In the frame the sidebar's wordmark is not drawn: the title bar right above it carries the mark (`t3/cohesive.css`).
 Until the page is tied to the app the frame's own ground stands in its place, never upstream's black start.
 

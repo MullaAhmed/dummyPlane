@@ -4575,7 +4575,7 @@
     },
     "apps/web/src/components/sidebar/SidebarThreadRow.tsx": {
       "upstreamBlob": "7e908ea5122e5bc7f7f5bb5b200c9abc94ae0477",
-      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name; a chat that failed or waits for an approval has its name at full strength, seen or not, and a search result says so where its time stood (t3/needsYou.ts)",
+      "why": "a grouped row is one line: upstream ends the line under a grouped title (the PC's name) with the agent's icon and the pull request; with no PC name (Sidebar.tsx patch) the icon stood there alone, so both stay on the title's line; and the machine's line says what the agent is on (its step under way, else its task: the app's words, t3/bridge.ts `doing`), as there is one PC and a row's title is its agent's name; a chat that failed or waits for an approval has its name at full strength, seen or not, and a search result says so where its time stood (t3/needsYou.ts); a row's state is said in the app's word with the app's mark (standOf, t3/needsYou.ts)",
       "edits": [
         [
           "variant === \"outline\" && (token.id === \"pullRequest\" || token.id === \"agents\");",
@@ -4603,7 +4603,7 @@
         ],
         [
           "  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: null,\n",
-          "  // dummyPlane: a result says who needs the person, in the list's own words (t3/needsYou.ts).\n  const gt = useGT();\n  const dpStatus = resolveThreadListRowStatus(thread);\n  const dpNeeds =\n    dpStatus === \"approval\"\n      ? { label: gt({ context: \"thread status: needs approval\" })`Approval`, icon: \"approval\" as const, className: \"text-warning-foreground\" }\n      : dpStatus === \"input\"\n        ? { label: gt({ context: \"thread status: needs user input\" })`Input`, icon: \"input\" as const, className: \"text-warning-foreground\" }\n        : dpStatus === \"request\"\n          ? { label: gt({ context: \"thread status: guest request\" })`Request`, icon: \"request\" as const, className: \"text-guest-foreground\" }\n          : dpStatus === \"failed\"\n            ? { label: gt({ context: \"thread status\" })`Failed`, icon: \"failed\" as const, className: \"text-error-foreground\" }\n            : null;\n  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: dpNeeds?.label ?? null,\n"
+          "  // dummyPlane: a result says who needs the person, in the list's own words and marks (t3/needsYou.ts `standOf`).\n  const dpNeeds =\n    (window as unknown as { __dpBridge?: { rowNeeds: (id: string, status: string) => { label: string; icon: \"input\" | \"failed\"; className: string } | null } }).__dpBridge?.rowNeeds(\n      thread.id,\n      resolveThreadListRowStatus(thread),\n    ) ?? null;\n  const accessibility = resolveSidebarRowAccessibility({\n    title: thread.title,\n    statusLabel: dpNeeds?.label ?? null,\n"
         ],
         [
           "              <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />\n            </span>\n          </span>\n          {props.searchMatch ? (\n",
@@ -4620,6 +4620,10 @@
         [
           "className: \"text-indigo-600 dark:text-indigo-300\"",
           "className: \"text-warning-foreground\""
+        ],
+        [
+          "  const topStatus =\n    status === \"connecting\" || status === \"reconnecting\" || status === \"offline\"\n      ? {\n          label:\n            status === \"connecting\"\n              ? gt`Connecting`\n              : status === \"reconnecting\"\n                ? gt`Reconnecting`\n                : gt`Offline`,\n          icon: \"connection\" as const,\n          className: \"text-muted-foreground\",\n        }\n      : runStatus;\n",
+          "  // dummyPlane: the app's word and mark for this chat (t3/needsYou.ts `standOf`); drawn anew as the app's word changes.\n  const dpBridge = (\n    window as unknown as {\n      __dpBridge?: {\n        subscribe: (listener: () => void) => () => void;\n        saidKey: (id: string) => string;\n        rowStand: <T>(id: string, status: string, theirs: T, said: string) => T;\n      };\n    }\n  ).__dpBridge;\n  const dpSaid = useSyncExternalStore(dpBridge?.subscribe ?? (() => () => {}), () => dpBridge?.saidKey(thread.id) ?? \"\");\n  const dpTheirs =\n    status === \"connecting\" || status === \"reconnecting\" || status === \"offline\"\n      ? {\n          label:\n            status === \"connecting\"\n              ? gt`Connecting`\n              : status === \"reconnecting\"\n                ? gt`Reconnecting`\n                : gt`Offline`,\n          icon: \"connection\" as const,\n          className: \"text-muted-foreground\",\n        }\n      : runStatus;\n  const topStatus = dpBridge ? dpBridge.rowStand(thread.id, status, dpTheirs, dpSaid) : dpTheirs;\n"
         ]
       ]
     },
@@ -5775,7 +5779,7 @@
     },
     "apps/web/src/components/Sidebar.logic.ts": {
       "upstreamBlob": "53b0697d65047101a803ffcdf9b4984e85b30818",
-      "why": "search says Failed as the list and the card do, seen or not (t3/needsYou.ts) amber, not violet, for a chat that waits for an answer: one colour for every wait, as on the card",
+      "why": "search says Failed as the list and the card do, seen or not (t3/needsYou.ts) amber, not violet, for a chat that waits for an answer: one colour for every wait, as on the card; the pill says the state table's words (t3/needsYou.ts)",
       "edits": [
         [
           "  if (hasUnseenRunFailure(thread)) {\n",
@@ -5784,6 +5788,22 @@
         [
           "      colorClass: \"text-indigo-600 dark:text-indigo-300/90\",\n      dotClass: \"bg-indigo-500 dark:bg-indigo-300/90\",",
           "      colorClass: \"text-amber-600 dark:text-amber-300/90\",\n      dotClass: \"bg-amber-500 dark:bg-amber-300/90\","
+        ],
+        [
+          "label: msg(\"Pending Approval\"),",
+          "label: msg(\"Waiting\"),"
+        ],
+        [
+          "label: msg(\"Awaiting Input\"),",
+          "label: msg(\"Waiting\"),"
+        ],
+        [
+          "label: msg(\"Plan Ready\"),",
+          "label: msg(\"Waiting\"),"
+        ],
+        [
+          "label: msg(\"Completed\"),",
+          "label: msg(\"Ready\"),"
         ]
       ]
     },
