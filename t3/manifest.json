@@ -6081,11 +6081,11 @@
     },
     "apps/web/src/components/chat/TimelinePendingApprovalRow.tsx": {
       "upstreamBlob": "efe25941349162f897034e4c19ad6229ae108b6c",
-      "why": "what waits for the person is said in amber, as on the card, and dummyPlane's guard's reason without its mark, its folders one a line",
+      "why": "what waits for the person is said as on the card (src/chat/ApprovalCard.tsx): no box, a hairline, amber 13px title with the icon of its kind, the request in a filled field, the reason after \"Why:\"; dummyPlane's guard's reason without its mark, its folders one a line",
       "edits": [
         [
           "className=\"min-w-0 text-sm font-medium text-foreground wrap-anywhere\"",
-          "className=\"min-w-0 text-sm font-medium text-warning-foreground wrap-anywhere\""
+          "className=\"min-w-0 dp-text-ui font-medium text-warning-foreground wrap-anywhere\""
         ],
         [
           "import { ComposerPendingApprovalActions } from \"./ComposerPendingApprovalActions\";",
@@ -6093,7 +6093,23 @@
         ],
         [
           "<p className=\"text-muted-foreground select-text wrap-anywhere\">{approval.reason}</p>",
-          "<p className=\"text-muted-foreground select-text whitespace-pre-line wrap-anywhere\">{readableReason(approval.reason)}</p>"
+          "<p className=\"text-muted-foreground select-text whitespace-pre-line wrap-anywhere\">{approval.reason.startsWith(\"[dummyPlane-guard\") ? \"\" : \"Why: \"}{readableReason(approval.reason)}</p>"
+        ],
+        [
+          "import { ShieldIcon } from \"lucide-react\";\n",
+          "import { FilePenIcon, ShieldQuestionIcon, SquareTerminalIcon } from \"lucide-react\";\n"
+        ],
+        [
+          "      className=\"my-1.5 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3 text-xs\"\n",
+          "      // dummyPlane: no box of its own, a hairline above it, as the card's (src/chat/AskCard.tsx).\n      className=\"my-1.5 flex min-w-0 flex-col gap-2 border-t border-border px-1.5 pt-3.5 pb-1 text-xs\"\n"
+        ],
+        [
+          "          <ShieldIcon aria-hidden className=\"mt-0.5 size-4 shrink-0 text-warning\" />\n",
+          "          {/* dummyPlane: the card's icon of each kind (src/chat/ApprovalCard.tsx). */}\n          {approval.requestKind === \"command\" ? (\n            <SquareTerminalIcon aria-hidden className=\"mt-0.5 size-4 shrink-0 text-warning\" />\n          ) : approval.requestKind === \"file-change\" ? (\n            <FilePenIcon aria-hidden className=\"mt-0.5 size-4 shrink-0 text-warning\" />\n          ) : (\n            <ShieldQuestionIcon aria-hidden className=\"mt-0.5 size-4 shrink-0 text-warning\" />\n          )}\n"
+        ],
+        [
+          "      <div className=\"flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background px-2.5 py-2\">\n",
+          "      <div className=\"flex min-w-0 flex-col gap-2 rounded-md bg-foreground/[0.06] px-2.5 py-2\">\n"
         ]
       ]
     },
