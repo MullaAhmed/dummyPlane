@@ -47,7 +47,7 @@ beforeEach(async () => {
 });
 
 it("offers what the engine names for the chat's kit and folder, the everyday ones first, then its skills", async () => {
-  expect(await names()).toEqual(["compact", "context", "usage", "notes", "review", "deploy"]);
+  expect(await names()).toEqual(["compact", "context", "resume", "usage", "notes", "review", "config", "deploy", "plugin", "skills"]);
   expect(call).toHaveBeenCalledWith("server.refreshProviders", { instanceId: "dp-kit", cwd: CWD, workspaceSnapshotsOnDemand: true });
   expect((await chatCommands("ada")).find(({ name }) => name === "review")).toEqual({ name: "review", description: "What review does", skill: true });
 });
@@ -68,7 +68,7 @@ it("adds dummyPlane's own skills for a chat with no kit yet", async () => {
 
 it("offers nothing of a project whose setup its kit leaves out", async () => {
   vi.mocked(loadsAlone).mockReturnValue(true);
-  expect(await names()).toEqual(["compact", "notes"]);
+  expect(await names()).toEqual(["compact", "resume", "notes", "config", "plugin", "skills"]);
 });
 
 it("asks again while the engine has not taken a new kit up", async () => {

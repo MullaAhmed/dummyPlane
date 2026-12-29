@@ -11,7 +11,7 @@ import { launchPresetOf } from "@/agentPresets/launch";
 import { effectivePermission, underMission } from "@/agents/spawn";
 import { isLaunching, markLaunching } from "@/agents/spawnFamily";
 import { messages } from "@/i18n";
-import { claudeSessionLive, claudeSessionTurns } from "@/ipc/claudeSessions";
+import { claudeSessionLive, claudeSessionTurns, claudeTerminalSession } from "@/ipc/claudeSessions";
 import { MANAGER_ROLE } from "@/ipc/pty";
 import { isCarrying, markCarrying } from "@/nodes/terminal/carrying";
 import { hasUnsentInput } from "@/nodes/terminal/draft";
@@ -29,6 +29,7 @@ import { nodeOfThread } from "./nodes";
 import { engineMessages } from "./messages";
 import { connected, forget, gateThread, holdBack, importSession, NotImported, setThreadRuntime, unarchive } from "./sessions";
 import { chatChoices, kitShapeOf } from "./together/choices";
+import { Held, refuseHeld, turnTo, type Turned } from "./switchConversation";
 import { markSwitching, RECORD_POLL_MS, switchingOf } from "./viewSwitch";
 
 const t = () => messages(engineMessages).carry;
@@ -71,7 +72,7 @@ export function whyNotConvertible(nodeId: string): string | null {
 export const convertible = (nodeId: string): boolean => whyNotConvertible(nodeId) === null;
 
 /** What "Continue as chat" answers: done, or why not, in the person's words. */
-export type Carried = { ok: true } | { ok: false; why: string };
+export type Carried = { ok: true } | { ok: false; why: string; card?: string };
 
 /** A refusal raised on the way, its words the person's already. */
 class Refused extends Error {}
@@ -106,12 +107,13 @@ async function visitOf(sessionId: string, since: string | undefined): Promise<Te
  * (whatever was picked in the terminal), and the node is its chat again, with one marker row for what was said in the
  * terminal (the engine's next turn reads it all from the session: the engine resumes at the transcript's end, probe P1).
  * Remote Control ends with the terminal. Any failure before the change gives the terminal back as it was.
+ *
+ * The terminal may hold another conversation by now (`/resume`, `/clear`, `/branch` in its CLI): the chat turns to that
+ * one (`./switchConversation.ts`). Which it is, its Claude's session record says while it runs; once it is stopped, what
+ * its status line last reported (`@/nodes/terminal/claudeSessions`), kept on the card over a restart of the app.
  */
 async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Carried> {
   const aside = payload.chatAside!;
-  // Its chat's session: the one the engine resumes, whatever its terminal holds now (the same, as nothing changes it).
-  const sessionId = aside.sessionId ?? payload.sessionId;
-  if (!sessionId) return { ok: false, why: t().why.noSession };
   const ran = isRunning(nodeId);
   markCarrying(nodeId, true);
   // Its card and its switch say so from the press on: what follows waits for its terminal to end.
@@ -120,9 +122,19 @@ async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Car
   markLaunching(nodeId, true);
   let stopped = false;
   let changed = false;
+  let turned: Turned | undefined;
   try {
     // The engine first: one that cannot be reached leaves the terminal as it is, untouched.
     const connection = await connected();
+    const running = ran ? await claudeTerminalSession(nodeId).catch(() => null) : null;
+    // What the card last heard of it: read again, a report may have come meanwhile.
+    const sessionId = running ?? terminalOf(nodesStore.getState().nodes[nodeId])?.sessionId ?? aside.sessionId;
+    if (!sessionId) throw new Refused(t().why.noSession);
+    const moved = sessionId !== (aside.sessionId ?? sessionId);
+    // Given back, it resumes the conversation it showed.
+    if (running) nodesStore.getState().update(nodeId, { sessionId: running });
+    // One a card holds is refused before the terminal is stopped.
+    if (moved) refuseHeld(nodeId, sessionId);
     if (payload.stoppedIdle || payload.stoppedFinished) nodesStore.getState().update(nodeId, { stoppedIdle: undefined, stoppedFinished: undefined });
     if (ran) {
       stopped = true;
@@ -134,13 +146,21 @@ async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Car
     if (await heldElsewhere(sessionId, stopped ? RECORD_MS : 0)) throw new Refused(t().why.live);
     // Its saved mode, never one picked in the terminal: the switch set the thread to ask, and only its runtime mode. Set
     // while its transcript is read: neither waits for the other (a long chat's is tens of MB).
-    const [visit] = await Promise.all([visitOf(sessionId, aside.asideAt), setThreadRuntime(connection, aside.threadId, modeSettings(aside.mode).runtimeMode)]);
+    let visit: TerminalVisit | undefined;
+    if (moved) {
+      // What was said before it turned away is the conversation it leaves': its row there, when it comes back.
+      const said = aside.sessionId ? await visitOf(aside.sessionId, aside.asideAt) : undefined;
+      const leaving = said && said.turns > 0 ? { ...aside, visits: [...(aside.visits ?? []), said] } : aside;
+      turned = await turnTo(connection, nodeId, { ...payload, permission: undefined, sessionId: undefined, engine: aside }, leaving, { session: sessionId });
+    }
+    else [visit] = await Promise.all([visitOf(sessionId, aside.asideAt), setThreadRuntime(connection, aside.threadId, modeSettings(aside.mode).runtimeMode)]);
     // Once more before the change: nothing started this session meanwhile.
     if (isRunning(nodeId) || (await heldElsewhere(sessionId, 0))) throw new Refused(t().why.live);
     releaseTerminal(nodeId);
     const { asideAt: _went, ...chat } = aside;
     nodesStore.getState().update(nodeId, {
-      engine: { ...chat, sessionId, visits: [...(aside.visits ?? []), visit] },
+      ...turned?.payload,
+      engine: turned ? { ...turned.payload.engine, ...(turned.visit ? { visits: [...(turned.payload.engine.visits ?? []), turned.visit] } : {}) } : { ...chat, sessionId, visits: [...(aside.visits ?? []), visit!] },
       chatAside: undefined,
       sessionId: undefined,
       underChat: undefined,
@@ -156,14 +176,16 @@ async function backToChat(nodeId: string, payload: TerminalPayload): Promise<Car
     } catch (error) {
       console.warn("the chat did not open at once", messageOf(error));
     }
+    await turned?.done();
     return { ok: true };
   } catch (error) {
     markCarrying(nodeId, false);
     if (!changed) {
+      await turned?.undo();
       if (stopped) resumeTerminal(nodeId);
       else if (payload.stoppedIdle || payload.stoppedFinished) nodesStore.getState().update(nodeId, { stoppedIdle: payload.stoppedIdle, stoppedFinished: payload.stoppedFinished });
     }
-    return { ok: false, why: messageOf(error) };
+    return { ok: false, why: messageOf(error), ...(error instanceof Held && error.card ? { card: error.card } : {}) };
   } finally {
     markCarrying(nodeId, false);
     markSwitching(nodeId, undefined);

@@ -20,10 +20,21 @@ vi.mock("./sessions", () => ({
   holdBack: vi.fn(() => Promise.resolve()),
   forget: vi.fn(() => Promise.resolve()),
   unarchive: vi.fn(() => Promise.resolve()),
+  isImportOf: (threadId: string, sessionId: string) => threadId.startsWith("import:") && threadId.endsWith(`:${sessionId}`),
 }));
+vi.mock("./conversations", () => ({
+  threadsOf: vi.fn(() => Promise.resolve({ rows: {}, folderOf: () => undefined })),
+  chatOfSession: vi.fn(() => Promise.resolve(undefined)),
+  terminalOfSession: vi.fn(() => undefined),
+  closedTerminalOf: vi.fn(() => null),
+  beganWith: vi.fn(() => Promise.resolve("what was first said")),
+}));
+vi.mock("./openThread", () => ({ closedCardOf: vi.fn(() => null) }));
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: { version: number }, fields: object) => ({ ...e, ...fields, version: e.version + 1 }) }));
 vi.mock("@/ipc/claudeSessions", () => ({
   claudeSessionLive: vi.fn(() => Promise.resolve(false)),
+  claudeTerminalSession: vi.fn(() => Promise.resolve(null)),
+  claudeSessionInfo: vi.fn(() => Promise.resolve(null)),
   claudeSessionTurns: vi.fn(() => Promise.resolve({ turns: 2, from: "2026-12-22T14:02:00.000Z", to: "2026-12-22T14:30:00.000Z", text: "> fix it\ndone" })),
 }));
 vi.mock("@/nodes/terminal/registry", () => ({ releaseTerminal: vi.fn(), resumeTerminal: vi.fn(), stopTerminal: vi.fn() }));
@@ -39,7 +50,7 @@ vi.mock("@/accounts/store", async (importOriginal) => ({ ...(await importOrigina
 import { accountsStore } from "@/accounts/store";
 import { underMission } from "@/agents/spawn";
 import { isLaunching } from "@/agents/spawnFamily";
-import { claudeSessionLive, claudeSessionTurns } from "@/ipc/claudeSessions";
+import { claudeSessionInfo, claudeSessionLive, claudeSessionTurns, claudeTerminalSession } from "@/ipc/claudeSessions";
 import { isCarrying } from "@/nodes/terminal/carrying";
 import { releaseTerminal, resumeTerminal, stopTerminal } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -47,6 +58,7 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { openChat } from "./chatSession";
 import { continueAsChat, convertible, whyNotConvertible } from "./continueAsChat";
+import { chatOfSession, terminalOfSession, threadsOf } from "./conversations";
 import { engineMessages } from "./messages";
 import { connected, forget, gateThread, holdBack, importSession, unarchive } from "./sessions";
 import { markSwitching, switchingOf } from "./viewSwitch";
@@ -358,5 +370,133 @@ describe("Chat view, for a chat in terminal view", () => {
     await addBruce(inTerminal());
     await continueAsChat("bruce");
     expect(payload().engine?.visits).toEqual([{ from: "2026-12-22T14:01:00.000Z", to: expect.any(String), turns: 0, text: "" }]);
+  });
+});
+
+describe("Chat view, after its terminal turned to another conversation", () => {
+  const aside = { threadId: "thread-bruce", model: "claude-opus-5-6", mode: "asks" as const, instance: "dp-kit", launched: true as const, sessionId: "s-bruce", asideAt: "2026-12-22T14:00:00.000Z" };
+  const inTerminal = (extra: Partial<TerminalPayload> = {}) => ({ permission: "ask" as const, underChat: true as const, chatAside: aside, ...extra });
+  const session = (id: string) => ({ id, cwd: "C:/code/example-project", first: "another talk", modifiedMs: 1, engine: false });
+  const commands = () => connection.call.mock.calls.map(([, sent]) => `${(sent as { type?: string }).type} ${(sent as { threadId?: string }).threadId}`);
+
+  beforeEach(() => {
+    vi.mocked(claudeSessionTurns).mockImplementation(async () => ({ turns: 2, from: "2026-12-22T14:02:00.000Z", to: "2026-12-22T14:30:00.000Z", text: "> fix it\ndone" }) as never);
+    vi.mocked(claudeSessionInfo).mockImplementation(async (id) => session(id) as never);
+    vi.mocked(importSession).mockImplementation(async (_c, id) => ({ threadId: `import:claudeAgent:${id}`, archived: false, projectId: "p1", others: [] }));
+  });
+
+  it("is on the one its CLI's record names (/resume), gated, never above its mode; the earlier one archived and led to", async () => {
+    await addBruce(inTerminal());
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
+    expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    expect(importSession).toHaveBeenCalledWith(connection, "s-other", "C:/code/example-project", expect.any(Function));
+    expect(gateThread).toHaveBeenCalledWith(connection, "import:claudeAgent:s-other", expect.objectContaining({ kitNode: "bruce", mode: "asks" }));
+    expect(payload().engine).toMatchObject({ threadId: "import:claudeAgent:s-other", sessionId: "s-other", earlier: { threadId: "thread-bruce" }, instance: "dp-kit", launched: true });
+    expect(payload().chatAside).toBeUndefined();
+    expect(commands()).toContain("thread.archive thread-bruce");
+  });
+
+  it("once its terminal is stopped, goes by what its status line last reported, kept on the card", async () => {
+    await addBruce(inTerminal({ sessionId: "s-followed" }), false);
+    expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    expect(claudeTerminalSession).not.toHaveBeenCalled();
+    expect(payload().engine).toMatchObject({ sessionId: "s-followed", earlier: { threadId: "thread-bruce" } });
+  });
+
+  it("is a new empty one after /clear, the earlier one kept", async () => {
+    await addBruce(inTerminal());
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-cleared");
+    vi.mocked(claudeSessionInfo).mockResolvedValueOnce(null);
+    expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    expect(importSession).not.toHaveBeenCalled();
+    const engine = payload().engine!;
+    expect(engine.threadId).not.toBe("thread-bruce");
+    expect(engine).toMatchObject({ mode: "asks", earlier: { threadId: "thread-bruce" } });
+    expect(engine.launched).toBeUndefined();
+    expect(commands()).toContain("thread.archive thread-bruce");
+  });
+
+  it("is that new empty one when /clear has written its transcript already, holding the command alone", async () => {
+    await addBruce(inTerminal());
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-cleared");
+    vi.mocked(claudeSessionInfo).mockResolvedValueOnce({ id: "s-cleared", cwd: "C:/code/example-project", modifiedMs: 1, engine: false } as never);
+    vi.mocked(claudeSessionTurns).mockImplementation(async (id) => (id === "s-bruce" ? { turns: 2, from: null, to: null, text: "> fix it" } : { turns: 0, from: null, to: null, text: "" }) as never);
+    expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    expect(importSession).not.toHaveBeenCalled();
+    expect(payload().engine).toMatchObject({ earlier: { threadId: "thread-bruce" } });
+    expect(payload().engine!.launched).toBeUndefined();
+  });
+
+  it("lets a title made of the old conversation's words give way, and keeps one the person gave", async () => {
+    await addBruce(inTerminal({ title: "Fix the sign in", autoTitle: "Fix the sign in" }));
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
+    await continueAsChat("bruce");
+    expect(payload()).toMatchObject({ title: "Another talk", autoTitle: "Another talk" });
+    nodesStore.getState().forgetWorkspace("w1");
+    nodesStore.setState({ nodes: {} });
+    await addBruce(inTerminal({ title: "My own words" }));
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
+    await continueAsChat("bruce");
+    expect(payload().title).toBe("My own words");
+  });
+
+  it("keeps each conversation's terminal rows: put by when it turns away, its own again when it comes back", async () => {
+    await addBruce(inTerminal());
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
+    await continueAsChat("bruce");
+    // What was said in the terminal before the turn is the earlier conversation's.
+    expect(payload().engine!.left).toMatchObject({ "thread-bruce": [{ turns: 2 }] });
+    expect(payload().engine!.visits).toBeUndefined();
+    const there = payload().engine!;
+    nodesStore.getState().forgetWorkspace("w1");
+    nodesStore.setState({ nodes: {} });
+    await addBruce(inTerminal({ chatAside: { ...there, asideAt: aside.asideAt }, sessionId: "s-bruce" }), false);
+    vi.mocked(threadsOf).mockResolvedValueOnce({ rows: { "thread-bruce": { archived: true, record: {} } }, folderOf: () => "C:/code/example-project" });
+    vi.mocked(chatOfSession).mockResolvedValueOnce("thread-bruce");
+    vi.mocked(claudeSessionTurns).mockImplementation(async (id) => (id === "s-bruce" ? { turns: 2, from: null, to: null, text: "> fix it" } : { turns: 0, from: null, to: null, text: "" }) as never);
+    await continueAsChat("bruce");
+    expect(payload().engine).toMatchObject({ threadId: "thread-bruce", visits: [{ turns: 2 }] });
+    expect(payload().engine!.left).toBeUndefined();
+  });
+
+  it("twice in a row leads each time to the one before", async () => {
+    await addBruce(inTerminal({ chatAside: { ...aside, threadId: "import:claudeAgent:s-other", sessionId: "s-other", earlier: { threadId: "thread-bruce", at: 1 } }, sessionId: "s-third" }), false);
+    await continueAsChat("bruce");
+    expect(payload().engine).toMatchObject({ threadId: "import:claudeAgent:s-third", earlier: { threadId: "import:claudeAgent:s-other" } });
+  });
+
+  it("takes the thread the engine has of it, with what the terminal added as its visit", async () => {
+    await addBruce(inTerminal({ sessionId: "s-old" }), false);
+    vi.mocked(threadsOf).mockResolvedValueOnce({ rows: { "import:claudeAgent:s-old": { archived: true, record: { modelSelection: { instanceId: "dp-x" }, updatedAt: "2026-12-20T10:00:00.000Z" } } }, folderOf: () => "C:/code/example-project" });
+    expect(await continueAsChat("bruce")).toEqual({ ok: true });
+    expect(importSession).not.toHaveBeenCalled();
+    expect(unarchive).toHaveBeenCalledWith(connection, "import:claudeAgent:s-old");
+    expect(payload().engine).toMatchObject({ threadId: "import:claudeAgent:s-old", visits: [{ turns: 2 }] });
+  });
+
+  it("is refused, the terminal untouched and the holder named, when a card holds it", async () => {
+    await addBruce(inTerminal());
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
+    vi.mocked(terminalOfSession).mockReturnValueOnce("robin");
+    expect(await continueAsChat("bruce")).toMatchObject({ ok: false, card: "robin" });
+    expect(stopTerminal).not.toHaveBeenCalled();
+    expect(payload()).toMatchObject({ sessionId: "s-other", chatAside: aside });
+  });
+
+  it("gives the terminal back, resumed, when a running claude holds it", async () => {
+    await addBruce(inTerminal());
+    vi.mocked(claudeTerminalSession).mockResolvedValueOnce("s-other");
+    vi.mocked(claudeSessionLive).mockResolvedValue(true);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const back = continueAsChat("bruce");
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await back).toEqual({ ok: false, why: why.live });
+    } finally {
+      vi.useRealTimers();
+      vi.mocked(claudeSessionLive).mockResolvedValue(false);
+    }
+    expect(resumeTerminal).toHaveBeenCalledWith("bruce");
+    expect(payload().chatAside).toEqual(aside);
   });
 });

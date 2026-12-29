@@ -1,4 +1,5 @@
 import { useFullAutoLines, withFullAutoLines } from "@/agents/fullAutoLines";
+import { earlierLine } from "@/engine/earlierConversation";
 import { useDeferredValue, useEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { notePastedBlock } from "@/agents/typedWords";
@@ -80,7 +81,12 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   // Its first message is the task it was opened with; of a long chat not read whole, the first one here is a later one.
   const spawned = payload.spawnedBy !== undefined && !chat.more;
   // Full auto's quiet lines, where the step they let through happened (`@/agents/fullAutoLines`).
-  const lineList = useFullAutoLines(nodeId);
+  const fullAutoList = useFullAutoLines(nodeId);
+  const earlier = payload.engine?.earlier;
+  const lineList = useMemo(() => {
+    const line = earlierLine(earlier);
+    return line ? [line, ...fullAutoList] : fullAutoList;
+  }, [fullAutoList, earlier?.threadId]);
   // What happened before the turns that were read has no place among them yet.
   const start = chat.more ? startOfRead(chat) : "";
   const visits = useMemo(() => (start ? saved?.filter((visit) => visit.from >= start) : saved), [saved, start]);

@@ -54,6 +54,7 @@ export const engineMessages = defineMessages({
       starting: "It is starting: wait for it",
       live: "Its conversation is open in another running terminal: close it there first",
       chatAlready: "This conversation is open as a chat already",
+      shownBy: (name: string) => `${name} has this conversation open`,
       chatsOwn: "This conversation is a chat's own: open that chat instead",
       inTerminal: (name: string) => `${name}'s terminal holds this conversation: use Continue as chat there`,
       noTranscript: "No saved conversation of that id is found on this PC",
@@ -173,6 +174,17 @@ export const engineMessages = defineMessages({
     none: "No conversation found",
     failed: "Could not open the conversation",
     readFailed: "Could not read the conversations",
+  },
+  /** `/resume` in a chat (`@/engine/appCommands`), and the line its chat says after it turned to another conversation. */
+  resume: {
+    title: "Resume a conversation",
+    description: "This chat goes on with the one you pick, with its history. The one it is on is kept.",
+    failed: "This chat could not turn to that conversation",
+    showCard: "Show the card",
+    line: "Now on another conversation.",
+    earlier: "Open the earlier one",
+    openFailed: "The earlier conversation could not be opened",
+    commands: { resume: "Go on with an earlier conversation", config: "Open Settings", plugin: "Open the plugins", skills: "Open the skills" },
   },
   /** The engine runs once on a PC's data: another dummyPlane has it (`engine-owned:`). */
   owned: "Another dummyPlane is using the engine. Close it, then retry",

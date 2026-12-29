@@ -31,6 +31,9 @@ export interface SessionTurns {
 }
 export const claudeSessionTurns = (sessionId: string, since: string) => call<SessionTurns | null>("claude_session_turns", { sessionId, since });
 
+/** The conversation the Claude in terminal `nodeId` runs now, as its session record says; null when it says none. */
+export const claudeTerminalSession = (nodeId: string) => call<string | null>("claude_terminal_session", { nodeId });
+
 /** The saved sessions: of `cwd` when given, holding all `words` when given, newest first. */
 export const claudeSessionsList = (query: { cwd?: string; words?: string; limit?: number; engines?: boolean } = {}) =>
   call<ClaudeSession[]>("claude_sessions_list", { cwd: query.cwd ?? null, words: query.words ?? null, limit: query.limit ?? null, engines: query.engines ?? null });

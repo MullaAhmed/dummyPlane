@@ -26,6 +26,7 @@ import { cardOfThread, closedCardOf, reopenOn } from "./openThread";
 import { placeChatOf } from "./placeChat";
 import type { Raw } from "./reducer";
 import { connected, forget, gateThread, holdBack, importSession, isImportOf, unarchive } from "./sessions";
+import { readThreadSession } from "./threadSession";
 import { applyShellItem, emptyShell } from "./shell";
 
 const t = () => messages(engineMessages).carry;
@@ -60,10 +61,10 @@ const text = (value: unknown) => (typeof value === "string" && value ? value : u
 const timeOf = (value: unknown) => (typeof value === "string" ? Date.parse(value) || 0 : 0);
 const nameOf = (nodeId: string) => sessionOf(nodesStore.getState().nodes[nodeId])?.name ?? "";
 
-type ThreadsOf = Awaited<ReturnType<typeof threadsOf>>;
+export type ThreadsOf = Awaited<ReturnType<typeof threadsOf>>;
 
 /** The engine's threads now, open and archived, with its projects. */
-async function threadsOf(connection: EngineConnection) {
+export async function threadsOf(connection: EngineConnection) {
   const shell = applyShellItem(emptyShell, await firstShell(connection));
   const archived = await connection.call<{ threads?: Raw[] }>("orchestration.getArchivedShellSnapshot", {});
   const rows: Record<string, { record: Raw; archived: boolean }> = {};
@@ -75,14 +76,14 @@ async function threadsOf(connection: EngineConnection) {
 
 /** The live card of chat `threadId` on the canvases read, and of the terminal holding session `sessionId`. */
 const cardOfChat = (threadId: string) => nodeOfThread(threadId);
-const terminalOfSession = (sessionId: string) =>
+export const terminalOfSession = (sessionId: string, but?: string) =>
   Object.entries(nodesStore.getState().nodes).find(([id, record]) => {
     const payload = sessionOf(record);
-    return !nodesStore.getState().isClosed(id) && payload !== undefined && !payload.engine && payload.sessionId === sessionId;
+    return id !== but && !nodesStore.getState().isClosed(id) && payload !== undefined && !payload.engine && payload.sessionId === sessionId;
   })?.[0];
 
 /** The agent of a closed canvas whose terminal holds session `sessionId`. */
-const closedTerminalOf = (sessionId: string) => closedHolding(everyClosedCanvas(), (agent) => agent.sessionId === sessionId);
+export const closedTerminalOf = (sessionId: string) => closedHolding(everyClosedCanvas(), (agent) => agent.sessionId === sessionId);
 type Held = NonNullable<ReturnType<typeof closedCardOf>>;
 const closedCard = ({ canvas, agent }: Held) => ({ nodeId: agent.id, name: agent.name, closed: canvas.name });
 
@@ -117,7 +118,7 @@ async function saidIn(connection: EngineConnection, words: string): Promise<Map<
  * `later` is called once with them and, after the chats among them, those whose messages have the words. A search that
  * fails or takes too long calls it with the title matches alone.
  */
-export async function conversations(query: { words?: string; folder?: string; limit?: number } = {}, later?: (list: Conversation[]) => void): Promise<Conversation[]> {
+export async function conversations(query: { words?: string; folder?: string; limit?: number; began?: true } = {}, later?: (list: Conversation[]) => void): Promise<Conversation[]> {
   const words = (query.words ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const limit = query.limit ?? 50;
   const connection = await connected();
@@ -140,6 +141,8 @@ export async function conversations(query: { words?: string; folder?: string; li
     .filter((chat) => !query.folder || (chat.folder !== undefined && sameFolder(chat.folder, query.folder)))
     .sort((a, b) => b.at - a.at);
   const chats = all.filter((chat) => holds(chat.title, words)).slice(0, limit);
+  // A chat bears its agent's name, so several read alike: with `began`, each also says how it began.
+  if (query.began) await Promise.all(chats.map(async (chat) => void (chat.line = await beganWith(connection, chat.id))));
   // A session carried into a chat already is that chat, listed or not (another folder's, past the limit).
   const asChats = Object.entries(rows).filter(([id, { record }]) => isImported(id) && !heldImport(id, record)).map(([id]) => id);
   const listed: ClaudeSession[] = await claudeSessionsList({ cwd: query.folder, words: query.words, limit: limit * 2 }).catch(() => []);
@@ -170,6 +173,12 @@ export async function conversations(query: { words?: string; folder?: string; li
     });
   }
   return titled;
+}
+
+/** The first message of chat `threadId`, of its session's transcript; none when it names no one session. */
+export async function beganWith(connection: EngineConnection, threadId: string): Promise<string | undefined> {
+  const sessionId = isImported(threadId) ? threadId.slice(threadId.lastIndexOf(":") + 1) : await readThreadSession(connection, threadId).then((read) => read.sessionId, () => null);
+  return sessionId ? (await claudeSessionInfo(sessionId).catch(() => null))?.first : undefined;
 }
 
 /** Where a conversation is opened, and by whom: an agent's own mode is the most it is given (`ceiling`). */
@@ -225,7 +234,7 @@ async function openChatThread(threadId: string, at: OpenAt): Promise<Opened> {
  * The engine thread whose own Claude session is `sessionId` (`providerThreads`, set after its first turn), among the
  * chats of folder `cwd`, where its transcript says it ran: one call each, side by side, well within a tool's time.
  */
-async function chatOfSession(connection: EngineConnection, threads: ThreadsOf, sessionId: string, cwd: string | undefined): Promise<string | undefined> {
+export async function chatOfSession(connection: EngineConnection, threads: ThreadsOf, sessionId: string, cwd: string | undefined): Promise<string | undefined> {
   const ids = Object.entries(threads.rows)
     .filter(([id, { record }]) => !isImported(id) && cwd !== undefined && threads.folderOf(record) !== undefined && sameFolder(threads.folderOf(record)!, cwd))
     .map(([id]) => id);

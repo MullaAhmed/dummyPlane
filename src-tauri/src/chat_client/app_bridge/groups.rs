@@ -288,6 +288,8 @@ const NEVER: &[&str] = &[
 ];
 
 const DESKTOP: &[&str] = &[
+    // The terminal's own conversation, for going back to its chat at the PC: a browser goes by what the card heard.
+    "claude_terminal_session",
     "browser_native_available",
     "browser_native_setting",
     "browser_native_counters",

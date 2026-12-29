@@ -49,6 +49,7 @@ import { heldTo, newModeIn, optionsUpTo } from "./newMode";
 import { asker, chatModeNamed, modeShown, type ModeNow, type ModeShown, type ModeWords } from "./mode";
 import { outputsOf, type Row as TurnRow } from "./outputs";
 import type { OutputLook, OutputState } from "../src/outputPage/shown";
+import { APP_COMMANDS, appCommand } from "../src/engine/appCommandText";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
 import { commandHidden, pageHidden, PLACES, placeOf, settingHidden, type Place } from "./shown";
 
@@ -171,6 +172,8 @@ const savedFiles = new Map<string, Saved>();
 const asking = new Map<string, { text: string; saved: boolean }>();
 let version = 0;
 let around: Around | null = null;
+/** What the app says of each of its commands. */
+let commandWords: Record<string, string> = {};
 let closedWord = "Closed";
 let closeWord = "Close";
 /** `{count}`: how many finished sub-agents of a family stand under the line (`./finished.ts`). */
@@ -361,6 +364,7 @@ function take(message: FromApp) {
   if (message.dp === "words" && message.sender && typeof message.sender.report === "string") words = { ...words, ...message.sender };
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
+  if (message.dp === "words" && message.commands) commandWords = { ...message.commands };
   if (message.dp === "words" && typeof message.finished === "string") finishedWords = message.finished;
   if (message.dp === "words" && typeof message.archived?.word === "string") archivedWords = { ...archivedWords, ...message.archived };
   if (message.dp === "maySend") closing.heardMaySend(message);
@@ -714,6 +718,23 @@ const bridge = {
   /** The chat has a card on a canvas: its group is the card's, never changed from the client. */
   hasCard: (threadId: string) => agents.has(threadId),
   showOnCanvas: (threadId: string) => tell({ canvas: threadId }),
+  /**
+   * A message that is a command the app has its own place for (`/resume`): the app is asked to open it, and nothing is
+   * sent. Its own window alone: a browser of the person's sends it as before.
+   */
+  appCommand(threadId: string, text: string): boolean {
+    if (!inWindow || !agents.has(threadId) || !appCommand(text)) return false;
+    tell({ command: { threadId, text } });
+    return true;
+  },
+  /** `commands`, the engine's, for the `/` menu, with the app's own in place of those it has its place for. */
+  withCommands<T extends { name: string; description?: string }>(threadId: string | null, commands: readonly T[]): readonly (T | { name: string; description: string })[] {
+    if (!inWindow || !threadId || !agents.has(threadId)) return commands;
+    const ours = APP_COMMANDS.map((name) => ({ name, description: commandWords[name] ?? "" }));
+    return [...ours, ...commands.filter((one) => !ours.some(({ name }) => name === one.name))];
+  },
+  /** The quiet line's way to the conversation before this one. */
+  openEarlier: (threadId: string) => tell({ earlier: threadId }),
   /** Whether the right panel shows the app's own browser in place of the page's. */
   browserNative: () => browserNative,
   /** Whether a browser can show in thread `threadId`'s panel (`./browserHere.ts`); `engine`: the page's own can. */

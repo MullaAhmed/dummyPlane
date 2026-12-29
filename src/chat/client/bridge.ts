@@ -11,6 +11,10 @@
  *   only, and Show on canvas goes to the terminal;
  * - the app's colours (Calm, Expressive) are laid over the client's own variables, live.
  */
+import { appCommand } from "@/engine/appCommandText";
+import { runAppCommand } from "@/engine/appCommands";
+import { earlierLine, openEarlier } from "@/engine/earlierConversation";
+import { offerCard } from "@/engine/offerCard";
 import { SquareTerminal } from "lucide-react";
 import { createElement } from "react";
 import { createStore } from "zustand";
@@ -79,7 +83,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; usage?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -129,7 +133,7 @@ export function wordsMessage() {
   const { runStopped, runNext, plainErrors } = messages(chatMessages);
   const known = errorWords();
   const errors = { ...known, notSignedIn: { ...known.notSignedIn, next: plainErrors.notSignedInView }, other: { title: runStopped, next: runNext } };
-  return { dp: "words", modes, errors, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, finished: messages(chatMessages).client.finished("{count}"), archived: { ...messages(chatMessages).archived } } as const;
+  return { dp: "words", modes, errors, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, finished: messages(chatMessages).client.finished("{count}"), archived: { ...messages(chatMessages).archived }, commands: { ...messages(engineMessages).resume.commands } } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
@@ -156,6 +160,15 @@ const asksInPage = (chat: ChatState, message: string | undefined) => {
 };
 
 /** Every chat of every project, as the client's slot shows it: those of the canvases not read yet by their agents' rows. */
+/** The chat's quiet lines: Full auto's, and the one about the conversation before this one. */
+function quietLines(nodeId: string) {
+  const line = earlierLine(terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.earlier);
+  // The page's row is the link whole: it says where it leads.
+  const earlier = line && { ...line, text: `${line.text} ${messages(engineMessages).resume.earlier}` };
+  const lines = [...(earlier ? [earlier] : []), ...fullAutoLinesOf(nodeId)];
+  return lines.length > 0 ? { fullAuto: lines.map(({ id, at, text }) => ({ id, at, text })) } : {};
+}
+
 export function agentsMessage() {
   const { isClosed } = nodesStore.getState();
   const nodes = knownNodes();
@@ -191,7 +204,7 @@ export function agentsMessage() {
         // What it reported it is blocked on, as its card says it.
         ...(blocked ? { blocked } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
-        ...(fullAutoLinesOf(nodeId).length > 0 ? { fullAuto: fullAutoLinesOf(nodeId).map(({ id, at, text }) => ({ id, at, text })) } : {}),
+        ...quietLines(nodeId),
       },
     ];
   });
@@ -232,14 +245,22 @@ export function agentsMessage() {
   return { dp: "agents", agents: [...agents, ...aside], terminals, listed, parents, others, otherWords: messages(chatMessages).otherAgents } as const;
 }
 
+/** `{ threadId, text }`: a command of the app's typed in the page's field of that chat. */
+export function typedInPage(said: unknown) {
+  const { threadId, text } = (said ?? {}) as { threadId?: unknown; text?: unknown };
+  const nodeId = typeof threadId === "string" ? nodeOfThread(threadId) : undefined;
+  const command = typeof text === "string" ? appCommand(text) : null;
+  if (nodeId && command) runAppCommand(nodeId, command);
+}
+
 /** A chat in terminal view goes back to chat view from the client's slot, as from the own Chat view's banner. */
 export async function goBack(threadId: string) {
   if (!asideNodeOf(threadId)) await readCardsOf([threadId]).catch((error: unknown) => console.warn("a project could not be read", error));
   const nodeId = asideNodeOf(threadId);
   if (!nodeId) return;
   const name = nodeNameOf(nodesStore.getState().nodes[nodeId]) ?? "";
-  const done = await continueAsChat(nodeId).catch((error: unknown) => ({ ok: false as const, why: String(error) }));
-  if (!done.ok) toastError(messages(engineMessages).terminal.failedBack(name), { error: done.why });
+  const done = await continueAsChat(nodeId).catch((error: unknown) => ({ ok: false as const, why: String(error), card: undefined }));
+  if (!done.ok) toastError(messages(engineMessages).terminal.failedBack(name), { error: done.why, ...offerCard(done.card) });
 }
 
 /**
@@ -465,6 +486,9 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     }
     if (message.terminal && typeof message.terminal.open === "boolean") followDrawer(message.terminal);
     if (typeof message.back === "string") void goBack(message.back);
+    // A command typed in the page that is the app's to open (`@/engine/appCommands`), and its way to an earlier conversation.
+    if (message.command !== undefined) typedInPage(message.command);
+    if (typeof message.earlier === "string") void openEarlier(message.earlier);
     if (message.who !== undefined) tellClient(handedMessage(message.who));
     if (message.draft !== undefined) drafts.took(message.draft);
     if (message.newDrafts !== undefined) drafts.newDrafts(message.newDrafts);
