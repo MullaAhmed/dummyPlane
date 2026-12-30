@@ -116,7 +116,7 @@ export function useDpNewMode(project: string | null): RuntimeMode | null {
 /** The mode it runs in with `picked`, and the modes offered for it: what would not run is greyed, never dropped unsaid. */
 export const dpHeldTo = (picked: RuntimeMode | null, most: RuntimeMode): RuntimeMode => bridge()?.heldTo?.(picked, most) ?? most;
 export const dpNewModeOptions = <T extends { mode: string; disabledReason?: string }>(options: readonly T[], most: RuntimeMode | null | undefined): readonly T[] =>
-  ((most && bridge()?.newModeOptions?.(options, most)) || options).map((one) => (one.mode === "plan" ? { ...one, icon: MODE_ICONS.plan } : one));
+  ((most && bridge()?.newModeOptions?.(options, most)) || options).map((one) => (one.mode === "plan" ? { ...one, icon: MODE_ICON } : one));
 /** What the picker of a chat not started yet says is picked (the ChatComposer.tsx patch): Plan only too. */
 export const dpDraftMode = (mode: RuntimeMode, most: RuntimeMode | null | undefined, interaction: string | undefined): RuntimeMode => (most && bridge()?.draftMode?.(mode, interaction)) || mode;
 
