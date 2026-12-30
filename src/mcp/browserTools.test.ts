@@ -506,6 +506,15 @@ describe("an act is tied to the page its guard judged", () => {
     expect(script).toContain('(0,eval)("document.title")');
   });
 
+  it("writes an agent's text as a string that ends nothing round it, and that reads the same", () => {
+    const text = 'a "quote", a \\ and </script><!-- \u2028\u2029 ${x}';
+    const script = tiedScript("m1", JSON.stringify(text));
+    expect(script).not.toContain("</script");
+    expect(script).not.toContain("<!--");
+    expect(script).not.toMatch(/[\u2028\u2029]/);
+    expect(new Function("window", `return ${script}`)({ __dpDoc: "m1" })).toBe(text);
+  });
+
   it("spends the ticket of its very call when the client names it", async () => {
     await answer({ callId: 1, nodeId: "ada", method: "tools/call", params: { name: "browser_evaluate", arguments: { tabId: "tab1", expression: "1" }, _meta: { "claudecode/toolUseId": "toolu_42" } } });
     expect(nb.nativeTicket).toHaveBeenCalledWith("tab1", "browser_evaluate", "toolu_42");

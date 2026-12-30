@@ -217,7 +217,7 @@ const READ_DOC = "({o:location.origin,d:window.__dpDoc})";
 
 /** The document (of the top page, or of a frame's session) is still the one judged: else nothing is done. */
 async function still(on: On, mark: string, session?: string): Promise<void> {
-  const read = await cdp<RuntimeResult>(on, "Runtime.evaluate", { expression: `window.__dpDoc===${JSON.stringify(mark)}`, returnByValue: true }, session);
+  const read = await cdp<RuntimeResult>(on, "Runtime.evaluate", { expression: `window.__dpDoc===${inCode(mark)}`, returnByValue: true }, session);
   if (read?.result?.value !== true) throw new Changed();
 }
 
@@ -399,9 +399,15 @@ interface On {
   origin?: string;
 }
 
+/**
+ * A text as a string of JavaScript, for code that is put together here. JSON leaves as they are the characters that could
+ * end a script's tag or a line where the code stands: they are written as escapes, which read the same.
+ */
+const inCode = (text: string) => JSON.stringify(text).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 /** An agent's script, run only in the document judged: the check and the script are one step of the page's. */
 export const tiedScript = (mark: string, expression: string) =>
-  `(()=>{if(window.__dpDoc!==${JSON.stringify(mark)})throw new Error("dummyPlane: the page changed since it was judged");return (0,eval)(${JSON.stringify(expression)})})()`;
+  `(()=>{if(window.__dpDoc!==${inCode(mark)})throw new Error("dummyPlane: the page changed since it was judged");return (0,eval)(${inCode(expression)})})()`;
 
 class Problem extends Error {
   constructor(readonly kind: "gone" | "hidden") {
@@ -873,12 +879,12 @@ async function waitFor(nodeId: string, args: Record<string, unknown>, call?: str
   const blocked = dialogOpen(state);
   if (blocked) return blocked;
   const checks = [
-    text ? `(document.body && document.body.innerText.includes(${JSON.stringify(text)}))` : "",
-    selector ? `!!document.querySelector(${JSON.stringify(selector)})` : "",
+    text ? `(document.body && document.body.innerText.includes(${inCode(text)}))` : "",
+    selector ? `!!document.querySelector(${inCode(selector)})` : "",
   ].filter(Boolean);
   const on: On = { tabId: own.tab.tabId };
   const mark = await approved(on, "browser_wait_for", call);
-  const expression = `(window.__dpDoc===${JSON.stringify(mark)}||(()=>{throw new Error("dp-page-changed")})())&&(${checks.length > 0 ? checks.join(" && ") : `document.readyState === "complete"`})`;
+  const expression = `(window.__dpDoc===${inCode(mark)}||(()=>{throw new Error("dp-page-changed")})())&&(${checks.length > 0 ? checks.join(" && ") : `document.readyState === "complete"`})`;
   const what = [text ? `text "${text}"` : "", selector ? `selector ${selector}` : ""].filter(Boolean).join(" and ");
   const started = Date.now();
   for (;;) {
