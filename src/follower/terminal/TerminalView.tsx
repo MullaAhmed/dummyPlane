@@ -8,6 +8,7 @@ import { createFitScheduler } from "@/nodes/terminal/fitScheduler";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import { Hint } from "@/shell/buttons";
 import { followerMessages } from "../messages";
+import { DOCK_FRAME } from "../Page";
 import { go } from "../route";
 import { StandMark, useStand } from "../state";
 import { createScreen, type NotTyped, type Screen, type ScreenState } from "./xtermScreen";
@@ -79,8 +80,8 @@ export function TerminalView({ nodeId }: { nodeId: string }) {
   const agent = stand?.payload?.agent;
   const note = !there ? t.gone : state?.shows === "ended" ? t.ended : !state || state.shows === "waiting" ? t.waiting : state.small ? t.smallLarge : null;
   return (
-    <section aria-label={t.of(stand?.name ?? "")} data-terminal={nodeId} className="absolute inset-0 z-10 px-3 pt-16 pb-3">
-      <div className="flex h-full flex-col overflow-hidden rounded-xl border border-dp-line">
+    <section {...DOCK_FRAME} aria-label={t.of(stand?.name ?? "")} data-terminal={nodeId}>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header data-node-chrome="" className="flex h-11 shrink-0 items-center gap-2 border-b border-dp-line bg-dp-terminal-head pr-2 pl-3 text-(length:--text-ui) text-dp-text">
           {stand && <StandMark stand={stand} />}
           <h2 className="min-w-0 shrink-0 truncate font-medium">{stand?.name}</h2>

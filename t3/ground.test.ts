@@ -70,7 +70,10 @@ describe("the background in a paired browser", () => {
   it("is the person's own picture, asked of the server by its name, with their Dim and Blur, and one frosted pane over it", () => {
     const take = holdGround(document);
     take({ dp: "ground", drawn });
-    const [picture, scrim, pane] = layers()!.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
+    const [plain, soft, scrim, pane] = layers()!.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const picture = soft.firstElementChild as HTMLElement;
+    // Nothing of a window's over it: the pane blurs, and no copy is drawn under.
+    expect([plain.style.display, soft.style.filter]).toEqual(["none", ""]);
     expect(picture.style.backgroundImage).toContain("/dp/ground?name=bg-1767077000000.jpg");
     expect(scrim.style.opacity).toBe("0.45");
     expect(picture.style.filter).toBe("blur(12px)");
@@ -84,12 +87,20 @@ describe("the background in a paired browser", () => {
   });
 
   it("in a frame of its own address, lays the picture where the window round it does: one picture, no seam", () => {
-    Object.defineProperty(window, "frameElement", { configurable: true, get: () => ({ getBoundingClientRect: () => ({ left: 12, top: 58 }) }) });
+    let at = { left: 0, top: 42 };
+    Object.defineProperty(window, "frameElement", { configurable: true, get: () => ({ getBoundingClientRect: () => at }) });
     vi.stubGlobal("parent", { innerWidth: 1440, innerHeight: 900 });
     const take = holdGround(document);
     take({ dp: "ground", drawn });
-    const picture = layers()!.firstElementChild as HTMLElement;
-    expect([picture.style.left, picture.style.top, picture.style.width, picture.style.height]).toEqual(["-36px", "-82px", "1488px", "948px"]);
+    const [plain, soft, , pane] = layers()!.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const picture = soft.firstElementChild as HTMLElement;
+    for (const one of [picture, plain]) expect([one.style.left, one.style.top, one.style.width, one.style.height]).toEqual(["-24px", "-66px", "1488px", "948px"]);
+    // Under the window's bar the picture takes the pane's blur: a pane's own would stop at the frame's top.
+    expect([soft.style.filter, pane.style.backdropFilter, plain.style.display]).toEqual(["var(--dp-over-blur)", "", ""]);
+    // No bar over it (a phone, and back): the pane blurs again.
+    at = { left: 0, top: 0 };
+    window.dispatchEvent(new Event("resize"));
+    expect([soft.style.filter, pane.style.backdropFilter, plain.style.display]).toEqual(["", "var(--dp-over-blur)", "none"]);
     take({ dp: "ground", drawn: null });
     Object.defineProperty(window, "frameElement", { configurable: true, get: () => null });
     vi.unstubAllGlobals();

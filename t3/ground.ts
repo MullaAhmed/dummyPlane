@@ -9,7 +9,9 @@
 // src/webAccess/ground.ts) and draws it as the canvas does, the person's own file asked of the server by its name, with
 // their Dim and Blur, and one pane of the app's glass over it (--dp-pane over --dp-over-blur, sent with the colours),
 // which alone is frosted. In the whole app's Chats tab, which frames the page at its own address, the picture is laid
-// where the window round it lays its own, so that one picture runs from the tab into the page.
+// where the window round it lays its own, so that one picture runs from the tab into the page. Under that window's bar a
+// pane's blur would stop at the frame's top and end in another shade than the bar's, seen as a seam: there the picture
+// takes the blur itself, which sees past the frame, and the pane only tints.
 
 type At = { x: number; y: number; width: number; height: number };
 /** The background as a browser draws it: a built-in's CSS or the person's file, and the glass the page lies on. */
@@ -35,8 +37,21 @@ function drawnUnder(doc: Document) {
   let layers: HTMLElement | null = null;
   let blurred = 0;
   const place = () => {
-    const picture = layers?.firstElementChild as HTMLElement | null | undefined;
-    if (picture && doc.defaultView) Object.assign(picture.style, across(doc.defaultView, blurred));
+    const win = doc.defaultView;
+    if (!layers || !win) return;
+    const [plain, soft, , pane] = layers.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const picture = soft.firstElementChild as HTMLElement;
+    const box = across(win, blurred);
+    Object.assign(plain.style, box);
+    Object.assign(picture.style, box);
+    // Framed under something of the window's: its bar.
+    const cut = (win.frameElement?.getBoundingClientRect().top ?? 0) > 0;
+    soft.style.filter = cut ? "var(--dp-over-blur)" : "";
+    // The unblurred copy holds the screen's edges, where a filter would fade out to nothing.
+    plain.style.display = cut ? "" : "none";
+    const frost = cut ? "" : "var(--dp-over-blur)";
+    pane.style.backdropFilter = frost;
+    pane.style.setProperty("-webkit-backdrop-filter", frost);
   };
   doc.defaultView?.addEventListener("resize", place);
   return (drawn: DrawnGround | null) => {
@@ -51,17 +66,19 @@ function drawnUnder(doc: Document) {
       layers = doc.createElement("div");
       layers.dataset.dpGroundPicture = "";
       layers.setAttribute("aria-hidden", "true");
-      layers.append(doc.createElement("div"), doc.createElement("div"), doc.createElement("div"));
+      layers.append(doc.createElement("div"), doc.createElement("div"), doc.createElement("div"), doc.createElement("div"));
+      layers.children[1]!.append(doc.createElement("div"));
     }
-    const [picture, scrim, pane] = layers.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
+    const [plain, soft, scrim, pane] = layers.children as unknown as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const picture = soft.firstElementChild as HTMLElement;
     Object.assign(layers.style, { inset: "0", overflow: "hidden" });
     blurred = drawn.blur;
-    Object.assign(picture.style, { position: "absolute", backgroundColor: drawn.canvas, backgroundImage: image, backgroundSize: "cover", backgroundPosition: "center", backgroundRepeat: "no-repeat", filter: drawn.blur > 0 ? `blur(${drawn.blur}px)` : "" });
+    for (const one of [plain, picture]) Object.assign(one.style, { position: "absolute", backgroundColor: drawn.canvas, backgroundImage: image, backgroundSize: "cover", backgroundPosition: "center", backgroundRepeat: "no-repeat", filter: drawn.blur > 0 ? `blur(${drawn.blur}px)` : "" });
+    Object.assign(soft.style, { position: "absolute", inset: "0" });
     // Dim: the canvas' colour over the picture.
     Object.assign(scrim.style, { position: "absolute", inset: "0", backgroundColor: drawn.canvas, opacity: String(drawn.dim) });
-    // The one glass, of the tokens the colours brought: it follows the person's Opacity and Frost with them.
-    Object.assign(pane.style, { position: "absolute", inset: "0", backgroundColor: "var(--dp-pane)", backdropFilter: "var(--dp-over-blur)" });
-    pane.style.setProperty("-webkit-backdrop-filter", "var(--dp-over-blur)");
+    // The one glass, of the tokens the colours brought: it follows the person's Opacity and Frost with them (place).
+    Object.assign(pane.style, { position: "absolute", inset: "0", backgroundColor: "var(--dp-pane)" });
     if (!layers.isConnected) doc.body.prepend(layers);
     place();
     doc.documentElement.dataset.dpGround = "";

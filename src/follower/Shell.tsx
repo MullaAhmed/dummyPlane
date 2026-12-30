@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import { BrainCircuit, Check, ChevronDown, Code, FileDiff, MessageSquare, Settings, Shapes, Users, type LucideIcon } from "lucide-react";
 import { useStore } from "zustand";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { Hint } from "@/shell/buttons";
-import { FLOAT_INSET, TITLE_BAR_HEIGHT, TITLE_BAR_TOP } from "@/shell/layout";
+import { FLOAT_INSET, TITLE_BAR_BOTTOM, TITLE_BAR_HEIGHT, TITLE_BAR_TOP } from "@/shell/layout";
 import { Logo } from "@/shell/Logo";
 import { ZoomControl } from "@/shell/ZoomControl";
 import { AgentsList, useAgents } from "./AgentsList";
@@ -59,7 +59,9 @@ export function Shell() {
   if (screen) return screen;
   if (!place) return <main className="dp-ambient relative h-dvh w-screen"><Note title={t.noProject} next={t.noProjectNext} /></main>;
   return (
-    <div className="dp-ambient relative h-dvh w-screen overflow-hidden text-dp-text">
+    // Docked over every view that covers the canvas, as the window is: the bar stands flush and the view fills the rest
+    // (src/index.css, data-docked). The bar floats over the canvas alone.
+    <div data-docked={chats ? "chat" : covered ? "" : undefined} className="dp-ambient relative h-dvh w-screen overflow-hidden text-dp-text">
       <main className="absolute inset-0" inert={chats}>
         {/* Laid out but not drawn under what covers it, as the window's is: coming back rebuilds nothing. */}
         <div inert={covered} className={cn("absolute inset-0 isolate", covered && "[content-visibility:hidden]")}>
@@ -138,8 +140,9 @@ function Bar({ places, place }: { places: readonly Place[]; place: Place }) {
   const page = useRoute((route) => route.page);
   const agents = useAgents(place);
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 z-30" style={{ paddingTop: TITLE_BAR_TOP, paddingInline: FLOAT_INSET }}>
-      <div data-title-bar className="dp-glass-strong pointer-events-auto flex w-full items-center gap-2 rounded-full pr-2 pl-3.5" style={{ height: TITLE_BAR_HEIGHT }}>
+    // The window's strip and bar: index.css places both, floating or docked, from these.
+    <header data-title-strip className="pointer-events-none absolute inset-x-0 top-0 z-30" style={{ "--dp-strip-h": `${TITLE_BAR_BOTTOM}px`, "--dp-strip-top": `${TITLE_BAR_TOP}px`, "--dp-strip-inset": `${FLOAT_INSET}px`, "--dp-bar-h": `${TITLE_BAR_HEIGHT}px` } as CSSProperties}>
+      <div data-title-bar className="dp-glass-strong pointer-events-auto flex w-full items-center gap-2 pr-2 pl-3.5">
         <Logo />
         <ProjectMenu places={places} place={place} />
         <span aria-hidden className="h-4.5 w-px shrink-0 bg-dp-line" />

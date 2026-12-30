@@ -1,10 +1,14 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { DOCK_TOP } from "@/shell/layout";
 
-/** A page over the canvas: a list beside what is picked in it, under the bar. */
+/** What every view over the canvas stands in: the window's docked frame under the flush bar, with no rail at its right (follower.css). */
+export const DOCK_FRAME = { "data-dock-frame": "", style: { "--dp-dock-top": `${DOCK_TOP}px`, "--dp-dock-right": "0px" } as CSSProperties };
+
+/** A page over the canvas: a list beside what is picked in it, everything under the bar. */
 export function Page({ list, listLabel, children }: { list: ReactNode; listLabel: string; children: ReactNode }) {
   return (
-    <div className="absolute inset-x-3 top-[58px] bottom-3 flex overflow-hidden rounded-xl dp-glass-strong">
+    <div {...DOCK_FRAME} className="dp-glass-strong">
       <nav aria-label={listLabel} className="flex w-72 shrink-0 flex-col border-r border-dp-line">
         {list}
       </nav>

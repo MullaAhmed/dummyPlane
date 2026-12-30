@@ -3,6 +3,7 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { cn } from "@/lib/utils";
 import { engineId } from "./engineId";
 import { followerMessages } from "./messages";
+import { DOCK_FRAME } from "./Page";
 import { go, useRoute } from "./route";
 
 /**
@@ -61,9 +62,9 @@ export function Chats({ shown, fits }: { shown: boolean; fits: boolean }) {
   if (!opened) return null;
   return (
     // Hidden, never taken down. Not `display: none`: the page inside would lay itself out anew for no width.
-    // Under the bar it stands as the other pages do (`Page.tsx`), a pane of its own on the background; the page inside
-    // draws that background where this window draws it (`t3/ground.ts`). With no room for the bar it has the screen.
-    <div className={cn("absolute", fits ? "inset-x-3 top-[58px] bottom-3 overflow-hidden rounded-xl dp-glass-strong" : "inset-0", !shown && "invisible")} inert={!shown}>
+    // Under the bar it stands as the other pages do (`Page.tsx`); the page inside draws the background where this window
+    // draws it (`t3/ground.ts`). With no room for the bar it has the screen.
+    <div {...(fits ? DOCK_FRAME : {})} className={cn(fits ? "dp-glass-strong" : "absolute inset-0", !shown && "invisible")} inert={!shown}>
       {engine && "error" in engine ? (
         <InlineProblem place="pane" title={followerMessages.chats.failed} error={engine.error} action={{ label: followerMessages.states.retry, onClick: read }} />
       ) : (

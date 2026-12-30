@@ -1,4 +1,4 @@
-// The whole app's Chats tab frames the Chat page at its own address: one app to the eye. A pane like the other tabs', the
+// The whole app's Chats tab frames the Chat page at its own address: one app to the eye. The frame the other tabs have, the
 // background running from the window into the page (./ground.test.ts), and the brand once, in the bar.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 const read = (file: string) => readFileSync(file, "utf8").replace(/\r\n/g, "\n");
 
 it("stands under the bar as the other tabs do, and has the screen where there is no room for the bar", () => {
-  expect(read("src/follower/Chats.tsx")).toContain('fits ? "inset-x-3 top-[58px] bottom-3 overflow-hidden rounded-xl dp-glass-strong" : "inset-0"');
+  expect(read("src/follower/Chats.tsx")).toContain('{...(fits ? DOCK_FRAME : {})} className={cn(fits ? "dp-glass-strong" : "absolute inset-0"');
 });
 
 it("says the brand once: the bar over the page carries it", () => {

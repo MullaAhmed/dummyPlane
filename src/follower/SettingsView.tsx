@@ -16,6 +16,7 @@ import { act, notDone, settingPlace, useActOn } from "./acts";
 import type { ActArgs, SettingKey, SettingValues } from "./actWire";
 import { fullAutoOff } from "./changes";
 import { followerMessages } from "./messages";
+import { DOCK_FRAME } from "./Page";
 import { useRead } from "./useRead";
 
 const t = followerMessages.settings;
@@ -51,14 +52,16 @@ export function SettingsView() {
     if (key === "ui.theme") void loadThemeSettings();
   };
   return (
-    <div className="absolute inset-x-3 top-[58px] bottom-3 overflow-y-auto rounded-xl dp-glass-strong">
-      <div className="@container/form mx-auto flex max-w-4xl flex-col gap-8 px-6 py-6">
-        <p className={SETTING_HINT}>{t.intro}</p>
-        <FullAuto />
-        {read.state === "error" && <InlineProblem place="list" title={t.failed} error={read.error} action={{ label: followerMessages.states.retry, onClick: read.again }} />}
-        {read.state === "loading" && <p className={SETTING_HINT}>{followerMessages.loading}</p>}
-        {read.state === "ready" && <Rows now={read.value} set={(key, value, was) => void set(key, value, was)} />}
-        <p className={SETTING_HINT}>{t.more}</p>
+    <div {...DOCK_FRAME} className="dp-glass-strong">
+      <div className="min-w-0 flex-1 overflow-y-auto">
+        <div className="@container/form mx-auto flex max-w-4xl flex-col gap-8 px-6 py-6">
+          <p className={SETTING_HINT}>{t.intro}</p>
+          <FullAuto />
+          {read.state === "error" && <InlineProblem place="list" title={t.failed} error={read.error} action={{ label: followerMessages.states.retry, onClick: read.again }} />}
+          {read.state === "loading" && <p className={SETTING_HINT}>{followerMessages.loading}</p>}
+          {read.state === "ready" && <Rows now={read.value} set={(key, value, was) => void set(key, value, was)} />}
+          <p className={SETTING_HINT}>{t.more}</p>
+        </div>
       </div>
     </div>
   );

@@ -23,3 +23,15 @@
 [data-follower] .excalidraw-hyperlinkContainer {
   display: none !important;
 }
+
+/* A view over the canvas: the window's docked frame, everything under the flush bar down to the edges. */
+[data-dock-frame] {
+  position: absolute;
+  inset: var(--dp-dock-top) var(--dp-dock-right) 0 0;
+  z-index: 20;
+  display: flex;
+  overflow: hidden;
+  border-radius: 0;
+  border-width: 0;
+  box-shadow: none;
+}
