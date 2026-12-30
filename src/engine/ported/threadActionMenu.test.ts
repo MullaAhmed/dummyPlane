@@ -36,6 +36,11 @@ describe("what a chat's menu offers", () => {
     expect(item([chat("b")], "archive")?.disabled).toBeNull();
   });
 
+  it("greys marking unread while a chat works, one that has replied before too", () => {
+    expect(item([chat("a", { status: "running", latestRunCompletedAt: NOW })], "markUnread")?.disabled).toBe("working");
+    expect(item([chat("b", { latestRunCompletedAt: NOW })], "markUnread")?.disabled).toBeNull();
+  });
+
   it("greys what cannot be done yet: groups while the engine has them off, marking unread before any reply", () => {
     const fresh = [chat("a")];
     expect(item(fresh, "group", false)?.disabled).toBe("groupsOff");

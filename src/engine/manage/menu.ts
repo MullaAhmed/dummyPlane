@@ -54,7 +54,8 @@ export function menuFor(chats: readonly ListChat[], context: { now: string; grou
     (chat) => (canSnooze(chat, now) ? null : chat.request ? "request" : "queued"),
   );
   add("unsnooze", (chat) => here(chat) && isSnoozed(chat, now));
-  add("markUnread", here, (chat) => (chat.runCompletedAt && chat.status !== "interrupted" && chat.status !== "cancelled" ? null : "noReply"));
+  // At work, its latest reply is not there to mark yet: the Chat view's page has no Mark unread then either.
+  add("markUnread", here, (chat) => busy(chat) ?? (chat.runCompletedAt && chat.status !== "interrupted" && chat.status !== "cancelled" ? null : "noReply"));
   if (chats.length === 1) add("rename", here);
   add("tag", here);
   add("group", (chat) => here(chat) && loose(chat), groups);
