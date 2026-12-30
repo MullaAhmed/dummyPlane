@@ -2,6 +2,7 @@
 /** The page's model and effort are the card's: the same list and words, the same change by the same code, and it shows what holds. */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { engineModelsStore } from "@/agents/engineModels";
+import { subagentSettingsStore } from "@/app/subagentSettings";
 import { chatStore } from "@/engine/chatStore";
 import { emptyChat, type ChatState } from "@/engine/reducer";
 import { threadCommand } from "@/engine/threadCommand";
@@ -13,6 +14,7 @@ import { nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { readModels } from "../../../t3/model";
 import { chatMessages } from "../messages";
+import { switchWords } from "../switchWords";
 import { agentsMessage } from "./bridge";
 import { modelsMessage, pickModel, sayModels } from "./models";
 
@@ -46,8 +48,8 @@ it("tells the page the card's own list, by its names, with what each model can d
   expect(models.own.map(({ name }) => name)).toEqual(MODEL_CHOICES.map(({ modelLabel }) => modelLabel));
   expect(models.own.at(-1)).toEqual({ model: FABLE, name: "Fable 5.2", levels: LEVELS, usual: "medium", switches: ["fast", "ultracode"] });
   expect(models.older).toEqual([{ model: "claude-opus-4-8", name: "Opus 4.8", levels: ["low", "high"], usual: "high", switches: ["fast"] }]);
-  const { modelHint, modelLater, effortHint, effortLater, switches } = messages(chatMessages).field;
-  expect(models.words).toMatchObject({ modelHint, modelLater, effortHint, effortLater, switches, effort: "Effort", efforts: { xhigh: "Extra high" } });
+  const { modelHint, modelLater, effortHint, effortLater } = messages(chatMessages).field;
+  expect(models.words).toMatchObject({ modelHint, modelLater, effortHint, effortLater, switches: switchWords(), effort: "Effort", efforts: { xhigh: "Extra high" } });
 });
 
 it("tells it again when the proxy's list or the engine's changes, and no more once ended", () => {
@@ -62,6 +64,18 @@ it("tells it again when the proxy's list or the engine's changes, and no more on
   end();
   engineModelsStore.setState({ models: [] });
   expect(tell).toHaveBeenCalledTimes(3);
+});
+
+it("says of Ultracode what comes of it, as sub-agents open as terminals or not, and says it again when that changes", () => {
+  const tell = vi.fn();
+  const end = sayModels(tell, vi.fn());
+  const said = () => tell.mock.lastCall![0].models.words.switches.ultracode;
+  expect(said()).toEqual({ name: "Ultracode", does: "Asks it to split big tasks among sub-agents, each on its own card. Uses far more tokens" });
+  subagentSettingsStore.setState({ terminals: false });
+  expect(said()).toEqual({ name: "Ultracode", does: "Splits big tasks among many agents" });
+  end();
+  subagentSettingsStore.setState({ terminals: true });
+  expect(tell).toHaveBeenCalledTimes(2);
 });
 
 it("says what the chat runs on as its card does, and that it works", () => {

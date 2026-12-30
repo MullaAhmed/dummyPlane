@@ -68,6 +68,7 @@ import { routerInertText } from "@/mission/RouterToggle";
 import { useFolderMove, useLaunchRestartPending, useStartedLaunch, type FolderMove } from "./startedLaunch";
 import { useAgentModels, type ModelsRead } from "./useAgentModels";
 import { chatMessages } from "@/chat/messages";
+import { useSwitchWords } from "@/chat/switchWords";
 import { ModelMenu } from "@/chat/ModelMenu";
 import { modesShown } from "@/chat/useChatShown";
 import { EffortSlider } from "./EffortSlider";
@@ -484,6 +485,7 @@ function General({
 function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayload }) {
   const t = useMessages(canvasMessages).selection;
   const { mode: m, field: f } = useMessages(chatMessages);
+  const switchWords = useSwitchWords();
   const ids = { model: useId(), mode: useId() };
   // The mode the engine has for it, read again with its thread (the chat's own card reads it so).
   const threadMode = useStore(shellStore, () => chatModeOf(nodeId));
@@ -509,7 +511,7 @@ function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayloa
         </Row>
       )}
       {switchesOf(engine.model).map((name) => (
-        <SwitchRow key={name} label={f.switches[name].name} note={f.switches[name].does} checked={engine[name] ?? false} onCheckedChange={(on) => void setChatSwitch(nodeId, name, on).then(failed(t.chatModelFailed))} data-model-switch={name} />
+        <SwitchRow key={name} label={switchWords[name].name} note={switchWords[name].does} checked={engine[name] ?? false} onCheckedChange={(on) => void setChatSwitch(nodeId, name, on).then(failed(t.chatModelFailed))} data-model-switch={name} />
       ))}
       {windowsOf(engine.model).length > 0 && <ContextWindowRow windows={windowsOf(engine.model)} chosen={engine.contextWindow} onPick={(id) => void setChatSwitch(nodeId, "contextWindow", id).then(failed(t.chatModelFailed))} />}
       <Row label={t.permission} htmlFor={ids.mode} note={nextMode ? m.then(m.names[mode], m.names[nextMode]) : m.does[mode].join(". ")}>

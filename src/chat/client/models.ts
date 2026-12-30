@@ -4,6 +4,7 @@
  */
 import { engineModelsStore, listedAs, runsLabel, switchesOf, windowNow, windowsOf, type ContextWindow, type ModelSwitch } from "@/agents/engineModels";
 import { effortLevelsShown, engineEffort, fitEffort } from "@/agents/modelEfforts";
+import { subagentSettingsStore } from "@/app/subagentSettings";
 import { canvasMessages } from "@/canvas/messages";
 import { readCardsOf } from "@/engine/cardsAnywhere";
 import { setChatEffort, setChatModel, setChatSwitch } from "@/engine/chatCommands";
@@ -16,6 +17,7 @@ import { proxyModelsStore } from "@/modelProxy/models";
 import type { EngineChat } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { chatMessages } from "../messages";
+import { switchWords } from "../switchWords";
 
 /** A model as the page offers it: by its name, with what can be picked beside it. `usual`: the level it runs at with none picked. */
 export interface OfferedModel {
@@ -36,7 +38,7 @@ const offered = ({ model, modelLabel: name }: ClaudeChoice): OfferedModel => {
 /** The list, and the words over it, for every chat of the page. */
 export function modelsMessage() {
   const { own, proxy, older } = modelList(proxyModelsStore.getState().list, engineModelsStore.getState().models);
-  const { model, modelHint, modelLater, proxyModels, olderModels, searchModels, noModel, effort, effortHint, effortLater, switches } = messages(chatMessages).field;
+  const { model, modelHint, modelLater, proxyModels, olderModels, searchModels, noModel, effort, effortHint, effortLater } = messages(chatMessages).field;
   const { efforts, chatModelFailed: failed } = messages(canvasMessages).selection;
   return {
     dp: "models",
@@ -45,19 +47,19 @@ export function modelsMessage() {
       proxy: proxy.map(offered),
       older: older.map(offered),
       searchFrom: SEARCH_FROM,
-      words: { model, modelHint, modelLater, proxyModels, olderModels, searchModels, noModel, effort, effortHint, effortLater, switches, efforts, failed },
+      words: { model, modelHint, modelLater, proxyModels, olderModels, searchModels, noModel, effort, effortHint, effortLater, switches: switchWords(), efforts, failed },
     },
   } as const;
 }
 
-/** Tells the page the list now, and again when the proxy's or the engine's changes (`changed`: what each chat can do with it). Answers the end of it. */
+/** Tells the page the list now, and again when the proxy's or the engine's changes (`changed`: what each chat can do with it), or what Ultracode comes to. Answers the end of it. */
 export function sayModels(tell: (message: ReturnType<typeof modelsMessage>) => void, changed: () => void): () => void {
   const say = () => tell(modelsMessage());
   const again = () => {
     say();
     changed();
   };
-  const off = [proxyModelsStore.subscribe((state, before) => state.list !== before.list && again()), engineModelsStore.subscribe(again)];
+  const off = [proxyModelsStore.subscribe((state, before) => state.list !== before.list && again()), engineModelsStore.subscribe(again), subagentSettingsStore.subscribe((state, before) => state.terminals !== before.terminals && say())];
   say();
   return () => off.forEach((end) => end());
 }

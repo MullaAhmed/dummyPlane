@@ -14,6 +14,7 @@ import { useProxyModels } from "@/modelProxy/models";
 import { readEffort, type EffortLevel } from "@/mission/router";
 import { chatMessages } from "./messages";
 import type { ChatActions } from "./shown";
+import { useSwitchWords } from "./switchWords";
 
 interface Props {
   model: string;
@@ -40,6 +41,7 @@ export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, 
   const windows = windowsOf(model);
   const effort = readEffort(fitEffort(model, chosen ?? engineEffort(model))) ?? engineEffort(model);
   const t = useMessages(chatMessages).field;
+  const words = useSwitchWords();
   const names = useMessages(canvasMessages).selection.efforts;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -52,7 +54,7 @@ export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button ref={trigger} type="button" size="xs" variant="ghost" data-chat-effort={effort} aria-label={`${t.effort}: ${[names[effort], ...switches.filter(({ on }) => on).map(({ name }) => t.switches[name].name)].join(", ")}`} className="min-w-0 shrink text-dp-text-2">
+        <Button ref={trigger} type="button" size="xs" variant="ghost" data-chat-effort={effort} aria-label={`${t.effort}: ${[names[effort], ...switches.filter(({ on }) => on).map(({ name }) => words[name].name)].join(", ")}`} className="min-w-0 shrink text-dp-text-2">
           <span className="truncate">{names[effort]}</span>
           {switches.map(({ name, on }) => on && <SwitchMark key={name} name={name} />)}
           <ChevronDown aria-hidden />
@@ -75,7 +77,7 @@ export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, 
         {switches.length + windows.length > 0 && (
           <div className="flex flex-col gap-0.5 border-t border-dp-line pt-2">
             {switches.map(({ name, on }) => (
-              <SwitchRow key={name} label={t.switches[name].name} note={t.switches[name].does} checked={on} onCheckedChange={(next) => setSwitch(name, next)} data-model-switch={name} />
+              <SwitchRow key={name} label={words[name].name} note={words[name].does} checked={on} onCheckedChange={(next) => setSwitch(name, next)} data-model-switch={name} />
             ))}
             {windows.length > 0 && <ContextWindowRow windows={windows} chosen={contextWindow} onPick={(id) => setSwitch("contextWindow", id)} />}
           </div>

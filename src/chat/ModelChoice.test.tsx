@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { engineModelsStore } from "@/agents/engineModels";
+import { subagentSettingsStore } from "@/app/subagentSettings";
 import { proxyModelsStore } from "@/modelProxy/models";
 import { ChatBody } from "./ChatBody";
 import type { ChatShown } from "./shown";
@@ -121,6 +122,16 @@ it("offers Fast and Ultracode under the effort where the model has them, and mar
   await draw({ model: "claude-opus-5-6", effort: "high", fast: true });
   expect(offered()).toEqual([]);
   expect(effort().getAttribute("aria-label")).toBe("Effort: High");
+});
+
+it("says of Ultracode what comes of it, and follows the setting while it is open", async () => {
+  await draw({ model: "claude-fable-5-2", effort: "high" });
+  await press(host.querySelector("[data-chat-effort]")!, "Enter");
+  const said = () => document.querySelector('[data-model-switch="ultracode"]')!.parentElement!.textContent;
+  expect(said()).toContain("each on its own card");
+  await act(async () => subagentSettingsStore.setState({ terminals: false }));
+  expect(said()).toBe("UltracodeSplits big tasks among many agents");
+  await act(async () => subagentSettingsStore.setState({ terminals: true }));
 });
 
 it("names an alias by the model it runs, marks that one's row, and offers what it has", async () => {
