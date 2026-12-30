@@ -641,3 +641,25 @@ html[data-dp-framed] [data-chat-composer-overlay][data-workspace-keyboard-focus]
 html[data-dp-framed] [data-chat-composer-overlay][data-workspace-keyboard-focus]:focus [data-slot="composer-host"] {
   outline: 2px solid var(--dp-ring);
 }
+
+/*
+ * Settings and Usage stand on the one glass over the page, as a dialog does: the pane's tint over its blur, and what lies
+ * inside them is a veil on that glass, never a slab of its own.
+ */
+html[data-dp-framed] [data-app-modal] {
+  border-color: var(--dp-float-edge);
+  background: var(--dp-pane);
+  box-shadow: var(--dp-float-shadow);
+  -webkit-backdrop-filter: var(--dp-over-blur);
+  backdrop-filter: var(--dp-over-blur);
+}
+
+/* Their list of sections keeps the tint the chats' list has over a picture, and the pane itself on a plain ground. */
+html[data-dp-framed] [data-app-modal] nav.bg-sidebar {
+  background: var(--dp-side, transparent);
+}
+
+/* A group is told by its hairline alone: a veil over the window took a failed row's red under 4.5:1 at the floors. */
+html[data-dp-framed] [data-app-modal] [data-slot="settings-group"] {
+  background: transparent;
+}

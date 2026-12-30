@@ -87,6 +87,8 @@ describe("the colours of the chat page on the app's background (./ground.ts)", (
             // What floats lies over the page, which it blurs: the pane again, or its opaque reading.
             const over = solid(colours["--dp-over"]!, pane);
             const states = ["error-foreground", "warning-foreground", "--dp-ok"];
+            // Settings, Usage and a phone's list: a pane over the page, under the veil a dialog lays (t3/framed.css).
+            const window = solid(colours["--dp-pane"]!, solid(colours["--dp-scrim"]!, pane));
             const on: Record<string, [ground: string, inks: string[]]> = {
               "the conversation and its header": [pane, ["text", "muted-foreground", "placeholder", "toolbar-foreground", "--dp-ink", ...states]],
               "a message": [solid(role("message-surface"), pane), ["message-foreground", "muted-foreground"]],
@@ -97,6 +99,8 @@ describe("the colours of the chat page on the app's background (./ground.ts)", (
               "the list": [list, ["sidebar-foreground", "sidebar-muted-foreground", ...states]],
               "a row under the pointer in the list": [solid(role("sidebar-row-hover"), list), ["sidebar-foreground", "sidebar-muted-foreground", ...states]],
               "the row chosen in the list": [solid(role("sidebar-row-active"), list), ["sidebar-foreground", "sidebar-muted-foreground", "--dp-danger-on-soft", "amber", "green"]],
+              "Settings, Usage and a phone's list": [window, ["text", "muted-foreground", "placeholder", "sidebar-foreground", "sidebar-muted-foreground", ...states]],
+              "their chosen or pointed section": [solid(role("sidebar-row-active"), window), ["sidebar-foreground"]],
               "a menu": [over, ["text", "muted-foreground", "placeholder", ...states]],
               "a menu's row under the pointer": [solid(colours["--dp-over-hover"]!, over), ["text", "muted-foreground", ...states]],
               "a picker's chosen part": [solid(colours["--dp-over-chosen"]!, solid(colours["--dp-over-hover"]!, over)), ["text"]],
