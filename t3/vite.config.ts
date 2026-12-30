@@ -278,10 +278,10 @@ export default defineConfig(async (env) => {
   return {
     ...config,
     plugins: [overridesPlugin(), ...(plain ? [] : [patchesPlugin(), patchStylesPlugin()]), ...(plugins as Plugin[]), ...(plain ? [] : [brandPlugin(), leaveOutPlugin(), bridgePlugin(), ourFilesPlugin()])],
-    // Workers and the second page are bundled apart: renamed the same.
+    // Workers and the second page are bundled apart: patched and renamed the same.
     worker: {
       ...config.worker,
-      plugins: () => [...((config.worker?.plugins as (() => Plugin[]) | undefined)?.() ?? []), ...(plain ? [] : [brandPlugin(), leaveOutPlugin()])],
+      plugins: () => [...(plain ? [] : [patchesPlugin()]), ...((config.worker?.plugins as (() => Plugin[]) | undefined)?.() ?? []), ...(plain ? [] : [brandPlugin(), leaveOutPlugin()])],
     },
     // dummyPlane's icons and manifest, never upstream's.
     publicDir: plain ? config.publicDir : path.join(root, "t3", "public"),

@@ -325,6 +325,11 @@ effort) and the app starts the chat on its own answer of that moment. The page's
 mode of the chat on screen, are not taken over (the `composerDraftStore.ts` and `useHandleNewThread.ts` patches). The proxy tells the
 app whose page asks (`paired`): a paired browser's chat asks first. A chat that cannot start leaves no card, and says why.
 
+A picture has the number the card gives it, its place among the message's pictures: on its thumbnail, in the field's words, in a
+waiting message, its change and the sent one, whichever view sent it (`src/engine/pictureNumbers.ts`). The page keeps its own links to
+the pictures; what it sends says `[Image 2]` instead, as the card does (the `client-runtime/src/operations/commands.ts` patch), as the
+engine would tell the agent of a link by its file's name, and every pasted picture is called image.png.
+
 ### What the client still lacks
 
 - Library holds and the setup approval: the gate holds the turn and the app's own dialog asks (over the view); the

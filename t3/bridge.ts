@@ -58,6 +58,7 @@ import { positionsKept, tabStorage } from "./place";
 import { draftMode, heldTo, newModeIn, optionsUpTo } from "./newMode";
 import { readModels, type ModelChange, type ModelNow, type Models } from "./model";
 import { asStarted, newModels } from "./newModel";
+import { linkedByNumber, sentByNumber, shownByNumber, type NumberedMessage } from "../src/engine/pictureNumbers";
 import { asker, chatModeNamed, modeShown, type ModeNow, type ModeShown, type ModeWords } from "./mode";
 import { outputsOf, type Row as TurnRow } from "./outputs";
 import type { OutputLook, OutputState } from "../src/outputPage/shown";
@@ -208,6 +209,8 @@ let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Writ
 let modeWords: ModeWords | null = null;
 /** What a new chat of each project starts in (src/chat/client/starts.ts): null until the app said. */
 let starts: Record<string, string> | null = null;
+/** A sent message with its pictures by number, the same object at every draw: one the engine said does not change. */
+const numbered = new WeakMap<object, ReturnType<typeof shownByNumber>>();
 /** The model and effort it starts on (`./newModel.ts`). */
 const models = newModels();
 /** A failed turn said once, in the app's words (`./errors.ts`). */
@@ -765,6 +768,17 @@ const bridge = {
     );
     return { ...read, sender: labelled(read.sender), ...(saved?.attachments ? { attachments: saved.attachments } : {}), ...(saved?.named ? { named: saved.named } : {}) };
   },
+  /**
+   * The pictures of a message by their numbers (src/engine/pictureNumbers.ts), as the card has them: in what the page sends,
+   * in what it shows of a message sent from either view, and in words copied out of one.
+   */
+  sentByNumber,
+  shownByNumber(message: NumberedMessage): ReturnType<typeof shownByNumber> {
+    const known = numbered.get(message) ?? shownByNumber(message);
+    numbered.set(message, known);
+    return known;
+  },
+  linkedByNumber,
   /** What thread `threadId`'s permission picker shows, in the card's words: null until the app said. */
   modeOf(threadId: string): ModeShown | null {
     const mode = agents.get(threadId)?.mode;

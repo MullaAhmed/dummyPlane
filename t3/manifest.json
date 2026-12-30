@@ -4153,7 +4153,7 @@
     },
     "apps/web/src/session-logic.ts": {
       "upstreamBlob": "fc7448334c6de61ed8e8023a9a10dbc50e75a9ad",
-      "why": "an agent's output (show_output) stands where it was shown, in place of the tool's grey line: the entry upstream makes for a page an agent renders, which no fold hides, at the calls the bridge names (t3/outputs.ts); a later change of the output stays a tool line; and a failed turn is one row, in dummyPlane's words with what to do next, without the reply that says the same (t3/errors.ts)",
+      "why": "an agent's output (show_output) stands where it was shown, in place of the tool's grey line: the entry upstream makes for a page an agent renders, which no fold hides, at the calls the bridge names (t3/outputs.ts); a later change of the output stays a tool line; and a failed turn is one row, in dummyPlane's words with what to do next, without the reply that says the same (t3/errors.ts). a sent picture named by its number is a link to it, whichever view sent it",
       "edits": [
         [
           "import type { ThreadStructure, ThreadStructureRuntime } from \"@t3tools/client-runtime/state/shell\";\n",
@@ -4182,6 +4182,14 @@
         [
           "    input.resolve !== before.resolve\n  ) {",
           "    input.resolve !== before.resolve ||\n    input.dpOutputs !== before.dpOutputs\n  ) {"
+        ],
+        [
+          "        text: item.text,\n        ...(item.type === \"user_message\" && item.context ? { context: item.context } : {}),\n",
+          "        // dummyPlane: \"[Image 1]\", as every view sends a picture, is the page's link to it again (src/engine/pictureNumbers.ts).\n        ...((item.type === \"user_message\" ? dpErrors()?.shownByNumber?.(item) : undefined) ?? {\n          text: item.text,\n          ...(item.type === \"user_message\" && item.context ? { context: item.context } : {}),\n        }),\n"
+        ],
+        [
+          "type DpErrors = { errorShown?:",
+          "type DpErrors = { shownByNumber?: (item: object) => Pick<ChatMessage, \"text\" | \"context\">; errorShown?:"
         ]
       ]
     },
@@ -4447,7 +4455,7 @@
     },
     "apps/web/src/components/chat/TimelineUserMessageRow.tsx": {
       "upstreamBlob": "271e84671c9a300975af65a7fb211d2d9f26c31d",
-      "why": "who sent a message is read as the app's own feed reads it (src/engine/together/sender.ts, through t3/bridge.ts who()): another agent's message stands at the left with its mark (initial on its tint, as the app draws it), its name and what it is, folded to its first paragraph when long, wrapped, four lines at most, Markdown inside; dummyPlane's own is one quiet line across that opens on its full words, its stop note shown as \"dummyPlane stopped this turn\"; a message only said to be an agent's (imported, no mark) shows dashed, as said; the engine keeps createdBy \"user\" for the app's sends, so creationSource \"mcp\" (never the client's, the gate holds it to \"web\") marks them, and an imported conversation (creationSource \"server\") asks the app what it handed (src/engine/together/handed.ts); a CLI's paste wrapper (<pasted_content>) is not shown; a message read back from a saved session shows the files its text only names as the canvas card does (src/engine/together/attached.ts, read by the app): drawn as upstream draws a message's own, or their names alone where nothing says who wrote the lines. A message sent into the work under way says 'Sent now' (the card's Send now), not 'Steer'",
+      "why": "who sent a message is read as the app's own feed reads it (src/engine/together/sender.ts, through t3/bridge.ts who()): another agent's message stands at the left with its mark (initial on its tint, as the app draws it), its name and what it is, folded to its first paragraph when long, wrapped, four lines at most, Markdown inside; dummyPlane's own is one quiet line across that opens on its full words, its stop note shown as \"dummyPlane stopped this turn\"; a message only said to be an agent's (imported, no mark) shows dashed, as said; the engine keeps createdBy \"user\" for the app's sends, so creationSource \"mcp\" (never the client's, the gate holds it to \"web\") marks them, and an imported conversation (creationSource \"server\") asks the app what it handed (src/engine/together/handed.ts); a CLI's paste wrapper (<pasted_content>) is not shown; a message read back from a saved session shows the files its text only names as the canvas card does (src/engine/together/attached.ts, read by the app): drawn as upstream draws a message's own, or their names alone where nothing says who wrote the lines. A message sent into the work under way says 'Sent now' (the card's Send now), not 'Steer'. a sent picture has its number, on it and in the words, as on its card, and is copied by it",
       "edits": [
         [
           "import { memo, use, useState, type ReactNode } from \"react\";",
@@ -4492,6 +4500,50 @@
         [
           ": gt({ context: \"noun, a message that steers the running turn\" })`Steer`}",
           ": gt({ context: \"a message handed to the agent while it worked\" })`Sent now`}"
+        ],
+        [
+          "  const resolvedContext = resolveUserMessageContext({ ...row.message, text: dpSender ? dpSender.text : dpWho && dpWho.text !== row.message.text ? dpWho.text : userMessage.text });\n",
+          "  const dpMessage = { ...row.message, text: dpSender ? dpSender.text : dpWho && dpWho.text !== row.message.text ? dpWho.text : userMessage.text };\n  // Its pictures by their numbers, one on its way and one read back from a saved session too (src/engine/pictureNumbers.ts).\n  const resolvedContext = resolveUserMessageContext({ ...dpMessage, ...dpBridge?.shownByNumber?.(dpMessage) });\n  const dpNumberOf = (image: { readonly id: string }) => userImages.findIndex((one) => one.id === image.id) + 1;\n  const dpCopied = (reference: { readonly kind: string; readonly label: string; readonly source: string }) => (reference.kind === \"image\" && /^Image \\d+$/.test(reference.label) ? `[${reference.label}]` : null);\n"
+        ],
+        [
+          "  who?: (message: unknown) => {",
+          "  shownByNumber?: (message: object) => object;\n  linkedByNumber?: (text: string, records: readonly unknown[]) => string;\n  who?: (message: unknown) => {"
+        ],
+        [
+          "  const regularImages = userImages.filter((image) => !isAnnotationScreenshot(image));\n",
+          "  // dummyPlane: what was picked in the browser is a picture of the message like any other, with its name.\n  const regularImages = userImages;\n  const dpPickedName = (image: { readonly id: string }) =>\n    isAnnotationScreenshot(image) ? resolvedContext.recordsById.get(Array.from(annotationImages).find(([, one]) => one.id === image.id)?.[0] ?? \"\")?.label : undefined;\n"
+        ],
+        [
+          "  const plainText = replaceComposerContextReferences(\n    resolvedContext.text,\n    (reference) => reference.label,\n  );\n",
+          "  const plainText = replaceComposerContextReferences(\n    resolvedContext.text,\n    (reference) => dpCopied(reference) ?? reference.label,\n  );\n"
+        ],
+        [
+          "  const copyText =\n    resolvedContext.text || mediaCopyRecords",
+          "  const copyText =\n    replaceComposerContextReferences(resolvedContext.text, (reference) => dpCopied(reference) ?? reference.source) || mediaCopyRecords"
+        ],
+        [
+          "      markdown: copiedMarkdown.join(\"\\n\"),\n",
+          "      markdown: dpBridge?.linkedByNumber?.(copiedMarkdown.join(\"\\n\"), resolvedContext.records) ?? copiedMarkdown.join(\"\\n\"),\n"
+        ],
+        [
+          "          ? (userFiles.find((file) => file.id === record.attachmentId) ?? null)\n          : null;\n",
+          "          ? (userFiles.find((file) => file.id === record.attachmentId) ?? null)\n          : null;\n    const dpImage = annotationImage ?? (record?.kind === \"image\" ? attachment : null);\n"
+        ],
+        [
+          "        <UserMessageContextReferenceChip\n          reference={reference}\n",
+          "        <UserMessageContextReferenceChip\n          dpRef={dpImage ? `[Image ${dpNumberOf(dpImage)}]` : undefined}\n          reference={reference}\n"
+        ],
+        [
+          "              \"bg-background/70\",\n              image.source?.kind === \"snap-shot\" && image.previewUrl\n",
+          "              \"relative bg-background/70\",\n              image.source?.kind === \"snap-shot\" && image.previewUrl\n"
+        ],
+        [
+          "                {image.name}\n              </div>\n            )}\n            {image.previewUrl && image.source?.kind === \"snap-shot\" ? (\n",
+          "                {image.name}\n              </div>\n            )}\n            <DpPictureNumber number={dpNumberOf(image)} name={dpPickedName(image)} />\n            {image.previewUrl && image.source?.kind === \"snap-shot\" ? (\n"
+        ],
+        [
+          "import { UserMessageContextReferenceChip } from \"./UserMessageContextChips\";\n",
+          "import { UserMessageContextReferenceChip } from \"./UserMessageContextChips\";\nimport { DpPictureNumber } from \"../contextChipParts\";\n"
         ]
       ]
     },
@@ -5051,7 +5103,7 @@
     },
     "apps/web/src/components/chat/ChatComposer.tsx": {
       "upstreamBlob": "40a4e2526ca7a5c960740de87aef43942b55dff5",
-      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while upstream's own question or a permission waits. The permissions of a chat with a card are the app's, in the card's words (useDpMode in the same override): what holds, and what follows from the next turn. While an agent works a message waits its turn and the other key hands it to the work under way, as on the card: one rule for both views, so the page's own setting for it is neither read nor drawn (t3/shown.ts). A mode a new chat would not run in is greyed, with why (t3/newMode.ts). While a waiting message is changed: why it was not saved stands over the field, and no model is offered, by the button, its shortcut or /model. A new chat can only plan too",
+      "why": "a question a reply only ends on, in its text, is asked in a card over the field as on the canvas (src/chat/AskedInTextCard.tsx): what is asked, its answer and 'No answer needed' are the app's, over the bridge (DpAskedCard in the ChatBannerLane.tsx override); not while upstream's own question or a permission waits. The permissions of a chat with a card are the app's, in the card's words (useDpMode in the same override): what holds, and what follows from the next turn. While an agent works a message waits its turn and the other key hands it to the work under way, as on the card: one rule for both views, so the page's own setting for it is neither read nor drawn (t3/shown.ts). A mode a new chat would not run in is greyed, with why (t3/newMode.ts). While a waiting message is changed: why it was not saved stands over the field, and no model is offered, by the button, its shortcut or /model. A new chat can only plan too. its pictures have their numbers over the field",
       "edits": [
         [
           "import { ReadAloudBar } from \"./ReadAloudBar\";\n",
@@ -5108,6 +5160,14 @@
         [
           "import { DpAskedCard, DpEditSaid, dpNewModeOptions, useDpMode } from \"./ChatBannerLane\";\n",
           "import { DpAskedCard, dpDraftMode, DpEditSaid, dpNewModeOptions, useDpMode } from \"./ChatBannerLane\";\n"
+        ],
+        [
+          "    if (questionAttachmentTarget && activePendingIsResponding) return;\n    releaseAttachmentUpload(imageId);\n",
+          "    if (questionAttachmentTarget && activePendingIsResponding) return;\n    releaseAttachmentUpload(imageId);\n    // dummyPlane: the picture of what was picked in the browser goes with the pick.\n    if (composerPreviewAnnotations.some((one) => one.id === imageId)) return removeComposerDraftPreviewAnnotation(attachmentDraftTarget, imageId);\n"
+        ],
+        [
+          "        expandedImages={standaloneComposerImages}\n",
+          "        expandedImages={standaloneComposerImages}\n        dpAfter={questionAttachmentTarget ? null : (activeEditingQueuedAttachments ?? []).filter((one) => one.attachment.type === \"image\").length}\n        dpPicks={composerPreviewAnnotations}\n"
         ]
       ]
     },
@@ -5581,7 +5641,7 @@
     },
     "packages/client-runtime/src/operations/commands.ts": {
       "upstreamBlob": "f26c862191d1fe08946c3b6f58cf71e69cc83c8d",
-      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts). A change to a waiting message never names a model: the gate refuses the whole command for it, as such a change is not asked of the app (t3/gate.json), and the message keeps the model it waits with. The /compact that 'Compact and send' puts before a message goes as one that is typed: the mark of who asked for it (idleCompaction) only names its row, and the gate refuses it, so nothing could be sent to a large chat left for an hour. No message asks for a fresh session (freshContext), which the gate refuses: ChatView.tsx offers none. A launch names no group, which the gate refuses: the app is told it first, and puts the chat's card in it (t3/groupStart.ts)",
+      "why": "an answer with nothing in it says it is a cancel, as the canvas card's Skip does (src/engine/requests.ts). A change to a waiting message never names a model: the gate refuses the whole command for it, as such a change is not asked of the app (t3/gate.json), and the message keeps the model it waits with. The /compact that 'Compact and send' puts before a message goes as one that is typed: the mark of who asked for it (idleCompaction) only names its row, and the gate refuses it, so nothing could be sent to a large chat left for an hour. No message asks for a fresh session (freshContext), which the gate refuses: ChatView.tsx offers none. A launch names no group, which the gate refuses: the app is told it first, and puts the chat's card in it (t3/groupStart.ts). a picture goes to the agent by its number, [Image 1], as the card sends it, never by its file's name (src/engine/pictureNumbers.ts)",
       "edits": [
         [
           "      answers: input.answers,\n",
@@ -5614,6 +5674,38 @@
         [
           "      ...(bootstrap?.group === undefined ? {} : { group: bootstrap.group }),\n",
           ""
+        ],
+        [
+          "  const context = remapComposerContextAttachments(\n    input.message.context,\n    input.message.attachments,\n    attachments,\n  );\n  const resend =",
+          "  const remapped = remapComposerContextAttachments(\n    input.message.context,\n    input.message.attachments,\n    attachments,\n  );\n  // dummyPlane: the agent reads \"[Image 1]\" for a picture, as from its card (src/engine/pictureNumbers.ts).\n  const { text: dpText, context } = dpByNumber({ text: input.message.text, context: remapped, attachments });\n  const resend ="
+        ],
+        [
+          "        messageId: input.message.messageId,\n        text: input.message.text,\n        ...(context ? { context } : {}),\n        attachments,\n      },\n    });",
+          "        messageId: input.message.messageId,\n        text: dpText,\n        ...(context ? { context } : {}),\n        attachments,\n      },\n    });"
+        ],
+        [
+          "            ? MANUAL_CONTINUATION_FALLBACK_TEXT\n            : input.message.text,",
+          "            ? MANUAL_CONTINUATION_FALLBACK_TEXT\n            : dpText,"
+        ],
+        [
+          "      messageId: input.message.messageId,\n      text: input.message.text,\n      ...(context ? { context } : {}),",
+          "      messageId: input.message.messageId,\n      text: dpText,\n      ...(context ? { context } : {}),"
+        ],
+        [
+          "export const startThreadTurn = Effect.fn(",
+          "type DpWords = { text: string; context?: import(\"@t3tools/contracts\").OrchestrationMessageContext | undefined };\nfunction dpByNumber(message: DpWords & { attachments: ReadonlyArray<ChatAttachment> }): DpWords {\n  const dp = (globalThis as { __dpBridge?: { sentByNumber?: (one: typeof message) => DpWords } }).__dpBridge;\n  return dp?.sentByNumber?.(message) ?? message;\n}\n\nexport const startThreadTurn = Effect.fn("
+        ],
+        [
+          "      : yield* persistAttachments(input.threadId, input.edit.messageId, input.edit.attachments);\n",
+          "      : yield* persistAttachments(input.threadId, input.edit.messageId, input.edit.attachments);\n  // dummyPlane: as startThreadTurn. A record that is gone is said to be: the engine keeps those it is not told of.\n  const dpEdit = dpByNumber({\n    text: input.text,\n    context: attachments && remapComposerContextAttachments(input.edit?.context, input.edit?.attachments ?? [], attachments),\n    attachments: attachments ?? [],\n  });\n"
+        ],
+        [
+          "    runId: input.runId,\n    text: input.text,\n",
+          "    runId: input.runId,\n    text: dpEdit.text,\n"
+        ],
+        [
+          "      ? {\n          context: remapComposerContextAttachments(\n            input.edit.context,\n            input.edit.attachments,\n            attachments,\n          ),\n        }\n",
+          "      ? { context: dpEdit.context ?? { version: 1 as const, records: [] } }\n"
         ]
       ]
     },
@@ -6757,7 +6849,7 @@
     },
     "apps/web/src/components/chat/useQueuedRunEdit.ts": {
       "upstreamBlob": "5a2dba344173f9eafd4b5ded1b3e41a2655011bb",
-      "why": "a change to a waiting message that was not saved is said at the message field, beside the check, with why (DpEditSaid in the ChatBannerLane.tsx override): upstream says it at the top of the window, without a reason. So is a message saved with Ctrl+Enter that could not be handed to the agent. The model is not part of a change (commands.ts)",
+      "why": "a change to a waiting message that was not saved is said at the message field, beside the check, with why (DpEditSaid in the ChatBannerLane.tsx override): upstream says it at the top of the window, without a reason. So is a message saved with Ctrl+Enter that could not be handed to the agent. The model is not part of a change (commands.ts). a waiting message opened to be changed has its pictures' chips where its words name them by number",
       "edits": [
         [
           "import type { QueuedMessageStashMove } from \"./useComposerStash\";\n",
@@ -6790,16 +6882,40 @@
         [
           "      setThreadError(\n        editing.threadId,\n        changedAfterSave\n",
           "      // While the change is open, beside it; one that is gone (the agent took the message up) has no place there.\n      (current ? dpEditSaid : setThreadError)(\n        editing.threadId,\n        changedAfterSave\n"
+        ],
+        [
+          "    const sentText = stripAttachmentOnlyBootstrapPrompt(request.text);\n    const message = serverProjection?.messages.find((message) => message.id === request.messageId);\n    const context = message?.context;\n",
+          "    const message = serverProjection?.messages.find((message) => message.id === request.messageId);\n    // dummyPlane: its pictures, which the engine has by their numbers, are chips in the field again.\n    const dpShown = (window as { __dpBridge?: { shownByNumber?: (one: object) => Pick<NonNullable<typeof message>, \"text\" | \"context\"> } }).__dpBridge?.shownByNumber?.({\n      text: request.text,\n      context: message?.context,\n      attachments: request.attachments,\n    });\n    const sentText = stripAttachmentOnlyBootstrapPrompt(dpShown?.text ?? request.text);\n    const context = dpShown ? dpShown.context : message?.context;\n"
         ]
       ]
     },
     "apps/web/src/components/chat/QueuedRunsControl.tsx": {
       "upstreamBlob": "0ccaaa3e061b0c55d8691ea1c259bb7bf2defa78",
-      "why": "a waiting message that could not be taken out of the queue says so, as one that could not be sent or moved does: upstream only wrote it in the console",
+      "why": "a waiting message that could not be taken out of the queue says so, as one that could not be sent or moved does: upstream only wrote it in the console. a waiting message's pictures have the numbers its words name them by",
       "edits": [
         [
           "    await cancel({\n      environmentId: props.environmentId,\n      input: { threadId: props.threadId, runId },\n    });\n    setBusyRunId(null);\n",
           "    const result = await cancel({\n      environmentId: props.environmentId,\n      input: { threadId: props.threadId, runId },\n    });\n    setBusyRunId(null);\n    if (result._tag === \"Failure\" && !isAtomCommandInterrupted(result)) {\n      toastManager.add({\n        type: \"error\",\n        title: \"The message still waits\",\n        description: errorDisplayMessage(squashAtomCommandFailure(result), m) ?? m(msg(\"An error occurred.\")),\n      });\n    }\n"
+        ],
+        [
+          "import { cn } from \"~/lib/utils\";\n",
+          "import { cn } from \"~/lib/utils\";\nimport { DpPictureNumber } from \"../contextChipParts\";\n"
+        ],
+        [
+          "      text: message.text,\n      editable: true,\n",
+          "      text: (window as { __dpBridge?: { sentByNumber?: (one: object) => { text: string } } }).__dpBridge?.sentByNumber?.(message).text ?? message.text,\n      editable: true,\n"
+        ],
+        [
+          "                {props.thumbnails.map((thumbnail) => (\n",
+          "                {props.thumbnails.map((thumbnail, dpAt) => (\n"
+        ],
+        [
+          "                    className=\"size-8 overflow-hidden rounded-md border border-border/70 bg-background enabled:cursor-zoom-in\"\n",
+          "                    className=\"relative size-8 overflow-hidden rounded-md border border-border/70 bg-background enabled:cursor-zoom-in\"\n"
+        ],
+        [
+          "                      <span aria-label={thumbnail.name} className=\"block size-full bg-muted/60\" />\n                    )}\n",
+          "                      <span aria-label={thumbnail.name} className=\"block size-full bg-muted/60\" />\n                    )}\n                    <DpPictureNumber number={dpAt + 1} small />\n"
         ]
       ]
     },
@@ -6910,6 +7026,246 @@
         [
           "  const preferences = readInstanceModelPreferences(settings, entry.instanceId);\n  return appendUnavailable",
           "  // dummyPlane: what the app starts a new chat on is offered, whether the engine lists it or not (t3/newModel.ts).\n  const dpStarts = entry.driverKind === \"claudeAgent\" ? (window as { __dpBridge?: { startModels?: () => readonly { slug: string; name: string }[] } }).__dpBridge?.startModels?.() : undefined;\n  for (const { slug, name } of dpStarts ?? []) {\n    if (seen.has(slug)) continue;\n    seen.add(slug);\n    options.push({ slug, name, isCustom: true });\n  }\n\n  const preferences = readInstanceModelPreferences(settings, entry.instanceId);\n  return appendUnavailable"
+        ]
+      ]
+    },
+    "apps/web/src/components/contextChipParts.tsx": {
+      "upstreamBlob": "9ed1deb6a43751b801c55c3b97430ca5f56baa84",
+      "why": "a picture's chip in the words reads [Image 1], and its thumbnail has the number, as on its card",
+      "edits": [
+        [
+          "export function ImageChipButton({\n  name,\n  size,\n  suffix,\n  disabled,\n  ...props\n}: Omit<ComponentProps<typeof ContextChip>, \"kind\" | \"render\"> & {\n  name: string;\n",
+          "/** dummyPlane: a picture's number in the words, as its card draws one (src/chat/Picture.tsx `REF_CHIP`). */\nconst DP_REF =\n  \"rounded-sm bg-primary/15 px-[0.15em] font-normal shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_30%,transparent)]\";\n\n/** dummyPlane: the number of a picture on it, as its card has it (src/chat/Picture.tsx). `name`: what was picked in the browser. */\nexport function DpPictureNumber({ number, name, small }: { number: number; name?: string | undefined; small?: boolean }) {\n  const ground = \"rounded-md bg-background/92 text-foreground\";\n  return (\n    <span\n      aria-hidden\n      data-dp-picture-number={number}\n      className={\n        small\n          ? \"pointer-events-none absolute bottom-0 left-0 min-w-3.5 rounded-tr-sm bg-background/92 px-0.5 text-center text-3xs leading-3.5 font-medium text-foreground tabular-nums\"\n          : \"pointer-events-none absolute bottom-1 left-1 z-10 flex max-w-[calc(100%-0.5rem)] gap-1 text-xs leading-4.5\"\n      }\n    >\n      {small ? number : <span className={`${ground} min-w-4.5 shrink-0 px-1 text-center font-medium tabular-nums`}>{number}</span>}\n      {name ? <span className={`${ground} min-w-0 truncate px-1.5`}>{name}</span> : null}\n    </span>\n  );\n}\n\nexport function ImageChipButton({\n  name: dpName,\n  size,\n  suffix,\n  disabled,\n  dpRef,\n  ...props\n}: Omit<ComponentProps<typeof ContextChip>, \"kind\" | \"render\"> & {\n  name: string;\n  /** dummyPlane: \"[Image 2]\", shown in place of the file's name. */\n  dpRef?: string | undefined;\n"
+        ],
+        [
+          "  const gt = useGT();\n  return (\n    <ContextChip\n      render={<button type=\"button\" disabled={disabled} />}\n      aria-label={\n        suffix\n          ? gt`Image attachment,",
+          "  const gt = useGT();\n  const name = dpRef ? `${dpRef} ${dpName}` : dpName;\n  return (\n    <ContextChip\n      className={dpRef && DP_REF}\n      render={<button type=\"button\" disabled={disabled} />}\n      aria-label={\n        suffix\n          ? gt`Image attachment,"
+        ],
+        [
+          "      <ImageIcon />\n      <AttachmentReferenceLabel name={name} suffix={suffix} />\n",
+          "      {dpRef ? null : <ImageIcon />}\n      <AttachmentReferenceLabel name={dpRef ?? name} suffix={suffix} />\n"
+        ],
+        [
+          "  onPreload?: (() => void) | undefined;\n  children: ReactNode;\n}) {\n",
+          "  onPreload?: (() => void) | undefined;\n  /** dummyPlane: its label is a picture's number. */\n  dpRef?: boolean | undefined;\n  children: ReactNode;\n}) {\n"
+        ],
+        [
+          "          <ContextChip\n            kind={props.kind}\n            style={\n",
+          "          <ContextChip\n            kind={props.dpRef ? \"neutral\" : props.kind}\n            className={props.dpRef ? DP_REF : undefined}\n            style={\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/composerContextPresentation.tsx": {
+      "upstreamBlob": "f7880934beeafb9afb784b87cda75c67d8bcb938",
+      "why": "a picture of the message being written, what was picked in the browser too, is [Image 1] in its words: its place among them, so it counts anew when one goes",
+      "edits": [
+        [
+          "      record: PreviewAnnotationPayload;\n      screenshot?: ComposerImageAttachment | undefined;\n    }\n",
+          "      record: PreviewAnnotationPayload;\n      screenshot?: ComposerImageAttachment | undefined;\n      dpNumber?: number | undefined;\n    }\n"
+        ],
+        [
+          "      record: ComposerImageContextAttachment;\n      upload?: AttachmentUploadState | undefined;\n      contextId?: ComposerContextId | undefined;\n    }\n",
+          "      record: ComposerImageContextAttachment;\n      upload?: AttachmentUploadState | undefined;\n      contextId?: ComposerContextId | undefined;\n      /** dummyPlane: its place among the message's pictures, which is what its words name it by. */\n      dpNumber?: number | undefined;\n    }\n"
+        ],
+        [
+          "  const records = new Map<string, ComposerDraftContextRecord>();\n  for (const entry of input.existingAttachments ?? []) {\n",
+          "  const records = new Map<string, ComposerDraftContextRecord>();\n  const dpPictures = [...(input.existingAttachments ?? []).map((entry) => entry.attachment), ...(input.images ?? [])].filter((one) => one.type === \"image\");\n  const dpNumberOf = (id: string) => dpPictures.findIndex((one) => one.id === id) + 1 || undefined;\n  for (const entry of input.existingAttachments ?? []) {\n"
+        ],
+        [
+          "        records.set(contextId, {\n          kind: \"image\",\n          contextId,\n",
+          "        records.set(contextId, {\n          kind: \"image\",\n          dpNumber: dpNumberOf(entry.attachment.id),\n          contextId,\n"
+        ],
+        [
+          "    records.set(imageContextReference(record).contextId, {\n      kind: \"image\",\n",
+          "    records.set(imageContextReference(record).contextId, {\n      kind: \"image\",\n      dpNumber: dpNumberOf(record.id),\n"
+        ],
+        [
+          "      screenshot: imagesById.get(record.id),\n    });\n",
+          "      screenshot: imagesById.get(record.id),\n      dpNumber: dpNumberOf(record.id),\n    });\n"
+        ],
+        [
+          "  detailsMode: ContextPresentationCapability[\"details\"];\n  kind: ContextChipKind;\n}) {\n  const m = useMessages();\n  const kindLabel = m(props.kindLabel);\n",
+          "  detailsMode: ContextPresentationCapability[\"details\"];\n  kind: ContextChipKind;\n  dpRef?: boolean;\n}) {\n  const m = useMessages();\n  const kindLabel = m(props.kindLabel);\n"
+        ],
+        [
+          "      <ContextChipPopover\n        kind={props.kind}\n",
+          "      <ContextChipPopover\n        dpRef={props.dpRef}\n        kind={props.kind}\n"
+        ],
+        [
+          "function ImageContextChip(props: {\n  record: ComposerImageContextAttachment;\n",
+          "function ImageContextChip(props: {\n  dpNumber: number | undefined;\n  record: ComposerImageContextAttachment;\n"
+        ],
+        [
+          "        <ImageChipButton\n          name={props.record.name}\n",
+          "        <ImageChipButton\n          name={props.record.name}\n          dpRef={props.dpNumber && `[Image ${props.dpNumber}]`}\n"
+        ],
+        [
+          "function PreviewAnnotationContextChip(props: {\n  annotation: PreviewAnnotationPayload;\n",
+          "function PreviewAnnotationContextChip(props: {\n  dpNumber: number | undefined;\n  annotation: PreviewAnnotationPayload;\n"
+        ],
+        [
+          "  const m = useMessages();\n  return (\n    <ContextChip\n      icon={<MousePointerClickIcon />}\n      label={previewAnnotationContextLabel(props.annotation, m)}\n      kindLabel={msg(\"Preview annotation\")}\n",
+          "  const m = useMessages();\n  const dpName = previewAnnotationContextLabel(props.annotation, m);\n  return (\n    <ContextChip\n      icon={props.dpNumber ? <></> : <MousePointerClickIcon />}\n      label={props.dpNumber ? `[Image ${props.dpNumber}]` : dpName}\n      kindLabel={props.dpNumber ? dpName : msg(\"Preview annotation\")}\n      dpRef={props.dpNumber !== undefined}\n"
+        ],
+        [
+          "          <ImageContextChip record={entry.record} upload={entry.upload} />\n",
+          "          <ImageContextChip record={entry.record} upload={entry.upload} dpNumber={entry.dpNumber} />\n"
+        ],
+        [
+          "          <PreviewAnnotationContextChip\n            annotation={entry.record}\n",
+          "          <PreviewAnnotationContextChip\n            dpNumber={entry.dpNumber}\n            annotation={entry.record}\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/useComposerImageGroups.ts": {
+      "upstreamBlob": "87342ae87f4fe14682544dd86f81d480f8732955",
+      "why": "what was picked in the browser stands over the field with the other pictures, as on the card",
+      "edits": [
+        [
+          "  const previewAnnotationIds = new Set(\n    composerPreviewAnnotations.map((annotation) => annotation.id),\n  );\n",
+          ""
+        ],
+        [
+          "  composerPreviewAnnotations: ReadonlyArray<{ readonly id: string }>,\n",
+          "  _composerPreviewAnnotations: ReadonlyArray<{ readonly id: string }>,\n"
+        ],
+        [
+          "    standaloneComposerImages: composerImages.filter((image) => !previewAnnotationIds.has(image.id)),\n",
+          "    // dummyPlane: what was picked in the browser is a picture like any other, with its number, its cross and its name.\n    standaloneComposerImages: composerImages,\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/useComposerAttachmentIntake.ts": {
+      "upstreamBlob": "7b0fc4a45a2a6479ac63ca8b648628742ac5950e",
+      "why": "a picture's cross takes it off at once, with what names it in the words, as on its card",
+      "edits": [
+        [
+          "    if (!referenced) {\n      removeComposerImageFromDraft(imageId);\n",
+          "    // dummyPlane: every picture pasted is named in the words, so the question came each time: it goes at once, as on the card.\n    if (!referenced || (window as { __dpBridge?: unknown }).__dpBridge) {\n      removeComposerImageFromDraft(imageId);\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/ComposerAttachmentStrip.tsx": {
+      "upstreamBlob": "ae6f6251de676a04bf81837d35daaf34a0f9ab56",
+      "why": "a picture over the field has its number, its own shape and the card's size; what was picked in the browser, its name under it",
+      "edits": [
+        [
+          "import { SharedTooltipTrigger } from \"../ui/shared-tooltip\";\n",
+          "import { SharedTooltipTrigger } from \"../ui/shared-tooltip\";\nimport { DpPictureNumber } from \"../contextChipParts\";\nimport { previewAnnotationContextLabel } from \"../../lib/composerContextRecords\";\n"
+        ],
+        [
+          "  PaperclipIcon,\n  PlayIcon,\n",
+          "  MousePointerClickIcon,\n  PaperclipIcon,\n  PlayIcon,\n"
+        ],
+        [
+          "export function ComposerAttachmentMediaRow({\n  images,\n",
+          "export function ComposerAttachmentMediaRow({\n  dpAfter,\n  dpPicks,\n  images,\n"
+        ],
+        [
+          "}: {\n  readonly images: ReadonlyArray<ComposerImageAttachment>;\n  readonly expandedImages: ReadonlyArray<ComposerImageAttachment>;\n",
+          "}: {\n  /** dummyPlane: how many pictures the message has before these (a waiting one being changed); null: its words name none. */\n  readonly dpAfter: number | null;\n  readonly dpPicks: ReadonlyArray<Parameters<typeof previewAnnotationContextLabel>[0]>;\n  readonly images: ReadonlyArray<ComposerImageAttachment>;\n  readonly expandedImages: ReadonlyArray<ComposerImageAttachment>;\n"
+        ],
+        [
+          "            source?.kind === \"snap-shot\" && shouldAnimateSnapShotArrival(source.capturedAt);\n          return (\n            <SnapShotAttachmentFrame\n              key={image.id}\n",
+          "            source?.kind === \"snap-shot\" && shouldAnimateSnapShotArrival(source.capturedAt);\n          const dpPick = dpPicks.find((pick) => pick.id === image.id);\n          const dpName = dpPick && previewAnnotationContextLabel(dpPick, messages);\n          return (\n            <div key={image.id} className={dpPick ? \"flex w-fit shrink-0 flex-col\" : \"contents\"}>\n            <SnapShotAttachmentFrame\n"
+        ],
+        [
+          "                  : \"relative h-16 w-16 overflow-hidden rounded-lg border border-border/80\",\n",
+          "                  : \"relative h-20 w-fit min-w-16 overflow-hidden rounded-xl border border-border/80\",\n"
+        ],
+        [
+          "                    file={image.file}\n                    alt={image.name}\n                    className=\"h-full w-full object-cover\"\n",
+          "                    file={image.file}\n                    alt={image.name}\n                    className={cn(\"h-full object-cover\", source?.kind === \"snap-shot\" ? \"w-full\" : \"w-auto min-w-16 max-w-40\", dpPick && \"object-contain\")}\n"
+        ],
+        [
+          "                          alt=\"\"\n                          className=\"h-full w-full object-cover\"\n",
+          "                          alt=\"\"\n                          className=\"h-full w-auto min-w-16 max-w-40 object-cover\"\n"
+        ],
+        [
+          "                      size=\"icon-xs\"\n                      className=\"absolute bottom-1 left-1\"\n                      onClick={() =>\n                        retryAttachmentUpload({\n                          environmentId,\n                          image: ready,\n",
+          "                      size=\"icon-xs\"\n                      className=\"absolute top-1 right-7\"\n                      onClick={() =>\n                        retryAttachmentUpload({\n                          environmentId,\n                          image: ready,\n"
+        ],
+        [
+          "                  <RefreshIcon />\n                </SharedTooltipTrigger>\n              )}\n              <span\n                className={cn(\n                  \"absolute right-1 top-1 flex\",\n",
+          "                  <RefreshIcon />\n                </SharedTooltipTrigger>\n              )}\n              {ready && dpAfter !== null ? <DpPictureNumber number={dpAfter + images.indexOf(ready) + 1} /> : null}\n              <span\n                className={cn(\n                  \"absolute right-1 top-1 flex\",\n"
+        ],
+        [
+          "            </SnapShotAttachmentFrame>\n          );\n        })\n",
+          "            </SnapShotAttachmentFrame>\n            {dpName ? (\n              <span title={dpPick.pageUrl} className=\"mt-0.5 flex w-fit max-w-40 items-center gap-1 text-xs text-secondary-label\">\n                <MousePointerClickIcon aria-hidden className=\"size-3.5 shrink-0 text-primary\" />\n                <span className=\"min-w-0 truncate\">{dpName}</span>\n              </span>\n            ) : null}\n            </div>\n          );\n        })\n"
+        ],
+        [
+          "      {visibleImages.map((image) => (\n",
+          "      {visibleImages.map((image, dpAt) => (\n"
+        ],
+        [
+          "              className=\"m-auto size-3.5\"\n            />\n          )}\n        </button>\n      ))}\n",
+          "              className=\"m-auto size-3.5\"\n            />\n          )}\n          <DpPictureNumber number={dpAt + 1} small />\n        </button>\n      ))}\n"
+        ],
+        [
+          "          className=\"relative h-16 w-16 overflow-hidden rounded-lg border border-border/80 bg-background\"\n",
+          "          className=\"relative h-20 w-fit min-w-16 overflow-hidden rounded-xl border border-border/80 bg-background\"\n"
+        ],
+        [
+          "            <img src={url} alt={attachment.name} className=\"h-full w-full object-cover\" />\n",
+          "            <img src={url} alt={attachment.name} className=\"h-full w-auto min-w-16 max-w-40 object-cover\" />\n"
+        ],
+        [
+          "              {attachment.name}\n            </div>\n          )}\n          <Button\n",
+          "              {attachment.name}\n            </div>\n          )}\n          {attachment.type === \"image\" ? <DpPictureNumber number={attachments.filter((one) => one.attachment.type === \"image\").findIndex((one) => one.attachment.id === attachment.id) + 1} /> : null}\n          <Button\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/UserMessageContextChips.tsx": {
+      "upstreamBlob": "c30f4d7ba7fce372f08c606e702755b13768b004",
+      "why": "a picture in a sent message's words is [Image 1], as on its card",
+      "edits": [
+        [
+          "            name={record.name}\n            size={formatAttachmentSize(record.sizeBytes, context.m, context.locale)}\n",
+          "            name={record.name}\n            dpRef={context.dpRef}\n            size={formatAttachmentSize(record.sizeBytes, context.m, context.locale)}\n"
+        ],
+        [
+          "            kind=\"preview-annotation\"\n            icon={<MousePointerClickIcon />}\n            label={record.label}\n",
+          "            kind=\"preview-annotation\"\n            dpRef={context.dpRef !== undefined}\n            icon={context.dpRef ? null : <MousePointerClickIcon />}\n            label={context.dpRef ?? record.label}\n"
+        ],
+        [
+          "interface UserMessageContextRenderContext {\n",
+          "interface UserMessageContextRenderContext {\n  /** dummyPlane: \"[Image 2]\", for a picture and for what was picked in the browser. */\n  dpRef?: string | undefined;\n"
+        ],
+        [
+          "export function UserMessageContextReferenceChip(props: {\n",
+          "export function UserMessageContextReferenceChip(props: {\n  dpRef?: string | undefined;\n"
+        ],
+        [
+          "  const copyMarkdown = formatComposerContextReference({\n",
+          "  // dummyPlane: a picture is copied as it reads; pasted in the page, it is its picture again (composerInlineTokenPaste.ts).\n  const copyMarkdown = props.reference.kind === \"image\" && props.dpRef ? props.dpRef : formatComposerContextReference({\n"
+        ],
+        [
+          "    reference: props.reference,\n    annotationImage: props.annotationImage,\n",
+          "    dpRef: props.dpRef,\n    reference: props.reference,\n    annotationImage: props.annotationImage,\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/composerInlineTokenPaste.ts": {
+      "upstreamBlob": "1ff492401b53a3ca6206bf24a69a55eeccf373f2",
+      "why": "words copied out of a message name its pictures [Image 1], and bring them along when pasted here",
+      "edits": [
+        [
+          "  const text = restorePastedMarkdownLinks(plain, html);\n  const copied =\n    decodeComposerContextFragment(clipboardData.getData(COMPOSER_CONTEXT_CLIPBOARD_MIME)) ??\n    decodeComposerContextClipboardHtml(html);\n",
+          "  const copied =\n    decodeComposerContextFragment(clipboardData.getData(COMPOSER_CONTEXT_CLIPBOARD_MIME)) ??\n    decodeComposerContextClipboardHtml(html);\n  const dpText = restorePastedMarkdownLinks(plain, html);\n  const text = (copied && (window as { __dpBridge?: { linkedByNumber?: (text: string, records: ReadonlyArray<unknown>) => string } }).__dpBridge?.linkedByNumber?.(dpText, copied.records)) ?? dpText;\n"
+        ]
+      ]
+    },
+    "apps/web/src/lib/imageCanvas.ts": {
+      "upstreamBlob": "a2c3e98cb655ddb431bd3b1f56f6a684c47ba12f",
+      "why": "a thumbnail has its picture's own shape, not a square cut out of it",
+      "edits": [
+        [
+          "  const side = Math.min(bitmap.width, bitmap.height);\n  if (side <= 0) return null;\n  const dimension = Math.min(256, side);\n  const surface = createCanvas(dimension, dimension, colorSpace);\n",
+          "  // dummyPlane: a picture keeps its shape over the field, as on its card: the ends of a very long one alone are cut.\n  const width = Math.min(bitmap.width, bitmap.height * 8);\n  const height = Math.min(bitmap.height, bitmap.width * 4);\n  const side = Math.min(width, height);\n  if (side <= 0) return null;\n  const scale = Math.min(1, 256 / side);\n  const surface = createCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), colorSpace);\n"
+        ],
+        [
+          "    (bitmap.width - side) / 2,\n    (bitmap.height - side) / 2,\n    side,\n    side,\n    0,\n    0,\n    dimension,\n    dimension,\n",
+          "    (bitmap.width - width) / 2,\n    (bitmap.height - height) / 2,\n    width,\n    height,\n    0,\n    0,\n    surface.canvas.width,\n    surface.canvas.height,\n"
         ]
       ]
     }
