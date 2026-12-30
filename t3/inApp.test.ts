@@ -15,7 +15,7 @@ describe("the pages that are the app's in its window", () => {
   });
 
   it("leaves the page all the rest", () => {
-    for (const options of [{ to: "/settings" }, { to: "/env/usage" }, { to: "/usages" }, { to: ".", search: {} }, { href: "https://example.com/usage" }, { to: "/constructor" }, {}, undefined, null, "/usage"]) expect(appPageOf(options), JSON.stringify(options)).toBeNull();
+    for (const options of [{ to: "/pull-requests" }, { to: "/env/usage" }, { to: "/usages" }, { to: ".", search: {} }, { href: "https://example.com/usage" }, { to: "/constructor" }, {}, undefined, null, "/usage"]) expect(appPageOf(options), JSON.stringify(options)).toBeNull();
   });
 });
 
@@ -34,8 +34,8 @@ describe("the patch of the page's router", () => {
     start(router, { opensInApp });
     await router.navigate({ to: "/usage" });
     expect(theirs).not.toHaveBeenCalled();
-    await router.navigate({ to: "/settings" });
-    expect(theirs).toHaveBeenCalledExactlyOnceWith({ to: "/settings" });
+    await router.navigate({ to: "/pull-requests" });
+    expect(theirs).toHaveBeenCalledExactlyOnceWith({ to: "/pull-requests" });
   });
 
   it("changes nothing where there is no bridge", async () => {

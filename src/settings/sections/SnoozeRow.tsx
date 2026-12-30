@@ -31,7 +31,9 @@ export function SnoozeRow({ choices, onChange, disabled }: { choices: readonly S
     const [hours, minutes] = time.split(":").map(Number);
     return timeOfDay(new Date(2000, 0, 1, hours, minutes));
   };
-  const line = choices.map((one) => (one.kind === "after" ? t.inTime(inUnits(one.minutes).amount, inUnits(one.minutes).unit) : `${t.days[one.day].toLowerCase()} ${clock(one.time)}`)).join(", ");
+  // "today" and "tomorrow" inside the line; a weekday keeps its capital.
+  const day = (one: keyof typeof t.days) => (one === "today" || one === "tomorrow" ? t.days[one].toLowerCase() : t.days[one]);
+  const line = choices.map((one) => (one.kind === "after" ? t.inTime(inUnits(one.minutes).amount, inUnits(one.minutes).unit) : `${day(one.day)} ${clock(one.time)}`)).join(", ");
   const set = (at: number, next: SnoozeSetting) => onChange(choices.map((one, i) => (i === at ? next : one)));
   return (
     <>

@@ -53,7 +53,8 @@ import { toastError } from "@/lib/errorToast";
 import { toast } from "sonner";
 import { waitingLine } from "@/engine/agentState";
 import type { SettingsSectionId } from "@/settings/sectionIds";
-import { openSettings } from "@/settings/settingsStore";
+import { openSettings, openSettingsAt } from "@/settings/settingsStore";
+import { placeOfPageSetting } from "@/settings/pageRows";
 import { openLibrary } from "@/libraryPage/libraryPageStore";
 import { openUsage } from "@/usagePage/usagePageStore";
 import { terminalOfImport } from "@/engine/terminalImports";
@@ -94,7 +95,15 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; model?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; model?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; at?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+
+/** Settings asked for in the page, opened here: the row's section, scrolled to the row. */
+function openPageSetting(at: unknown) {
+  const { page, row } = (typeof at === "object" && at !== null ? at : {}) as { page?: unknown; row?: unknown };
+  const place = placeOfPageSetting(page, row);
+  if ("plugins" in place) openLibrary("plugins");
+  else void (place.row ? openSettingsAt(place.section, `[data-setting="${place.row}"]`) : openSettings(place.section));
+}
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -549,8 +558,10 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     const place = PLACES.find((one) => one === message.settings);
     if (place) void openSettings(place);
     else if (message.settings === "plugins") openLibrary("plugins");
-    // The Chat view has no Usage of its own in this window: its button, its shortcut and its links lead to the one there is.
+    // The Chat view has no Usage of its own in this window: its shortcut and its links lead to the one there is.
     if (message.open === "usage") openUsage();
+    // Whatever led the page to its settings: dummyPlane's own, on the row asked for (`@/settings/pageRows`).
+    if (message.open === "settings") openPageSetting(message.at);
     if (message.engine === "retry") retryEngine();
     if (message.signIn !== undefined) signInOnCard(message.signIn);
     if (message.close !== undefined) requestCloseChats(message.close).catch((error: unknown) => toastError(messages(chatMessages).client.closeFailed, { error }));

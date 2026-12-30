@@ -123,7 +123,8 @@ export function pageOf(url: string, environmentId: string, threadId: string | un
   const page = new URL(url);
   if (threadId) page.pathname = `/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
   // Where the page was left, already written as an address.
-  if (place) page.pathname = place;
+  // Never its settings: those are dummyPlane's own in this window.
+  if (place && !place.startsWith("/settings")) page.pathname = place;
   // The widths the person gave the page's columns and how they set the page up, for the page to write into its storage before the page reads it (`./layout.ts`).
   const sizes = splitStore.getState().sizes;
   page.hash = layoutHash(widthsOf(sizes), keptFolds(), keptSidebarHidden(), pageStartSettings());

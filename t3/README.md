@@ -16,6 +16,7 @@ Ours lives beside it: settings, build overrides, slots, and patches, each small 
 | `manifest.json` | `upstream`: every vendored file and its git blob hash. `overrides`, `patches`: ours, each with the upstream blob it was written against | `sync.mjs` writes `upstream`; the rest by hand |
 | `rpc-tags.json` | Every WebSocket RPC method and every `orchestration.dispatchCommand` type of the pinned contracts | `sync.mjs` |
 | `links.mjs` | upstream's addresses the build rewrites in the bundle, and the rule its brand scan fails on: no link of ours leads to upstream's sites | ours |
+| `setting-rows.json` | Every setting the page's search knows, with its page. `src/settings/pageRows.test.ts` fails when one that is shown has no place in dummyPlane's Settings, as the window has no other | `rows.mjs`: run it after a sync |
 | `command-fields.json` | Every field the page may put in each command it sends, our patches made. `commandFields.test.ts` fails when `gate.json` would refuse one, as the gate then refuses the whole command | `fields.mjs`: run it after a sync, or a change to the patch of `client-runtime/src/operations/commands.ts` |
 | `gate.json` | The class of each of them for the proxy: `pass`, `gate` or `refuse` | by hand, on every update |
 | `vite.config.ts` | Our build config laid over upstream's own (`apps/web/vite.config.ts`, untouched): overrides, licences, cloud off, output | ours |

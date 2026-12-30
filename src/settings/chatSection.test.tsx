@@ -57,7 +57,7 @@ describe("Settings > Chat", () => {
 
   it("reads what the engine holds, and writes a change back to it alone", async () => {
     expect(row("sidebarAutoSettleAfterDays")!.textContent).toContain("After 3 days");
-    expect(row("snooze-choices")!.textContent).toContain("In 3 hours, monday ");
+    expect(row("snooze-choices")!.textContent).toContain("In 3 hours, Monday ");
     await press(row("snoozeLimitedThreads")!.querySelector('[role="switch"]')!);
     expect(calls.filter(([method]) => method === "server.updateSettings")).toEqual([["server.updateSettings", { patch: { snoozeLimitedThreads: true } }]]);
   });

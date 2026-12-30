@@ -65,7 +65,7 @@ import type { OutputLook, OutputState } from "../src/outputPage/shown";
 import { APP_COMMANDS, appCommand } from "../src/engine/appCommandText";
 import { linesOf, threadOfPath, withFullAutoRows, type FullAutoLine } from "./fullAuto";
 import { commandHidden, pageHidden, PLACES, placeOf, settingHidden, type Place } from "./shown";
-import { appPageOf } from "./inApp";
+import { appPageOf, settingAsked } from "./inApp";
 
 type Read =
   | { from: "agent"; what: "message" | "task"; name: string; text: string }
@@ -608,7 +608,7 @@ const bridge = {
   /** Whether where the page is about to go is a page of the app's (`./inApp.ts`): the app was then asked to open it, in its window alone. */
   opensInApp(options: unknown): boolean {
     const page = inWindow ? appPageOf(options) : null;
-    if (page) tell({ open: page });
+    if (page) tell({ open: page, ...(page === "settings" ? { at: settingAsked(options) } : {}) });
     return page !== null;
   },
   /** An MCP server's sign-in: shown on the chat's card, in the app's window alone. */

@@ -6931,7 +6931,7 @@
     },
     "apps/web/src/components/sidebar/mainAppLocation.ts": {
       "upstreamBlob": "f5309e680852a5ff7b6a3198ce98896df5b1dc72",
-      "why": "a page that is dummyPlane's own in its window (t3/inApp.ts: Usage) opens there, whatever led to it: every link, button and shortcut goes through the router",
+      "why": "a page that is dummyPlane's own in its window (t3/inApp.ts: Usage, Settings) opens there, whatever led to it: every link, button and shortcut goes through the router",
       "edits": [
         [
           "export function startMainAppLocationTracking(router: AnyRouter): () => void {\n",
