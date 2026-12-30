@@ -209,7 +209,7 @@ export function Toolbar({
                   hintSide="top"
                   aria-pressed={pick.on}
                   aria-disabled={(!pick.on && pick.why !== null) || undefined}
-                  className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-pressed:bg-dp-pill-on aria-pressed:text-dp-accent aria-pressed:hover:text-dp-accent"
+                  className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-pressed:border-dp-accent aria-pressed:bg-dp-accent-soft aria-pressed:text-dp-text aria-pressed:hover:bg-dp-accent-soft"
                   onClick={() => (pick.on || pick.why === null) && pick.toggle()}
                 >
                   <MousePointerClick />
