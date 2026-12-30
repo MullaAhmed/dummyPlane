@@ -133,7 +133,7 @@ export function TextSection() {
         swatches={TERMINAL_TEXT_SWATCHES[palette]}
         moved={look.moved}
         sample={
-          <p aria-hidden data-terminal-sample className="truncate rounded-md bg-dp-terminal px-3 py-2 font-mono text-xs" style={{ color: look.theme.foreground }}>
+          <p aria-hidden data-terminal-sample data-terminal-body="" className="relative truncate rounded-md border border-dp-line bg-dp-terminal px-3 py-2 font-mono text-xs" style={{ color: look.theme.foreground }}>
             {s.text.sample} <span style={{ color: look.theme.brightBlack }}>{s.text.sampleQuiet}</span>
           </p>
         }

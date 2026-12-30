@@ -150,7 +150,6 @@ export const settingsMessages = defineMessages({
     dim: "Veils the picture in the canvas colour, so the panes stay calm",
     frost: "Blurs what is behind the panes; 0 is lightest on graphics memory",
     opacity: "How much of the picture shows through the panes",
-    terminalOpacity: "How much of the picture shows through a terminal",
   },
   /** The colour of the text, per palette (src/app/textColor.ts). */
   text: {
@@ -196,7 +195,6 @@ export const settingsMessages = defineMessages({
     dim: "Dim",
     frost: "Frost",
     opacity: "Opacity",
-    terminalOpacity: "Terminal opacity",
     /** The open dialog's title and its filter's name. */
     dialogTitle: "Choose a background picture",
     filterName: "Images",

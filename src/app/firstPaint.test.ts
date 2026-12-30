@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readSource } from "@/theme/cssBlocks";
 import type { ThemeChoice } from "@/app/theme";
 import { appInk, TEXT_VARS } from "@/theme/textInk";
-import { CALM_GLASS, EXPRESSIVE_GLASS, GLASS_LOOK_VARS, GLASS_VARS, glassLook, mirroredLook, pageOpacity, paletteLook } from "@/theme/glass";
+import { CALM_GLASS, EXPRESSIVE_GLASS, GLASS_SCHEMES, GLASS_LOOK_VARS, GLASS_VARS, glassLook, mirroredLook, paletteLook } from "@/theme/glass";
 
 /** Runs public/first-paint.js against a fake page. matchMedia throws: the palette must not depend on it. */
 function paint(stored: Record<string, string>) {
@@ -55,9 +55,9 @@ it("paints a ground mirrored before this version (Glass's own) as the app will r
   expect(paint({ "dp.theme": "expressive", "dp.ground": legacy }).dataset.ground).toBe("plain");
 });
 
-it("holds the Dim and the terminal's opacity to the palette's floors, as ground.ts does (glass.ts)", () => {
-  const ground = JSON.stringify({ v: 2, id: "dusk", dim: 0.4, blur: 0, terminalOpacity: 0.5 });
-  expect(paint({ "dp.theme": "expressive", "dp.ground": ground }).style).toMatchObject({ "--dp-ground-dim": String(EXPRESSIVE_GLASS.dimMin), "--dp-terminal-opacity": "0.5" });
+it("holds the Dim, and the opacity of a terminal's body (the panes' own), to the palette's floors, as ground.ts does (glass.ts)", () => {
+  const ground = JSON.stringify({ v: 2, id: "dusk", dim: 0.4, blur: 0, frost: 20, opacity: 0.6 });
+  expect(paint({ "dp.theme": "expressive", "dp.ground": ground }).style).toMatchObject({ "--dp-ground-dim": String(EXPRESSIVE_GLASS.dimMin), "--dp-terminal-opacity": "0.6" });
   expect(paint({ "dp.theme": "expressive", "dp.ground": JSON.stringify({ v: 2, id: "dusk", dim: 0.6 }) }).style["--dp-ground-dim"]).toBe("0.6");
   expect(paint({ "dp.theme": "calm", "dp.ground": ground }).style).toMatchObject({ "--dp-ground-dim": String(CALM_GLASS.dimMin), "--dp-terminal-opacity": String(CALM_GLASS.terminalOpacityMin) });
   const source = readSource("../public/first-paint.js");
@@ -69,7 +69,7 @@ it("holds the Dim and the terminal's opacity to the palette's floors, as ground.
 describe("the panes' glass, as src/app/ground.ts mirrors it", () => {
   const GROUND = { v: 2, id: "aurora", dim: 0.4, blur: 0 };
   const mirror = (palette: ThemeChoice, frost: number, opacity: number, extra: Record<string, unknown> = {}) =>
-    JSON.stringify({ ...GROUND, palette, frost, opacity, terminalOpacity: 0.85, look: mirroredLook(paletteLook(palette, frost, opacity, false)), ...extra });
+    JSON.stringify({ ...GROUND, palette, frost, opacity, look: mirroredLook(paletteLook(palette, frost, opacity, false)), ...extra });
 
   it("paints every token the module writes on <html>, the same string, at each opacity and frost, in each palette", () => {
     for (const palette of ["expressive", "calm"] as const) {
@@ -77,8 +77,7 @@ describe("the panes' glass, as src/app/ground.ts mirrors it", () => {
         const root = paint({ "dp.theme": palette, "dp.ground": mirror(palette, frost, opacity) });
         const look = paletteLook(palette, frost, opacity, false);
         for (const name of GLASS_VARS) expect(root.style[name], `${palette} ${name} at ${frost} px, ${opacity}`).toBe(look.vars[name]);
-        expect(root.style["--dp-page-pane"], `${palette} a page's pane at ${opacity}`).toBe(paletteLook(palette, frost, pageOpacity(opacity), false).vars["--dp-glass-pane"]);
-        expect(root.style["--dp-terminal-opacity"]).toBe("0.85");
+        expect(root.style["--dp-terminal-opacity"]).toBe(String(Math.max(opacity, GLASS_SCHEMES[palette].terminalOpacityMin)));
       }
     }
   });
@@ -88,7 +87,7 @@ describe("the panes' glass, as src/app/ground.ts mirrors it", () => {
     const allowed = [...source.matchAll(/^\s+"(--dp-[\w-]+)": true,$/gm)].map((m) => m[1]);
     // And the text's colour over them, when one is chosen.
     expect(allowed.sort()).toEqual([...new Set([...GLASS_LOOK_VARS, ...TEXT_VARS])].sort());
-    for (const name of ["--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-blur-node", "--dp-glass-opacity", "--dp-glass-frost"]) expect(allowed).not.toContain(name);
+    for (const name of ["--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-opacity", "--dp-glass-frost"]) expect(allowed).not.toContain(name);
   });
 
   it("paints the text in the colour chosen for it, from the first frame, and the palette's own when none is", () => {
@@ -123,9 +122,6 @@ describe("the panes' glass, as src/app/ground.ts mirrors it", () => {
     expect(old.style["--dp-ground-dim"]).toBe("0.6");
     expect(old.style["--dp-glass-pane"]).toBe("rgba(20,22,29,0.6)");
     expect(old.style["--dp-text-3"]).toBeUndefined();
-    // The terminal's opacity holds to 0.5-1 on its own.
-    expect(paint({ "dp.ground": JSON.stringify({ ...GROUND, terminalOpacity: 0.4 }) }).style["--dp-terminal-opacity"]).toBeUndefined();
-    expect(paint({ "dp.ground": JSON.stringify({ ...GROUND, terminalOpacity: 1 }) }).style["--dp-terminal-opacity"]).toBe("1");
   });
 });
 

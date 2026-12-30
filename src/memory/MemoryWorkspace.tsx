@@ -35,7 +35,7 @@ export default function MemoryWorkspace({ projectId }: { projectId: string }) {
   return (
     // Under the bars, left of the activity rail, or of an occupied lane where it fits (shell/layout.ts).
     <div data-memory aria-label={t.title} className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section className="dp-glass-strong dp-page @container flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section className="dp-glass-strong @container flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         {view !== null && (
           <PanelTabs value={view} onValueChange={(next) => showMemoryView(next as MemoryView)} className="min-h-0 flex-1">
             <header className="flex h-10 shrink-0 items-end gap-5 border-b border-dp-line px-3">

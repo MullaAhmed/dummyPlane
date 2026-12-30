@@ -7,7 +7,6 @@ import { cssBlock, readSource } from "./cssBlocks";
  * 1.3:1 on its dark session in calm, and a side panel showed the page through itself.
  */
 const OVERLAYS: Record<string, RegExp> = {
-  "nodes/terminal/ResumeCard.tsx": /className="dp-solid-ground absolute [^"]*\bbg-dp-surface\b/,
   "nodes/fleet/ToolsUnavailable.tsx": /className="dp-solid-ground [^"]*\bbg-dp-surface\b/,
   "fleetTypes/WorkflowTab.tsx": /data-workflow-panel[\s\S]*?className="dp-solid-ground absolute [^"]*\bbg-dp-surface\b/,
   "studio/parts.tsx": /OVER_THE_FILE = "dp-solid-ground absolute /,

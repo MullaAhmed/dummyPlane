@@ -39,7 +39,7 @@ export function OutputWorkspace({ nodeId }: { nodeId: string }) {
 
   return (
     <div data-output-workspace={nodeId} className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section aria-label={title} className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section aria-label={title} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         {!payload ? (
           <EmptyState place="pane">{t.missing}</EmptyState>
         ) : (

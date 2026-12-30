@@ -104,7 +104,7 @@ function panelCrash(error: Error, retry: () => void) {
 function DockFrame({ name, open, children }: { name: "data-chat-frame" | "data-code-frame" | "data-library-frame" | "data-usage-frame"; open: boolean; children: ReactNode }) {
   return (
     <Presence.Root present={open}>
-      <div {...{ [name]: "" }} data-state={open ? "open" : "closed"} inert={!open} style={{ "--dp-dock-top": `${DOCK_TOP}px`, "--dp-dock-right": `${DOCK_RIGHT}px` } as CSSProperties} className="dp-glass-strong dp-page">
+      <div {...{ [name]: "" }} data-state={open ? "open" : "closed"} inert={!open} style={{ "--dp-dock-top": `${DOCK_TOP}px`, "--dp-dock-right": `${DOCK_RIGHT}px` } as CSSProperties} className="dp-glass-strong">
         {children}
       </div>
     </Presence.Root>

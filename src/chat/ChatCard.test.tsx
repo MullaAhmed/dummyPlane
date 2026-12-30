@@ -57,10 +57,11 @@ it("stops the zoom its header counter-scales by, so a zoom step styles no word o
   expect(card().querySelector<HTMLElement>("header")!.closest<HTMLElement>("[data-chat-body]")).toBeNull();
 });
 
-it("lets through as little of the picture behind its words as a page does; its header and foot stay bars", async () => {
+it("is one glass from head to foot: its body takes no pane of its own", async () => {
   await act(async () => root.render(<ChatCard nodeId="batman" header={<header />} foot={<footer />} shown={shownOf({})} actions={actions} />));
-  expect(card().querySelector("[data-chat-body]")!.classList.contains("dp-page")).toBe(true);
-  expect(card().querySelectorAll(".dp-page")).toHaveLength(1);
+  const body = card().querySelector("[data-chat-body]")!;
+  expect(body.classList.contains("bg-dp-surface")).toBe(true);
+  expect(card().querySelectorAll(".dp-page")).toHaveLength(0);
 });
 
 it("watches nothing once it is closed", async () => {

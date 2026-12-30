@@ -8,24 +8,17 @@ import { pictureEnds, READ_BLUR } from "./pictureEnds";
 import {
   clampFrost,
   clampOpacity,
-  clampTerminalOpacity,
   DEFAULT_GLASS_FROST,
   DEFAULT_GLASS_OPACITY,
-  DEFAULT_TERMINAL_OPACITY,
   dimFor,
   GLASS_FROST_MAX,
   GLASS_OPACITY_MAX,
   GLASS_OPACITY_MIN,
   GLASS_VARS,
   mirroredLook,
-  PAGE_VARS,
-  pageOpacity,
   paletteLook,
   type GlassVar,
-  type PageVar,
   type PictureEnds,
-  TERMINAL_OPACITY_MAX,
-  TERMINAL_OPACITY_MIN,
   TERMINAL_OPACITY_VAR,
   terminalOpacityFor,
 } from "@/theme/glass";
@@ -40,7 +33,7 @@ import { appMessages } from "./messages";
  * frosted panes. Plain by default, the palette's canvas and its dots; else one of the built-in pictures (CSS gradients,
  * `--dp-ground-<id>` in tokens.css, chosen by `data-ground` on <html>) or the user's own image, under a scrim of the
  * canvas color (Dim) and a blur (Blur). The panes over it take two more choices, Frost (their blur) and Opacity (their
- * tint), and the terminals' bodies a third, Terminal opacity, which src/theme/glass.ts turns into tokens.
+ * tint), one glass for every pane, a terminal's body with them, which src/theme/glass.ts turns into tokens.
  *
  * The image never travels as a path or a data URL: Rust copies the chosen file into the app's data folder
  * (src-tauri/src/commands/background.rs) and names it; the settings keep that bare name, and the page reads the bytes
@@ -81,19 +74,12 @@ export const DEFAULT_DIM = 0.45;
 /** Blur: how much the picture itself is softened, in CSS pixels. */
 export const GROUND_BLUR_MAX = 40;
 export const DEFAULT_BLUR = 0;
-/**
- * Frost, in px, Opacity, 0.55 to 1, and the terminal's own opacity, 0.50 to 1 (Calm's terminals never under 0.85): the
- * panes' blur and tint and how much a terminal's body lets through (src/theme/glass.ts holds the ranges and what they
- * become).
- */
+/** Frost, in px, and Opacity, 0.55 to 1: the blur and tint of the one glass (src/theme/glass.ts holds the ranges and what they become). */
 export const GROUND_FROST_MAX = GLASS_FROST_MAX;
 export const GROUND_OPACITY_MIN = GLASS_OPACITY_MIN;
 export const GROUND_OPACITY_MAX = GLASS_OPACITY_MAX;
-export const GROUND_TERMINAL_OPACITY_MIN = TERMINAL_OPACITY_MIN;
-export const GROUND_TERMINAL_OPACITY_MAX = TERMINAL_OPACITY_MAX;
 export const DEFAULT_FROST = DEFAULT_GLASS_FROST;
 export const DEFAULT_OPACITY = DEFAULT_GLASS_OPACITY;
-export const DEFAULT_TERMINAL_OPACITY_SETTING = DEFAULT_TERMINAL_OPACITY;
 
 export interface GroundSettings {
   /** What the background shows: plain, a built-in picture, or the user's image. */
@@ -106,11 +92,9 @@ export interface GroundSettings {
   frost: number;
   /** The panes' tint, as an alpha. */
   opacity: number;
-  /** The alpha of a terminal's body, 0.5 to 1: what it lets of the picture through is the rest. */
-  terminalOpacity: number;
 }
 
-export const DEFAULT_GROUND_SETTINGS: GroundSettings = { id: DEFAULT_GROUND, file: null, dim: DEFAULT_DIM, blur: DEFAULT_BLUR, frost: DEFAULT_FROST, opacity: DEFAULT_OPACITY, terminalOpacity: DEFAULT_TERMINAL_OPACITY_SETTING };
+export const DEFAULT_GROUND_SETTINGS: GroundSettings = { id: DEFAULT_GROUND, file: null, dim: DEFAULT_DIM, blur: DEFAULT_BLUR, frost: DEFAULT_FROST, opacity: DEFAULT_OPACITY };
 
 function isBuiltIn(value: unknown): value is BuiltInGround {
   return (BUILT_IN_GROUNDS as readonly unknown[]).includes(value);
@@ -141,7 +125,6 @@ export function readGround(raw: unknown, wasGlass = false): GroundSettings {
     // Settings saved before these existed read the defaults.
     frost: clampFrost(typeof value.frost === "number" ? value.frost : DEFAULT_FROST),
     opacity: clampOpacity(typeof value.opacity === "number" ? value.opacity : DEFAULT_OPACITY),
-    terminalOpacity: clampTerminalOpacity(typeof value.terminalOpacity === "number" ? value.terminalOpacity : DEFAULT_TERMINAL_OPACITY_SETTING),
   };
 }
 
@@ -188,12 +171,12 @@ function endsIn(state: GroundState): PictureEnds | null {
 }
 
 /**
- * What a terminal's colours are held to (src/theme/terminalInk.ts): the Terminal opacity and the Dim the user set (held
+ * What a terminal's colours are held to (src/theme/terminalInk.ts): the panes' Opacity and the Dim the user set (held
  * to the palette's floors there), whether the background drawn is plain, and the colour chosen for the text.
  */
 export function terminalGround(): TerminalGround {
   const state = groundStore.getState();
-  return { opacity: state.settings.terminalOpacity, dim: state.settings.dim, plain: shownIn(state) === PLAIN_GROUND, text: textColorStore.getState().terminal };
+  return { opacity: state.settings.opacity, dim: state.settings.dim, plain: shownIn(state) === PLAIN_GROUND, text: textColorStore.getState().terminal };
 }
 
 /** The same, with a way to hear of a change: the terminals' follower reads it (src/nodes/terminal/terminalTheme.ts). */
@@ -207,24 +190,21 @@ export const terminalGroundFeed: TerminalGroundFeed = {
 
 /** The same, for a component (a subagent's transcript is a terminal's body): it draws again only when one of them changes. */
 export function useTerminalGround(): TerminalGround {
-  const opacity = useStore(groundStore, (state) => state.settings.terminalOpacity);
+  const opacity = useStore(groundStore, (state) => state.settings.opacity);
   const dim = useStore(groundStore, (state) => state.settings.dim);
   const plain = useStore(groundStore, (state) => shownIn(state) === PLAIN_GROUND);
   const text = useStore(textColorStore, (state) => state.terminal);
   return useMemo(() => ({ opacity, dim, plain, text }), [opacity, dim, plain, text]);
 }
 
-/** The panes' look in a palette, and a page's, whose opacity is its own (glass.ts, pageOpacity). */
-function looksFor(palette: ThemeChoice, { frost, opacity, dim }: GroundSettings, plain: boolean, ends: PictureEnds | null = endsIn(groundStore.getState())) {
-  return { panes: paletteLook(palette, frost, opacity, plain, dim, ends), page: paletteLook(palette, frost, pageOpacity(opacity), plain, dim, ends) };
+/** The panes' look in a palette, over the background as it is now. */
+function lookFor(palette: ThemeChoice, { frost, opacity, dim }: GroundSettings, plain: boolean, ends: PictureEnds | null = endsIn(groundStore.getState())) {
+  return paletteLook(palette, frost, opacity, plain, dim, ends);
 }
 
-/** The app's text in the colour chosen for this palette, fitted to the panes and the pages as they are now, one colour for both; null for the theme's own. */
+/** The app's text in the colour chosen for this palette, fitted to the panes as they are now; null for the theme's own. */
 function inkFor(palette: ThemeChoice, settings: GroundSettings, plain: boolean, chosen = textColorStore.getState().app[palette]): AppInk | null {
-  if (!chosen) return null;
-  const { panes, page } = looksFor(palette, settings, plain);
-  const both = (kind: "plain" | "hovered" | "selected") => [...panes.grounds[kind], ...page.grounds[kind]];
-  return appInk(palette, chosen, { opacity: panes.opacity, grounds: { plain: both("plain"), hovered: both("hovered"), selected: both("selected") } });
+  return chosen ? appInk(palette, chosen, lookFor(palette, settings, plain)) : null;
 }
 
 /** The same, for Settings, which says when the colour chosen was moved to be read. */
@@ -237,41 +217,40 @@ export function useAppInk(palette: ThemeChoice): AppInk | null {
 
 /**
  * What public/first-paint.js reads before the first paint: the version, the palette it was worked out for, the
- * ground's id, its scrim and blur, the panes' frost and opacity, the terminals' opacity, and the inks and tints those
+ * ground's id, its scrim and blur, the panes' frost and opacity, and the inks and tints those
  * make in that palette over that ground (glass.ts), with the text's chosen colour over them (textInk.ts), so a pane is as
- * legible on the first frame as on the next. Never the image. The first paint holds the Dim and the terminals' opacity to
- * the palette's floors itself.
+ * legible on the first frame as on the next. Never the image. The first paint holds the Dim, and the opacity of a
+ * terminal's body, to the palette's floors itself.
  */
 function mirror() {
   const { settings } = groundStore.getState();
-  const { id, dim, blur, frost, opacity, terminalOpacity } = settings;
+  const { id, dim, blur, frost, opacity } = settings;
   const palette = paletteOf(document.documentElement);
   const plain = id === PLAIN_GROUND;
-  const look = { ...mirroredLook(looksFor(palette, settings, plain).panes), ...inkFor(palette, settings, plain)?.vars };
+  const look = { ...mirroredLook(lookFor(palette, settings, plain)), ...inkFor(palette, settings, plain)?.vars };
   try {
-    localStorage.setItem("dp.ground", JSON.stringify({ v: GROUND_VERSION, palette, id, dim, blur, frost, opacity, terminalOpacity, look }));
+    localStorage.setItem("dp.ground", JSON.stringify({ v: GROUND_VERSION, palette, id, dim, blur, frost, opacity, look }));
   } catch {
     // No storage: the next start paints the default ground until the settings are read.
   }
 }
 
 /**
- * The panes' tokens on the root, and the pages' (`--dp-page-*`): the frost, the opacity and what keeps text legible at it in this palette over this
+ * The panes' tokens on the root: the frost, the opacity and what keeps text legible at it in this palette over this
  * ground (glass.ts: nothing lifted on a plain one), the text in the colour chosen for it, if one is, over them, and the
- * terminal body's own opacity (a number, which the terminal reads), held to the palette's floor.
+ * opacity of a terminal's body (a number, which Calm's reads), held to the palette's floor.
  */
 function applyGlass(root: HTMLElement, settings: GroundSettings, plain: boolean) {
   const palette = paletteOf(root);
-  const { panes, page } = looksFor(palette, settings, plain);
+  const panes = lookFor(palette, settings, plain);
   for (const name of GLASS_VARS) root.style.setProperty(name, panes.vars[name]);
   const ink = inkFor(palette, settings, plain);
-  for (const [name, from] of Object.entries(PAGE_VARS) as [PageVar, GlassVar][]) root.style.setProperty(name, ink?.vars[from as keyof typeof ink.vars] ?? page.vars[from]);
   for (const name of TEXT_VARS) {
     if (ink) root.style.setProperty(name, ink.vars[name]);
     // The theme's own: tokens.css writes it, but for the quieter roles, which the panes' look has just written.
     else if (!GLASS_VARS.includes(name as GlassVar)) root.style.removeProperty(name);
   }
-  root.style.setProperty(TERMINAL_OPACITY_VAR, String(terminalOpacityFor(palette, settings.terminalOpacity)));
+  root.style.setProperty(TERMINAL_OPACITY_VAR, String(terminalOpacityFor(palette, settings.opacity)));
 }
 
 /** The ground on the root element: its id (`data-ground`), its scrim and blur, the panes' glass, and the user's image once read. */
@@ -424,17 +403,16 @@ export async function removeGroundImage() {
 }
 
 /**
- * Dim, Blur, Frost, Opacity or Terminal opacity, while a slider moves: on screen at once, saved only when `commit` says the move is over
+ * Dim, Blur, Frost or Opacity, while a slider moves: on screen at once, saved only when `commit` says the move is over
  * (the slider's release, a key), so a drag writes the settings once.
  */
-export async function setGroundLevel(patch: Partial<Pick<GroundSettings, "dim" | "blur" | "frost" | "opacity" | "terminalOpacity">>, commit: boolean) {
+export async function setGroundLevel(patch: Partial<Pick<GroundSettings, "dim" | "blur" | "frost" | "opacity">>, commit: boolean) {
   const { settings } = groundStore.getState();
   update({
     dim: clamp(patch.dim ?? settings.dim, GROUND_DIM_MIN, GROUND_DIM_MAX, settings.dim),
     blur: clamp(patch.blur ?? settings.blur, 0, GROUND_BLUR_MAX, settings.blur),
     frost: clampFrost(patch.frost ?? settings.frost),
     opacity: clampOpacity(patch.opacity ?? settings.opacity),
-    terminalOpacity: clampTerminalOpacity(patch.terminalOpacity ?? settings.terminalOpacity),
   });
   if (commit) await save();
 }

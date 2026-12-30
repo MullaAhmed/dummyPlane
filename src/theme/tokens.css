@@ -65,37 +65,16 @@
   --dp-glow-2: transparent; /* @deprecated: no glows */
   --dp-glow-3: transparent; /* @deprecated: no glows */
   /* The glass's sliders (Settings › Background, src/app/ground.ts writes them on <html>), their defaults standing in
-     until then: the panes' Opacity and Frost, and the alpha of a terminal's body, 0.5 to 1. */
+     until then: the Opacity and Frost of the one glass, and the alpha of a terminal's body of its own colour (Calm's:
+     the Opacity, never under 85%). */
   --dp-glass-opacity: 0.6;
   --dp-glass-frost: 20px;
   --dp-terminal-opacity: 0.85;
-  /* What a page (.dp-page, index.css: a pane that fills the window) holds: the panes' own until src/app/ground.ts works
-     them out at the page's opacity (src/theme/glass.ts, pageOpacity). Its pane and its opaque reading are each palette's. */
-  --dp-page-inner: var(--dp-glass-inner);
-  --dp-page-inner-2: var(--dp-glass-inner-2);
-  --dp-page-hover: var(--dp-glass-hover);
-  --dp-page-hover-alpha: var(--dp-glass-hover-alpha);
-  --dp-page-soft: var(--dp-glass-soft);
-  --dp-page-tab-on: var(--dp-glass-tab-on);
-  --dp-page-field: var(--dp-glass-field);
-  --dp-page-line-strong: var(--dp-line-strong);
-  --dp-page-field-edge: var(--dp-field-edge);
-  --dp-page-field-edge-hover: var(--dp-field-edge-hover);
-  --dp-page-text-2: var(--dp-text-2);
-  --dp-page-text-3: var(--dp-text-3);
-  --dp-page-ok: var(--dp-ok);
-  --dp-page-wait: var(--dp-wait);
-  --dp-page-danger: var(--dp-danger);
-  /* The panes' blur: the app's chrome (rails, bars, menus, dialogs, the Settings page) wider than the nodes' (which move
-     with the canvas and are blurred again on every frame of a pan: set --dp-glass-blur-node to none to trade their
-     frost for speed). */
+  /* The one blur, of every pane and of a group (docs/design-system.md, Surfaces and layers). */
   --dp-glass-blur: blur(20px) saturate(1.5);
-  --dp-glass-blur-node: blur(12px) saturate(1.3);
-  /* A group's body (src/canvas/overlay/GroupBackdrops.tsx, the frost rule of index.css): a light frost, lighter than a
-     pane: the canvas at 0.35 of the panes' opacity (21% at their default), so it holds on either canvas; half their
-     frost in blur. */
-  --dp-glass-group: color-mix(in srgb, var(--dp-canvas) calc(var(--dp-glass-opacity, 0.85) * 35%), transparent);
-  --dp-glass-group-blur: blur(calc(var(--dp-glass-frost, 20px) * 0.5)) saturate(1.4);
+  /* A group's body (src/canvas/overlay/GroupBackdrops.tsx, the frost rule of index.css) is no pane: the panes' blur under
+     a third of their tint. */
+  --dp-glass-group: color-mix(in srgb, var(--dp-glass-pane) 33%, transparent);
   /* The background (src/app/ground.ts): plain unless <html data-ground> names a picture (index.css draws it then),
      its scrim (Dim) and its blur. The defaults are the ones the settings start from. */
   --dp-ground-image: var(--dp-ground-aurora);
@@ -184,11 +163,9 @@
      the surface at the Opacity, the tints inside it thin veils of the dark ink, its edge a dark hairline and no line of
      light along its top (it would not show on cream); what floats (the rails and bars, menus, dialogs) keeps the light
      palette's one small neutral shadow. Over a picture its worst ground is black under the cream scrim: its Dim never
-     goes under 55% (glass.ts), and its terminals' bodies never under 70% opacity, where their cream ink holds 4.5:1
+     goes under 55% (glass.ts), and its terminals' bodies never under 85% opacity, where their cream ink holds 4.5:1
      over a white one. */
   --dp-glass-pane: rgba(247,242,232,0.6);
-  --dp-page-pane: rgba(247,242,232,0.86);
-  --dp-page-solid: #F6F0E4;
   --dp-glass-inner: rgba(23,63,50,0.025);
   --dp-glass-inner-2: rgba(23,63,50,0.04);
   --dp-glass-hover: rgba(23,63,50,0.05);
@@ -198,10 +175,13 @@
   --dp-glass-tab-on: rgba(23,63,50,0.07);
   --dp-glass-field: rgba(23,63,50,0.04);
   --dp-glass-solid: #F3ECDD;
-  /* The sidebar and the header of the chat page (chat/client/colours.ts): our pages' own ground in light. */
-  --dp-client-chrome: var(--dp-page-solid);
+  /* The sidebar and the header of the chat page (chat/client/colours.ts): the pane's own ground, opaque. */
+  --dp-client-chrome: var(--dp-glass-solid);
   /* The chat page's list on a picture (chat/client/ground.ts): a wash of the same ground, as the list stands lighter on a plain one. */
-  --dp-client-side: color-mix(in srgb, var(--dp-page-solid) 45%, transparent);
+  --dp-client-side: color-mix(in srgb, var(--dp-glass-solid) 45%, transparent);
+  /* A terminal's body: its own dark colour (cream ink), at the Opacity and never under 85%; inside a pane, the same. */
+  --dp-terminal-glass: color-mix(in srgb, var(--dp-terminal) calc(var(--dp-terminal-opacity, 0.85) * 100%), transparent);
+  --dp-terminal-inset: var(--dp-terminal-glass);
   /* What opens over the page (menus, dialogs, the search, the Agents panel) is opaque here (the user, 2026-12-20): the light pane turned
      grey over a terminal, and grey-green over the page a dialog dims. */
   --dp-glass-over: var(--dp-glass-solid);
@@ -276,8 +256,6 @@
      edge and a line of light along the top; one neutral shadow under what floats over the rest (menus, popovers,
      dialogs). Its values are the sliders' defaults, and the inks and tints before any lift. */
   --dp-glass-pane: rgba(20,22,29,0.6);
-  --dp-page-pane: rgba(20,22,29,0.86);
-  --dp-page-solid: #13151C;
   --dp-glass-inner: rgba(244,244,241,0.04);
   --dp-glass-inner-2: rgba(244,244,241,0.06);
   /* The hover inside a pane: the ink's veil, handed back to what a pane holds; a pane's own hover is the same veil
@@ -295,9 +273,12 @@
   --dp-glass-solid: #12141A;
   /* The sidebar and the header of the chat page (chat/client/colours.ts): the ground of the docked bar and rail round the
      page (index.css, Docked), so the frame reads as one; the conversation keeps the canvas's deeper tone. */
-  --dp-client-chrome: var(--dp-page-solid);
+  --dp-client-chrome: var(--dp-glass-solid);
   /* The chat page's list on a picture (chat/client/ground.ts): a surface's veil, as the list stands lighter on a plain one. */
   --dp-client-side: var(--dp-glass-inner);
+  /* A terminal's body is the pane; inside a pane it lays no second one. */
+  --dp-terminal-glass: var(--dp-glass-pane);
+  --dp-terminal-inset: transparent;
   /* What opens over the page keeps its glass: the dark pane hides what is under it. */
   --dp-glass-over: var(--dp-glass-pane);
   --dp-glass-edge: rgba(255,255,255,0.12);

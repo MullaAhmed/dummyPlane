@@ -1,13 +1,14 @@
 import type { ThemeChoice } from "@/app/theme";
 import { blend, contrast } from "./colorMath";
-import { clampTerminalOpacity, dimFor, GLASS_SCHEMES, TEXT_FLOOR, terminalOpacityFor } from "./glass";
+import { dimFor, GLASS_SCHEMES, hex, TEXT_FLOOR, terminalOpacityFor } from "./glass";
 import { fitInk, readsOn, type InkMove } from "./textInk";
 
 /*
  * The terminal's ANSI colours over a frosted body, held at 4.5:1.
  *
- * A terminal's body is its colour (the theme's `background`) at the user's Terminal opacity over a blur of what lies
- * behind it: the canvas on a plain background, or a picture under the Dim scrim. The palette's colours are tuned
+ * A terminal's body is glass like every pane, at the one Opacity over a blur of what lies behind it: the canvas on a plain
+ * background, or a picture under the Dim scrim. Expressive's body is the pane itself; Calm's keeps its own dark colour
+ * (the theme's `background`), at its floor at least, as its ink is cream. The palette's colours are tuned
  * against the opaque body (terminalTheme.ts), but a bright picture shows through a translucent body, and the lighter
  * ground takes the quieter colours under 4.5:1 (brightBlack, which Claude Code writes its hints in, first).
  *
@@ -15,7 +16,7 @@ import { fitInk, readsOn, type InkMove } from "./textInk";
  * page or xterm: terminalTheme.ts applies it live, legibility.test.ts measures it. Over the lightest ground the body
  * can lie on, every colour that fails is lifted toward the foreground, the least that holds, in the same sRGB mix
  * glass.ts lifts the app's inks with; the ones that already hold are returned byte for byte. The foreground is the
- * ceiling of a lift: no colour is ever brighter than it, which the floor of the Terminal opacity keeps at 4.5:1 itself.
+ * ceiling of a lift: no colour is ever brighter than it, which the floor of the body's opacity keeps at 4.5:1 itself.
  *
  * The ground: a terminal's text is light in both palettes, so the worst picture is white in both (a black one only
  * darkens the body), under the Dim the user sets (never under the palette's floor); a plain background is the
@@ -66,7 +67,7 @@ export const DIFF_FLOOR = 3;
 
 /** What a terminal's body lies over: the user's settings, held to the palette's floors here. */
 export interface TerminalGround {
-  /** The Terminal opacity, 0.5 to 1. */
+  /** The panes' Opacity (the palette's floor holds it here). */
   opacity: number;
   /** The Dim of a picture, 0 to 1. */
   dim: number;
@@ -101,14 +102,15 @@ export interface TerminalGroundFeed {
 
 /** Names the palette and the ground a look is worked out for, after the palette's floors: equal keys give equal looks. */
 export function terminalInkKey(palette: ThemeChoice, ground: TerminalGround): string {
-  const opacity = terminalOpacityFor(palette, clampTerminalOpacity(ground.opacity));
+  const opacity = terminalOpacityFor(palette, ground.opacity);
   return `${palette}|${ground.plain ? "plain" : `picture@${Math.min(1, dimFor(palette, ground.dim))}`}|${opacity}|${ground.text?.[palette] ?? "own"}`;
 }
 
-/** The grounds a body can lie on: the terminal colour at the opacity over what is behind it, over the lightest picture and the darkest. */
-function groundsFor(palette: ThemeChoice, body: string, { opacity, dim, plain }: TerminalGround): string[] {
-  const { canvas } = GLASS_SCHEMES[palette];
-  const held = terminalOpacityFor(palette, clampTerminalOpacity(opacity));
+/** The grounds a body can lie on: its colour at the opacity over what is behind it, over the lightest picture and the darkest. */
+function groundsFor(palette: ThemeChoice, own: string, { opacity, dim, plain }: TerminalGround): string[] {
+  const { canvas, pane, terminalBody } = GLASS_SCHEMES[palette];
+  const body = terminalBody === "pane" ? hex(pane) : own;
+  const held = terminalOpacityFor(palette, opacity);
   if (plain) return [blend(canvas, body, held)];
   const scrim = Math.min(1, dimFor(palette, dim));
   return [blend("#FFFFFF", canvas, scrim), blend("#000000", canvas, scrim)].map((behind) => blend(behind, body, held));

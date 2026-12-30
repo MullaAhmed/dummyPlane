@@ -98,10 +98,10 @@ export interface AppInk extends FittedInk {
 export function appInk(palette: ThemeChoice, chosen: string, { grounds: panes, opacity }: Pick<GlassLook, "grounds" | "opacity">): AppInk {
   const { way, grounds, hover, soft, quiet, terminal } = TEXT_SCHEMES[palette];
   const over = (ground: string, [color, alpha]: Tint) => blend(ground, color, alpha);
-  const { canvas, ink: own, pane, terminalOpacityMin } = GLASS_SCHEMES[palette];
+  const { canvas, ink: own, pane, terminalBody, terminalOpacityMin } = GLASS_SCHEMES[palette];
   const rest = [...panes.plain, ...grounds];
   const everywhere = [...rest, ...panes.hovered, ...grounds.map((ground) => over(ground, hover)), ...panes.selected, ...grounds.map((ground) => over(ground, soft))];
-  const onTerminal = blend(blend(canvas, terminal, terminalOpacityMin), hex(pane), opacity);
+  const onTerminal = blend(blend(canvas, terminalBody === "pane" ? hex(pane) : terminal, terminalOpacityMin), hex(pane), opacity);
   const [onPanes, overTerminal] = [readsOn(everywhere), readsOn([onTerminal], Math.min(TEXT_FLOOR, contrast(own, onTerminal)))];
   const ink = fitInk(chosen, way, (candidate) => onPanes(candidate) && overTerminal(candidate));
   const [second, third] = quiet.map((share) => blend(ink.color, canvas, share));

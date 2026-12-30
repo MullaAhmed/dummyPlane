@@ -21,7 +21,7 @@
  * - The scrollbar is the light color at the alphas of the app's own scrollbar
  *   thumbs (index.css): 28%, 44% under the pointer, 55% while dragged.
  * - Over a frosted body (./frost.ts) a bright picture shows through, and the colors above are for the opaque body:
- *   given the ground (the Terminal opacity, the Dim, plain or a picture), `terminalThemeFor` lifts each color that
+ *   given the ground (the panes' Opacity, the Dim, plain or a picture), `terminalThemeFor` lifts each color that
  *   no longer reads 4.5:1 toward the light color, the least that holds, and leaves the others as they are
  *   (src/theme/terminalInk.ts), and writes the text in the color the user chose for it, when they did (Settings > Themes >
  *   Text). The palette's own theme, the one this file holds, is what the tests above read.
@@ -55,7 +55,7 @@ const EXPRESSIVE: TerminalTheme = {
   magenta: "#C481C2",
   cyan: "#38AAB4",
   white: "#C5C6C4",
-  brightBlack: "#7F7F7F",
+  brightBlack: "#80807F",
   brightRed: "#FE9792",
   brightGreen: "#78C488",
   brightYellow: "#E3B067",
@@ -153,7 +153,7 @@ export function xtermOptionsFor(palette: ThemeChoice, ground?: TerminalGround): 
  * option change. It goes first, so the theme's change builds the atlas with
  * both. Returns the unsubscribe function.
  *
- * With a `ground`, they follow it too: when the Terminal opacity, the Dim, the ground or the text's color changes, each
+ * With a `ground`, they follow it too: when the panes' Opacity, the Dim, the ground or the text's color changes, each
  * terminal gets the colors lifted for it, without being made again. A theme goes only to terminals whose colors would differ (xterm
  * builds its glyph atlas again on every theme, and a slider drag fires at every step).
  */

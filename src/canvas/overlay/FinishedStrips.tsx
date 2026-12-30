@@ -64,7 +64,7 @@ const FinishedStrip = memo(function FinishedStrip({ strip, live }: { strip: Stri
       data-strip={rootId}
       data-open={open || undefined}
       data-dragging={drag.shift ? true : undefined}
-      className={cn("absolute flex flex-col overflow-hidden rounded-xl border border-dp-line bg-dp-terminal-head text-dp-text", drag.shift && "cursor-grabbing shadow-lg")}
+      className={cn("dp-glass-strong absolute flex flex-col overflow-hidden rounded-xl text-dp-text", drag.shift && "cursor-grabbing shadow-lg")}
       style={{ left: x, top: y, width, height, ...(drag.shift ? { transform: `translate(${drag.shift.x}px, ${drag.shift.y}px)` } : {}) }}
       onWheel={forwardWheel}
       {...drag.handlers}

@@ -40,7 +40,7 @@ const meta = {
   title: "Studio/CodeWorkspace",
   component: CodeWorkspace,
   render: () => (
-    <div className="dp-glass-strong dp-page relative flex h-[720px] w-full">
+    <div className="dp-glass-strong relative flex h-[720px] w-full">
       <CodeWorkspace />
     </div>
   ),

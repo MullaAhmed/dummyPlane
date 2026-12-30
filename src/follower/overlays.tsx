@@ -97,7 +97,7 @@ function FollowerStrip({ strip }: { strip: Strip }) {
     <section
       aria-label={words.label(ids.length)}
       data-strip={strip.rootId}
-      className="absolute flex flex-col overflow-hidden rounded-xl border border-dp-line bg-dp-terminal-head text-dp-text"
+      className="dp-glass-strong absolute flex flex-col overflow-hidden rounded-xl text-dp-text"
       style={{ left: x, top: y, width, ...(open ? { minHeight: height } : { height: strip.open ? STRIP_HEAD : height }) }}
     >
       <button

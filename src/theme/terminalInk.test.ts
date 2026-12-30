@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ThemeChoice } from "@/app/theme";
 import { TERMINAL_THEMES } from "@/nodes/terminal/terminalTheme";
 import { blend, contrast, luminance, oklabDistance } from "./colorMath";
-import { GLASS_SCHEMES, TEXT_FLOOR } from "./glass";
+import { GLASS_SCHEMES, hex, TEXT_FLOOR } from "./glass";
 import { FAINT_ALPHA, LIFTED_INKS, liftTerminalTheme, terminalInkKey, type LiftedInk, type TerminalGround } from "./terminalInk";
 
 const PALETTES: ThemeChoice[] = ["calm", "expressive"];
@@ -14,8 +14,9 @@ const BRIGHT_HUES = HUES.map((hue) => `bright${hue[0].toUpperCase()}${hue.slice(
  * opacity) and not by the module: the lightest picture is white, a darker one only darkens the body.
  */
 function grounds(palette: ThemeChoice, { opacity, dim, plain }: TerminalGround): string[] {
-  const { canvas } = GLASS_SCHEMES[palette];
-  const body = TERMINAL_THEMES[palette].background;
+  const { canvas, pane, terminalBody } = GLASS_SCHEMES[palette];
+  // Expressive's body is the pane itself; Calm's its own dark colour.
+  const body = terminalBody === "pane" ? hex(pane) : TERMINAL_THEMES[palette].background;
   const behind = plain ? [canvas] : ["#FFFFFF", "#000000"].map((picture) => blend(picture, canvas, dim));
   return behind.map((ground) => blend(ground, body, opacity));
 }
@@ -34,8 +35,8 @@ const minDistance = (theme: Record<string, string>, names: readonly string[]) =>
 };
 
 describe("a terminal's colours over its frosted body (terminalInk.ts)", () => {
-  it("lifts nothing on Expressive's plain background, at any Terminal opacity: the colours are the palette's own, byte for byte", () => {
-    for (const opacity of opacitiesFrom(0.5)) {
+  it("lifts nothing on Expressive's plain background, at any Opacity: the colours are the palette's own, byte for byte", () => {
+    for (const opacity of opacitiesFrom(floorOf("expressive"))) {
       const look = liftTerminalTheme(TERMINAL_THEMES.expressive, "expressive", { opacity, dim: 0.45, plain: true });
       expect(look.theme, `at ${opacity}`).toEqual(TERMINAL_THEMES.expressive);
       expect(look.steps).toEqual({});
@@ -187,7 +188,7 @@ describe("faint text (SGR 2) is not held, and the shortfalls are pinned", () => 
   /**
    * xterm draws faint text at half the alpha of its colour (addon-webgl's DIM_OPACITY; the DOM renderer's .xterm-dim): over
    * the frosted body the foreground, the lightest colour a palette has, reads about half as far from the ground as at
-   * full alpha, which no lift can repair. `short` names it: the opacity that would hold it is Expressive's ~80 % over the
+   * full alpha, which no lift can repair. `short` names it: the opacity that would hold it is Expressive's ~90 % over the
    * lightest picture, and none at all for Calm, whose foreground reads 4.1:1 faint on its opaque body.
    */
   const figure = (palette: ThemeChoice, opacity: number, plain: boolean) => {
@@ -203,17 +204,17 @@ describe("faint text (SGR 2) is not held, and the shortfalls are pinned", () => 
     expect(FAINT_ALPHA).toBe(0.5);
   });
 
-  it("Expressive: short at its floor over a picture (3.2:1), held from about 80 % up, never short on plain", () => {
-    expect(figure("expressive", 0.5, false).faint).toBeCloseTo(3.2, 1);
-    expect(figure("expressive", 0.5, false).short).toEqual(["faint foreground"]);
-    expect(figure("expressive", 0.5, true).faint).toBeCloseTo(4.96, 1);
-    expect(figure("expressive", 0.5, true).short).toEqual([]);
-    expect(figure("expressive", 0.75, false).short).toEqual(["faint foreground"]);
-    // The default, 85 %.
-    expect(figure("expressive", 0.85, false).faint).toBeCloseTo(4.76, 1);
-    expect(figure("expressive", 0.85, false).short).toEqual([]);
-    expect(figure("expressive", 0.85, true).faint).toBeCloseTo(4.95, 1);
-    expect(figure("expressive", 0.85, true).short).toEqual([]);
+  it("Expressive: short over a picture (3.2:1 at its floor, 3.4 at the default), held from about 90 % up, never short on plain", () => {
+    expect(figure("expressive", 0.55, false).faint).toBeCloseTo(3.2, 1);
+    expect(figure("expressive", 0.55, false).short).toEqual(["faint foreground"]);
+    expect(figure("expressive", 0.55, true).faint).toBeCloseTo(4.96, 1);
+    expect(figure("expressive", 0.55, true).short).toEqual([]);
+    // The default Opacity, 60 %: a terminal is the glass every pane is.
+    expect(figure("expressive", 0.6, false).faint).toBeCloseTo(3.4, 1);
+    expect(figure("expressive", 0.6, false).short).toEqual(["faint foreground"]);
+    expect(figure("expressive", 0.85, false).short).toEqual(["faint foreground"]);
+    expect(figure("expressive", 0.9, false).short).toEqual([]);
+    expect(figure("expressive", 0.9, true).short).toEqual([]);
   });
 
   it("Calm: short at its floor and its default, plain and over a picture (3.3 and 3.2:1), and even opaque (4.1:1)", () => {

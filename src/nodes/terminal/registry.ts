@@ -75,7 +75,7 @@ let measure: FontMeasure | null = null;
 let watchingScale = false;
 
 // Subscribed once for the module's life; a disposed terminal leaves `entries`, so nothing is kept alive. Its colours follow the
-// palette and the ground (the Terminal opacity, the Dim, plain or a picture), which lift what would stop reading (src/theme/terminalInk.ts).
+// palette and the ground (the panes' Opacity, the Dim, plain or a picture), which lift what would stop reading (src/theme/terminalInk.ts).
 followPalette(themeStore, () => Array.from(entries.values(), (entry) => entry.term), terminalGroundFeed);
 
 // WebGL for the terminals on screen, within the browser's limit of contexts (./webglPool.ts).

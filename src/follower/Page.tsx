@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 /** A page over the canvas: a list beside what is picked in it, under the bar. */
 export function Page({ list, listLabel, children }: { list: ReactNode; listLabel: string; children: ReactNode }) {
   return (
-    <div className="absolute inset-x-3 top-[58px] bottom-3 flex overflow-hidden rounded-xl dp-glass-strong dp-page">
+    <div className="absolute inset-x-3 top-[58px] bottom-3 flex overflow-hidden rounded-xl dp-glass-strong">
       <nav aria-label={listLabel} className="flex w-72 shrink-0 flex-col border-r border-dp-line">
         {list}
       </nav>

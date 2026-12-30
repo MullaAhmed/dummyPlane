@@ -305,9 +305,12 @@ it("leaves its words to the bell while a work window covers its corner, below ab
 });
 
 // The rig's pictures show both; these hold the two rules they rest on.
-it("stands on the solid ground, not its pane's tint, and under the Edit panel where they meet", () => {
+it("is a pane like the rest, no solid ground of its own, and stands under the Edit panel where they meet", () => {
   const css = readSource("index.css");
-  expect(css).toMatch(/:root\[data-palette\] \[data-waiting-notice\] \{\s*--dp-surface: var\(--dp-glass-solid\);/);
+  expect(css).not.toMatch(/:root\[data-palette\] \[data-waiting-notice\] \{/);
+  // It lies over agents' words, as a menu does: the pane in Expressive, its opaque reading in Calm.
+  expect(css).toMatch(/\[data-agents-panel\],\s*\[data-waiting-notice\],\s*\[data-resume-card\]\s*\) \{\s*--dp-surface: var\(--dp-glass-over\);/);
+  expect(readSource("shell/WaitingNotice.tsx")).toMatch(/data-waiting-notice[\s\S]{0,200}className="dp-glass-strong /);
   const layer = Number(/\[data-selection-panel\] \{\s*z-index: (\d+);/.exec(css)?.[1]);
   expect(layer).toBeGreaterThan(Z.canvas);
   expect(layer).toBeLessThan(Z.window);

@@ -71,7 +71,7 @@ export function SettingsWorkspace() {
   const place = useWorkWindowPlace();
   return (
     <div data-settings-workspace className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section data-settings-page aria-label={t.title} className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section data-settings-page aria-label={t.title} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         <SettingsSections />
       </section>
     </div>
@@ -154,7 +154,7 @@ export function FloatingPage({ title, icon: Icon, closeLabel, close, enter, home
       // Over the canvas: Go to agents that ask waits for it, as for a dialog (agents/followWaiting.ts). The tab does not.
       data-floating
       aria-label={title}
-      className={cn("dp-glass-strong dp-page absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text", className)}
+      className={cn("dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text", className)}
       style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}
     >
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line pr-1.5 pl-3">

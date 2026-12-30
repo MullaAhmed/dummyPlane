@@ -724,63 +724,6 @@
   backdrop-filter: var(--dp-glass-blur);
 }
 
-/* A page: a pane that fills the window and is read at length (Settings, Memory, Code, an output's tab, the Chat view, and
-   what stands in for them while they load). The same glass, but far less of the picture comes through (86 % where a bar is
-   at 60 %, src/theme/glass.ts, pageOpacity), and what it holds is worked out at that opacity. What opens over it is no
-   part of it, and keeps the panes' own. */
-:root[data-palette] :where(.dp-page) {
-  --dp-surface: var(--dp-page-pane);
-  --dp-terminal-head: var(--dp-page-pane);
-  --dp-hover: color-mix(in srgb, var(--dp-glass-hover-tone) calc(var(--dp-page-hover-alpha) * 100%), var(--dp-page-pane));
-  --dp-sticky-ground: var(--dp-page-solid);
-  --dp-glass-solid: var(--dp-page-solid);
-  --dp-glass-inner: var(--dp-page-inner);
-  --dp-glass-inner-2: var(--dp-page-inner-2);
-  --dp-glass-hover: var(--dp-page-hover);
-  --dp-glass-soft: var(--dp-page-soft);
-  --dp-glass-tab-on: var(--dp-page-tab-on);
-  --dp-glass-field: var(--dp-page-field);
-  --dp-card: var(--dp-page-inner-2);
-  --dp-line-strong: var(--dp-page-line-strong);
-  --dp-field-edge: var(--dp-page-field-edge);
-  --dp-field-edge-hover: var(--dp-page-field-edge-hover);
-  --dp-text-2: var(--dp-page-text-2);
-  --dp-text-3: var(--dp-page-text-3);
-  --dp-ok: var(--dp-page-ok);
-  --dp-wait: var(--dp-page-wait);
-  --dp-danger: var(--dp-page-danger);
-}
-
-/* Over a picture the Chat view is a pane like the canvas's cards, no page (the user, 2026-12-29): the picture shows through
-   it as the Opacity says, and through the bar and the rail round it, one frame. So it holds the panes' own tokens, handed
-   down by the root, where `.dp-page` above gave it a page's. On a plain background it stays a page. */
-:root[data-palette]:is([data-ground="aurora"], [data-ground="dusk"], [data-ground="tide"], [data-ground="graphite"], [data-ground="image"]) [data-chat-frame] {
-  --dp-surface: var(--dp-glass-pane);
-  --dp-terminal-head: var(--dp-glass-pane);
-  --dp-hover: color-mix(in srgb, var(--dp-glass-hover-tone) calc(var(--dp-glass-hover-alpha) * 100%), var(--dp-glass-pane));
-  --dp-glass-solid: inherit;
-  --dp-sticky-ground: var(--dp-glass-solid);
-  --dp-glass-inner: inherit;
-  --dp-glass-inner-2: inherit;
-  --dp-glass-hover: inherit;
-  --dp-glass-soft: inherit;
-  --dp-glass-tab-on: inherit;
-  --dp-glass-field: inherit;
-  --dp-card: var(--dp-glass-inner-2);
-  --dp-line-strong: inherit;
-  --dp-field-edge: inherit;
-  --dp-field-edge-hover: inherit;
-  --dp-text-2: inherit;
-  --dp-text-3: inherit;
-  --dp-ok: inherit;
-  --dp-wait: inherit;
-  --dp-danger: inherit;
-}
-
-:root[data-palette]:is([data-ground="aurora"], [data-ground="dusk"], [data-ground="tide"], [data-ground="graphite"], [data-ground="image"]) [data-docked="chat"] :is([data-title-bar], [data-activity-rail]) {
-  --dp-surface: var(--dp-glass-pane);
-}
-
 /* A node seen from afar is its card (src/nodes/far), drawn over it: what is under keeps its size and its process,
    unseen. NodeHost says it is covered: asked with :has(), the browser styled a whole conversation anew when a button in
    it changed. By opacity, which no element inherits, never by visibility, which they all do: every conversation in sight
@@ -792,8 +735,9 @@
   opacity: 0 !important;
 }
 
-/* What opens over the page (menus, popovers, lists, dialogs, the search, the Agents panel) stands on the palette's own choice
-   (--dp-glass-over, tokens.css): the pane in Expressive, its opaque reading in Calm. */
+/* What opens over the page (menus, popovers, lists, dialogs, the search, the Agents panel), and the two cards that lie
+   over an agent's words (the corner notice, "Resume?"), stand on the palette's own choice (--dp-glass-over, tokens.css):
+   the pane in Expressive, its opaque reading in Calm, whose light pane turns grey over a dark terminal. */
 :root[data-palette]
   :where(
     [data-slot="dropdown-menu-content"],
@@ -802,26 +746,25 @@
     [data-slot="select-content"],
     [data-slot="dialog-content"],
     [data-palette-backdrop] > .dp-glass-strong,
-    [data-agents-panel]
+    [data-agents-panel],
+    [data-waiting-notice],
+    [data-resume-card]
   ) {
   --dp-surface: var(--dp-glass-over);
 }
 
-/* The nodes move with the canvas, and their blur is drawn again on every frame of a pan: a narrower one. They read no
-   shadow token: their light is written here, with a focus ring's own shadows, which it must not hide. A group's label
-   tab moves with them, and is blurred as they are. */
+/* A node's frame reads no shadow token: its light is written here, with a focus ring's own shadows, which it must not
+   hide. A group's label tab moves with the nodes and is lit as they are. */
 :root[data-palette]
   :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-chat-body], [data-subagent] > header, [data-agent-foot], [data-minimized], [data-group-label]) {
   box-shadow: var(--dp-glass-light), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000);
-  -webkit-backdrop-filter: var(--dp-glass-blur-node);
-  backdrop-filter: var(--dp-glass-blur-node);
 }
 
 /* A chat card blurs once, on its frame (clear, rounded), and its head, body and foot lay their tints over that one blur:
    the same look as three blurs of the same backdrop, a third of the work while the canvas moves. */
 :root[data-palette] [data-chat] {
-  -webkit-backdrop-filter: var(--dp-glass-blur-node);
-  backdrop-filter: var(--dp-glass-blur-node);
+  -webkit-backdrop-filter: var(--dp-glass-blur);
+  backdrop-filter: var(--dp-glass-blur);
 }
 
 :root[data-palette] :is([data-chat] > header, [data-chat] > [data-chat-body], [data-chat] [data-agent-foot]) {
@@ -856,6 +799,7 @@
     [data-browser-node],
     [data-far-card],
     [data-group-label],
+    [data-step-label],
     [data-frost-pane]
   ) {
   -webkit-backdrop-filter: none !important;
@@ -882,14 +826,8 @@
   --dp-surface: var(--dp-glass-solid);
 }
 
-/* The corner notice lies over cards' words, which its pane's tint let run into its own: it stands on the pane's opaque
-   reading. Its edge and shadow are those of everything that floats (the two lists above and below). Where it meets the
-   Edit panel (src/canvas/SelectionPanel.tsx, on the same layer and drawn before it), the panel the person opened is over
-   it. */
-:root[data-palette] [data-waiting-notice] {
-  --dp-surface: var(--dp-glass-solid);
-}
-
+/* Where the corner notice meets the Edit panel (src/canvas/SelectionPanel.tsx, on the same layer and drawn before it),
+   the panel the person opened is over it. */
 [data-selection-panel] {
   z-index: 11;
 }
@@ -963,12 +901,12 @@
     .cm-tooltip,
     .cm-panels,
     .dp-solid-ground:not([data-terminal] *),
-    :is(.dp-glass, .dp-glass-strong) :is(.dp-glass, .dp-glass-strong)
+    :is(.dp-glass, .dp-glass-strong, [data-fleet]) :is(.dp-glass, .dp-glass-strong)
   ) {
   --dp-surface: var(--dp-glass-solid);
 }
 
-:root[data-palette] :where(.dp-glass, .dp-glass-strong) :where(.dp-glass, .dp-glass-strong) {
+:root[data-palette] :where(.dp-glass, .dp-glass-strong, [data-fleet]) :where(.dp-glass, .dp-glass-strong) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -1037,11 +975,6 @@
 [data-docked] [data-title-strip] {
   height: var(--dp-bar-h);
   padding: 0;
-}
-
-/* The frame's own ground: the page pane's, as the view between them. */
-[data-docked] :is([data-title-bar], [data-activity-rail]) {
-  --dp-surface: var(--dp-page-pane);
 }
 
 :root [data-docked] [data-title-bar] {
@@ -1148,8 +1081,8 @@
   --dp-surface: var(--dp-glass-solid);
 }
 
-/* A group's body (src/canvas/overlay/GroupBackdrops.tsx marks it, never a group of groups): a light frost, lighter
-   than a pane, so a group reads as one place over the background, lit along its top in Expressive. This selector is
+/* A group's body (src/canvas/overlay/GroupBackdrops.tsx marks it, never a group of groups) is no pane: the panes' own
+   blur under a third of their tint, so a group reads as one place over the background, lit along its top in Expressive. This selector is
    the one switch: the frost is laid here and nowhere else. Unlayered, it outweighs the role's tint (a utility).
    It moves with the canvas and its blur is drawn again on every frame of a pan: the containment keeps that redraw to
    its box, and clips the frost to its rounded corners. The tint and the blur are on its pane, the part of it in sight
@@ -1161,8 +1094,8 @@
 
 :root[data-palette] [data-backdrop][data-frost] > [data-frost-pane] {
   background-color: var(--dp-glass-group);
-  -webkit-backdrop-filter: var(--dp-glass-group-blur);
-  backdrop-filter: var(--dp-glass-group-blur);
+  -webkit-backdrop-filter: var(--dp-glass-blur);
+  backdrop-filter: var(--dp-glass-blur);
 }
 
 :root[data-palette] [data-backdrop][data-frost]::after {
@@ -1184,21 +1117,68 @@
 }
 
 /* Frosted terminals, keyed on the root's data-terminal-frost, which their one gate writes (src/nodes/terminal/frost.ts:
-   every palette). A terminal's body, and a subagent's transcript, is the terminal colour at the opacity the user sets
-   (--dp-terminal-opacity, 85% unless set) over a blur of what lies behind it, the nodes' narrower one, drawn again on
-   every frame of a pan. xterm paints no ground there (xtermOptionsFor: allowTransparency, a background at alpha 0), only
-   its cells' own colours, the selection and the cursor; the viewport under the rows, which xterm.css paints black, is
-   cleared. The frame stays clear, so nothing paints the ground twice, and nothing above the
-   body may carry a filter, an opacity under 1, a mask or a clip (the dial's trap). legibility.test.ts holds the
-   terminal's ink at 4.5:1 over a white picture at the least opacity the palette allows (ground.ts holds Calm's at 70%). */
+   every palette). A terminal's body, and a subagent's transcript, is glass like every pane: the pane's tint over the one
+   blur. Calm's alone keeps the terminal's own dark colour, at the panes' Opacity and never under its floor
+   (--dp-terminal-opacity, 85% at least), as its ink is cream. xterm paints no ground there (xtermOptionsFor:
+   allowTransparency, a background at alpha 0), only its cells' own colours, the selection and the cursor; the viewport
+   under the rows, which xterm.css paints black, is cleared. The frame stays clear, so nothing paints the ground twice,
+   and nothing above the body may carry a filter, an opacity under 1, a mask or a clip (the dial's trap).
+   legibility.test.ts holds the terminal's ink at 4.5:1 over a white picture at the least opacity the palette allows. */
 :root[data-terminal-frost] :is([data-terminal], [data-subagent]) {
   background-color: transparent;
 }
 
 :root[data-terminal-frost] [data-terminal-body] {
-  background-color: color-mix(in srgb, var(--dp-terminal) calc(var(--dp-terminal-opacity, 0.85) * 100%), transparent);
-  -webkit-backdrop-filter: var(--dp-glass-blur-node, blur(12px) saturate(1.3));
-  backdrop-filter: var(--dp-glass-blur-node, blur(12px) saturate(1.3));
+  background-color: var(--dp-terminal-glass);
+  -webkit-backdrop-filter: var(--dp-glass-blur);
+  backdrop-filter: var(--dp-glass-blur);
+}
+
+/* Inside a pane (a Fleet's session, the Chat view's dock, a paired browser's card) a body is that same glass: no second
+   one. */
+:root[data-terminal-frost] :is(.dp-glass, .dp-glass-strong, [data-fleet]) [data-terminal-body] {
+  background-color: var(--dp-terminal-inset);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* The small cards of an open strip of finished agents lie on the strip's glass: veils of it, not panes of their own. */
+:root[data-palette] [data-strip] [data-minimized] {
+  --dp-surface: var(--dp-glass-inner);
+  --dp-terminal-head: var(--dp-glass-inner);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* A chat card grown for a question (nodes/terminal/askRoom.ts) lies over the cards it covers: one of the few solid
+   grounds (docs/design-system.md), as their words would show through the glass. */
+:root[data-palette] .excalidraw [data-ask-grown] {
+  background: var(--dp-glass-solid);
+}
+
+/* A terminal node's body carries its glass on a layer behind its content: a card laid over the terminal ("Resume?") then
+   blurs the words under it, which a blur on the body itself would keep from it. */
+:root[data-terminal-frost] [data-terminal] > [data-terminal-body] {
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  isolation: isolate;
+}
+
+:root[data-terminal-frost] [data-terminal] > [data-terminal-body]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--dp-terminal-glass);
+  -webkit-backdrop-filter: var(--dp-glass-blur);
+  backdrop-filter: var(--dp-glass-blur);
+}
+
+:root[data-palette][data-canvas-moving] [data-terminal] > [data-terminal-body]::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* Every xterm under the gate draws on what its host paints: a Fleet's session area keeps its opaque body. */
@@ -1222,6 +1202,8 @@
 :root[data-palette] [data-step-label] {
   border-radius: var(--radius-sm);
   background: var(--dp-glass-pane);
+  -webkit-backdrop-filter: var(--dp-glass-blur);
+  backdrop-filter: var(--dp-glass-blur);
 }
 
 /* The lines of the node the user is at (WireActivity), over the faint ones of the scene: the accent, a step wider than the

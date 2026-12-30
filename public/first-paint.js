@@ -4,7 +4,7 @@
 // Glass, folded into it, paints as it.
 // The background, the same in every palette (src/app/ground.ts mirrors it as dp.ground): plain, or a built-in
 // picture with its Dim and its Blur, the panes' Frost and Opacity with the inks and tints those make in the palette
-// (src/theme/glass.ts), and the terminal body's opacity; the Dim and the terminal's opacity held to the palette's
+// (src/theme/glass.ts); the Dim, and the opacity of a terminal's body (the panes' own), held to the palette's
 // floors (glass.ts's dimMin and terminalOpacityMin). The user's own image comes once the app has read it, the canvas
 // alone until then. Nothing else is read, not even an older version's transparency choice.
 (function () {
@@ -13,7 +13,7 @@
   // Each palette's canvas and pane (glass.ts), and its floors.
   var glass = {
     calm: { canvas: [237, 227, 204], pane: [247, 242, 232], dim: 0.55, terminal: 0.85 },
-    expressive: { canvas: [14, 16, 22], pane: [20, 22, 29], dim: 0.45, terminal: 0.5 },
+    expressive: { canvas: [14, 16, 22], pane: [20, 22, 29], dim: 0.45, terminal: 0.55 },
   };
   var pictures = { aurora: true, dusk: true, tide: true, graphite: true, image: true };
   // What glass.ts mirrors as `look`, with the text's chosen color (textInk.ts) when there is one: the inks and tints, a value each, written as given when it reads as a color or a number.
@@ -63,8 +63,6 @@
   // The ranges of src/app/ground.ts (0.35, Glass's old floor, to GROUND_DIM_MAX; 0 to GROUND_BLUR_MAX).
   if (typeof ground.dim === "number" && ground.dim >= 0.35 && ground.dim <= 0.85) root.style.setProperty("--dp-ground-dim", String(Math.max(ground.dim, floors.dim)));
   if (typeof ground.blur === "number" && ground.blur >= 0 && ground.blur <= 40) root.style.setProperty("--dp-ground-blur", ground.blur + "px");
-  // The terminal body's opacity (TERMINAL_OPACITY_MIN to TERMINAL_OPACITY_MAX), a number the terminal reads.
-  if (typeof ground.terminalOpacity === "number" && ground.terminalOpacity >= 0.5 && ground.terminalOpacity <= 1) root.style.setProperty("--dp-terminal-opacity", String(Math.max(ground.terminalOpacity, floors.terminal)));
   // The panes (GLASS_FROST_MAX, GLASS_OPACITY_MIN to GLASS_OPACITY_MAX): both or none, as src/theme/glass.ts writes them.
   var frost = ground.frost;
   var opacity = ground.opacity;
@@ -77,16 +75,13 @@
   var solid = floors.canvas.map(function (c, i) {
     return Math.round(c + (floors.pane[i] - c) * opacity);
   });
+  // A terminal's body of its own colour reads this (Calm's).
+  set("--dp-terminal-opacity", String(Math.max(opacity, floors.terminal)));
   set("--dp-glass-opacity", String(opacity));
   set("--dp-glass-frost", frost + "px");
   set("--dp-glass-pane", "rgba(" + floors.pane.join(",") + "," + opacity + ")");
   set("--dp-glass-solid", "#" + solid.map(function (v) { return ("0" + v.toString(16)).slice(-2).toUpperCase(); }).join(""));
-  // A page's pane (glass.ts, pageOpacity): what a bar lets through, at 0.35 of it.
-  var page = Math.round((1 - (1 - opacity) * 0.35) * 100) / 100;
-  set("--dp-page-pane", "rgba(" + floors.pane.join(",") + "," + page + ")");
   set("--dp-glass-blur", frost === 0 ? "none" : "blur(" + frost + "px) saturate(1.5)");
-  set("--dp-glass-blur-node", frost === 0 ? "none" : "blur(" + Math.round(frost * 0.6) + "px) saturate(1.3)");
-  set("--dp-glass-group-blur", frost === 0 ? "none" : "blur(" + frost * 0.5 + "px) saturate(1.4)");
   // The inks and tints, worked out for one palette and one ground: written only under that palette.
   var look = ground.look;
   if (!current || ground.palette !== palette || typeof look !== "object" || look === null) return;

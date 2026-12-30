@@ -51,7 +51,7 @@ export function SettingsView() {
     if (key === "ui.theme") void loadThemeSettings();
   };
   return (
-    <div className="absolute inset-x-3 top-[58px] bottom-3 overflow-y-auto rounded-xl dp-glass-strong dp-page">
+    <div className="absolute inset-x-3 top-[58px] bottom-3 overflow-y-auto rounded-xl dp-glass-strong">
       <div className="@container/form mx-auto flex max-w-4xl flex-col gap-8 px-6 py-6">
         <p className={SETTING_HINT}>{t.intro}</p>
         <FullAuto />

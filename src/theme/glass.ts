@@ -24,9 +24,10 @@ const contrast = (a: string, b: string) => {
  *   Opacity: the alpha of the pane's tint, 55 % to 100 %. The lower it is, the more of the picture shows through. Its
  *   floor is the least at which the status marks still hold 3:1 on the bare pane over the worst picture (2.8:1 at 50 %
  *   in Expressive), and a selected row and a card are still told from their pane while the ink holds 4.5:1.
- *   A page, a pane that fills the window (Settings, Memory, Code, an output's tab, the Chat view: .dp-page), is read at
- *   length and lets much less through: pageOpacity, 86 % where a bar is at 60 %. The same slider moves both.
- *   Terminal opacity: how much of the picture a terminal's body lets through (read by the terminal, not measured here).
+ *
+ * There is one glass (docs/design-system.md, the user, 2026-12-30): a bar, a card, a board, a menu, a page and a
+ * terminal's body are the same pane, at the one Opacity over the one blur. A group is no pane: the same blur under a
+ * third of the tint (tokens.css). Calm's terminals alone keep their dark body, as their ink is cream.
  *
  * A lighter pane lets a bright picture through, and the inks the palette writes on it (tokens.css) would stop reading.
  * This module is the one place that decides what each token becomes, as plain strings: ground.ts writes them on <html>,
@@ -62,10 +63,7 @@ export const GLASS_OPACITY_MAX = 1;
 export const DEFAULT_GLASS_OPACITY = 0.6;
 export const GLASS_FROST_MAX = 40;
 export const DEFAULT_GLASS_FROST = 20;
-export const TERMINAL_OPACITY_MIN = 0.5;
-export const TERMINAL_OPACITY_MAX = 1;
-export const DEFAULT_TERMINAL_OPACITY = 0.85;
-/** What the terminal's body reads (a number, 0.5 to 1). */
+/** What a terminal's body of its own colour reads, Calm's (a number): the panes' Opacity, never under the palette's floor. */
 export const TERMINAL_OPACITY_VAR = "--dp-terminal-opacity";
 
 /** WCAG's floors, and the room kept over them for the browser's own 8-bit rounding of each layer it composes. */
@@ -107,6 +105,8 @@ export interface GlassScheme {
   marks: Record<MarkToken, string>;
   /** The least Dim over a picture: the scrim under which every role and mark can still be held at the Opacity floor. */
   dimMin: number;
+  /** What a terminal's body is: the pane itself, or its own dark colour under a cream ink. */
+  terminalBody: "pane" | "own";
   /** The least opacity of a terminal's body: where its ink holds 4.5:1 over the brightest picture and the lifts that keep every colour at it leave the hues apart (terminalInk.ts). */
   terminalOpacityMin: number;
 }
@@ -132,7 +132,8 @@ export const EXPRESSIVE_GLASS: GlassScheme = {
   dangerOnSoft: 0.7,
   marks: { "--dp-wait-mark": "#DDAA62", "--dp-ok-mark": "#7CC492", "--dp-danger-mark": "#F09591" },
   dimMin: 0.45,
-  terminalOpacityMin: 0.5,
+  terminalBody: "pane",
+  terminalOpacityMin: 0.55,
 };
 
 /**
@@ -155,6 +156,7 @@ export const CALM_GLASS: GlassScheme = {
   dangerOnSoft: 0.7,
   marks: { "--dp-wait-mark": "#7A5418", "--dp-ok-mark": "#356A44", "--dp-danger-mark": "#9A3B2C" },
   dimMin: 0.55,
+  terminalBody: "own",
   terminalOpacityMin: 0.85,
 };
 
@@ -207,8 +209,6 @@ export const GLASS_VARS = [
   "--dp-glass-pane",
   "--dp-glass-solid",
   "--dp-glass-blur",
-  "--dp-glass-blur-node",
-  "--dp-glass-group-blur",
   "--dp-glass-inner",
   "--dp-glass-inner-2",
   "--dp-glass-hover",
@@ -229,7 +229,7 @@ export const GLASS_VARS = [
 export type GlassVar = (typeof GLASS_VARS)[number];
 
 /** What public/first-paint.js cannot work out itself: the inks, the tints and the boundary (it derives the pane's own tokens from Frost and Opacity). */
-const PANE_VARS: readonly GlassVar[] = ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-blur-node", "--dp-glass-group-blur"];
+const PANE_VARS: readonly GlassVar[] = ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur"];
 export const GLASS_LOOK_VARS: readonly GlassVar[] = GLASS_VARS.filter((name) => !PANE_VARS.includes(name));
 
 /** The part of a look that the first paint takes as written. */
@@ -255,42 +255,6 @@ export interface GlassLook {
 export function clampOpacity(value: unknown): number {
   const v = typeof value === "number" && Number.isFinite(value) ? value : DEFAULT_GLASS_OPACITY;
   return Math.round(Math.min(GLASS_OPACITY_MAX, Math.max(GLASS_OPACITY_MIN, v)) * 100) / 100;
-}
-
-/** How much of what a bar lets through a page still does. */
-const PAGE_SHARE = 0.35;
-
-/** The opacity of a page for the panes': 0.86 at the default 0.6, 0.84 at the least, solid where they are. */
-export function pageOpacity(opacity: number): number {
-  return clampOpacity(1 - (1 - clampOpacity(opacity)) * PAGE_SHARE);
-}
-
-/** A page's own tokens, each with the token of the look worked out at its opacity: index.css hands them to what a page holds (.dp-page). */
-export const PAGE_VARS = {
-  "--dp-page-pane": "--dp-glass-pane",
-  "--dp-page-solid": "--dp-glass-solid",
-  "--dp-page-inner": "--dp-glass-inner",
-  "--dp-page-inner-2": "--dp-glass-inner-2",
-  "--dp-page-hover": "--dp-glass-hover",
-  "--dp-page-hover-alpha": "--dp-glass-hover-alpha",
-  "--dp-page-soft": "--dp-glass-soft",
-  "--dp-page-tab-on": "--dp-glass-tab-on",
-  "--dp-page-field": "--dp-glass-field",
-  "--dp-page-line-strong": "--dp-line-strong",
-  "--dp-page-field-edge": "--dp-field-edge",
-  "--dp-page-field-edge-hover": "--dp-field-edge-hover",
-  "--dp-page-text-2": "--dp-text-2",
-  "--dp-page-text-3": "--dp-text-3",
-  "--dp-page-ok": "--dp-ok",
-  "--dp-page-wait": "--dp-wait",
-  "--dp-page-danger": "--dp-danger",
-} as const satisfies Record<string, GlassVar>;
-export type PageVar = keyof typeof PAGE_VARS;
-
-/** A terminal's opacity from a slider or a saved setting: held to its range, to two decimals. */
-export function clampTerminalOpacity(value: unknown): number {
-  const v = typeof value === "number" && Number.isFinite(value) ? value : DEFAULT_TERMINAL_OPACITY;
-  return Math.round(Math.min(TERMINAL_OPACITY_MAX, Math.max(TERMINAL_OPACITY_MIN, v)) * 100) / 100;
 }
 
 /** A frost from a slider or a saved setting: held to its range, whole pixels. */
@@ -605,10 +569,8 @@ function solverFor(scheme: GlassScheme) {
       "--dp-glass-frost": `${frost}px`,
       "--dp-glass-pane": rgba(scheme.pane, opacity),
       "--dp-glass-solid": solidPane(opacity),
+      // A blur of 0 px is still a filter, drawn at each frame: none.
       "--dp-glass-blur": frost === 0 ? "none" : `blur(${frost}px) saturate(1.5)`,
-      "--dp-glass-blur-node": frost === 0 ? "none" : `blur(${Math.round(frost * 0.6)}px) saturate(1.3)`,
-      // A blur of 0 px is still a filter, drawn at each frame: none, as the panes'.
-      "--dp-glass-group-blur": frost === 0 ? "none" : `blur(${frost * 0.5}px) saturate(1.4)`,
       "--dp-glass-inner": rgba(rgb, alpha["--dp-glass-inner"]),
       "--dp-glass-inner-2": rgba(rgb, alpha["--dp-glass-inner-2"]),
       "--dp-glass-hover": rgba(rgb, hoverAlpha),
@@ -663,7 +625,7 @@ export function dimFor(palette: ThemeChoice, dim: number): number {
   return Math.max(dim, GLASS_SCHEMES[palette].dimMin);
 }
 
-/** The opacity a terminal's body is drawn at in a palette: the setting, never under the palette's floor. */
+/** The opacity a terminal's body is drawn at in a palette: the panes' Opacity, never under the palette's floor. */
 export function terminalOpacityFor(palette: ThemeChoice, opacity: number): number {
-  return Math.max(opacity, GLASS_SCHEMES[palette].terminalOpacityMin);
+  return Math.max(clampOpacity(opacity), GLASS_SCHEMES[palette].terminalOpacityMin);
 }

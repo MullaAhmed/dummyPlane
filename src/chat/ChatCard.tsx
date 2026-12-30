@@ -88,9 +88,8 @@ function useFind(nodeId: string, root: RefObject<HTMLDivElement | null>) {
 }
 
 /**
- * A chat on the canvas: a node's frame, header and foot, a terminal's own, then the chat on a pane of its own between
- * them. Its words are read at length, so that pane lets through as little of the picture as a page's (`dp-page`), the
- * header and the foot as much as a bar. Not on a terminal's ground, which is dark in every palette: a chat's words are the interface's, and Calm's dark
+ * A chat on the canvas: a node's frame, header and foot, a terminal's own, then the chat between them, the one glass from
+ * head to foot. Not on a terminal's ground, which is dark in Calm: a chat's words are the interface's, and Calm's dark
  * green ones would be lost on it.
  */
 export function ChatCard({ nodeId, header, foot, selected = false, rootRef, enterDelay = null, drawKey = 0, grown = false, children, ...body }: Props) {
@@ -110,7 +109,7 @@ export function ChatCard({ nodeId, header, foot, selected = false, rootRef, ente
       style={enterDelay === null ? frame : { ...frame, animationDelay: `${enterDelay}ms` }}
     >
       {header}
-      <div data-chat-body="" data-finding={find.asked > 0 ? "" : undefined} className="dp-page relative flex min-h-0 min-w-0 flex-1 flex-col bg-dp-surface" style={NO_ZOOM}>
+      <div data-chat-body="" data-finding={find.asked > 0 ? "" : undefined} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-dp-surface" style={NO_ZOOM}>
         {find.asked > 0 && <FindBar shown={body.shown} earlier={body.actions.earlier} within={root} sought={find.sought} asked={find.asked} close={find.close} />}
         <SoughtContext value={find.sought}>
           <ChatBody key={drawKey} {...body} />

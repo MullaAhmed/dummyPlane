@@ -99,7 +99,8 @@ export function FleetNode({ nodeId }: { nodeId: string }) {
           <FleetChatBody nodeId={nodeId} session={session} />
         </div>
       ) : (
-        <div ref={sessionAreaRef} className={cn(TERMINAL_BODY, "min-h-30 bg-dp-terminal")}>
+        // data-terminal-body: its session is a terminal's body, on the Fleet's own glass (index.css).
+        <div ref={sessionAreaRef} data-terminal-body="" className={cn(TERMINAL_BODY, "min-h-30 bg-dp-terminal")}>
           <div ref={hostRef} className="relative h-full w-full overflow-hidden" />
           {session && <ResumeCard nodeId={nodeId} payload={session} status={status} left={activity?.left} />}
           {status.state === "error" && status.kind === "toolsUnavailable" && <ToolsUnavailable nodeId={nodeId} message={status.message} />}

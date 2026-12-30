@@ -39,10 +39,10 @@ export function PanelSkeleton({ label, docked = false }: { label: string; docked
     <div role="status" aria-label={label} aria-busy="true" className="absolute inset-0 flex gap-3 pb-3 pl-3" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
       {late && (
         <>
-          <div aria-hidden className="dp-glass-strong dp-page flex w-60 shrink-0 flex-col gap-3 rounded-xl p-4">
+          <div aria-hidden className="dp-glass-strong flex w-60 shrink-0 flex-col gap-3 rounded-xl p-4">
             <Bars widths={TREE} />
           </div>
-          <div aria-hidden className="dp-glass-strong dp-page flex min-w-0 flex-1 flex-col gap-3 rounded-xl p-6">
+          <div aria-hidden className="dp-glass-strong flex min-w-0 flex-1 flex-col gap-3 rounded-xl p-6">
             <Bars widths={PAGE} />
           </div>
         </>

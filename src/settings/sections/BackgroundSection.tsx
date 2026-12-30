@@ -15,7 +15,6 @@ import {
   GROUND_FROST_MAX,
   GROUND_OPACITY_MAX,
   GROUND_OPACITY_MIN,
-  GROUND_TERMINAL_OPACITY_MAX,
   importGroundImage,
   PLAIN_GROUND,
   removeGroundImage,
@@ -24,7 +23,7 @@ import {
   type GroundId,
 } from "@/app/ground";
 import { usePalette } from "@/app/theme";
-import { dimFor, GLASS_SCHEMES, terminalOpacityFor } from "@/theme/glass";
+import { dimFor, GLASS_SCHEMES } from "@/theme/glass";
 import { settingsMessages } from "../messages";
 import { ButtonRow, GroupBlock, SETTING_HINT, SettingRow, SettingsGroup } from "../parts";
 
@@ -94,9 +93,9 @@ function Thumb({ id, imageUrl, chosen }: { id: GroundId; imageUrl: string | null
  * Background, under the palettes, in every palette: Plain (the canvas and its dots, the default), the built-in
  * pictures and the user's own, a way to choose one or remove it, and the Dim and Blur of a picture. Dim shows for a
  * picture only, held to the palette's floor (glass.ts); Blur for the user's picture only: the built-in ones are soft
- * already, and blurring them changes nothing a person would see. Under it the Glass group: the panes' own Frost and
- * Opacity and the terminals' opacity (never under the palette's floor), for every ground, the preview above them
- * following them as they move.
+ * already, and blurring them changes nothing a person would see. Under it the Glass group: Frost and Opacity, the
+ * one glass of every pane, a terminal's body with them, for every ground, the preview above them following them as they
+ * move.
  */
 export function BackgroundSection() {
   const s = useMessages(settingsMessages);
@@ -108,7 +107,6 @@ export function BackgroundSection() {
   const plain = settings.id === PLAIN_GROUND;
   const picture = settings.id === "image";
   const dim = dimFor(palette, settings.dim);
-  const terminalOpacity = terminalOpacityFor(palette, settings.terminalOpacity);
 
   const chooseImage = async () => {
     const path = await open({ multiple: false, directory: false, title: t.dialogTitle, filters: [{ name: t.filterName, extensions: [...BACKGROUND_EXTENSIONS] }] });
@@ -242,26 +240,6 @@ export function BackgroundSection() {
               aria-describedby={describedBy}
               onValueChange={([opacity]) => void setGroundLevel({ opacity }, false)}
               onValueCommit={([opacity]) => void setGroundLevel({ opacity }, true)}
-            />
-          )}
-        />
-        <SettingRow
-          data-setting="glass-terminal-opacity"
-          label={t.terminalOpacity}
-          hint={s.hints.terminalOpacity}
-          labels={false}
-          control={({ describedBy }) => (
-            <Slider
-              className="w-40"
-              min={floors.terminalOpacityMin}
-              max={GROUND_TERMINAL_OPACITY_MAX}
-              step={0.05}
-              value={[terminalOpacity]}
-              thumbLabel={t.terminalOpacity}
-              valueText={t.percent(terminalOpacity)}
-              aria-describedby={describedBy}
-              onValueChange={([value]) => void setGroundLevel({ terminalOpacity: value }, false)}
-              onValueCommit={([value]) => void setGroundLevel({ terminalOpacity: value }, true)}
             />
           )}
         />

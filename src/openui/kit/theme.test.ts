@@ -307,9 +307,11 @@ describe("a headline figure", () => {
 });
 
 describe("a table's head", () => {
-  it("sticks to the output's scroll: the container lets it overflow and draws no box, and the head has a ground and a line of its own", () => {
+  it("sticks to the output's scroll: the container lets it overflow and draws no box, and the head has a line, and a ground while rows pass under it", () => {
     expect(kitCss).toMatch(/\.dp-table-container \{\s*overflow: visible;\s*border: 0;\s*border-radius: 0;\s*\}/);
-    expect(kitCss).toMatch(/\.dp-table-container \.openui-table-head \{\s*position: sticky;\s*top: 0;[^}]*?background-color: var\(--dp-sticky-ground, var\(--dp-surface\)\);[^}]*?box-shadow: inset 0 -1px 0 var\(--dp-line-strong\);/);
+    expect(kitCss).toMatch(/\.dp-table-container \.openui-table-head \{\s*position: sticky;\s*top: 0;[^}]*?background-color: transparent;\s*container-type: scroll-state;[^}]*?box-shadow: inset 0 -1px 0 var\(--dp-line-strong\);/);
+    // Clear at rest: its ground is drawn only while it is stuck.
+    expect(kitCss).toMatch(/@container scroll-state\(stuck: top\) \{\s*\.dp-table-container \.openui-table-head::before \{\s*background-color: var\(--dp-sticky-ground, var\(--dp-surface\)\);/);
     // In a Card it takes the card's ground.
     expect(kitCss).toMatch(/--dp-sticky-ground: var\(--dp-card\);/);
   });

@@ -92,16 +92,16 @@ export const WithPreset: Story = story(seed("tn-preset", "working", { payload: {
 /** Minimized: the card in place of the header and screen. */
 export const Minimized: Story = story(seed("tn-min", "working", { payload: { minimized: true, steps: [{ title: "Read the auth code", state: "en_cours" }] } }), {}, { width: 360, height: 72 });
 
-/** Over a picture the body is frosted: the terminal's colour at the Terminal opacity set, over a blur of the picture. */
-const overPicture = (id: string, terminalOpacity: number): Story => ({
-  ...story(seed(id, "working"), { apply: () => groundStore.setState((s) => ({ settings: { ...s.settings, terminalOpacity } })) }),
+/** Over a picture the body is glass like every pane, at the panes' Opacity (Calm keeps its dark body). */
+const overPicture = (id: string, opacity: number): Story => ({
+  ...story(seed(id, "working"), { apply: () => groundStore.setState((s) => ({ settings: { ...s.settings, opacity } })) }),
   globals: { ground: "aurora" },
 });
-/** Over a picture, at the default Terminal opacity, 85%. */
-export const OverPicture: Story = overPicture("tn-picture", 0.85);
-/** Terminal opacity at its least, 50% (Expressive; Calm holds 85%): the most of the picture through the body. */
-export const OverPictureSeeThrough: Story = { ...overPicture("tn-seethrough", 0.5), globals: { ground: "aurora", palette: "expressive" } };
-/** Terminal opacity at 100%: an opaque body, the head still glass. */
+/** Over a picture, at the default Opacity, 60%. */
+export const OverPicture: Story = overPicture("tn-picture", 0.6);
+/** Opacity at its least, 55%: the most of the picture through the body. */
+export const OverPictureSeeThrough: Story = { ...overPicture("tn-seethrough", 0.55), globals: { ground: "aurora", palette: "expressive" } };
+/** Opacity at 100%: solid panes, the body with them. */
 export const OverPictureOpaque: Story = overPicture("tn-opaque", 1);
 
 /** A node whose record is missing: nothing for a moment, then it says so. */

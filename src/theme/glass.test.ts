@@ -5,11 +5,7 @@ import {
   CALM_GLASS,
   clampFrost,
   clampOpacity,
-  clampTerminalOpacity,
-  DEFAULT_TERMINAL_OPACITY,
   dimFor,
-  TERMINAL_OPACITY_MAX,
-  TERMINAL_OPACITY_MIN,
   TERMINAL_OPACITY_VAR,
   DEFAULT_GLASS_FROST,
   DEFAULT_GLASS_OPACITY,
@@ -25,8 +21,6 @@ import {
   MARK_TOKENS,
   mirroredLook,
   OPACITY_STEPS,
-  PAGE_VARS,
-  pageOpacity,
   paletteLook,
   terminalOpacityFor,
 } from "./glass";
@@ -53,13 +47,12 @@ describe("the ranges", () => {
     expect(OPACITY_STEPS).toEqual([0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1]);
   });
 
-  it("holds a terminal's opacity to 0.50-1 in two decimals, 0.85 by default, and each palette to its floor", () => {
-    expect([clampTerminalOpacity(0), clampTerminalOpacity(2), clampTerminalOpacity(0.7), clampTerminalOpacity(0.5 - 1e-12)]).toEqual([0.5, 1, 0.7, 0.5]);
-    expect([clampTerminalOpacity(Number.NaN), clampTerminalOpacity("0.9"), clampTerminalOpacity(undefined)]).toEqual([0.85, 0.85, 0.85]);
-    expect([TERMINAL_OPACITY_MIN, TERMINAL_OPACITY_MAX, DEFAULT_TERMINAL_OPACITY, TERMINAL_OPACITY_VAR]).toEqual([0.5, 1, 0.85, "--dp-terminal-opacity"]);
-    expect(tokens[TERMINAL_OPACITY_VAR]).toBe(String(DEFAULT_TERMINAL_OPACITY));
-    expect([EXPRESSIVE_GLASS.terminalOpacityMin, CALM_GLASS.terminalOpacityMin]).toEqual([0.5, 0.85]);
-    expect([terminalOpacityFor("expressive", 0.5), terminalOpacityFor("calm", 0.5), terminalOpacityFor("calm", 0.9)]).toEqual([0.5, 0.85, 0.9]);
+  it("draws a terminal's body at the panes' Opacity, each palette to its floor: Calm's dark one never under 85 %", () => {
+    expect(TERMINAL_OPACITY_VAR).toBe("--dp-terminal-opacity");
+    expect(tokens[TERMINAL_OPACITY_VAR]).toBe("0.85");
+    expect([EXPRESSIVE_GLASS.terminalOpacityMin, CALM_GLASS.terminalOpacityMin]).toEqual([GLASS_OPACITY_MIN, 0.85]);
+    expect([EXPRESSIVE_GLASS.terminalBody, CALM_GLASS.terminalBody]).toEqual(["pane", "own"]);
+    expect([terminalOpacityFor("expressive", 0.6), terminalOpacityFor("expressive", 0), terminalOpacityFor("calm", 0.6), terminalOpacityFor("calm", 0.9)]).toEqual([0.6, 0.55, 0.85, 0.9]);
   });
 
   it("holds a picture's Dim to each palette's floor: Expressive's 45 %, Calm's 55 %", () => {
@@ -79,17 +72,19 @@ describe("the pane", () => {
     for (const palette of PALETTE_IDS) {
       const t = tokensOf(palette);
       const { vars } = paletteLook(palette, DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, true);
-      for (const name of ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-blur-node"] as const) {
+      for (const name of ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur"] as const) {
         expect(vars[name], `${palette} ${name}`).toBe(t[name]);
       }
     }
   });
 
-  it("blurs by the frost, a node's by 0.6 of it, a group's by half, and not at all at 0: the string none", () => {
-    expect(look(0.6, 0).vars).toMatchObject({ "--dp-glass-frost": "0px", "--dp-glass-blur": "none", "--dp-glass-blur-node": "none", "--dp-glass-group-blur": "none" });
-    expect(look(0.6, 1).vars).toMatchObject({ "--dp-glass-blur": "blur(1px) saturate(1.5)", "--dp-glass-blur-node": "blur(1px) saturate(1.3)" });
-    expect(look(0.6, 40).vars).toMatchObject({ "--dp-glass-blur": "blur(40px) saturate(1.5)", "--dp-glass-blur-node": "blur(24px) saturate(1.3)", "--dp-glass-group-blur": "blur(20px) saturate(1.4)" });
+  it("blurs by the frost, one blur for all, and not at all at 0: the string none", () => {
+    expect(look(0.6, 0).vars).toMatchObject({ "--dp-glass-frost": "0px", "--dp-glass-blur": "none" });
+    expect(look(0.6, 1).vars["--dp-glass-blur"]).toBe("blur(1px) saturate(1.5)");
+    expect(look(0.6, 40).vars["--dp-glass-blur"]).toBe("blur(40px) saturate(1.5)");
     expect(look(0.6, 99).vars["--dp-glass-frost"]).toBe("40px");
+    // No narrower one for the nodes, none for a group.
+    expect(GLASS_VARS.filter((name) => name.includes("blur"))).toEqual(["--dp-glass-blur"]);
   });
 
   it("tints by the opacity, and rounds the solid the way the browser composes the pane over the canvas", () => {
@@ -123,24 +118,6 @@ describe("the pane", () => {
     expect(mirroredLook(look(0.6))).toEqual(Object.fromEntries(GLASS_LOOK_VARS.map((name) => [name, look(0.6).vars[name]])));
     // What first-paint.js works out itself is not mirrored.
     expect(Object.keys(mirroredLook(look(0.6)))).not.toContain("--dp-glass-pane");
-  });
-});
-
-describe("a page: a pane that fills the window", () => {
-  it("lets about a third of what a bar lets through, 86 % at the default, and still follows the slider from end to end", () => {
-    expect(OPACITIES.map(pageOpacity)).toEqual([0.84, 0.86, 0.88, 0.9, 0.91, 0.93, 0.95, 0.97, 0.98, 1]);
-    expect(pageOpacity(DEFAULT_GLASS_OPACITY)).toBe(0.86);
-    // Still glass at its least: over a white picture the two ends of the slider are told apart by more than a hover is.
-    const over = (opacity: number) => blend(blend("#FFFFFF", EXPRESSIVE_GLASS.canvas, EXPRESSIVE_GLASS.dimMin), "#14161D", pageOpacity(opacity));
-    expect(contrast(over(GLASS_OPACITY_MIN), over(GLASS_OPACITY_MAX))).toBeGreaterThan(1.2);
-  });
-
-  it("starts from the same panes in tokens.css, and holds what the panes hold until the look is written", () => {
-    for (const palette of PALETTE_IDS) {
-      const t = tokensOf(palette);
-      const { vars } = paletteLook(palette, DEFAULT_GLASS_FROST, pageOpacity(DEFAULT_GLASS_OPACITY), true);
-      for (const [name, from] of Object.entries(PAGE_VARS)) expect(t[name], `${palette} ${name}`).toBe(["--dp-page-pane", "--dp-page-solid"].includes(name) ? vars[from] : `var(${from})`);
-    }
   });
 });
 

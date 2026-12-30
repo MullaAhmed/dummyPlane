@@ -62,11 +62,5 @@ export const OpacityLeast: Story = { globals: aurora, parameters: glass({ opacit
 /** Opacity at 100%: solid panes. */
 export const OpacityFull: Story = { globals: aurora, parameters: glass({ opacity: 1 }) };
 
-/** Terminal opacity at Expressive's least, 50%. */
-export const TerminalOpacityLeast: Story = { globals: { ...aurora, palette: "expressive" }, parameters: glass({ terminalOpacity: 0.5 }) };
-
-/** Terminal opacity at 100%. */
-export const TerminalOpacityFull: Story = { globals: aurora, parameters: glass({ terminalOpacity: 1 }) };
-
-/** Calm holds its floors: a saved 45% Dim reads 55%, a saved 50% Terminal opacity reads 85%. */
-export const CalmFloors: Story = { globals: { ...aurora, palette: "calm" }, parameters: glass({ dim: 0.45, terminalOpacity: 0.5 }) };
+/** Calm holds its floor: a saved 45% Dim reads 55%. */
+export const CalmFloors: Story = { globals: { ...aurora, palette: "calm" }, parameters: glass({ dim: 0.45 }) };

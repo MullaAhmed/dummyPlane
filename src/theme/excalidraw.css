@@ -199,11 +199,6 @@
 .excalidraw .excalidraw__embeddable-container:has([data-ask-grown]) {
   z-index: 3;
 }
-/* On a ground of its own: through the glass, the words of the card under it would show. */
-:root[data-palette] .excalidraw [data-ask-grown] {
-  background: var(--dp-page-solid);
-}
-
 /* The fields of our nodes on the canvas (a chat's, a quick note's, a board's, a Fleet's, a name). Excalidraw's unlayered `.excalidraw textarea` and `input[type=text]` rules beat
    every utility (a second box inside the composer's, no wrapping), so reverting to the layer below hands the fields
    back to their own classes; the specificity is over its `:hover` and `:focus` rules too, in either sheet order.

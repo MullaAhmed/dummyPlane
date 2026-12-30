@@ -137,7 +137,7 @@ describe("the colours of the chat page", () => {
         const token = (name: string): string => ((glass as Record<string, string>)[name] ?? block[name] ?? "").replace(/var\((--[\w-]+)\)/g, (_, other: string) => token(other));
         const colours = clientColours(token, at);
         // The page's sidebar and header stand on the ground of the docked bar and rail round the page: one frame.
-        for (const role of ["sidebar", "toolbar", "chrome"]) expect(colours[`--app-theme-${role}`]).toBe(token("--dp-page-solid"));
+        for (const role of ["sidebar", "toolbar", "chrome"]) expect(colours[`--app-theme-${role}`]).toBe(token("--dp-glass-solid"));
         const role = (r: string) => colours[r] ?? colours[`--app-theme-${r}`];
         const canvas = solid(role("canvas")!, "#000000");
         // Every role the page has is given, so none keeps the page's own theme.
