@@ -462,3 +462,8 @@ html[data-dp-framed] [data-slot="composer-shell"]:not(:has([data-composer-banner
 html[data-dp-framed] [data-slot="composer-shell"]:has([data-composer-banner-surface="attached"]):has([contenteditable="true"]:focus-visible) [data-chat-composer-main-surface] {
   outline: 2px solid var(--dp-ring);
 }
+
+/* The effort's pop-up reads at the size of the list of models beside it. */
+html[data-dp-framed] [data-dp-effort-menu] .text-sm {
+  font-size: 0.8125rem;
+}

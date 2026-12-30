@@ -4080,6 +4080,10 @@
     "packages/shared/src/threadLinks.ts": {
       "upstreamBlob": "f411307c1119d19400520607bb4dd2776d6ae81a",
       "why": "thread links are written as dummyplane://open/threads/... (t3/links.mjs); those of upstream's hosted app are still read"
+    },
+    "apps/web/src/components/chat/ComposerModelEffort.tsx": {
+      "upstreamBlob": "fc83fbd9d9c7d56ab6d3a1a7b77056d4ff1cdfa7",
+      "why": "the model and the effort are picked with the two buttons of a chat's card, from the app's own list, under its names and words (t3/model.ts, src/chat/client/models.ts): DpModelAndEffort, which the ComposerControlsBar.tsx patch draws in place of the page's one button. The page's own exports stay"
     }
   },
   "patches": {
@@ -4973,7 +4977,7 @@
     },
     "apps/web/src/components/chat/ComposerControlsBar.tsx": {
       "upstreamBlob": "a155da887a84a539f6b941033a884c82ad24a8e7",
-      "why": "the permissions stand in the composer, or in the picker's footer where the composer leaves them out, never in both at once. What an agent may do unasked always stands beside the model, in a new chat too, where the page left it out while it was the default. While a waiting message is changed the model is shown and not offered: the message keeps the one it waits with (commands.ts)",
+      "why": "the permissions stand in the composer, or in the picker's footer where the composer leaves them out, never in both at once. What an agent may do unasked always stands beside the model, in a new chat too, where the page left it out while it was the default. While a waiting message is changed the model is shown and not offered: the message keeps the one it waits with (commands.ts). The model and the effort are two buttons, the card's (DpModelAndEffort in the ComposerModelEffort.tsx override), once the app said its list",
       "edits": [
         [
           "        <ComposerPickerFooter\n",
@@ -4998,6 +5002,18 @@
         [
           "      {composerModelPicker}\n\n",
           "      {props.dpModelHeld ? (\n        // On a disabled button no tooltip shows: the span has it.\n        <SharedTooltipTrigger render={<span className=\"flex min-w-0\" />} label=\"A waiting message keeps the model it was sent with\">\n          {composerModelPicker}\n        </SharedTooltipTrigger>\n      ) : (\n        composerModelPicker\n      )}\n\n"
+        ],
+        [
+          "  ComposerPickerFooter,\n  describeComposerEffort,\n",
+          "  ComposerPickerFooter,\n  describeComposerEffort,\n  DpModelAndEffort,\n  useDpModels,\n"
+        ],
+        [
+          "  const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));\n",
+          "  const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));\n  const dpModels = useDpModels(routeKind === \"server\" ? routeThreadRef.threadId : null, selectedProvider);\n"
+        ],
+        [
+          "      {props.dpModelHeld ? (\n",
+          "      {dpModels.models ? (\n        // dummyPlane: the card's two buttons.\n        <DpModelAndEffort\n          key={routeKind === \"server\" ? routeThreadRef.threadId : (draftId ?? \"new\")}\n          models={dpModels.models}\n          said={dpModels.said}\n          threadId={routeKind === \"server\" ? routeThreadRef.threadId : null}\n          traits={traitsInput}\n          model={selectedModel}\n          name={modelOptionsByInstance.get(selectedInstanceId)?.find((one) => one.slug === selectedModel)?.name ?? selectedModel}\n          onDraftModel={(model) => onProviderModelSelect(selectedInstanceId, model)}\n          size={controlSize}\n          align={composerControlsCollapsed ? \"start\" : \"end\"}\n          disabled={providerCatalogPending || isSendBusy || props.dpModelHeld}\n          held={props.dpModelHeld}\n          open={modelPickerOpen}\n          onOpenChange={onModelPickerOpenChange}\n        />\n      ) : props.dpModelHeld ? (\n"
         ]
       ]
     },

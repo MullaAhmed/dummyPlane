@@ -94,10 +94,10 @@ it("says a pick counts from the next message while the chat works, over both", a
   await press(menu(), "Escape");
   await draw({ model: "claude-opus-5-6", phase: "running" });
   await openModels();
-  expect(menu().textContent).toContain("From your next message on");
+  expect(menu().textContent).toContain("From your next message");
   await press(menu(), "Escape");
   await press(host.querySelector("[data-chat-effort]")!, "Enter");
-  expect(document.body.textContent).toContain("How hard it thinks, from your next message on");
+  expect(document.body.textContent).toContain("How hard it thinks, from your next message");
 });
 
 it("offers Fast and Ultracode under the effort where the model has them, and marks them on the button while on", async () => {

@@ -1,0 +1,72 @@
+// The model and the effort of a chat, in the page: the app's own list, names and words (src/chat/client/models.ts), over what
+// the page keeps. A pick for a chat with a card goes to the app, which does what the card does, and the page shows what the app
+// says the chat runs on. A chat not started yet is the page's own draft: the same two buttons then read and write that.
+
+export type ModelSwitch = "fast" | "ultracode";
+export type Offered = { model: string; name: string; levels: string[]; usual: string; switches: ModelSwitch[] };
+/** `works`: the chat is at work, and a pick counts from the next message. */
+export type ModelNow = Offered & { effort?: string; fast?: boolean; ultracode?: boolean; works?: boolean };
+/** One pick: a model, a level, or a switch. */
+export type ModelChange = { model?: string; effort?: string; fast?: boolean; ultracode?: boolean };
+export type ModelWords = {
+  model: string;
+  modelHint: string;
+  modelLater: string;
+  proxyModels: string;
+  olderModels: string;
+  searchModels: string;
+  noModel: string;
+  effort: string;
+  effortHint: string;
+  effortLater: string;
+  switches: Record<ModelSwitch, { name: string; does: string }>;
+  efforts: Record<string, string>;
+  failed: string;
+};
+export type Models = { own: Offered[]; proxy: Offered[]; older: Offered[]; searchFrom: number; words: ModelWords };
+export type Option = { id: string; value: string | boolean };
+
+/** The engine's own names of a selection's options. */
+const OPTIONS = { effort: "effort", fast: "fastMode", ultracode: "ultracode" } as const;
+
+/** Whether the app said its list whole: until then the page keeps its own picker. */
+export const readModels = (said: unknown): Models | null => {
+  const models = said as Partial<Models> | null | undefined;
+  return models && [models.own, models.proxy, models.older].every(Array.isArray) && typeof models.words?.effort === "string" ? (models as Models) : null;
+};
+
+const everyOf = ({ own, proxy, older }: Models) => [...own, ...proxy, ...older];
+
+/** What a chat the app has no card of runs on: the page's own `model` and `options`. `name`: what the page calls it. */
+export function drafted(models: Models, model: string, name: string, options: readonly Option[] | null | undefined): ModelNow {
+  const listed = everyOf(models).find((one) => one.model === model) ?? { model, name: name.replace(/^Claude /, ""), levels: [], usual: "", switches: [] };
+  const value = (id: string) => options?.find((one) => one.id === id)?.value;
+  const picked = value(OPTIONS.effort);
+  const effort = typeof picked === "string" && listed.levels.includes(picked) ? picked : listed.usual;
+  return { ...listed, ...(listed.levels.length > 0 ? { effort } : {}), ...(value(OPTIONS.fast) === true ? { fast: true } : {}), ...(value(OPTIONS.ultracode) === true ? { ultracode: true } : {}) };
+}
+
+/** `options` with `change` in it, a level or a switch: the rest as it was. */
+export function optionsWith(options: readonly Option[] | null | undefined, change: ModelChange): Option[] {
+  const changed = (Object.keys(OPTIONS) as (keyof typeof OPTIONS)[]).flatMap((key) => (change[key] === undefined ? [] : [{ id: OPTIONS[key], value: change[key]! }]));
+  return [...(options ?? []).filter(({ id }) => !changed.some((one) => one.id === id)), ...changed];
+}
+
+/**
+ * The list as it is drawn: `held`, what the chat runs on and what it ran on when the picker was first drawn, before the
+ * others when no part has them; then what `query` finds, by name or id.
+ */
+export function listed(models: Models, held: readonly Offered[], query: string): Pick<Models, "own" | "proxy" | "older"> {
+  const known = new Set(everyOf(models).map(({ model }) => model));
+  const besides = held.filter(({ model }, at) => !known.has(model) && held.findIndex((one) => one.model === model) === at);
+  const wanted = query.trim().toLowerCase();
+  const found = (rows: readonly Offered[]) => (wanted ? rows.filter(({ model, name }) => `${name}\n${model}`.toLowerCase().includes(wanted)) : [...rows]);
+  return { own: found([...besides, ...models.own]), proxy: found(models.proxy), older: found(models.older) };
+}
+
+/** Those of the switches its model has, each with whether it is on. */
+export const switchesNow = (now: ModelNow): { name: ModelSwitch; on: boolean }[] => now.switches.map((name) => ({ name, on: now[name] === true }));
+
+/** The effort button's name, as the card's: "Effort: High, Fast". */
+export const effortSaid = (now: ModelNow, words: ModelWords): string =>
+  `${words.effort}: ${[words.efforts[now.effort ?? ""] ?? now.effort ?? "", ...switchesNow(now).flatMap(({ name, on }) => (on ? [words.switches[name].name] : []))].join(", ")}`;

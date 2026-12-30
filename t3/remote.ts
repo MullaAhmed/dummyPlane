@@ -1,8 +1,8 @@
 // The Chat view's client in a browser of the person's (web access): no app frames it, so what the app says comes from the
 // page's own server as events, and what the page asks goes back to it (src-tauri/src/chat_client/remote.rs).
 
-/** What the app can answer a page it has no window beside: the thread on screen, who sent a message, back to chat view, a question's answer, a stricter mode, whether a message may go. */
-const ASKED = ["route", "who", "back", "asked", "mode", "maySend"];
+/** What the app can answer a page it has no window beside: the thread on screen, who sent a message, back to chat view, a question's answer, a stricter mode, a model or a level, whether a message may go. */
+const ASKED = ["route", "who", "back", "asked", "mode", "model", "maySend"];
 const AGAIN_MS = 3000;
 
 /** Whether the whole app in a browser frames this page (src/follower/Chats.tsx): a page of this same address, under /app/. */

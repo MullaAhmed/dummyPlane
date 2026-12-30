@@ -41,6 +41,8 @@ export const HIDDEN: ReadonlySet<string> = new Set([
   "terminal-font",
   // How much of a plan is used, never what is left, as dummyPlane counts it everywhere (the clientPersistenceStorage.ts patch).
   "usage-limits-show-used",
+  // The effort is said by its name, as under the field of a card (./model.ts).
+  "effort-display",
   // Voice: no microphone and no speech model here; the PC's own voices read aloud.
   "voice-transcription",
   "voice-transcription-destination",

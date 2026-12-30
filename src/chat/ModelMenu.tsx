@@ -87,7 +87,8 @@ function Rows({ value, list, heading, none, onPick, onOpenChange }: Omit<Props, 
       {list.own.length + list.proxy.length >= SEARCH_FROM && (
         <Input ref={attach} type="text" role="searchbox" value={query} aria-label={t.searchModels} placeholder={t.searchModels} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKeyDown} className="m-1 h-7 w-[calc(100%-0.5rem)] shrink-0 rounded-md px-2 text-xs md:text-xs" />
       )}
-      <div ref={rows} className="max-h-96 min-h-0 overflow-y-auto">
+      {/* With the older models unfolded the last row is cut through the middle: it shows that more follow. */}
+      <div ref={rows} className="max-h-[25.5rem] min-h-0 overflow-y-auto">
         <DropdownMenuRadioGroup value={value} onValueChange={onPick}>
           {none !== undefined && !query && row({ model: "", modelLabel: none })}
           {found.own.map(row)}

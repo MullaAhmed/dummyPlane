@@ -78,6 +78,7 @@ import { judge } from "@/engine/clientGate";
 import { retryEngine } from "@/engine/trouble";
 import { requestCloseChats } from "../closeCards";
 import { answerAsk, askOf, onAsks } from "./asks";
+import { modelFor, pickModel, sayModels } from "./models";
 import { modeFor, onModes, pickMode } from "./modes";
 import { blockedFor, hearThread } from "./needs";
 import { markColours } from "./markColours";
@@ -91,7 +92,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; model?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** The most messages one question of the page's may ask about, and the longest text read. */
 const WHO_MOST = 200;
@@ -223,6 +224,8 @@ export function agentsMessage() {
         ...(activity === "waiting" && !(chat && asksInPage(chat, activities[nodeId]?.message)) ? { waiting: activities[nodeId]?.message ?? words.waiting } : {}),
         // How far it goes without asking, as its card says it.
         ...(mode ? { mode } : {}),
+        // What it runs on, as its card's two buttons say it.
+        model: modelFor(nodeId, payload.engine),
         // The question its last reply ends on, as the card asks it.
         ...(asks ? { asks } : {}),
         // Its plan is ready, which the person takes or changes: the page shows the plan itself.
@@ -446,6 +449,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     async (file) => new File([await fetchFile({ id: file.uploadedId ?? "", name: file.name, mimeType: file.mimeType })], file.name, { type: file.mimeType }),
   );
   let endStarts: (() => void) | undefined;
+  /** The list its model button opens, told as it changes (`./models.ts`). */
+  let endModels: (() => void) | undefined;
   // The background the page draws, as the app does round it (`./ground.ts`).
   const ground = groundFor(iframe, tellClient);
   let grounded: Promise<void> = Promise.resolve();
@@ -486,6 +491,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
       // What a new chat of each project starts in, for its new chat screen.
       endStarts?.();
       endStarts = sayStarts(tellClient);
+      endModels?.();
+      endModels = sayModels(tellClient, sendAgents);
       drafts.ready();
       sendAsked();
       // Shown once its own screen is drawn (`drawn`); a page that never says so shows all the same.
@@ -545,6 +552,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     const startsIn = message.startsIn === undefined ? null : noteGroupStart(message.startsIn);
     if (startsIn) tellClient({ dp: "startsIn", threadId: startsIn });
     if (message.mode !== undefined) void pickMode(message.mode, false).then((answer) => answer && tellClient(answer));
+    if (message.model !== undefined) void pickModel(message.model).then((answer) => answer && tellClient(answer));
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (typeof message.canvas === "string") {
       // A thread, or the node of an agent that has none (`others`).
@@ -598,6 +606,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     window.removeEventListener("pointerup", onRelease, true);
     for (const off of unsubscribe) off();
     endStarts?.();
+    endModels?.();
     drafts.stop();
     frame = null;
     clearTimeout(late);

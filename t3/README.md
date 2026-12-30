@@ -168,6 +168,10 @@ repository:
 - How far a started chat goes without asking is the app's to say and to set (`t3/mode.ts`, `src/chat/client/modes.ts`): a pick does what
   the chat's card does (a stricter mode holds at once, a looser one waits for its next turn), the page shows what holds in the
   card's words, and no message carries a mode. A paired browser makes a chat stricter, never looser.
+- What a chat runs on is the app's to say and to set too (`t3/model.ts`, `src/chat/client/models.ts`): two buttons, the model and the
+  effort, with the app's list, names and words (the `ComposerModelEffort.tsx` override), in a paired browser as well. A pick for a
+  chat with a card goes to the app, whose answer says what holds, and a message runs on what the card says, whatever model it
+  carries (`src/engine/clientGate.ts`). A chat not started yet is the page's own draft, under the same two buttons.
 - A request of the chat (an approval, a question, a secret) is asked by upstream's card alone; the slot says only what
   dummyPlane itself asks (`agentsMessage`, `src/chat/client/bridge.ts`).
 

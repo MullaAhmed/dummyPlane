@@ -29,24 +29,29 @@ export function modeShown({ now, next, later }: ModeNow, words: ModeWords, paire
   return { value, now, options };
 }
 
-/** Asks the app for a mode; each answer goes to its own ask. `tell`: false when no app is there to hear it. */
-export function asker(tell: (message: { mode: { threadId: string; mode: Mode; ask: number } }) => boolean, patience = 15_000) {
+/** Asks the app for a mode (or for another pick: `./model.ts`); each answer goes to its own ask. `tell`: false when no app is there to hear it. */
+export function asker<What = Mode>(tell: (message: { mode: { threadId: string; mode: What; ask: number } }) => boolean, patience = 15_000) {
   const waiting = new Map<number, (why: string | null) => void>();
+  const threads = new Map<number, string>();
   let last = 0;
   return {
     /** Null once it is done, else why not ("" with nothing said). */
-    ask: (threadId: string, mode: Mode): Promise<string | null> =>
+    ask: (threadId: string, mode: What): Promise<string | null> =>
       new Promise((resolve) => {
         const ask = ++last;
         const end = (why: string | null) => {
           clearTimeout(late);
           waiting.delete(ask);
+          threads.delete(ask);
           resolve(why);
         };
         const late = setTimeout(() => end(""), patience);
         waiting.set(ask, end);
+        threads.set(ask, threadId);
         if (!tell({ mode: { threadId, mode, ask } })) end("");
       }),
+    /** The thread an ask still waits for. */
+    threadOf: (ask: number) => threads.get(ask),
     answered: ({ ask, why }: { ask: number; why: string | null }) => waiting.get(ask)?.(typeof why === "string" ? why : null),
   };
 }

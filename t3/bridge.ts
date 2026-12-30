@@ -56,6 +56,7 @@ import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
 import { positionsKept, tabStorage } from "./place";
 import { heldTo, newModeIn, optionsUpTo } from "./newMode";
+import { readModels, type ModelChange, type ModelNow, type Models } from "./model";
 import { asker, chatModeNamed, modeShown, type ModeNow, type ModeShown, type ModeWords } from "./mode";
 import { outputsOf, type Row as TurnRow } from "./outputs";
 import type { OutputLook, OutputState } from "../src/outputPage/shown";
@@ -107,6 +108,8 @@ type Agent = {
   guarded?: string[];
   /** How far it goes without asking (src/chat/client/modes.ts). */
   mode?: ModeNow;
+  /** What it runs on, as its card says it (src/chat/client/models.ts). */
+  model?: ModelNow;
   /** The question its last reply ends on (src/chat/client/asks.ts): asked over the field, as on its card. */
   asks?: Ask;
   /** What it reported it is blocked on, in its card's words (src/chat/client/needs.ts). */
@@ -162,6 +165,8 @@ type FromApp =
   | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "startsIn"; threadId: string }
   | { dp: "modeAnswer"; ask: number; why: string | null }
+  | { dp: "models"; models: unknown }
+  | { dp: "modelAnswer"; ask: number; why: string | null; now?: ModelNow }
   | { dp: "notSent"; threadId: string; key: string; why: string }
   | { dp: "handed"; marks: Record<string, Handed | null>; files?: Record<string, FromSaved> }
   | { dp: "browser"; native: boolean; onPc?: boolean; opened?: string }
@@ -203,6 +208,10 @@ let modeWords: ModeWords | null = null;
 let starts: Record<string, string> | null = null;
 /** A failed turn said once, in the app's words (`./errors.ts`). */
 const errors = errorsOf(readKind, readSame);
+/** The app's list of models and its words (`./model.ts`): null until the app said, and the page's own picker stands till then. */
+let modelsSaid: Models | null = null;
+/** What each thread runs on, the same object while the app says the same. */
+const modelsKept = new Map<string, { said: string; now: ModelNow }>();
 /** What each thread's picker shows, the same object while the app says the same. */
 const modesKept = new Map<string, { said: string; shown: ModeShown }>();
 /** The answers that did not go, by thread, with why. */
@@ -275,6 +284,13 @@ function tell(message: Record<string, unknown>) {
 const modeAsks = asker((message) => {
   if (!bridge.framed) return false;
   tell(message);
+  return true;
+});
+
+/** A model, a level or a switch picked here, asked of the app (`./model.ts`). */
+const modelAsks = asker<ModelChange>(({ mode: { threadId, mode: change, ask } }) => {
+  if (!bridge.framed) return false;
+  tell({ model: { threadId, change, ask } });
   return true;
 });
 
@@ -406,6 +422,22 @@ function take(message: FromApp) {
     for (const listener of listeners) listener();
   }
   if (message.dp === "modeAnswer") modeAsks.answered(message);
+  if (message.dp === "models") {
+    modelsSaid = readModels(message.models) ?? modelsSaid;
+    version += 1;
+    for (const listener of listeners) listener();
+  }
+  if (message.dp === "modelAnswer") {
+    // What it runs on now comes with the answer: the news of every chat follows a moment later.
+    const threadId = modelAsks.threadOf(message.ask);
+    const agent = threadId === undefined ? undefined : agents.get(threadId);
+    if (agent && message.now) {
+      agent.model = message.now;
+      version += 1;
+      for (const listener of listeners) listener();
+    }
+    modelAsks.answered(message);
+  }
   if (message.dp === "notSent" && typeof message.threadId === "string" && typeof message.why === "string") {
     notSent.set(message.threadId, { key: message.key, why: message.why });
     version += 1;
@@ -748,6 +780,22 @@ const bridge = {
     const mode = chatModeNamed(name);
     const why = mode ? await modeAsks.ask(threadId, mode) : "";
     return why === "" ? (modeWords?.failed ?? "Could not change its permissions") : why;
+  },
+  /** The app's list of models, its names and its words: null until the app said. */
+  models: (): Models | null => modelsSaid,
+  /** What thread `threadId` runs on, as its card says it: null for one with no card. */
+  modelOf(threadId: string): ModelNow | null {
+    const now = agents.get(threadId)?.model;
+    if (!now) return null;
+    const said = JSON.stringify(now);
+    let kept = modelsKept.get(threadId);
+    if (kept?.said !== said) modelsKept.set(threadId, (kept = { said, now }));
+    return kept.now;
+  },
+  /** A model, a level or a switch picked for it: null once the app did as the card does, else the words that say it was not. */
+  async pickModel(threadId: string, change: ModelChange): Promise<string | null> {
+    const why = await modelAsks.ask(threadId, change);
+    return why === "" ? (modelsSaid?.words.failed ?? "The chat could not change its model") : why;
   },
   /**
    * The question thread `threadId`'s last reply ends on, the card's words, and the answer that did not go. `_version`: as

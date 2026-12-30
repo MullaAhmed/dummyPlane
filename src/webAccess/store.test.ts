@@ -67,7 +67,7 @@ it("stays off at the start until the person turned it on", async () => {
 it("turned on, it tells the pages what stands and is kept; off, it is forgotten", async () => {
   await setWebAccess(true);
   expect(webAccessStore.getState()).toEqual({ access: on, busy: false, turning: [] });
-  expect(ipc.webAccessSay.mock.calls.map(([message]: unknown[]) => (message as { dp: string }).dp)).toEqual(["theme", "words", "browser", "agents"]);
+  expect(ipc.webAccessSay.mock.calls.map(([message]: unknown[]) => (message as { dp: string }).dp)).toEqual(["theme", "words", "browser", "agents", "models"]);
   expect(db.setSetting).toHaveBeenLastCalledWith("webAccess.on", true);
   await setWebAccess(false);
   expect(webAccessStore.getState().access).toEqual(off);
