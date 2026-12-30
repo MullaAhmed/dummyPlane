@@ -21,6 +21,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { settingsMessages } from "./messages";
 import { FORM_COLUMN, FORM_PAGE, HeadActions, ListRow, PAGE_EDGE, PAGE_WIDTH, SectionHeader } from "./parts";
 import { SETTINGS_SECTIONS, settingsSection, type SettingsSection } from "./sections";
+import { SettingsSearch } from "./SettingsSearch";
 import { closeSettings, enterSettings, settingsPageStore, showSettingsSection, useSettingsPage } from "./settingsStore";
 
 /**
@@ -181,6 +182,7 @@ function SettingsSections() {
       className="flex min-h-0 flex-1"
     >
       <div className="flex w-52 shrink-0 flex-col gap-2 overflow-y-auto border-r border-dp-line p-2">
+      <SettingsSearch>
       <TabsPrimitive.List
         aria-label={t.sectionList}
         // No stop of its own, which drew no ring: Tab lands on the chosen row, and the arrows walk from there.
@@ -193,6 +195,7 @@ function SettingsSections() {
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>
+      </SettingsSearch>
       {/* No section of its own: what an agent starts from is browsed and edited in one place, the Library's page. */}
       <div className="border-t border-dp-line pt-2">
         <ListRow data-to-library="" chosen={false} icon={Library} name={library.title} summary={library.settingsHint} nameAside={<ArrowUpRight className="text-dp-text-3" />} onClick={() => openLibrary()} />

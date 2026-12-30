@@ -167,6 +167,27 @@ export function openSettingsAt(section: SettingsSectionId, selector: string): Pr
   return showSettings(section, selector);
 }
 
+/** Takes the search's mark off the row it went to. */
+export function unmarkSettings() {
+  for (const marked of document.querySelectorAll("[data-found]")) marked.removeAttribute("data-found");
+}
+
+/**
+ * Brings what `at` names in `section` of the page on screen into view and marks it, once drawn, leaving the keyboard where
+ * it is. A row not always drawn names in `or` what is, and is shown in its place; `group` marks the group around it.
+ */
+export function markInSettings(section: SettingsSectionId, at: string, or?: string, group = false) {
+  const inside = `[data-section-content="${section}"] `;
+  whenDrawn("[data-settings-page]", inside + (or ?? at), (page, anchor) => {
+    const target = page.querySelector<HTMLElement>(inside + at) ?? anchor;
+    // A folded group opens first.
+    target.dispatchEvent(new CustomEvent(REVEAL, { bubbles: true }));
+    const marked = (group ? target.closest<HTMLElement>("[data-settings-group]") : null) ?? target;
+    marked.setAttribute("data-found", "");
+    marked.scrollIntoView?.({ block: "center" });
+  });
+}
+
 /** Gives the page the keyboard: the chosen section's row of its list. False when the page is not on screen. */
 export function enterSettings(root: ParentNode | null = document.querySelector("[data-settings-page]")): boolean {
   const row = root?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');

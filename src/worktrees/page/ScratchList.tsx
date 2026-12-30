@@ -57,6 +57,7 @@ export function ScratchList({ project, turn }: { project: string; turn: unknown 
   return (
     <SettingsGroup
       data-scratch-list=""
+      data-setting="scratch-folders"
       label={t.title}
       count={t.total(folders.length, t.size(diskSize(total), cut))}
       aside={<p className="text-xs leading-4 text-pretty text-dp-text-2">{t.hint}</p>}

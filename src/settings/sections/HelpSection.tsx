@@ -16,7 +16,7 @@ export function HelpSection() {
   const t = useMessages(shellMessages).settings;
   const { hints, groups, shortcuts, packageLicences } = useMessages(settingsMessages);
   return (
-    <SettingsGroup label={groups.help}>
+    <SettingsGroup label={groups.help} data-setting="help">
       <GroupBlock>
       <p className={SETTING_HINT}>{hints.help}</p>
       <ButtonRow>

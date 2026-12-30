@@ -1368,3 +1368,10 @@
   --dp-ok: #0b5fa5;
   --dp-danger: #94480a;
 }
+
+/* The row Settings' search went to (src/settings/SettingsSearch.tsx). */
+[data-found] {
+  outline: 2px solid var(--dp-accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}

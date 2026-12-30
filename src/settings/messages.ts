@@ -9,6 +9,15 @@ export const settingsMessages = defineMessages({
   close: "Close settings",
   /** The list of sections, for a screen reader. */
   sectionList: "Sections",
+  /** The field over the list of sections (`./SettingsSearch`). */
+  search: {
+    label: "Search settings",
+    results: (n: number) => plural(n, "result", "results"),
+    none: (query: string) => `No setting matches “${query}”`,
+    /** The row of the app's version, which shows the version as its name. */
+    version: "Version",
+    versionHint: "The version you have, and a check for a newer one",
+  },
   /** The gear menu's way to the page. */
   allSettings: "Settings",
   sections: {

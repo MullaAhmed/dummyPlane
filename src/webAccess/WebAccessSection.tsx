@@ -150,7 +150,7 @@ export function WebAccessView(props: WebAccessViewProps) {
         </SettingsGroup>
       )}
       {(url || browsers.length > 0) && (
-        <SettingsGroup label={t.browsers}>
+        <SettingsGroup label={t.browsers} data-setting="paired-browsers">
           {browsers.length === 0 && (
             <GroupBlock>
               <p className={SETTING_HINT}>{t.none}</p>

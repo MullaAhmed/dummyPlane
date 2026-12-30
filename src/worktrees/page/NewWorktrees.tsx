@@ -77,7 +77,7 @@ export function NewWorktrees({ project, file }: { project: string; file: Asked<P
       </div>
       <AgentsFolder project={project} scope={scope} />
       <div className="flex flex-col gap-2">
-        <SettingsGroup label={t.group}>
+        <SettingsGroup label={t.group} data-setting="new-worktrees">
           <SettingRow
             label={t.base}
             hint={sentences(t.baseHint, t.source[sources.baseBranch])}
@@ -101,7 +101,7 @@ export function NewWorktrees({ project, file }: { project: string; file: Asked<P
         </SettingsGroup>
         {branches.error !== null && <InlineProblem place="list" title={t.branchesFailed} error={errorText(branches.error)} />}
       </div>
-      <SettingsGroup label={t.setup}>
+      <SettingsGroup label={t.setup} data-setting="worktree-setup">
         <Setup setup={setup} file={file} />
       </SettingsGroup>
     </div>

@@ -100,6 +100,44 @@ describe("the floating page, with no project open", () => {
       expect(rows().filter((row) => row.tabIndex === 0)).toEqual([chosen()]);
     });
 
+    it("searches every section: Enter goes to the row and marks it, Escape clears", async () => {
+      await act(async () => openSettings());
+      const field = document.querySelector<HTMLInputElement>("[data-settings-search]")!;
+      const type = (words: string) =>
+        act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, words);
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      const press = (key: string) =>
+        act(async () => {
+          field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+          // The row is looked for after the next frame.
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        });
+      await type("stop finished");
+      expect(rows()).toEqual([]);
+      expect(document.querySelector("[data-settings-found]")!.textContent).toBe("Stop finished agentsAgents");
+      await press("Enter");
+      expect(settingsPageStore.getState().section).toBe("agents");
+      expect([...document.querySelectorAll("[data-found]")].map((marked) => marked.getAttribute("data-setting"))).toEqual(["stop-finished"]);
+      expect(document.querySelector("[data-settings-search]")).toBe(field);
+      await press("Escape");
+      expect(field.value).toBe("");
+      expect(document.querySelector("[data-found]")).toBeNull();
+      expect(chosen()?.dataset.section).toBe("agents");
+      expect(page()).not.toBeNull();
+    });
+
+    it("says so when no setting matches", async () => {
+      await act(async () => openSettings());
+      const field = document.querySelector<HTMLInputElement>("[data-settings-search]")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "zebra");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(document.querySelector("[data-settings-nothing]")!.textContent).toBe("No setting matches “zebra”");
+    });
+
     it("opens on the section asked for", async () => {
       await act(async () => openSettings("themes"));
       expect(chosen()?.dataset.section).toBe("themes");

@@ -48,7 +48,7 @@ export function AgentsFolder({ project, scope }: { project: string; scope: "proj
   const source = !read ? "" : all ? (read.everywhere ? t.source.everywhere : t.source.default) : read.project ? t.source.project : read.everywhere ? t.source.everywhere : t.source.default;
   return (
     <div data-agents-folder={scope}>
-      <SettingsGroup label={t.title}>
+      <SettingsGroup label={t.title} data-setting="agents-folder">
         <GroupBlock className="flex flex-col gap-2">
           <p className={SETTING_HINT}>{t.hint}</p>
           {read && (
