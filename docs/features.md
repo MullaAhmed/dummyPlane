@@ -68,7 +68,7 @@ The full tour of what dummyPlane does. For the short version, see the [README](.
 
 **Review a change and send it back.** Jump to an agent with `Ctrl+P`, open *Review changes* from `Ctrl+Shift+P`, then click a line to leave a remark. *Send to Batman* sends every remark in one message.
 
-**Check your usage.** The meter in the title bar opens the Usage page: each plan's limits and when they reset, the cost and tokens of a period by day and by model, and the detail by agent.
+**Check your usage.** The meter in the title bar opens the Usage page: each plan's limits and when they reset, the cost and tokens of a period by day and by model, and the detail by agent. *Set price* on a model's row gives it your own price, or counts it as another model.
 
 ## Supported agents
 

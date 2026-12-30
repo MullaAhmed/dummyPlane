@@ -72,6 +72,12 @@ export async function readSpending(connection: EngineConnection, period: Period,
   }
 }
 
+/** The prices changed: what was counted for the periods not on show is of the old ones. */
+export function dropOtherPeriods() {
+  for (const period of [...turns.keys()]) if (period !== spendingStore.getState().period) turns.delete(period);
+  spendingStore.setState(({ period, read, reading, failed }) => ({ read: { [period]: read[period] }, reading: { [period]: reading[period] }, failed: { [period]: failed[period] } }));
+}
+
 /** What was read is no longer to be shown: the person took the permission back. */
 export function forgetSpending() {
   turns.clear();

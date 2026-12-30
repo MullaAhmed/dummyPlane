@@ -10,6 +10,7 @@ import { nodesStore } from "@/store/nodes";
 import { codexUsageStore } from "@/usage/codexUsage";
 import { engineUsageStore, forgetEngineUsage, type EngineReading } from "@/usage/engineUsage";
 import { usageStore } from "@/usage/usageStore";
+import { priceStore } from "./prices";
 import { choosePeriod, forgetSpending } from "./spendingStore";
 import { UsageWorkspace } from "./UsagePage";
 
@@ -101,6 +102,7 @@ beforeEach(async () => {
   nodesStore.setState({ nodes: {} });
   forgetEngineUsage();
   forgetSpending();
+  priceStore.setState({ prices: null });
   choosePeriod(30);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   host = document.createElement("div");
@@ -230,7 +232,7 @@ describe("the spending", () => {
     expect(text('[data-stat="cost"]')).toBe("Cost$18.10at API prices; a plan is not billed by it");
     expect(text('[data-stat="tokens"]')).toContain("2.4 M");
     expect(host.querySelectorAll("[data-bar]")).toHaveLength(30);
-    expect([...host.querySelectorAll("[data-model]")].map((row) => row.textContent)).toEqual(["Opus 5.62.4 M$18.10", "someone/theirs1.0 kno price"]);
+    expect([...host.querySelectorAll("[data-model]")].map((row) => row.textContent)).toEqual(["Opus 5.6Set price2.4 M$18.10", "someone/theirsSet price1.0 kno price"]);
     expect(text("[data-spending-note]")).toContain("1.0 k tokens whose price is not known");
   });
 
@@ -257,6 +259,94 @@ describe("the spending", () => {
     expect(asked("server.getUsageSummary")).toMatchObject([{ awaitRefresh: true }]);
     expect(asked("server.refreshProviders")).toMatchObject([{ limitsOnly: true, instanceId: "claudeAgent", fresh: true }]);
     expect(text("[data-usage-read-at]")).toBe("Read just now");
+  });
+});
+
+describe("a model's own price", () => {
+  /** An engine that keeps the prices it is given, null taking one out. */
+  const keeping = (settings: { usagePriceOverrides?: Record<string, unknown>; usageModelAliases?: Record<string, unknown> } = {}) => {
+    fake.answers["server.getSettings"] = () => settings;
+    fake.answers["server.updateSettings"] = ({ patch }) => {
+      for (const [key, change] of Object.entries((patch ?? {}) as Record<string, Record<string, unknown>>)) {
+        const next = { ...(settings as Record<string, Record<string, unknown>>)[key], ...change };
+        (settings as Record<string, unknown>)[key] = Object.fromEntries(Object.entries(next).filter(([, value]) => value !== null));
+      }
+      return settings;
+    };
+  };
+  const button = (model: string) => one(`[data-model="${model}"] [data-set-price]`)!;
+  const write = (field: string, value: string) =>
+    act(async () => {
+      const input = document.querySelector<HTMLInputElement>(`[data-price="${field}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const send = async () => {
+    await act(async () => document.querySelector<HTMLFormElement>("[data-price-dialog] form")!.requestSubmit());
+    await settle();
+  };
+  const patches = () => asked("server.updateSettings").flatMap(({ patch }) => (Object.keys(patch as object).length > 0 ? [patch] : []));
+
+  it("is offered on every row: always where no price is known, on hover and focus elsewhere", async () => {
+    keeping();
+    await read();
+    expect(button("someone/theirs").textContent).toBe("Set price");
+    expect(button("someone/theirs").className).not.toContain("opacity-0");
+    expect(button("Opus 5.6").className.split(/\s+/)).toEqual(expect.arrayContaining(["opacity-0", "group-hover/model:opacity-100", "focus-visible:opacity-100"]));
+    expect(button("Opus 5.6").getAttribute("aria-label")).toBe("Set the price of Opus 5.6");
+  });
+
+  it("is saved for the model, a blank cache price left to the input's, and everything is counted again", async () => {
+    keeping();
+    await read();
+    await act(async () => button("someone/theirs").click());
+    await send();
+    expect(document.querySelector("[data-price-dialog] [role=alert]")?.textContent).toContain("Write the input and the output price");
+    await write("input", "0,5");
+    await write("output", "2");
+    fake.calls = [];
+    await send();
+    expect(patches()).toEqual([{ usagePriceOverrides: { "someone/theirs": { inputCostPerMillionTokens: 0.5, outputCostPerMillionTokens: 2 } } }]);
+    expect(asked("server.getUsageSummary")).toMatchObject([{ awaitRefresh: true }]);
+    expect(document.querySelector("[data-price-dialog]")).toBeNull();
+    expect(button("someone/theirs").textContent).toBe("Your price");
+  });
+
+  it("gives way to the known price again", async () => {
+    keeping({ usagePriceOverrides: { "claude-opus-5-6": { inputCostPerMillionTokens: 1, outputCostPerMillionTokens: 2 } } });
+    await read();
+    expect(button("Opus 5.6").textContent).toBe("Your price");
+    await act(async () => button("Opus 5.6").click());
+    expect(document.querySelector<HTMLInputElement>('[data-price="output"]')!.value).toBe("2");
+    await act(async () => document.querySelector<HTMLElement>("[data-price-usual]")!.click());
+    await settle();
+    expect(patches()).toEqual([{ usagePriceOverrides: { "claude-opus-5-6": null } }]);
+    expect(button("Opus 5.6").textContent).toBe("Set price");
+  });
+
+  it("may be another model's: that one stays reachable, though its use stands in the other's row", async () => {
+    keeping({ usageModelAliases: { "someone/preview": "claude-opus-5-6" } });
+    await read();
+    expect(text("[data-counted]")).toBe("someone/previewcounted as Opus 5.6Change");
+    await press("[data-counted] [data-set-price]");
+    expect(document.querySelector<HTMLInputElement>('[data-price="countedAs"]')!.value).toBe("claude-opus-5-6");
+    await act(async () => document.querySelector<HTMLElement>("[data-price-usual]")!.click());
+    await settle();
+    expect(patches()).toEqual([{ usageModelAliases: { "someone/preview": null } }]);
+    expect(one("[data-counted]")).toBeNull();
+  });
+
+  it("keeps the dialog and what was written when it is not saved", async () => {
+    keeping();
+    await read();
+    fake.answers["server.updateSettings"] = () => {
+      throw new Error("no");
+    };
+    await act(async () => button("someone/theirs").click());
+    await write("input", "1");
+    await write("output", "2");
+    await send();
+    expect(document.querySelector<HTMLInputElement>('[data-price="input"]')!.value).toBe("1");
   });
 });
 

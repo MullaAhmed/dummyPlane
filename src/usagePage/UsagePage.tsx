@@ -15,8 +15,9 @@ import { usePlans } from "@/usage/plans";
 import { DetailGroup } from "./DetailGroup";
 import { LimitsGroup } from "./LimitsGroup";
 import { usagePageMessages } from "./messages";
+import { loadPrices } from "./prices";
 import { SpendingGroup } from "./SpendingGroup";
-import { readSpending, useSpending } from "./spendingStore";
+import { dropOtherPeriods, readSpending, useSpending } from "./spendingStore";
 import { answerUsage, useUsageEngine } from "./usageEngine";
 
 /** The project's Usage tab: it fills the docked frame (shell/ProjectView.tsx), as the Chat view and the Library do. */
@@ -108,6 +109,14 @@ export function UsagePage() {
     if (allowed && connection) void readSpending(connection, period, { fresh: false });
   }, [allowed, connection, period]);
 
+  useEffect(() => {
+    if (allowed && connection) loadPrices(connection).catch((error: unknown) => console.warn("the prices of models were not read", error));
+  }, [allowed, connection]);
+
+  const priced = () => {
+    dropOtherPeriods();
+    if (connection) void readSpending(connection, period, { fresh: true });
+  };
   const again = () => {
     if (!connection) return retry();
     limits(true);
@@ -137,7 +146,7 @@ export function UsagePage() {
         <div className={FORM_PAGE}>
           <div className={FORM_COLUMN}>
             <LimitsGroup plans={plans} loading={allowed && (engine.state === "starting" || (engine.state === "connected" && (!heard || asking)))} notAgain={notAgain} />
-            <SpendingGroup engine={engine} onRetry={again} ask={allowed ? undefined : <Asked denied={answer === "denied"} />} />
+            <SpendingGroup engine={engine} onRetry={again} onPriced={priced} ask={allowed ? undefined : <Asked denied={answer === "denied"} />} />
             <DetailGroup allowed={allowed} />
           </div>
         </div>

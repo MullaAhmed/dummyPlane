@@ -35,8 +35,8 @@ describe("spendingOf", () => {
     expect(spending).toMatchObject({ costUsd: 8, tokens: 3000, unpricedTokens: 0, partial: false, noPrices: false, refreshing: false, readAt: Date.parse("2026-12-30T10:00:00.000Z") });
     expect(spending.bars.map((bar) => bar.tokens)).toEqual([1000, 0, 0, 0, 0, 0, 2000]);
     expect(spending.models).toEqual([
-      { key: "Haiku 5.5", label: "Haiku 5.5", tokens: 1000, costUsd: 5 },
-      { key: "Opus 5.6", label: "Opus 5.6", tokens: 2000, costUsd: 3 },
+      { key: "Haiku 5.5", label: "Haiku 5.5", ids: ["claude-haiku-5-5-20261001"], tokens: 1000, costUsd: 5 },
+      { key: "Opus 5.6", label: "Opus 5.6", ids: ["claude-opus-5-6"], tokens: 2000, costUsd: 3 },
     ]);
   });
 

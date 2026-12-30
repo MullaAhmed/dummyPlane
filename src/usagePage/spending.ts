@@ -49,6 +49,8 @@ export interface SpendingBar {
 export interface SpendingModel {
   key: string;
   label: string;
+  /** The ids the engine counts it under, one name of the page's for all of them ("claude-haiku-5-5", and the same one dated). */
+  ids: string[];
   tokens: number;
   /** Null when the engine knows no price of it. */
   costUsd: number | null;
@@ -118,7 +120,9 @@ export function spendingOf(answer: unknown, input: SummaryInput): Spending {
     const bar = bars.get(byHour ? (Number.isFinite(start) ? new Date(start).toISOString() : "") : String(bucket.day));
     if (bar) bar.tokens += tokens;
     const label = spentModel(String(bucket.provider), String(bucket.model));
-    const row = models.get(label) ?? { key: label, label, tokens: 0, costUsd: 0, priced: false };
+    const row = models.get(label) ?? { key: label, label, ids: [], tokens: 0, costUsd: 0, priced: false };
+    const id = String(bucket.model).trim();
+    if (!row.ids.includes(id)) row.ids.push(id);
     row.tokens += tokens;
     row.costUsd = (row.costUsd ?? 0) + cost;
     row.priced ||= unpriced < records || cost > 0;

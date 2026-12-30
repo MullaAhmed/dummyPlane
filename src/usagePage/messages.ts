@@ -61,8 +61,36 @@ export const usagePageMessages = defineMessages({
     noPrices: "The prices could not be read, so the cost is not complete",
     failed: "Could not count what was used",
     failedNext: "The engine that counts it did not answer",
+    /** On a model's row: on hover and focus, always where no price is known; and always, in other words, where the price is the person's. */
+    setPrice: "Set price",
+    yourPrice: "Your price",
+    setPriceOf: (model: string) => `Set the price of ${model}`,
+    /** A model the person has counted as another one: it is in that one's row. */
+    countedAs: (model: string) => `counted as ${model}`,
+    change: "Change",
+    changeOf: (model: string) => `Change what ${model} is counted as`,
     /** The engine is downloaded with the first chat, never by this page. */
     absent: "Counted by the chat engine, which comes with your first chat",
+  },
+
+  price: {
+    title: (model: string) => `Price of ${model}`,
+    about: "In US dollars for a million tokens. It counts for all past and future use",
+    fields: { input: "Input", output: "Output", cacheRead: "Cache read", cacheWrite: "Cache write" },
+    /** In an empty cache field: what it is then. */
+    asInput: "As input",
+    countedAs: "Or count it as another model",
+    countedAsExample: "Model ID",
+    countedAsAbout: "Its use then stands in that model's row, at that model's price",
+    wrong: {
+      missing: "Write the input and the output price; 0 is free",
+      number: "Write each price as a number, 0 or more",
+      circle: "It would be counted as itself: name another model",
+    },
+    usual: "Use the known price",
+    cancel: "Cancel",
+    save: "Save",
+    notSaved: "The price was not saved",
   },
 
   detail: {
