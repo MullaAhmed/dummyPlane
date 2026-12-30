@@ -33,7 +33,7 @@ afterEach(() => engineModelsStore.setState({ models: [] }));
 it("reads each Claude model's levels, switches and choice of context window, its shared ones too, and leaves out what the engine says nothing of", () => {
   expect(modelsIn(CONFIG)).toEqual([
     { model: "claude-fable-5-2", aliases: ["fable", "fable-5.2"], levels: ["low", "medium", "high", "xhigh", "max"], switches: ["fast", "ultracode"] },
-    { model: "claude-opus-4-6", levels: ["low", "medium", "high", "max"], switches: ["fast"], windows: [{ id: "200k", name: "200k", usual: true }, { id: "1m", name: "1M" }] },
+    { model: "claude-opus-4-6", levels: ["low", "medium", "high", "max"], switches: [], windows: [{ id: "200k", name: "200k", usual: true }, { id: "1m", name: "1M" }] },
     { model: "claude-one-window", levels: [], switches: [] },
     { model: "claude-haiku-4-5", levels: [], switches: [] },
   ]);
@@ -45,7 +45,7 @@ it("keeps the list it has when the engine does not answer, or answers with none"
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   await readEngineModels({ call: () => Promise.reject(new Error("gone")) });
   await readEngineModels({ call: <T,>() => Promise.resolve({} as T) });
-  expect(switchesOf("claude-opus-4-6")).toEqual(["fast"]);
+  expect(switchesOf("claude-fable-5-2")).toEqual(["fast", "ultracode"]);
   expect(warn).toHaveBeenCalledTimes(1);
   warn.mockRestore();
 });
@@ -61,10 +61,22 @@ it("sends Fast and Ultracode as chosen, and neither to a model known to lack it"
   known();
   const sent = (model: string) => modelSelection(model, "i", "high", { fast: true, ultracode: false }).options;
   expect(sent("claude-fable-5-2")).toEqual([{ id: "effort", value: "high" }, { id: "fastMode", value: true }, { id: "ultracode", value: false }]);
-  expect(sent("claude-opus-4-6")).toEqual([{ id: "effort", value: "high" }, { id: "fastMode", value: true }]);
+  expect(sent("claude-opus-4-6")).toEqual([{ id: "effort", value: "high" }]);
   // One the engine does not name yet: it decides.
   expect(sent("claude-new-9-1")).toHaveLength(3);
   expect(modelSelection("claude-opus-4-6", "i", "high").options).toEqual([{ id: "effort", value: "high" }]);
+});
+
+it("neither offers Fast nor sends it for the models it comes to nothing on, whatever the engine's list says", () => {
+  const lists = (...slugs: string[]) => modelsIn({ providers: [{ driver: "claudeAgent", models: slugs.map((slug) => ({ slug, capabilities: { optionDescriptors: [effort("high"), toggle("fastMode")] } })) }] });
+  const [silent, heard] = [["claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5"], ["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8"]];
+  const fast = (model: string) => modelSelection(model, "i", undefined, { fast: true }).options;
+  for (const models of [[], lists(...silent, ...heard)]) {
+    engineModelsStore.setState({ models });
+    for (const model of silent) expect([switchesOf(model), fast(model)], model).toEqual([[], undefined]);
+    for (const model of heard) expect(fast(model), model).toEqual([{ id: "fastMode", value: true }]);
+  }
+  expect(heard.map(switchesOf)).toEqual(heard.map(() => ["fast"]));
 });
 
 it("sends the context window picked to a model that has it, and to no other", () => {

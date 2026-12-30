@@ -179,7 +179,7 @@ describe("what the person picked in the Chat view's own fields", () => {
   it("brings Fast, Ultracode and the context window too, to the card and to the engine, a model picked or not", async () => {
     const options = [{ id: "effort", value: "max" }, { id: "fastMode", value: true }, { id: "ultracode", value: false }, { id: "contextWindow", value: "1m" }];
     world.defaults = { model: "opus", effort: "high" };
-    for (const model of ["claude-opus-4-6", "claude-opus-5-6"]) {
+    for (const model of ["claude-opus-4-8", "claude-opus-5-6"]) {
       nodesStore.setState({ nodes: {} });
       const answer = await launch({ modelSelection: { model, instanceId: "claudeAgent", options } });
       expect(effortSent((answer as { payload: Record<string, unknown> }).payload), model).toEqual(options);

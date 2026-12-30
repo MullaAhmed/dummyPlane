@@ -26,7 +26,8 @@ vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engine
 
 const BOTH = "claude-fable-5-2";
 const NEITHER = "claude-opus-5-6";
-const WINDOWS = "claude-opus-4-6";
+/** No real one has both, a choice of windows and Fast. */
+const WINDOWS = "claude-next-9-1";
 const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: BOTH, effort: "high", launched: true } } as unknown as TerminalPayload;
 let connection: FakeConnection;
 let call: MockInstance<FakeConnection["call"]>;

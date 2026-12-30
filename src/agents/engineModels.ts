@@ -5,6 +5,12 @@
 import { createStore, useStore } from "zustand";
 import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, modelLabel, readEffort, settingsModelId, type EffortLevel } from "@/mission/router";
 
+/**
+ * The engine's list gives these Fast, yet no fast request goes out for them, where one does for Fable 5.2, Opus 5.5, 5 and 4.8:
+ * seen at the model's own call, engine 0.1.16 with Claude Code 2.1.358 (2026-12-30). A switch there would do nothing.
+ */
+const FAST_NEVER_SENT: ReadonlySet<string> = new Set(["claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5"]);
+
 /** What a chat's model may be told besides its level, by the engine's own option: two on or off, and one of its context windows. */
 const OPTIONS = { fast: "fastMode", ultracode: "ultracode", contextWindow: "contextWindow" } as const;
 export const MODEL_SWITCHES = ["fast", "ultracode"] as const;
@@ -53,7 +59,7 @@ export function modelsIn(config: unknown): EngineModel[] {
         model: slug,
         ...(Array.isArray(aliases) ? { aliases: aliases.filter((one): one is string => typeof one === "string") } : {}),
         levels: ANY_EFFORT_LEVELS.filter((level) => offered.includes(level)),
-        switches: MODEL_SWITCHES.filter((name) => said.some(({ id, type }) => id === OPTIONS[name] && type === "boolean")),
+        switches: MODEL_SWITCHES.filter((name) => said.some(({ id, type }) => id === OPTIONS[name] && type === "boolean") && !(name === "fast" && FAST_NEVER_SENT.has(slug))),
         ...(windows.length > 1 ? { windows } : {}),
       });
     }
@@ -129,7 +135,8 @@ export function switchOptions(model: string, chosen: Switches): { id: string; va
   const known = engineModel(model);
   return SWITCH_NAMES.flatMap((name) => {
     const value = chosen[name];
-    const has = !known || (takesSwitch(known, name) && (name !== "contextWindow" || known.windows!.some(({ id }) => id === value)));
+    // Before the engine's list is read it decides, but for a Fast known to come to nothing.
+    const has = known ? takesSwitch(known, name) && (name !== "contextWindow" || known.windows!.some(({ id }) => id === value)) : !(name === "fast" && FAST_NEVER_SENT.has(runsAs(model)));
     return value === undefined || !has ? [] : [{ id: OPTIONS[name], value }];
   });
 }

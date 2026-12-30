@@ -41,7 +41,7 @@ beforeEach(() => {
       { model: "claude-fable-5-2", levels: LEVELS, switches: ["fast", "ultracode"] },
       { model: "claude-opus-4-8", levels: LEVELS, switches: ["fast"] },
       { model: "claude-fable-5-1", levels: LEVELS, switches: [] },
-      { model: "claude-opus-4-6", levels: LEVELS, switches: ["fast"], windows: [{ id: "200k", name: "200k" }, { id: "1m", name: "1M", usual: true }] },
+      { model: "claude-opus-4-6", levels: LEVELS, switches: [], windows: [{ id: "200k", name: "200k" }, { id: "1m", name: "1M", usual: true }] },
     ],
   });
   actions = actionsOf();
