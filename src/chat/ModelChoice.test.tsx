@@ -19,6 +19,12 @@ let actions: ReturnType<typeof actionsOf>;
 const draw = (extra: Partial<ChatShown> = {}) => act(async () => root.render(<ChatBody shown={shownOf(extra)} actions={actions} />));
 const press = (at: Element, key: string) => act(async () => void at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
 const openModels = () => press(host.querySelector('[aria-label^="Model:"]')!, "Enter");
+/** Closed, and the focus back on its button, which comes a moment later: what opens before that closes again. */
+const closeMenu = async () => {
+  await press(menu(), "Escape");
+  await vi.waitFor(() => expect(document.querySelector("[data-model-menu]")).toBeNull());
+  await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+};
 const menu = () => document.querySelector<HTMLElement>("[data-model-menu]")!;
 const rows = () => [...menu().querySelectorAll('[role="menuitemradio"]')].map((row) => row.textContent);
 const older = () => menu().querySelector<HTMLElement>("[data-older-models]");
@@ -67,7 +73,7 @@ it("opens with the older ones unfolded while one of them is in use, and folded a
   await openModels();
   expect(older()!.getAttribute("aria-expanded")).toBe("true");
   expect(menu().querySelector('[aria-checked="true"]')!.textContent).toBe("Opus 4.8");
-  await press(menu(), "Escape");
+  await closeMenu();
   await draw({ model: "claude-opus-5-6" });
   await openModels();
   expect(older()!.getAttribute("aria-expanded")).toBe("false");
@@ -92,11 +98,11 @@ it("says a pick counts from the next message while the chat works, over both", a
   await draw({ model: "claude-opus-5-6" });
   await openModels();
   expect(menu().textContent).toContain("For its next turns");
-  await press(menu(), "Escape");
+  await closeMenu();
   await draw({ model: "claude-opus-5-6", phase: "running" });
   await openModels();
   expect(menu().textContent).toContain("From your next message");
-  await press(menu(), "Escape");
+  await closeMenu();
   await press(host.querySelector("[data-chat-effort]")!, "Enter");
   expect(document.body.textContent).toContain("How hard it thinks, from your next message");
 });
