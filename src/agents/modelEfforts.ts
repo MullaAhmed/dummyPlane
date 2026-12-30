@@ -2,9 +2,9 @@ import { subagentSettingsStore } from "@/app/subagentSettings";
 import { agentModels, type ModelChoice } from "@/ipc/agentModels";
 import type { ClaudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId } from "@/ipc/pty";
-import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, EFFORT_LEVELS, MODEL_CHOICES, readEffort, type EffortLevel } from "@/mission/router";
+import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, EFFORT_LEVELS, readEffort, settingsModelId, type EffortLevel } from "@/mission/router";
 import { proxyLevels } from "@/modelProxy/models";
-import { engineModel } from "./engineModels";
+import { engineModel, runsAs } from "./engineModels";
 import { errorText } from "@/lib/format";
 import type { TerminalPayload } from "@/nodes/types";
 import { claudeLists } from "@/modelProxy/models";
@@ -148,25 +148,6 @@ export function fitEffort<T extends string>(model: string, effort: T): T | Effor
   return below.at(-1) ?? held[0];
 }
 
-/** A Claude model id's version, to tell the newer of two of one family: `claude-fable-5-2` is 5 then 2. */
-const versionOf = (model: string): [number, number] => {
-  const id = /-(\d+)-(\d+)$/.exec(model);
-  return id ? [Number(id[1]), Number(id[2])] : [0, 0];
-};
-
-/** A model as Claude's settings name it, as the id its own settings are kept under: an id as it is, an alias ("opus", "opus[1m]") as its family's newest model. */
-export function settingsModelId(name: string): string {
-  const bare = name.replace(/\[[^\]]*\]$/, "");
-  if (bare.startsWith("claude-")) return bare;
-  const family = MODEL_CHOICES.map((choice) => choice.model).filter((model) => model.startsWith(`claude-${bare.toLowerCase()}-`));
-  const newest = family.reduce<string | undefined>((best, model) => {
-    if (!best) return model;
-    const [a, b] = [versionOf(best), versionOf(model)];
-    return b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]) ? model : best;
-  }, undefined);
-  return newest ?? bare;
-}
-
 /** The models whose own default in the engine is not medium (t3's model manifest): every other one's is. */
 const DEFAULTS_ABOVE_MEDIUM: Readonly<Record<string, EffortLevel>> = {
   "claude-sonnet-5-5": "high",
@@ -185,7 +166,7 @@ const DEFAULTS_ABOVE_MEDIUM: Readonly<Record<string, EffortLevel>> = {
  */
 export const engineEffort = (model: string): EffortLevel =>
   // Another maker's, through the proxy: told none, Claude Code itself says high.
-  CLAUDE_MODEL_NAME.test(model) ? (DEFAULTS_ABOVE_MEDIUM[settingsModelId(model)] ?? "medium") : (fitEffort(model, "high") ?? "high");
+  CLAUDE_MODEL_NAME.test(model) ? (DEFAULTS_ABOVE_MEDIUM[runsAs(model)] ?? "medium") : (fitEffort(model, "high") ?? "high");
 
 /** The level Claude's settings give a session on `model` (none named: the model they give): that model's own, else the one for every model. */
 export function settingsEffort(defaults: ClaudeLaunchDefaults | undefined, model: string | undefined): EffortLevel | undefined {

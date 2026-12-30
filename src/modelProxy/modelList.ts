@@ -4,7 +4,7 @@
  * chat engine can run (`@/agents/engineModels`). With the proxy on there are none of those: only what it lists can start.
  */
 import { useMemo } from "react";
-import { useEngineModels, type EngineModel } from "@/agents/engineModels";
+import { listedAs, runsLabel, useEngineModels, type EngineModel } from "@/agents/engineModels";
 import { MODEL_CHOICES, modelLabel } from "@/mission/router";
 import { claudeChoices, useClaudeChoices, useProxyModels, type ClaudeChoice, type ProxyList } from "./models";
 
@@ -21,13 +21,13 @@ export const SEARCH_FROM = 9;
 
 const isOwn = ({ model }: ClaudeChoice) => MODEL_CHOICES.some((choice) => choice.model === model);
 
-/** `held`: what runs, and what ran when the picker was first drawn, to which there is a way back. */
+/** `held`: what runs, and what ran when the picker was first drawn, to which there is a way back; an alias is the row of what it runs. */
 export function modelList(list: ProxyList, engine: readonly EngineModel[], held: readonly (string | null | undefined)[] = []): ModelList {
   const offered = claudeChoices(list);
   const proxy = offered.filter((choice) => !isOwn(choice));
   const older = list.state === "ready" ? [] : engine.map(({ model }) => ({ model, modelLabel: modelLabel(model) })).filter((choice) => !isOwn(choice));
   const listed = new Set([...offered, ...older].map(({ model }) => model));
-  const besides = [...new Set(held)].flatMap((model) => (model && !listed.has(model) ? [{ model, modelLabel: modelLabel(model) }] : []));
+  const besides = [...new Set(held.map((model) => model && listedAs(model)))].flatMap((model) => (model && !listed.has(model) ? [{ model, modelLabel: runsLabel(model) }] : []));
   return { own: [...besides, ...offered.filter(isOwn)], proxy, older };
 }
 

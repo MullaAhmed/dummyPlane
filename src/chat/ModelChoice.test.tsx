@@ -123,6 +123,18 @@ it("offers Fast and Ultracode under the effort where the model has them, and mar
   expect(effort().getAttribute("aria-label")).toBe("Effort: High");
 });
 
+it("names an alias by the model it runs, marks that one's row, and offers what it has", async () => {
+  await draw({ model: "fable", effort: "high", ultracode: true });
+  expect(host.querySelector('[aria-label^="Model:"]')!.textContent).toBe("Fable 5.2");
+  expect(host.querySelector("[data-chat-effort]")!.getAttribute("aria-label")).toBe("Effort: High, Ultracode");
+  await openModels();
+  expect(rows()).toEqual(["Haiku 5.5", "Sonnet 5.6", "Opus 5.6", "Fable 5.2"]);
+  const marked = menu().querySelector<HTMLElement>('[aria-checked="true"]')!;
+  expect(marked.textContent).toBe("Fable 5.2");
+  await act(async () => marked.click());
+  expect(actions.setModel).not.toHaveBeenCalled();
+});
+
 it("offers the context window under them only where the model has a choice, the usual one marked until another is picked", async () => {
   const sizes = () => [...document.querySelectorAll<HTMLElement>("[data-context-window] button")];
   const marked = () => sizes().filter((one) => one.getAttribute("aria-checked") === "true").map((one) => one.textContent);

@@ -4,7 +4,7 @@
  */
 import { accountsStore } from "@/accounts/store";
 import { agentPresetsStore } from "@/agentPresets/store";
-import { settingsModelId } from "@/agents/modelEfforts";
+import { engineModelsStore, runsAs, windowInName, windowsOf } from "@/agents/engineModels";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { projectOfPlace } from "@/engine/cardsAnywhere";
 import { shellStore } from "@/engine/roster";
@@ -19,8 +19,10 @@ export async function startsMessage() {
     folders.map(async ({ id, cwd, project }) => {
       const [mode, { model, effort }] = await Promise.all([startCeiling(project), startOf(project, cwd)]);
       // "opus" as the model it stands for: the page lists models by their ids.
-      const slug = settingsModelId(model);
-      return { id, mode, start: { slug, name: modelLabel(slug), ...(effort ? { effort } : {}) } };
+      const slug = runsAs(model);
+      // "opus[1m]" says its window itself: the page's row shows that one, where the model has a choice.
+      const size = windowsOf(slug).find(({ id }) => id === windowInName(model))?.id;
+      return { id, mode, start: { slug, name: modelLabel(slug), ...(effort ? { effort } : {}), ...(size ? { contextWindow: size } : {}) } };
     }),
   );
   return { dp: "starts", modes: Object.fromEntries(starts.map(({ id, mode }) => [id, mode])), models: Object.fromEntries(starts.map(({ id, start }) => [id, start])) } as const;
@@ -47,6 +49,7 @@ export function sayStarts(tell: (message: Awaited<ReturnType<typeof startsMessag
     shellStore.subscribe((state, before) => state.shell.projects !== before.shell.projects && say()),
     accountsStore.subscribe((state, before) => (state.active !== before.active || state.profiles !== before.profiles) && say()),
     proxyModelsStore.subscribe((state, before) => state.list !== before.list && say()),
+    engineModelsStore.subscribe(say),
     modelRouterStore.subscribe((state, before) => state.levels !== before.levels && say()),
   ];
   say();

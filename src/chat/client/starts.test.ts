@@ -2,6 +2,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { agentPresetsStore } from "@/agentPresets/store";
 import { shellStore } from "@/engine/roster";
+import { engineModelsStore } from "@/agents/engineModels";
 import { emptyShell } from "@/engine/shell";
 import { projectsStore, type Project } from "@/store/projects";
 
@@ -32,6 +33,18 @@ it("says the model and the effort too: the preset's, else the person's settings'
   const { models } = await startsMessage();
   expect(models["e-a"]).toEqual({ slug: "claude-opus-5-6", name: "Opus 5.6", effort: "high" });
   expect(models["e-b"]).toEqual({ slug: "claude-haiku-5-5", name: "Haiku 5.5", effort: "low" });
+});
+
+it("says the window a model's name says itself, where the model has a choice", async () => {
+  const windows = [{ id: "200k", name: "200k", usual: true as const }, { id: "1m", name: "1M" }];
+  engineModelsStore.setState({ models: [{ model: "claude-sonnet-4-6", aliases: ["sonnet"], levels: ["high"], switches: [], windows }, { model: "claude-opus-5-6", aliases: ["opus"], levels: ["high"], switches: [] }] });
+  const { model } = settings;
+  settings.model = "sonnet[1m]";
+  expect(Object.values((await startsMessage()).models)).toContainEqual({ slug: "claude-sonnet-4-6", name: "Sonnet 4.6", effort: "high", contextWindow: "1m" });
+  settings.model = "opus[1m]";
+  expect(Object.values((await startsMessage()).models)).toContainEqual({ slug: "claude-opus-5-6", name: "Opus 5.6", effort: "high" });
+  settings.model = model;
+  engineModelsStore.setState({ models: [] });
 });
 
 it("knows the page's screens of a chat not started yet", () => {

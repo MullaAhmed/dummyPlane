@@ -27,7 +27,7 @@ import type { ModelChoice } from "@/ipc/agentModels";
 import { useModelList, type ModelList } from "@/modelProxy/modelList";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
-import { modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
+import { readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
 import { effortLevelsShown, engineEffort, levelsOf, ownAgentsOff, settingsEffort, fitEffort, takesEffort } from "@/agents/modelEfforts";
 import { useSubagentSettings } from "@/app/subagentSettings";
 import { permissionHelpFor } from "./permissionHelp";
@@ -74,7 +74,7 @@ import { EffortSlider } from "./EffortSlider";
 import { setChatEffort, setChatModel, setChatSwitch } from "@/engine/chatCommands";
 import { chatStore } from "@/engine/chatStore";
 import { chatPhase } from "@/engine/reducer";
-import { switchesOf, windowsOf } from "@/agents/engineModels";
+import { listedAs, runsLabel, switchesOf, windowsOf } from "@/agents/engineModels";
 import { ContextWindowRow } from "./ContextWindowRow";
 import { chatModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
@@ -390,7 +390,7 @@ function General({
             {agent && takes("model") && (
               <Row label={t.model} htmlFor={ids.model} note={claude ? <RunningModel nodeId={nodeId} running={running} /> : models.state === "error" ? <span data-models-error>{t.modelsFailed(models.message.split(/\r?\n/)[0])}</span> : undefined}>
                 {claude ? (
-                  <ModelSelect id={ids.model} value={session.model} own={preset?.model ? t.fromPreset(modelLabel(preset.model)) : ownModel} onChange={(model) => setLaunch({ model })} />
+                  <ModelSelect id={ids.model} value={session.model} own={preset?.model ? t.fromPreset(runsLabel(preset.model)) : ownModel} onChange={(model) => setLaunch({ model })} />
                 ) : models.state === "ready" ? (
                   <ListedModelSelect id={ids.model} value={session.model} own={preset?.model ? t.fromPreset(preset.model) : ownModel} models={models.models} onChange={(model) => setLaunch(modelChange(latestSession(nodeId), model, models.models))} />
                 ) : listsModels && models.state === "loading" ? (
@@ -501,7 +501,7 @@ function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayloa
   return (
     <>
       <Row label={t.model} htmlFor={ids.model}>
-        <ModelField id={ids.model} value={engine.model} shown={modelLabel(engine.model)} list={models} heading={works ? f.modelLater : f.modelHint} onPick={(model) => void setChatModel(nodeId, model).then(failed(t.chatModelFailed))} />
+        <ModelField id={ids.model} value={listedAs(engine.model)} shown={runsLabel(engine.model)} list={models} heading={works ? f.modelLater : f.modelHint} onPick={(model) => void setChatModel(nodeId, model).then(failed(t.chatModelFailed))} />
       </Row>
       {takesEffort(engine.model) && (
         <Row label={t.effort} note={works ? f.modelLater : undefined}>
@@ -994,7 +994,7 @@ function ModelNameField({ id, value, placeholder, onChange }: { id: string; valu
  * list a chat's picker opens; a stored one off the list stays offered.
  */
 function ModelSelect({ id, value, own, onChange }: { id: string; value: string | undefined; own: string; onChange: (model: string | undefined) => void }) {
-  return <ModelField id={id} value={value ?? ""} shown={value ? modelLabel(value) : own} none={own} list={useModelList(value)} onPick={(model) => onChange(model || undefined)} />;
+  return <ModelField id={id} value={value ? listedAs(value) : ""} shown={value ? runsLabel(value) : own} none={own} list={useModelList(value)} onPick={(model) => onChange(model || undefined)} />;
 }
 
 /** Claude Code's own output styles, as its settings name them (what Claude Code 2.1.345 lists beside `default`). */

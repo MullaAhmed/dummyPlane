@@ -261,6 +261,25 @@ export function settingsModelLabel(model: string): string {
   return known !== model ? known : model.charAt(0).toUpperCase() + model.slice(1);
 }
 
+/** A Claude model id's version, to tell the newer of two of one family: `claude-fable-5-2` is 5 then 2. */
+const versionOf = (model: string): [number, number] => {
+  const id = /-(\d+)-(\d+)$/.exec(model);
+  return id ? [Number(id[1]), Number(id[2])] : [0, 0];
+};
+
+/** A model as Claude's settings name it, as the id its own settings are kept under: an id as it is, an alias ("opus", "opus[1m]") as its family's newest model. */
+export function settingsModelId(name: string): string {
+  const bare = name.replace(/\[[^\]]*\]$/, "");
+  if (bare.startsWith("claude-")) return bare;
+  const family = MODEL_CHOICES.map((choice) => choice.model).filter((model) => model.startsWith(`claude-${bare.toLowerCase()}-`));
+  const newest = family.reduce<string | undefined>((best, model) => {
+    if (!best) return model;
+    const [a, b] = [versionOf(best), versionOf(model)];
+    return b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]) ? model : best;
+  }, undefined);
+  return newest ?? bare;
+}
+
 /** Claude Code's effort levels, lightest first: what `claude --effort` takes (checked against Claude Code 2.1.322). */
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { FETCHED_BY_MS } from "@/agents/engineModels";
 import type { EngineInfo } from "@/ipc/engine";
 import type { EngineConnection, EngineStream } from "./connection";
 
@@ -395,6 +396,23 @@ describe("ensureEngine", () => {
       { tag: "server.updateSettings", payload: { patch: {}, providerInstanceMutation: { operation: "upsert", instanceId: "codex", instance: { driver: "codex", enabled: false } } } },
       { tag: "server.getConfig", payload: {} },
     ]);
+  });
+
+  it("reads the engine's models again once it has fetched its list, and not on a connection that is gone", async () => {
+    vi.useFakeTimers();
+    const [first, second] = [new FakeConnection(), new FakeConnection()];
+    engineWith(first, second);
+    const asked = (connection: FakeConnection) => connection.calls.filter(({ tag }) => tag === "server.getConfig").length;
+    await engine.ensureEngine();
+    expect(asked(first)).toBe(1);
+    await vi.advanceTimersByTimeAsync(FETCHED_BY_MS);
+    expect(asked(first)).toBe(2);
+    first.fireClose();
+    await engine.ensureEngine();
+    second.fireClose();
+    await vi.advanceTimersByTimeAsync(FETCHED_BY_MS);
+    expect(asked(second)).toBe(1);
+    vi.useRealTimers();
   });
 
   it("connects all the same when the engine refuses to switch its Codex off", async () => {

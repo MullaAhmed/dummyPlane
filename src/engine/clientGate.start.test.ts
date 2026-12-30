@@ -5,6 +5,7 @@ import { accountsStore } from "@/accounts/store";
 import { agentPresetsStore, BLANK_PRESET } from "@/agentPresets/store";
 import type { AgentPreset } from "@/agentPresets/types";
 import { canvasAgentsStore } from "@/agents/canvasAgents";
+import { engineModelsStore } from "@/agents/engineModels";
 import { defaultLaunchOptions, launchAgentOn } from "@/agents/launchAgent";
 import { forgetScene } from "@/canvas/sceneCache";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -184,6 +185,19 @@ describe("what the person picked in the Chat view's own fields", () => {
       expect(effortSent((answer as { payload: Record<string, unknown> }).payload), model).toEqual(options);
       expect(cardOf(cards()[0][0]).engine, model).toMatchObject({ effort: "max", fast: true, ultracode: false, contextWindow: "1m" });
     }
+  });
+
+  it("gives a switch picked for \"opus[1m]\" to the model the page showed, as that name takes none, and leaves \"opus\" its name", async () => {
+    engineModelsStore.setState({ models: [{ model: "claude-opus-5-6", aliases: ["opus"], levels: ["low", "high"], switches: ["ultracode"] }] });
+    const options = [{ id: "effort", value: "high" }, { id: "ultracode", value: true }];
+    for (const [starts, runs] of [["opus[1m]", "claude-opus-5-6"], ["opus", "opus"]]) {
+      nodesStore.setState({ nodes: {} });
+      world.defaults = { model: starts, effort: "low" };
+      const answer = await launch({ modelSelection: { model: "claude-opus-5-6", instanceId: "claudeAgent", options } });
+      expect(answer, starts).toMatchObject({ payload: { modelSelection: { model: runs, options } } });
+      expect(cardOf(cards()[0][0]).engine, starts).toMatchObject({ model: runs, ultracode: true });
+    }
+    engineModelsStore.setState({ models: [] });
   });
 
   const picked = (model: string, effort?: string) => ({ modelSelection: { model, instanceId: "claudeAgent", ...(effort ? { options: [{ id: "effort", value: effort }] } : {}) } });

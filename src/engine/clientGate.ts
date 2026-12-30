@@ -28,7 +28,7 @@ import { call } from "@/ipc/invoke";
 import { messages } from "@/i18n";
 import { groupStartOf, type GroupStart } from "@/chat/groupStarts";
 import { takeOff } from "@/agents/closeAnywhere";
-import { settingsModelId } from "@/agents/modelEfforts";
+import { runsAs, SWITCH_NAMES, windowInName } from "@/agents/engineModels";
 import { personMayStart } from "@/agents/personStart";
 import { claudeLists } from "@/modelProxy/models";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
@@ -126,9 +126,11 @@ async function pickedIn(payload: Raw, projectId: string | null, cwd: string): Pr
   const { options } = (payload.modelSelection ?? {}) as { options?: unknown };
   if (!model || (Array.isArray(options) && options.some((one) => (one as Raw | null)?.id === AS_STARTED))) return {};
   if (!(claudeLists(model) ?? model.startsWith("claude"))) return {};
-  // The page shows "opus" as the model it stands for: picking a level alone does not change it.
+  // The page shows "opus" as the model it stands for: picking a level alone does not change it. "opus[1m]" takes none of the
+  // switches (`engineModel`): one picked is for the model the page showed.
   const starts = (await startOf(projectId, cwd)).model;
-  return { ...(settingsModelId(starts) === model ? {} : { model }), ...(effort ? { effort } : {}), ...switches };
+  const same = runsAs(starts) === model && !(windowInName(starts) && SWITCH_NAMES.some((name) => switches[name] !== undefined));
+  return { ...(same ? {} : { model }), ...(effort ? { effort } : {}), ...switches };
 }
 
 /** The question first, then its card, its kit, its mode and its name. */

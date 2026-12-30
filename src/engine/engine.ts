@@ -4,7 +4,7 @@ import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, 
 import { typeBlockFor } from "@/mission/fleetGrants";
 import { othersOnProxy, proxyLevels, proxyModelsRead } from "@/modelProxy/models";
 import { fitEffort } from "@/agents/modelEfforts";
-import { readEngineModels, switchOptions, type Switches } from "@/agents/engineModels";
+import { FETCHED_BY_MS, readEngineModels, switchOptions, type Switches } from "@/agents/engineModels";
 import { canvasMessages } from "@/canvas/messages";
 import { messages } from "@/i18n";
 import type { EffortLevel } from "@/mission/router";
@@ -108,6 +108,8 @@ async function start(onLost: () => void): Promise<EngineConnection> {
   void connection.call("server.updateSettings", CODEX_OFF).catch((error: unknown) => console.warn("the engine's codex instance not switched off", error));
   // Nor this: until it answers, a picker offers the app's own four models, with no Fast.
   void readEngineModels(connection);
+  const again = setTimeout(() => void readEngineModels(connection), FETCHED_BY_MS);
+  connection.onClose(() => clearTimeout(again));
   logInfo(`engine: started (or found running) in ${Math.round(started - began)} ms, connected and set up in ${Math.round(now() - started)} ms`);
   // Only the chats on a canvas now: each instance has the engine look at Claude once. The rest follow when opened.
   void registerInTurn(connection, canvasKits());

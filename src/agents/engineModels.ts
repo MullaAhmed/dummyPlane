@@ -3,7 +3,7 @@
  * Fast, Ultracode or a choice of context window. Read once the engine is up (`@/engine/engine`): until then nothing is known, and nothing of it offered.
  */
 import { createStore, useStore } from "zustand";
-import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, readEffort, type EffortLevel } from "@/mission/router";
+import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, modelLabel, readEffort, settingsModelId, type EffortLevel } from "@/mission/router";
 
 /** What a chat's model may be told besides its level, by the engine's own option: two on or off, and one of its context windows. */
 const OPTIONS = { fast: "fastMode", ultracode: "ultracode", contextWindow: "contextWindow" } as const;
@@ -21,6 +21,8 @@ export interface ContextWindow {
 
 export interface EngineModel {
   model: string;
+  /** What else the engine takes for it: "opus", for the newest Opus it knows. */
+  aliases?: readonly string[];
   /** Lightest first; none for a model that takes no level. */
   levels: readonly EffortLevel[];
   switches: readonly ModelSwitch[];
@@ -32,7 +34,7 @@ export const engineModelsStore = createStore<{ models: readonly EngineModel[] }>
 export const useEngineModels = <T,>(pick: (state: { models: readonly EngineModel[] }) => T): T => useStore(engineModelsStore, pick);
 
 type Descriptor = { id?: unknown; type?: unknown; options?: { id?: unknown; label?: unknown; isDefault?: unknown }[] };
-type Said = { providers?: { driver?: unknown; models?: { slug?: unknown; capabilities?: { optionDescriptors?: Descriptor[]; optionProfileId?: string } }[] }[]; modelCapabilityProfiles?: Record<string, Descriptor[]> };
+type Said = { providers?: { driver?: unknown; models?: { slug?: unknown; aliases?: unknown; capabilities?: { optionDescriptors?: Descriptor[]; optionProfileId?: string } }[] }[]; modelCapabilityProfiles?: Record<string, Descriptor[]> };
 
 /** The Claude models in `config`, what `server.getConfig` answered, in the engine's order. One it says nothing of is left out. */
 export function modelsIn(config: unknown): EngineModel[] {
@@ -40,7 +42,7 @@ export function modelsIn(config: unknown): EngineModel[] {
   const found = new Map<string, EngineModel>();
   for (const { driver, models = [] } of providers) {
     if (driver !== "claudeAgent") continue;
-    for (const { slug, capabilities } of models) {
+    for (const { slug, aliases, capabilities } of models) {
       const said = capabilities?.optionDescriptors ?? profiles[capabilities?.optionProfileId ?? ""];
       if (typeof slug !== "string" || !CLAUDE_MODEL_NAME.test(slug) || found.has(slug) || !said) continue;
       const offered = said.find(({ id }) => id === "effort")?.options?.map(({ id }) => readEffort(id)) ?? [];
@@ -49,6 +51,7 @@ export function modelsIn(config: unknown): EngineModel[] {
       );
       found.set(slug, {
         model: slug,
+        ...(Array.isArray(aliases) ? { aliases: aliases.filter((one): one is string => typeof one === "string") } : {}),
         levels: ANY_EFFORT_LEVELS.filter((level) => offered.includes(level)),
         switches: MODEL_SWITCHES.filter((name) => said.some(({ id, type }) => id === OPTIONS[name] && type === "boolean")),
         ...(windows.length > 1 ? { windows } : {}),
@@ -57,6 +60,9 @@ export function modelsIn(config: unknown): EngineModel[] {
   }
   return [...found.values()];
 }
+
+/** The engine fetches its list as it starts, and answers with the one built into it until then: read again once that is over. */
+export const FETCHED_BY_MS = 20_000;
 
 /** Reads them on `connection`. Never throws: a list read before stands. */
 export async function readEngineModels(connection: { call: <T>(tag: string, payload: unknown) => Promise<T> }): Promise<void> {
@@ -68,10 +74,41 @@ export async function readEngineModels(connection: { call: <T>(tag: string, payl
   }
 }
 
-/** `model` as the engine has it, with a `[1m]` after it or not; undefined for one it did not name. */
+/** The context window a model's name says itself, by the engine's id for it: "1m" for "opus[1m]". */
+export const windowInName = (model: string): string | undefined => /\[(\d+[km])\]$/i.exec(model)?.[1].toLowerCase();
+
+/**
+ * The model that runs for `model`, by its id: for an alias ("opus", "opus[1m]") the one the engine's own list gives it to, as
+ * the engine itself looks it up; before that list is read, the family's newest one the app knows.
+ */
+export function runsAs(model: string): string {
+  const bare = model.replace(/\[[^\]]*\]$/, "");
+  const { models } = engineModelsStore.getState();
+  const found = models.find((one) => one.model === bare) ?? models.find(({ aliases }) => aliases?.some((alias) => alias.toLowerCase() === bare.toLowerCase()));
+  return found?.model ?? settingsModelId(bare);
+}
+
+/** `model` as every picker names it, by what runs: "Opus 5.6" for "opus", "Opus 5.6 · 1M" for "opus[1m]". */
+export function runsLabel(model: string): string {
+  const size = windowInName(model);
+  return modelLabel(runsAs(model)) + (size ? ` · ${size.toUpperCase()}` : "");
+}
+
+/** The row of a picker's list that stands for `model`: an alias has none of its own. */
+export const listedAs = (model: string): string => (windowInName(model) ? model : runsAs(model));
+
+/**
+ * `model` as the engine has it, an alias too; undefined for one it did not name. One with its window in its name takes a level
+ * and nothing else: the engine's list has no such name, so it drops Fast, Ultracode and a picked window before it calls the
+ * model (seen at the call, engine 0.1.16).
+ */
 export function engineModel(model: string): EngineModel | undefined {
   const { models } = engineModelsStore.getState();
-  return models.find((one) => one.model === model) ?? models.find((one) => one.model === model.replace(/\[[^\]]*\]$/, ""));
+  const named = models.find((one) => one.model === model);
+  if (named) return named;
+  const id = runsAs(model);
+  const known = models.find((one) => one.model === id);
+  return known && windowInName(model) ? { model: known.model, levels: known.levels, switches: [] } : known;
 }
 
 /** Those of a chat on `model`: none for one the engine did not name. */

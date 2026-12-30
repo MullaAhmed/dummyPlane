@@ -24,6 +24,13 @@ it("shows a new chat on what the app starts one on in its project, the same obje
   expect(models.of(null)).toBeNull();
 });
 
+it("shows the window that comes with a model's name", () => {
+  const models = newModels();
+  models.take({ api: { slug: "claude-sonnet-4-6", name: "Sonnet 4.6", effort: "high", contextWindow: "1m" }, web: { slug: "claude-opus-5-6", name: "Opus 5.6", contextWindow: 1 } });
+  expect(models.of("api")?.options).toEqual([{ id: "effort", value: "high" }, { id: "contextWindow", value: "1m" }]);
+  expect(models.of("web")).not.toHaveProperty("options");
+});
+
 it("reads what the app says, and trusts none of it", () => {
   const models = newModels();
   models.take({ a: null, b: "opus", c: { slug: 1, name: "x" }, d: { slug: "", name: "x" } });

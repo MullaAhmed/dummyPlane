@@ -3,8 +3,8 @@
 // a level for is launched with a mark in place of a pick (`asStarted`), and the app then starts it on its own, read at that
 // moment. What the person picks in the page's fields is a pick, and wins.
 
-/** As the app says it: `slug`, the model as Claude Code takes it ("opus" too); `name`, as the app writes it. */
-export type Start = { slug: string; name: string; effort?: string };
+/** As the app says it: `slug`, the model by its id; `name`, as the app writes it; `contextWindow`, one that comes with its name. */
+export type Start = { slug: string; name: string; effort?: string; contextWindow?: string };
 type Option = { id: string; value: string | boolean };
 export type Selection = { instanceId: string; model: string; options?: readonly Option[] };
 
@@ -14,9 +14,9 @@ export const AS_STARTED = "dp-start";
 const CLAUDE = "claudeAgent";
 
 const read = (said: unknown): Start | null => {
-  const { slug, name, effort } = (said ?? {}) as Record<string, unknown>;
+  const { slug, name, effort, contextWindow } = (said ?? {}) as Record<string, unknown>;
   if (typeof slug !== "string" || !slug || typeof name !== "string") return null;
-  return { slug, name: name || slug, ...(typeof effort === "string" ? { effort } : {}) };
+  return { slug, name: name || slug, ...(typeof effort === "string" ? { effort } : {}), ...(typeof contextWindow === "string" ? { contextWindow } : {}) };
 };
 
 /** What the app said, kept: the same objects until it says others, as the page draws again on another one. */
@@ -32,7 +32,12 @@ export function newModels() {
       if (next === said || typeof message !== "object") return false;
       said = next;
       starts = new Map(Object.entries(message ?? {}).flatMap(([project, one]) => (read(one) ? [[project, read(one)!] as const] : [])));
-      shown = new Map([...starts].map(([project, { slug, effort }]) => [project, { instanceId: CLAUDE, model: slug, ...(effort ? { options: [{ id: "effort", value: effort }] } : {}) }]));
+      shown = new Map(
+        [...starts].map(([project, { slug, effort, contextWindow }]) => {
+          const options = Object.entries({ effort, contextWindow }).flatMap(([id, value]) => (value ? [{ id, value }] : []));
+          return [project, { instanceId: CLAUDE, model: slug, ...(options.length > 0 ? { options } : {}) }];
+        }),
+      );
       models = [...new Map([...starts.values()].map((one) => [one.slug, one])).values()];
       return true;
     },

@@ -2,7 +2,7 @@
  * The model and the effort of a chat, for the Chat view's client: the card's own list, names and words (`../ModelMenu.tsx`,
  * `../EffortChoice.tsx`), and what the chat runs on as its card says it. A pick there is made here, by the card's own code.
  */
-import { switchesOf, engineModelsStore, windowNow, windowsOf, type ContextWindow, type ModelSwitch } from "@/agents/engineModels";
+import { engineModelsStore, listedAs, runsLabel, switchesOf, windowNow, windowsOf, type ContextWindow, type ModelSwitch } from "@/agents/engineModels";
 import { effortLevelsShown, engineEffort, fitEffort } from "@/agents/modelEfforts";
 import { canvasMessages } from "@/canvas/messages";
 import { readCardsOf } from "@/engine/cardsAnywhere";
@@ -10,7 +10,7 @@ import { setChatEffort, setChatModel, setChatSwitch } from "@/engine/chatCommand
 import { chatStore } from "@/engine/chatStore";
 import { chatPhase } from "@/engine/reducer";
 import { messages } from "@/i18n";
-import { modelLabel, readEffort, type EffortLevel } from "@/mission/router";
+import { readEffort, type EffortLevel } from "@/mission/router";
 import { modelList, SEARCH_FROM, type ClaudeChoice } from "@/modelProxy/modelList";
 import { proxyModelsStore } from "@/modelProxy/models";
 import type { EngineChat } from "@/nodes/types";
@@ -68,7 +68,7 @@ export function modelFor(nodeId: string, { model, effort, fast, ultracode, conte
   const phase = chat && chatPhase(chat);
   const level = readEffort(fitEffort(model, effort ?? engineEffort(model)));
   const held = windowNow(windowsOf(model), contextWindow);
-  return { ...offered({ model, modelLabel: modelLabel(model) }), ...(held ? { contextWindow: held } : {}), ...(level ? { effort: level } : {}), ...(fast ? { fast } : {}), ...(ultracode ? { ultracode } : {}), ...(phase === "running" || phase === "stopping" ? { works: true } : {}) };
+  return { ...offered({ model, modelLabel: runsLabel(model) }), model: listedAs(model), ...(held ? { contextWindow: held } : {}), ...(level ? { effort: level } : {}), ...(fast ? { fast } : {}), ...(ultracode ? { ultracode } : {}), ...(phase === "running" || phase === "stopping" ? { works: true } : {}) };
 }
 
 const nodeOf = (threadId: string) =>

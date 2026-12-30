@@ -81,6 +81,17 @@ it("makes a pick on the card, which keeps what it does not name, and answers wit
   expect(engine()).toMatchObject({ model: "claude-opus-4-8", effort: "low", fast: true, ultracode: true });
 });
 
+it("shows a chat on an alias as the model it runs, and turns off there the Ultracode it was started with", async () => {
+  engineModelsStore.setState({ models: [{ model: "claude-opus-5-6", aliases: ["opus"], levels: LEVELS, switches: ["ultracode"] }] });
+  card({ model: "opus", ultracode: true });
+  expect(told()).toMatchObject({ model: "claude-opus-5-6", name: "Opus 5.6", levels: LEVELS, switches: ["ultracode"], ultracode: true });
+  expect((await pick({ ultracode: false }))?.now).not.toHaveProperty("ultracode");
+  // What the person picked as the model stays.
+  expect(engine()).toMatchObject({ model: "opus", ultracode: false });
+  card({ model: "opus[1m]", ultracode: true });
+  expect(told()).toMatchObject({ model: "opus[1m]", name: "Opus 5.6 · 1M", levels: LEVELS, switches: [] });
+});
+
 it("answers why a pick was not made: of no chat, or of nothing a chat has", async () => {
   expect((await pickModel({ threadId: "t-none", change: { effort: "low" }, ask: 1 }))?.why).toBeTruthy();
   for (const change of [{}, { effort: "ultrathink" }, { model: "" }, { fast: "yes" }]) expect((await pick(change))?.why, JSON.stringify(change)).toBeTruthy();

@@ -89,6 +89,17 @@ it("sends none to a model without them, and has them again on the way back", asy
   expect(sent().options).toContainEqual({ id: "fastMode", value: true });
 });
 
+it("turns off on the card what a chat on an alias was started with in the Chat view, and tells the engine so under that name", async () => {
+  engineModelsStore.setState((state) => ({ models: state.models.map((one) => (one.model === BOTH ? { ...one, aliases: ["fable"] } : one)) }));
+  threadSays("fable", [{ id: "effort", value: "high" }, { id: "ultracode", value: true }]);
+  expect(engine()).toMatchObject({ model: "fable", ultracode: true });
+  await setChatSwitch("n1", "ultracode", false);
+  expect(sent()).toMatchObject({ model: "fable", options: [{ id: "effort", value: "high" }, { id: "ultracode", value: false }] });
+  // Turned off in the Chat view: its thread no longer names it.
+  threadSays("fable", [{ id: "effort", value: "high" }]);
+  expect(engine().ultracode).toBeUndefined();
+});
+
 it("goes back when the engine refuses it", async () => {
   call.mockRejectedValueOnce(new EngineCallError("No"));
   await expect(setChatSwitch("n1", "fast", true)).resolves.toBe(false);
