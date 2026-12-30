@@ -663,3 +663,18 @@ html[data-dp-framed] [data-app-modal] nav.bg-sidebar {
 html[data-dp-framed] [data-app-modal] [data-slot="settings-group"] {
   background: transparent;
 }
+
+/*
+ * On a phone the list and the side panel slide over the chat: they stand on the one glass, over their scrim, with no
+ * ground of their own, and the chat's words under them are blurred away.
+ */
+html[data-dp-framed] :is([data-slot="sidebar"][data-mobile="true"], [data-slot="sheet-popup"]) {
+  background: var(--dp-pane);
+  -webkit-backdrop-filter: var(--dp-over-blur);
+  backdrop-filter: var(--dp-over-blur);
+}
+
+/* The side panel's own ground inside its sheet: clear, over the sheet's glass. */
+html[data-dp-framed] [data-slot="sheet-popup"] .bg-background.self-stretch {
+  background: transparent;
+}
