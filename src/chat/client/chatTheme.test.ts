@@ -118,19 +118,20 @@ describe("the colours of the chat page on the app's background (./ground.ts)", (
 
   it("give the page a pane's roles on a picture alone, and the page's own rules what they lay", () => {
     const token = reader("expressive", {});
-    const [browser, framed, picture] = (["browser", "window", "picture"] as const).map((at) => clientColours(token, at));
+    const [plain, picture] = (["window", "picture"] as const).map((at) => clientColours(token, at));
     const ours = (vars: Record<string, string>) => Object.keys(vars).filter((name) => name.startsWith("--dp-"));
-    // A browser of the person's keeps the page's look: it is given none of the app's own tokens.
-    expect(ours(browser!)).toEqual([]);
-    expect(ours(picture!).filter((name) => !(name in framed!)).sort()).toEqual(["--dp-plate", "--dp-side"]);
-    for (const vars of [framed!, picture!]) expect(Object.keys(vars).filter((name) => !name.startsWith("--dp-")).sort()).toEqual(Object.keys(browser!).sort());
+    // The app's tokens go with the page wherever it stands, its window or a paired browser; a picture adds what it lays.
+    expect(ours(plain!)).toContain("--dp-over");
+    expect(ours(picture!).filter((name) => !(name in plain!)).sort()).toEqual(["--dp-plate", "--dp-side"]);
+    expect(Object.keys(picture!).filter((name) => !name.startsWith("--dp-")).sort()).toEqual(Object.keys(plain!).filter((name) => !name.startsWith("--dp-")).sort());
+    expect(clientColours(token)).toEqual(plain);
   });
 });
 
 describe("the colours of the chat page", () => {
   for (const [palette, selector] of Object.entries(PALETTES))
     for (const { name, look } of LOOKS)
-      it.each(["browser", "window"] as const)(`hold 4.5:1 for every text on every surface: ${palette}, ${name}, in the %s`, (at) => {
+      it.each(["window"] as const)(`hold 4.5:1 for every text on every surface: ${palette}, ${name}, in the %s and a paired browser`, (at) => {
         const block = { ...cssBlock(tokens, ":root"), ...cssBlock(tokens, selector) };
         const glass = look ? paletteLook(palette as keyof typeof PALETTES, DEFAULT_GLASS_FROST, look.opacity, true).vars : {};
         // The root as the app sets it: its palette's tokens, and the glass's own variables beside them.
@@ -144,10 +145,10 @@ describe("the colours of the chat page", () => {
         expect(Object.keys(colours).filter((k) => k.startsWith("--app-theme-")).length).toBeGreaterThanOrEqual(52);
         // An opened file lays its ground several times over itself: opaque, it is the same however often.
         expect(solid(role("code-background")!, "#000000")).toBe(solid(role("code-background")!, "#ffffff"));
-        // In the app's window the page's own rules write the marks of a chosen row (t3/framed.css), and the app's green stands with its red and amber.
+        // The page's own rules write the marks of a chosen row (t3/framed.css), and the app's green stands with its red and amber.
         const marks: Record<string, string> = { "error-foreground": role("--dp-danger-on-soft")!, "warning-foreground": onChosen(colours).amber, "--dp-ok": onChosen(colours).green };
-        const inkOn = (ink: string, bg: string) => (at === "window" && bg === "sidebar-row-active" ? marks[ink] : undefined) ?? role(ink)!;
-        const greens: [string, string][] = at === "window" ? ["canvas", "surface", "sidebar", "sidebar-row-hover", "sidebar-row-active"].map((bg) => ["--dp-ok", bg]) : [];
+        const inkOn = (ink: string, bg: string) => (bg === "sidebar-row-active" ? marks[ink] : undefined) ?? role(ink)!;
+        const greens: [string, string][] = ["canvas", "surface", "sidebar", "sidebar-row-hover", "sidebar-row-active"].map((bg) => ["--dp-ok", bg]);
         for (const [ink, bg] of [...PAIRS, ...greens]) {
           const ground = solid(role(bg)!, canvas);
           expect(contrast(solid(inkOn(ink, bg), ground), ground), `${ink} on ${bg}`).toBeGreaterThanOrEqual(4.5);

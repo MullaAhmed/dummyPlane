@@ -106,17 +106,16 @@ describe("the background the Chat view's page draws", () => {
     warn.mockRestore();
   });
 
-  it("leaves the colours a paired browser is given as they are, whatever the background: only the app's own frame takes a pane's", () => {
+  it("gives a page that draws no picture the app's tokens and none of a pane's, whatever the app stands on", () => {
     document.documentElement.style.setProperty("--dp-hover", "rgba(244,244,241,0.06)");
     document.documentElement.style.setProperty("--dp-glass-hover", "rgba(244,244,241,0.03)");
-    const plain = themeMessage().vars;
-    // On a plain background the app's own frame stands on the page's own grounds; it is given the app's tokens beside them.
-    const framed = themeMessage(true).vars;
-    expect(framed["--app-theme-sidebar-row-hover"]).toBe(plain["--app-theme-sidebar-row-hover"]);
-    expect([framed["--dp-over-hover"], plain["--dp-over-hover"]]).toEqual(["rgba(244,244,241,0.03)", undefined]);
-    picture();
+    const plain = themeMessage("window").vars;
     expect(themeMessage().vars).toEqual(plain);
-    expect(themeMessage(true).vars["--app-theme-sidebar-row-hover"]).toBe("rgba(244,244,241,0.03)");
+    expect(plain["--dp-over-hover"]).toBe("rgba(244,244,241,0.03)");
+    picture();
+    // A paired browser draws none yet: its colours stand on the page's own grounds. The app's frame takes a pane's.
+    expect(themeMessage("window").vars).toEqual(plain);
+    expect(themeMessage().vars["--app-theme-sidebar-row-hover"]).toBe("rgba(244,244,241,0.03)");
     document.documentElement.removeAttribute("style");
   });
 });

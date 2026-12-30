@@ -114,8 +114,8 @@ const LAID: Record<string, Role> = {
   },
 };
 /**
- * The app's own tokens, for the page's parts that take its look in the app's window (t3/framed.css): what floats over the
- * page, its fields, its marks. As the app's own menus and dialogs read them, on a plain background and on a picture.
+ * The app's own tokens, for the page's parts that take its look (t3/framed.css): what floats over the page, its fields, its
+ * marks. As the app's own menus and dialogs read them, on a plain background and on a picture.
  */
 const OURS: Record<string, Role> = {
   "--dp-over": ["--dp-glass-over"],
@@ -138,8 +138,8 @@ const OURS: Record<string, Role> = {
   "--dp-danger": ["--dp-danger"],
   "--dp-danger-on-soft": ["--dp-danger-on-soft"],
 };
-/** In the app's window, the page's status words are the app's own, not drawn toward the ink. */
-const IN_WINDOW: Record<string, Role> = {
+/** The page's status words are the app's own, not drawn toward the ink. */
+const IN_APP: Record<string, Role> = {
   "error-foreground": ["--dp-danger"],
   "error-surface": mix("--dp-danger", 10, "--dp-canvas"),
   "warning-foreground": ["--dp-wait"],
@@ -165,11 +165,11 @@ const PLAIN: Record<string, string> = {
   "--sidebar-foreground": "sidebar-foreground",
 };
 
-/** Where the page stands: in a browser of the person's, in the app's window, or there on the app's background, a picture. */
-export type PageAt = "browser" | "window" | "picture";
+/** What the page stands on: its own plain ground, or the app's background, a picture. The app's window and a paired browser alike. */
+export type PageAt = "window" | "picture";
 
-/** Every colour the client is given, from the tokens `token` reads: the page's roles, then its older names; in the app's window, the app's own tokens too. */
-export function clientColours(token: (name: string) => string, at: PageAt = "browser"): Record<string, string> {
+/** Every colour the client is given, from the tokens `token` reads: the page's roles, then its older names, then the app's own tokens. */
+export function clientColours(token: (name: string) => string, at: PageAt = "window"): Record<string, string> {
   const read = (all: Record<string, Role>) =>
     Object.fromEntries(
       Object.entries(all).flatMap(([role, ours]) => {
@@ -177,9 +177,9 @@ export function clientColours(token: (name: string) => string, at: PageAt = "bro
         return value ? [[role, value]] : [];
       }),
     );
-  const roles = read({ ...ROLES, ...(at === "browser" ? {} : IN_WINDOW), ...(at === "picture" ? ON_PICTURE : {}) });
+  const roles = read({ ...ROLES, ...IN_APP, ...(at === "picture" ? ON_PICTURE : {}) });
   return {
-    ...(at === "browser" ? {} : read(OURS)),
+    ...read(OURS),
     ...(at === "picture" ? read(LAID) : {}),
     ...Object.fromEntries(Object.entries(roles).map(([role, value]) => [`--app-theme-${role}`, value])),
     ...Object.fromEntries(Object.entries(PLAIN).flatMap(([name, role]) => (roles[role] ? [[name, roles[role]]] : []))),

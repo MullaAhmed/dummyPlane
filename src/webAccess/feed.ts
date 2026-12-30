@@ -70,7 +70,8 @@ export function feedPages(): () => void {
   // The built-in browser is a window of this PC's, laid over the app's own frame: never shown in a page, which is told that it
   // is on, as the engine's browser then answers nobody.
   const sayBrowser = () => void webAccessSay({ dp: "browser", native: false, onPc: backendStore.getState().native === true }).catch(failed);
-  for (const message of [themeMessage(), wordsMessage()]) webAccessSay(message).catch(failed);
+  // A page in a browser stands on its own plain ground: the same tokens as the window's, none of a pane's over a picture.
+  for (const message of [themeMessage("window"), wordsMessage()]) webAccessSay(message).catch(failed);
   sayBrowser();
   // Its model and effort: in a browser it asks first whatever the project allows (t3/newMode.ts).
   starts = sayStarts((message) => void webAccessSay(message).catch(failed));
@@ -98,7 +99,7 @@ export function feedPages(): () => void {
     backendStore.subscribe((state, before) => state.native !== before.native && sayBrowser()),
     onModes(queue),
     sayModels((message) => void webAccessSay(message).catch(failed), queue),
-    themeStore.subscribe(() => requestAnimationFrame(() => void webAccessSay(themeMessage()).catch(failed))),
+    themeStore.subscribe(() => requestAnimationFrame(() => void webAccessSay(themeMessage("window")).catch(failed))),
   ];
   return () => {
     clearTimeout(queued);

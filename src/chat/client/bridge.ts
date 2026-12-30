@@ -36,7 +36,7 @@ import { copyMessage, selectCopyStore } from "@/app/selectCopySetting";
 import { engineMessages } from "@/engine/messages";
 import { isEnginePayload } from "@/engine/nodes";
 import { messages } from "@/i18n";
-import { clientColours } from "./colours";
+import { clientColours, type PageAt } from "./colours";
 import { groundFor, hasPicture } from "./ground";
 import { tellToasts } from "./toasts";
 import { chatVeilStore, readVeils } from "./veil";
@@ -133,14 +133,14 @@ export function handedMessage(who: unknown) {
   return { dp: "handed", marks, files } as const;
 }
 
-/** `framed`: for the page in the app's window, whose background is the app's (`./ground.ts`); a browser of the person's has none. */
-export function themeMessage(framed = false) {
+/** `at`: what the page stands on. The app's background, a picture, unless the page draws none (`./ground.ts`). */
+export function themeMessage(at: PageAt = hasPicture() ? "picture" : "window") {
   const style = getComputedStyle(document.documentElement);
   // For the outputs drawn there in the app's own parts (`@/outputPage`): its palette, and the text colours the person chose.
   const own = document.documentElement.style;
   const chosen = Object.fromEntries(Array.from(own).filter((name) => /^--dp-(?:text|accent-ink|selection)/.test(name)).map((name) => [name, own.getPropertyValue(name)]));
   const token = (name: string) => style.getPropertyValue(name).trim();
-  return { dp: "theme", scheme: currentTheme(), vars: { ...markColours(token), ...clientColours(token, !framed ? "browser" : hasPicture() ? "picture" : "window") }, look: { palette: currentPalette(), vars: chosen } } as const;
+  return { dp: "theme", scheme: currentTheme(), vars: { ...markColours(token), ...clientColours(token, at) }, look: { palette: currentPalette(), vars: chosen } } as const;
 }
 
 /**
@@ -491,7 +491,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.hello) iframe.contentWindow?.postMessage({ dp: "hello" }, origin);
     if (message.ready) {
       frame = { window: iframe.contentWindow!, origin, environmentId };
-      tellClient(themeMessage(true));
+      tellClient(themeMessage());
       grounded = ground.ready();
       toasts.ready();
       tellClient(wordsMessage());
@@ -593,7 +593,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
   const sayTheme = () => {
     themeQueued ||= requestAnimationFrame(() => {
       themeQueued = 0;
-      tellClient(themeMessage(true));
+      tellClient(themeMessage());
     });
   };
   const unsubscribe = [
