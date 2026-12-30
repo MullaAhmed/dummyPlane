@@ -34,6 +34,12 @@ const BARS = {
   44: "h-7.75 group-data-horizontal/tabs:after:bottom-[-7px]",
 } as const;
 type Bar = keyof typeof BARS;
+/**
+ * A bar tab's focus ring is a box of its own round the label, 6 px past the word on each side and 2 px inside the tab's
+ * height: the label's own offset outline touched the word at both sides and the panel's top edge.
+ */
+const BAR_FOCUS =
+  "focus-visible:outline-0 focus-visible:before:absolute focus-visible:before:-inset-x-1.5 focus-visible:before:inset-y-0.5 focus-visible:before:rounded-sm focus-visible:before:outline-2 focus-visible:before:outline-dp-accent/70";
 /** The list's look, for its tabs. */
 const LookOf = createContext<{ look: Look; bar?: Bar }>({ look: "soft" });
 
@@ -93,7 +99,7 @@ export function PanelTabsTrigger({ value, onClick, className, ...props }: Compon
         look === "line" ? LINE : SOFT,
         look === "soft" &&
           "data-active:hover:bg-dp-accent-soft group-data-[variant=default]/tabs-list:data-active:shadow-none",
-        bar && BARS[bar],
+        bar && [BARS[bar], BAR_FOCUS],
         className,
       )}
       {...props}

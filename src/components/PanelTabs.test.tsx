@@ -105,6 +105,27 @@ it("draws line tabs in a bar without a hairline of their own, the underline drop
   root = createRoot(document.body.appendChild(document.createElement("div")));
 });
 
+it("draws a bar tab's focus ring clear of its word and inside the bar, not round the label itself", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <PanelTabs value="one">
+        <PanelTabsList bar={40}>
+          <PanelTabsTrigger value="one">One</PanelTabsTrigger>
+        </PanelTabsList>
+      </PanelTabs>,
+    ),
+  );
+  // A box of its own, 6 px past the word on each side and 2 px short of the tab above and below: in a 40 px bar the label's
+  // own offset outline touched the word and the panel's top edge (2026-12-30).
+  expect(classes(tab("One"))).toEqual(
+    expect.arrayContaining(["focus-visible:outline-0", "focus-visible:before:absolute", "focus-visible:before:-inset-x-1.5", "focus-visible:before:inset-y-0.5", "focus-visible:before:rounded-sm", "focus-visible:before:outline-2", "focus-visible:before:outline-dp-accent/70"]),
+  );
+  expect(classes(tab("One"))).not.toContain("focus-visible:outline-2");
+});
+
 it("picks a tab on a bare click too, for assistive tech and scripts", async () => {
   const pick = await mount("soft");
   await act(async () => tab("Two").click());
