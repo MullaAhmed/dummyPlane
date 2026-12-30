@@ -17,6 +17,9 @@ import { shellStore } from "./roster";
  */
 const world = vi.hoisted(() => ({ placed: [] as { workspaceId: string; groupId: unknown }[], asked: [] as [string, unknown][], places: true, refuses: null as string | null }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
+// Git's own list of the project's worktrees, in the folders dummyPlane makes them in.
+const git = vi.hoisted(() => ({ names: vi.fn(async (_: string) => [{ name: "fix", path: "D:\\agents\\api\\fix", branch: "me/fix" }]) }));
+vi.mock("@/worktrees/ipc", () => ({ worktreeNames: git.names }));
 vi.mock("./sessions", () => ({ connected: async () => ({ call: async () => ({}) }) }));
 vi.mock("./threadCommand", () => ({
   threadCommand: async (threadId: string, command: { type: string; group?: unknown }) => {
@@ -138,4 +141,31 @@ it("lists the chat all the same when the launch is refused, or the engine refuse
 it("reads what the page says, and trusts none of it", () => {
   for (const said of [null, "x", { threadId: 1, group: "dp-f" }, { threadId: "t", group: { id: "dp-f" } }, { threadId: "t", group: "../x" }, { threadId: "t".repeat(200), group: "dp-f" }]) expect(noteGroupStart(said)).toBeNull();
   expect(noteGroupStart({ threadId: "t", group: "dp-f" })).toBe("t");
+});
+
+// The first message of a chat in a worktree just made, the agents' folder outside the project: no card holds it yet.
+const inWorktree = (worktreePath: string) => launch("t-new", { payload: { threadId: "t-new", projectId: "api", modelSelection: { model: "claude-opus-5-5" }, runtimeMode: "auto", workspaceStrategy: { type: "existing_worktree", worktreePath } } });
+
+it("starts in a worktree git lists for the project, on a canvas of that project", async () => {
+  expect(await inWorktree("D:/agents/api/fix")).toMatchObject({ kind: "payload" });
+  expect(git.names).toHaveBeenCalledWith("C:/api");
+  expect(world.placed).toEqual([{ workspaceId: "a1", groupId: undefined }]);
+});
+
+it.each([
+  ["a folder of a stranger's", "D:/elsewhere/secret"],
+  ["the folder above a worktree", "D:/agents/api"],
+  ["a folder under one", "D:/agents/api/fix/sub"],
+  ["a path that steps out", "D:/agents/api/fix/../../elsewhere"],
+  ["a path that steps out and back", "D:/agents/api/other/../fix"],
+])("refuses %s, though the page names it", async (_, path) => {
+  expect(await inWorktree(path)).toMatchObject({ kind: "refuse" });
+  expect(world.placed).toEqual([]);
+});
+
+it("asks git nothing for a project that is not dummyPlane's", async () => {
+  git.names.mockClear();
+  shellStore.setState({ shell: { ...shellStore.getState().shell, projects: { api: { id: "api", workspaceRoot: "D:/theirs" } } } as never });
+  expect(await inWorktree("D:/agents/api/fix")).toMatchObject({ kind: "refuse" });
+  expect(git.names).not.toHaveBeenCalled();
 });

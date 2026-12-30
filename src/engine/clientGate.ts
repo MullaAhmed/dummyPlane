@@ -62,6 +62,7 @@ import { sessionOfImport, terminalOfImport } from "./terminalImports";
 import { Undecided, personSendsOn } from "./undecided";
 import { noteTold, withOwedNote } from "./unheardCalls";
 import { isKnownFolder } from "./clientRoots";
+import { worktreeRoot } from "./worktreeRoot";
 import { asideNodeOf, refusedAside } from "./chatAside";
 import { respondable } from "./clientGateRequests";
 import { isNo } from "./requests";
@@ -143,10 +144,13 @@ async function launchAt(ask: GateAsk, threadId: string, start: GroupStart | null
   const strategy = (payload.workspaceStrategy as Raw | undefined) ?? {};
   const cwd = text(strategy.worktreePath) ?? text(payload.worktreePath) ?? text(project?.workspaceRoot);
   if (!cwd) return refuse(words().noFolder);
-  // A worktree that is: one of dummyPlane's own (the gate refuses one the engine would make).
-  if (text(strategy.worktreePath) && !isKnownFolder(cwd)) return refuse(words().outside);
+  // A worktree that is: one of dummyPlane's own (the gate refuses one the engine would make), or, before any card holds
+  // it, one git lists for the project's repository (`./worktreeRoot.ts`).
+  const unheld = Boolean(text(strategy.worktreePath)) && !isKnownFolder(cwd);
+  const repository = unheld ? await worktreeRoot(cwd, text(project?.workspaceRoot) ?? undefined) : null;
+  if (unheld && !repository) return refuse(words().outside);
   // The canvas of the project that folder is of, whose question and rules are asked: never the one that is on screen by chance.
-  const at = await canvasFor(cwd);
+  const at = await canvasFor(repository ?? cwd);
   if (!at) return refuse(words().outside);
   // Started in a group: in its frame, on whichever canvas holds it; in none when the group has no frame, or is gone.
   const { workspaceId, center } = start?.frame ?? at;
