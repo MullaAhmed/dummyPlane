@@ -63,7 +63,11 @@ subject to the following conditions:
   Software.
 ```
 
-## The Fresco background (Unsplash License)
+## The background pictures
 
-`src/assets/backgrounds/fresco.webp` and its small copy are made from a photograph by Alvaro Bernal, published on Unsplash
-(photo `IWxO0aUmPxs`) under the Unsplash License: https://unsplash.com/license
+The Fresco and Pagoda backgrounds (`src/assets/backgrounds`) were found online, as free downloads. dummyPlane did not make
+them and claims no credit for them: they belong to their makers.
+
+- Fresco: a photograph by Alvaro Bernal, from Unsplash (photo `IWxO0aUmPxs`), under the Unsplash License:
+  https://unsplash.com/license
+- Pagoda: its maker is not known to us.
