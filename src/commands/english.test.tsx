@@ -44,7 +44,7 @@ describe("the palette's catalogs in English", () => {
     expect(labelOf(find("tool.freedraw"), busy)).toBe("Pen");
     expect(sectionOf(find("app.logs"), busy)).toBe("Help");
     expect(sectionOf(find("edit.undo"), busy)).toBe("Drawing");
-    expect(sectionOf(find("terminal.rename"), busy)).toMatch(/^Terminal · /);
+    expect(sectionOf(find("terminal.rename"), busy)).toBe("Terminal");
   });
 
   it("groups each section once, under its English name", () => {

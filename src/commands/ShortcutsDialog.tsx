@@ -50,7 +50,15 @@ export function ShortcutsDialog() {
   const instant = useShortcutsWindow((s) => s.instant);
   return (
     <Dialog open={open} onOpenChange={(next) => !next && closeShortcutsWindow()}>
-      <DialogContent instant={instant} className="sm:max-w-lg">
+      <DialogContent
+        instant={instant}
+        className="sm:max-w-lg"
+        // A list to read, with nothing to press: the dialog takes the keyboard, not its cross, which wore the focus ring.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>{t.description}</DialogDescription>

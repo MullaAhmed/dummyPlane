@@ -16,6 +16,8 @@ it("lists every command of the catalog that has a key, with its key, and nothing
   await act(async () => root.render(<ShortcutsDialog />));
   expect(document.querySelector("[data-shortcut]")).toBeNull();
   await act(async () => void APP.find((c) => c.id === "app.shortcuts")!.run({ project: false, workspaceId: null, terminalCount: 0, terminalId: null }));
+  // The dialog has the keyboard, not its cross, which would open with a ring on it.
+  expect(document.activeElement).toBe(document.querySelector("[role=dialog]"));
   const rows = [...document.querySelectorAll<HTMLElement>("[data-shortcut]")];
   expect(new Set(rows.map((r) => r.dataset.shortcut))).toEqual(new Set(COMMANDS.filter((c) => c.shortcut || c.keys).map((c) => c.id)));
   const row = (id: string) => rows.find((r) => r.dataset.shortcut === id)!.textContent;

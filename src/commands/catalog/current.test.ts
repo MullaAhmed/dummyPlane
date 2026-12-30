@@ -25,6 +25,7 @@ import { restartChat, sendChat, stopChat } from "@/engine/chatSession";
 import { chatStore } from "@/engine/chatStore";
 import { applyItem, emptyChat } from "@/engine/reducer";
 import { CURRENT } from "./current";
+import { catalogMessages } from "./messages";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/canvas/arrive", () => ({ showNode: vi.fn(() => true), arrive: vi.fn(), arrivingNode: vi.fn(() => null) }));
@@ -87,6 +88,11 @@ beforeEach(() => {
 afterAll(() => clearMocks());
 
 describe("Terminal · <prénom> and Groupe · <nom>", () => {
+  it("names a section by its kind alone while no agent and no group is picked, as Keyboard shortcuts lists it", () => {
+    expect(sectionOf(find("terminal.rename"), { ...ctx("batman"), terminalId: null })).toBe("Terminal");
+    expect(catalogMessages.sections.group("")).toBe("Group");
+  });
+
   it("names its sections after the terminal of the moment and its group", () => {
     expect(sectionOf(find("terminal.rename"), ctx("batman"))).toBe("Terminal · Batman");
     expect(sectionOf(find("group.rename"), ctx("batman"))).toBe("Group · Serveurs");

@@ -7,6 +7,9 @@ export interface Entry {
 }
 const e = (label: string, ...keywords: string[]): Entry => ({ label, keywords });
 
+/** A section of the agent, group or fleet picked: its kind alone while none is, as Keyboard shortcuts lists them all. */
+const ofNamed = (kind: string, name: string) => (name ? `${kind} · ${name}` : kind);
+
 /**
  * Texts of the palette's catalogs (labels, sections, keywords, reasons), by command id.
  * The keyword "orchestrator" of the fleet commands is deliberate: it is the fleet's former name, so the search still finds it.
@@ -21,9 +24,9 @@ export const catalogMessages = defineMessages({
       projects: "Projects",
       window: "Window",
       help: "Help",
-      terminal: (name: string) => `Terminal · ${name}`,
-      group: (name: string) => `Group · ${name}`,
-      fleet: (name: string) => `Fleet · ${name}`,
+      terminal: (name: string) => ofNamed("Terminal", name),
+      group: (name: string) => ofNamed("Group", name),
+      fleet: (name: string) => ofNamed("Fleet", name),
     },
     reasons: {
       notFound: (binary: string) => `${binary} was not found on this PC`,
