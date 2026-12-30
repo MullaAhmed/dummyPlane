@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FolderGit2 } from "lucide-react";
+import { FolderGit2, Plus } from "lucide-react";
 import { useStore } from "zustand";
 import { EmptyState } from "@/components/EmptyState";
 import { Figures } from "@/components/Figures";
@@ -89,7 +89,8 @@ function Tabs({ project, base, file }: { project: string; base: string; file: As
       }
     >
       <SectionActions>
-        <Button type="button" variant="outline" size="sm" data-new-worktree="" onClick={askFresh}>
+        <Button type="button" size="sm" data-new-worktree="" onClick={askFresh}>
+          <Plus data-icon="inline-start" />
           {f.menu}
         </Button>
       </SectionActions>
