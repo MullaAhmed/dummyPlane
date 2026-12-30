@@ -185,6 +185,7 @@ describe("what each context lists", () => {
         "terminal.minimize",
         "terminal.note",
         "terminal.close",
+        "terminal.link",
         "terminal.copy",
         "terminal.addToChat",
         "terminal.paste",

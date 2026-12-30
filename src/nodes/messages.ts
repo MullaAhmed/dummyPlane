@@ -93,6 +93,15 @@ export const nodesMessages = defineMessages(
     },
     header: {
       agent: "Agent",
+      /** The rows of a chat's ⋯ that the Chat view's menu has too. */
+      copy: "Copy",
+      chatId: "Chat ID",
+      branch: "Branch",
+      path: "Path",
+      copied: (what: string) => `${what} copied`,
+      copyFailed: (what: string) => `${what} could not be copied`,
+      newChatOn: (branch: string) => `New chat on ${branch}`,
+      inChatList: "In the chat list",
       /** A manager its spawner opened (spawn_agent's role "manager"), in its header and on its Agents row: no mission's Manager. */
       coordinator: "Manager",
       /** Under the Edit tab's "Manager" switch: what it does. */

@@ -72,10 +72,11 @@ export interface MenuActions {
 }
 
 /** The menu of one chat, or of several picked: the engine's own list of what it would take (`menuFor`), in words. */
-export function ChatMenuItems({ items, shown, change, ask }: { items: readonly MenuItem[]; shown: Pick<ChatListShown, "tags" | "groups" | "chatOf"> } & MenuActions) {
-  const parts = PARTS.map((part) => items.filter(({ id }) => part.includes(id))).filter((part) => part.length > 0);
+/** `flat`: one group, no line inside it, as a card's "In the chat list" has them. */
+export function ChatMenuItems({ items, shown, change, ask, flat }: { items: readonly MenuItem[]; shown: Pick<ChatListShown, "tags" | "groups" | "chatOf">; flat?: boolean } & MenuActions) {
+  const parts = flat ? [items] : PARTS.map((part) => items.filter(({ id }) => part.includes(id))).filter((part) => part.length > 0);
   return parts.map((part, i) => (
-    <Fragment key={part[0].id}>
+    <Fragment key={part[0]?.id}>
       {i > 0 && <DropdownMenuSeparator />}
       {part.map((item) => (
         <Entry key={item.id} item={item} shown={shown} change={change} ask={ask} />

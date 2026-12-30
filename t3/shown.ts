@@ -111,7 +111,7 @@ export const HIDDEN: ReadonlySet<string> = new Set([
 /** In the window the app notifies, and the page's own title is never read; a browser has only the page's. */
 export const HIDDEN_IN_APP: ReadonlySet<string> = new Set(["notifications", "thread-notifications", "in-app-notifications", "screen-reader-window-title"]);
 
-/** Shortcuts for what is not here: the page's terminal but its toggle (dummyPlane's dock), the microphone, a machine or an editor to pick, themes, naming a chat again. */
+/** Shortcuts for what is not here: the page's terminal but its toggle (dummyPlane's dock), the microphone, a machine or an editor to pick, themes, a title written over a chat's name. */
 const NO_COMMAND = /^(terminal\.(?!toggle$)|script\.|composer\.(dictation|host|cycleHost)$|theme\.|themeEditor\.|appearance\.|editor\.|chat\.newWithoutProject$|thread\.regenerateTitle$)/;
 
 export const settingHidden = (id: string | undefined, inApp: boolean): boolean => {

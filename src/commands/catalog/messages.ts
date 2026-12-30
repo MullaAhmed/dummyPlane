@@ -150,6 +150,7 @@ export const catalogMessages = defineMessages({
       "terminal.copyLink": e("Copy link", "copy", "link", "address", "path", "dummyplane", "read_node", "clipboard"),
       "terminal.copyDummyPlaneLink": e("Copy link for agents", "copy", "link", "address", "dummyplane", "read_node", "clipboard", "chat"),
       "terminal.note": e("Quick note", "note", "quick note", "sticky", "memo", "annotate", "comment"),
+      "terminal.link": e("Link to an agent", "link", "agent", "wire", "connect", "fleet", "board"),
       "terminal.leaveGroup": e("Leave the group", "group", "leave", "remove", "ungroup", "frame", "out"),
       "group.rename": e("Rename the group", "group", "name"),
       "group.notes": e("Notes of the group", "group", "notes", "memo", "write"),

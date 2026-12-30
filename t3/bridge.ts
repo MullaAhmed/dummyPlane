@@ -31,6 +31,7 @@ import { holdGround, type GroundMessage } from "./ground";
 import { drawAgentRows, rowsFound, type OtherRow, type OtherWords } from "./agentRows";
 import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
 import { closingDoors } from "./closing";
+import { arranged, type ChatMenu, type MenuRow } from "./chatMenu";
 import { groupStarts } from "./groupStart";
 import { keepColumns, takeSettings } from "./columns";
 import { forwardShortcuts } from "./keys";
@@ -130,6 +131,8 @@ type Agent = {
   said?: Stand;
   /** It is of another project than the one open in dummyPlane: its row says whose. */
   away?: true;
+  /** Its menu's rows that the app runs, and why one is greyed (src/chat/client/chatMenu.ts). */
+  menu?: ChatMenu;
   /** Its agents' marks, as the card draws them (src/engine/together/sender.ts `agentMarks`). */
   marks?: Record<string, { initial: string; tint: string }>;
 };
@@ -171,7 +174,7 @@ type FromApp =
   | { dp: "dock"; open: boolean }
   | { dp: "engine"; said: boolean; back?: true }
   | { dp: "release"; x: number; y: number }
-  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; states?: StateWords; closed?: string; close?: string; finished?: string; archived?: { word: string; takeOut: string; failed: string } }
+  | { dp: "words"; sender: Words; asks?: AskWords; modes?: ModeWords; errors?: ErrorWords; states?: StateWords; closed?: string; close?: string; finished?: string; menu?: Record<string, string>; archived?: { word: string; takeOut: string; failed: string } }
   | { dp: "maySend"; ask: number; why: string | null }
   | { dp: "startsIn"; threadId: string }
   | { dp: "starts"; modes: Record<string, string>; models?: Record<string, unknown> }
@@ -210,6 +213,8 @@ let commandWords: Record<string, string> = {};
 let stateWords: StateWords = STATE_WORDS;
 let closedWord = "Closed";
 let closeWord = "Close";
+/** The names of the page's own menu rows, as a card says them (`./chatMenu.ts`). */
+let menuWords: Record<string, string> | undefined;
 /** `{count}`: how many finished sub-agents of a family stand under the line (`./finished.ts`). */
 let finishedWords = "{count} finished";
 let archivedWords = { word: "Archived", takeOut: "Restore from the archive", failed: "The chat was not restored from the archive" };
@@ -436,6 +441,7 @@ function take(message: FromApp) {
   if (message.dp === "words" && typeof message.states?.ready === "string") stateWords = { ...stateWords, ...message.states };
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
+  if (message.dp === "words" && message.menu) menuWords = { ...message.menu };
   if (message.dp === "words" && message.commands) commandWords = { ...message.commands };
   if (message.dp === "words" && typeof message.finished === "string") finishedWords = message.finished;
   if (message.dp === "words" && typeof message.archived?.word === "string") archivedWords = { ...archivedWords, ...message.archived };
@@ -598,6 +604,13 @@ window.addEventListener("pagehide", positions.flush);
 const bridge = {
   positions,
   ...closing,
+  /** A chat's menu, ended as its card ends it (`./closing.ts`) and, for one chat, in the card's order (`./chatMenu.ts`). */
+  closingItems<T extends MenuRow>(items: readonly T[], threadIds: readonly string[], counted = false): readonly T[] {
+    const closed = closing.closingItems(items, threadIds, counted);
+    return counted || threadIds.length !== 1 ? closed : arranged(closed, inWindow ? bridge.agent(threadIds[0]!)?.menu : undefined, menuWords);
+  },
+  /** A row of a chat's menu that the app runs. */
+  chatRow: (threadId: string, id: string) => tell({ chatRow: { threadId, id } }),
   startsIn: startsInGroup.startsIn,
   /** What the page's settings show here (`./shown.ts`): its rows and sections, its shortcuts, its pages. */
   settingHidden: (id: string | undefined): boolean => settingHidden(id, inWindow),

@@ -4317,7 +4317,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts); the agents that are no chat are listed above the chats, with a 'Chats' heading under them (t3/agentRows.ts); an empty list says how to start, with the button that does it; a family's finished sub-agents fold into one line at its group's end, and stand in Settled with its main chat once that is settled (t3/finished.ts); a group's tree line ends at the last row it shows, folded or not, and a chat of no group under it stands clear of it; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…'",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts); the agents that are no chat are listed above the chats, with a 'Chats' heading under them (t3/agentRows.ts); an empty list says how to start, with the button that does it; a family's finished sub-agents fold into one line at its group's end, and stand in Settled with its main chat once that is settled (t3/finished.ts); a group's tree line ends at the last row it shows, folded or not, and a chat of no group under it stands clear of it; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…' A list row's menu runs the app's rows, Find and New chat on the branch.",
       "edits": [
         [
           "                <T>No threads yet</T>\n",
@@ -4450,6 +4450,14 @@
         [
           "label: gt`Custom…`,",
           "label: gt`Pick a time`,"
+        ],
+        [
+          "        switch (clicked.value) {\n          case \"dp-close\":\n",
+          "        // dummyPlane: the rows the app runs, and the two a row's menu gained (t3/chatMenu.ts).\n        const dpAsked = String(clicked.value);\n        if (dpAsked.startsWith(\"dp-app:\")) return void (window as { __dpBridge?: { chatRow?: (threadId: string, id: string) => void } }).__dpBridge?.chatRow?.(threadRef.threadId, dpAsked.slice(\"dp-app:\".length));\n        if (dpAsked === \"find\") {\n          navigateToThread(threadRef);\n          openThreadFind(scopedThreadKey(threadRef));\n          return;\n        }\n        if (dpAsked === \"new-thread-on-branch\") {\n          void handleNewThread(scopeProjectRef(threadRef.environmentId, thread.projectId), {\n            branch: thread.branch,\n            worktreePath: thread.worktreePath,\n            envMode: thread.worktreePath ? \"worktree\" : \"local\",\n            startFromOrigin: false,\n          });\n          return;\n        }\n        switch (clicked.value) {\n          case \"dp-close\":\n"
+        ],
+        [
+          "import { useDpArchivedShells } from \"../lib/archivedThreadsState\";\n",
+          "import { useDpArchivedShells } from \"../lib/archivedThreadsState\";\nimport { openThreadFind } from \"./chat/threadFindStore\";\n"
         ]
       ]
     },
@@ -4623,7 +4631,7 @@
     },
     "apps/web/src/components/threadActionMenu.logic.ts": {
       "upstreamBlob": "cf9d0cbce05fc7635ca0e8a6aa0289f3c68333c8",
-      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts); an icon on every row of the list's menu, as in the header's and a card's ⋯; one name per action in the list, the header and on a card (Find in this chat with its key, Copy link, Rename), with the card's glyphs for Find and Copy link; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…'",
+      "why": "no Continue on another machine (one PC) nor Share with guest (upstream Connect) in a chat's menus; a chat with a card ends with Close (the card's own closing, asked by the app), never Delete, which the gate refuses (t3/closing.ts); an icon on every row of the list's menu, as in the header's and a card's ⋯; one name per action in the list, the header and on a card (Find in this chat with its key, Copy link, Rename), with the card's glyphs for Find and Copy link; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…' A list row's menu has Find and New chat on the branch too.",
       "edits": [
         [
           "  const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [",
@@ -4708,6 +4716,10 @@
         [
           "msg(\"Custom…\")",
           "msg(\"Pick a time\")"
+        ],
+        [
+          "  const groupedItems = joinMenuGroups([\n    status,\n",
+          "  const groupedItems = joinMenuGroups([\n    // dummyPlane: a list row's menu has these two as the open chat's does (t3/chatMenu.ts).\n    [\n      { id: \"find\" as const, label: resolve(msg(\"Find in thread\")) },\n      ...(state.branch ? [{ id: \"new-thread-on-branch\" as const, label: resolve(msg`New thread on ${{ branch: state.branch }}`) }] : []),\n    ],\n    status,\n"
         ]
       ]
     },
@@ -6097,7 +6109,7 @@
     },
     "apps/web/src/hooks/useThreadActionMenu.ts": {
       "upstreamBlob": "c7766b8ef6f039fc5dea1723d29fb563808f8bf1",
-      "why": "the header's menu and the search's actions close a chat with a card as its card does (t3/closing.ts)",
+      "why": "the header's menu and the search's actions close a chat with a card as its card does (t3/closing.ts) The rows the app runs are asked of it.",
       "edits": [
         [
           "    const items = buildThreadActionMenuItems({\n",
@@ -6106,6 +6118,10 @@
         [
           "      switch (action) {\n        case \"group\":\n",
           "      switch (action) {\n        case \"dp-close\":\n          (window as { __dpBridge?: { closeChats?: (threadIds: readonly string[]) => void } }).__dpBridge?.closeChats?.([threadRef.threadId]);\n          return;\n        case \"group\":\n"
+        ],
+        [
+          "      switch (action) {\n        case \"dp-close\":\n",
+          "      // dummyPlane: the rows the app runs (t3/chatMenu.ts).\n      if (action.startsWith(\"dp-app:\")) return void (window as { __dpBridge?: { chatRow?: (threadId: string, id: string) => void } }).__dpBridge?.chatRow?.(threadRef.threadId, action.slice(\"dp-app:\".length));\n      switch (action) {\n        case \"dp-close\":\n"
         ]
       ]
     },
@@ -6221,7 +6237,7 @@
     },
     "apps/web/src/contextMenuFallback.ts": {
       "upstreamBlob": "7ac9dbec761701bdf03548d6cfbca0b116a2211b",
-      "why": "the icon of Close in a chat's menu (t3/closing.ts); Find's and Copy link's glyphs, and a mark on a key's detail",
+      "why": "the icon of Close in a chat's menu (t3/closing.ts); Find's and Copy link's glyphs, and a mark on a key's detail A chat's menu has the card's glyphs, and a greyed row says why under its name.",
       "edits": [
         [
           "  \"mail-open\": [\n",
@@ -6234,6 +6250,14 @@
         [
           "          detail.textContent = item.detail;\n",
           "          detail.textContent = item.detail;\n          // dummyPlane: a key is told apart from a time, to be set in mono (t3/parts.css).\n          if ((item as { dpKey?: boolean }).dpKey) detail.dataset.dpKey = \"\";\n"
+        ],
+        [
+          "  // dummyPlane: Close.\n",
+          "  // dummyPlane: the card's glyphs for the rows of a chat's menu (t3/chatMenu.ts).\n  \"file-diff\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M9 10h6\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M12 13V7\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M9 17h6\"}},\n  ],\n  \"sticky-note\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M15 3v5a1 1 0 0 0 1 1h5\"}},\n  ],\n  \"copy-plus\": [\n    {\"tag\":\"line\",\"attrs\":{\"x1\":\"15\",\"x2\":\"15\",\"y1\":\"12\",\"y2\":\"18\"}},\n    {\"tag\":\"line\",\"attrs\":{\"x1\":\"12\",\"x2\":\"18\",\"y1\":\"15\",\"y2\":\"15\"}},\n    {\"tag\":\"rect\",\"attrs\":{\"width\":\"14\",\"height\":\"14\",\"x\":\"8\",\"y\":\"8\",\"rx\":\"2\",\"ry\":\"2\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"}},\n  ],\n  \"rotate-ccw\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M3 3v5h5\"}},\n  ],\n  \"moon\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\"}},\n  ],\n  \"sun\": [\n    {\"tag\":\"circle\",\"attrs\":{\"cx\":\"12\",\"cy\":\"12\",\"r\":\"4\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M12 2v2\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M12 20v2\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"m4.93 4.93 1.41 1.41\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"m17.66 17.66 1.41 1.41\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M2 12h2\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M20 12h2\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"m6.34 17.66-1.41 1.41\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"m19.07 4.93-1.41 1.41\"}},\n  ],\n  \"bell-dot\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M10.268 21a2 2 0 0 0 3.464 0\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M11.68 2.009A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673c-.824-.85-1.678-1.731-2.21-3.348\"}},\n    {\"tag\":\"circle\",\"attrs\":{\"cx\":\"18\",\"cy\":\"5\",\"r\":\"3\"}},\n  ],\n  \"waypoints\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"m10.586 5.414-5.172 5.172\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"m18.586 13.414-5.172 5.172\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M6 12h12\"}},\n    {\"tag\":\"circle\",\"attrs\":{\"cx\":\"12\",\"cy\":\"20\",\"r\":\"2\"}},\n    {\"tag\":\"circle\",\"attrs\":{\"cx\":\"12\",\"cy\":\"4\",\"r\":\"2\"}},\n    {\"tag\":\"circle\",\"attrs\":{\"cx\":\"20\",\"cy\":\"12\",\"r\":\"2\"}},\n    {\"tag\":\"circle\",\"attrs\":{\"cx\":\"4\",\"cy\":\"12\",\"r\":\"2\"}},\n  ],\n  \"link\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"}},\n  ],\n  \"log-out\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"m16 17 5-5-5-5\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M21 12H9\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"}},\n  ],\n  \"rotate-cw\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M21 3v5h-5\"}},\n  ],\n  \"shrink\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"m15 15 6 6m-6-6v4.8m0-4.8h4.8\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M9 19.8V15m0 0H4.2M9 15l-6 6\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M15 4.2V9m0 0h4.8M15 9l6-6\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M9 4.2V9m0 0H4.2M9 9 3 3\"}},\n  ],\n  \"terminal\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M12 19h8\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"m4 17 6-6-6-6\"}},\n  ],\n  \"smartphone\": [\n    {\"tag\":\"rect\",\"attrs\":{\"width\":\"14\",\"height\":\"20\",\"x\":\"5\",\"y\":\"2\",\"rx\":\"2\",\"ry\":\"2\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M12 18h.01\"}},\n  ],\n  // dummyPlane: Close.\n"
+        ],
+        [
+          "        label.textContent = item.label;\n        button.appendChild(label);\n",
+          "        label.textContent = item.label;\n        // dummyPlane: a greyed row says why under its name, as the card's ⋯ does, greyed by its ink alone.\n        const why = (item as { why?: string }).why;\n        if (why) {\n          label.className = \"min-w-0 flex-1\";\n          const reason = document.createElement(\"span\");\n          reason.dataset.dpWhy = \"\";\n          reason.className = \"block max-w-56 text-xs whitespace-normal text-muted-foreground\";\n          reason.textContent = why;\n          label.appendChild(reason);\n          button.classList.remove(\"opacity-64\");\n          button.style.opacity = \"1\";\n        }\n        button.appendChild(label);\n"
         ]
       ]
     },
@@ -7470,6 +7494,16 @@
         [
           "            <Button variant={confirmVariant} onClick={onConfirm}>\n              <T>Confirm</T>",
           "            <Button variant={confirmVariant} onClick={onConfirm}>\n              {dpAct ?? <T>Confirm</T>}"
+        ]
+      ]
+    },
+    "packages/client-runtime/src/state/threadListEnvironments.ts": {
+      "upstreamBlob": "9818d56a461c7163dfee849363c4cd2c0ba53f70",
+      "why": "Several chats picked are not offered Regenerate title.",
+      "edits": [
+        [
+          "titleRegenerationEnvironmentIds: loadedEnvironmentIds,",
+          "// dummyPlane: a title written by the engine would replace the chat's name, which only Rename may change.\n    titleRegenerationEnvironmentIds: new Set<EnvironmentId>(),"
         ]
       ]
     }

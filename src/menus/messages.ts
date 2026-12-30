@@ -31,6 +31,8 @@ export const menusMessages = defineMessages({
     "terminal.arrange": "Arrange",
     "fleet.arrange": "Arrange",
     "terminal.restart": "Restart",
+    "chat.newOnBranch": "New chat on its branch",
+    "chat.inList": "In the chat list",
     "router.follow": "Model router: follow Settings",
     "terminal.model": "Default model",
     "group.speciality": "Speciality",

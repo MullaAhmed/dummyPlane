@@ -195,6 +195,7 @@ export function linkFleetCommands(types: readonly FleetType[]): Command[] {
 export const CURRENT: readonly Command[] = [
   command("terminal.rename", {
     section: terminalSection,
+    icon: "rename",
     available: hasTerminal,
     // The view moves if needed, without the keyboard: the name editor takes it.
     run: (ctx) => {
@@ -396,6 +397,16 @@ export const CURRENT: readonly Command[] = [
     tone: "danger",
     available: hasTerminal,
     run: (ctx) => requestClose(terminalId(ctx)),
+  }),
+  // The foot's + Link, from the menu: the link mode, waiting for a click on another agent, a Fleet or a board.
+  command("terminal.link", {
+    section: terminalSection,
+    icon: "link",
+    available: (ctx) => hasTerminal(ctx) && payloadOf(ctx)?.agent !== "shell",
+    run: (ctx) => {
+      showNode(terminalId(ctx));
+      uiStore.getState().setLinking(terminalId(ctx));
+    },
   }),
   // It leaves its group's frame where it stands; the frame fits the others, or goes with the last one.
   command("terminal.leaveGroup", {

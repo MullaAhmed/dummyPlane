@@ -17,6 +17,8 @@ const BLOCKS = new Set([
   "selection.grouping",
   "terminal.restart",
   "terminal.model",
+  "chat.newOnBranch",
+  "chat.inList",
   "router.follow",
   "group.speciality",
   "group.pantheon",

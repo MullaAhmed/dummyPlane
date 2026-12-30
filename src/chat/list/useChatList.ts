@@ -248,7 +248,7 @@ function followCards(ids: readonly string[], did: Change["type"]) {
 }
 
 /** Makes the change, then says what it did, with Undo when the engine can take it back, and what it refused in its own words. */
-async function apply(ids: readonly string[], change: Change) {
+export async function apply(ids: readonly string[], change: Change) {
   const t = messages(chatListMessages);
   const result = await chatChanges.change(ids, change);
   if (change.type === "delete") void closeCardsOf(result.done);

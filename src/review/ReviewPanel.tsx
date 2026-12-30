@@ -135,8 +135,10 @@ function ReviewDrawer({ nodeId }: { nodeId: string }) {
     <aside
       ref={asideRef}
       data-review={nodeId}
+      // Given the keyboard when opened from the Chat view, whose page holds it (chat/client/chatMenu.ts).
+      tabIndex={-1}
       // A work window: under the bars, above the command band, beside an occupied lane where it fits (shell/layout.ts).
-      className="dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text"
+      className="dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text outline-none"
       style={{ top: LANE_TOP, bottom: LANE_BOTTOM, right: place.right, width: place.width }}
     >
       <PanelHead

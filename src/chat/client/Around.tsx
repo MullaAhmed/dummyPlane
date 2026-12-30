@@ -73,6 +73,7 @@ export function AroundInPage({ nodeId, threadId, side }: { nodeId: string | null
         const { side, nodeId, next } = at.current;
         if (what === "canvas") return nodeId !== null && showOnCanvas(nodeId);
         if (what === "waiting") return next && answerAgent(next);
+        if (what === "showNotes") return side.show("notes");
         side.toggle(what);
       }),
     [],

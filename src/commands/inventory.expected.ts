@@ -193,6 +193,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "terminal.duplicate",
     "terminal.expand",
     "terminal.leaveGroup",
+    "terminal.link",
     "terminal.minimize",
     "terminal.modelDefault",
     "terminal.newSession",

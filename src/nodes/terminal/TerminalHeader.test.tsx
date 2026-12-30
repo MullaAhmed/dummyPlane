@@ -254,8 +254,8 @@ it("keeps the essentials on its row and the rest behind « ⋯ »: Review, Resta
   // Chat | Terminal: a Claude agent with a conversation has both views (decision of 2026-12-22).
   expect(labels).toEqual(["Agent", expect.stringContaining("Remote Control"), "Chat", "Terminal", expect.stringMatching(/^Edit /), "More actions", "Close"]);
   const items = await openMore(view.host);
-  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Duplicate", "Quick note", "Copy link", "Resume the conversation", "New conversation", "Latest in the folder", "Chat view", "Stop the process"]);
-  await act(async () => items()[2]!.click());
+  expect(textOf(items())).toEqual(["Review changes", "Quick note", "Minimize", "Duplicate", "Copy link", "Resume the conversation", "New conversation", "Latest in the folder", "Chat view", "Stop the process"]);
+  await act(async () => items()[3]!.click());
   expect(onDuplicate).toHaveBeenCalledOnce();
   await act(async () => view.host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
   expect(onClose).toHaveBeenCalledOnce();
@@ -293,7 +293,7 @@ it("offers « Leave the group » in its menu when it stands in a group, and take
     await seed({ agent: "shell" });
     const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, agent: "shell" }} status={{ state: "stopped" }} />);
     const items = await openMore(view.host);
-    expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Copy link", "Leave the group", "Restart"]);
+    expect(textOf(items())).toEqual(["Review changes", "Quick note", "Minimize", "Copy link", "Leave the group", "Restart"]);
     await act(async () => items()[4]!.click());
     await vi.waitFor(() => expect(leaveGroup).toHaveBeenCalledWith("batman"));
     await view.unmount();
@@ -325,7 +325,7 @@ it("restarts any other agent with one entry, and offers no Stop once nothing run
   await seed({ agent: "shell" });
   const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, agent: "shell" }} status={{ state: "stopped" }} />);
   const items = await openMore(view.host);
-  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Copy link", "Restart"]);
+  expect(textOf(items())).toEqual(["Review changes", "Quick note", "Minimize", "Copy link", "Restart"]);
   await act(async () => items()[4]!.click());
   expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ agent: "shell" }), "new");
   await view.unmount();
@@ -668,4 +668,31 @@ it("follows the person's layout: a hidden row is gone, a pinned one comes first,
   } finally {
     menuLayoutStore.setState({ layouts: {} });
   }
+});
+
+// The Chat view's menu is this one, in this order (t3/chatMenu.ts).
+it("offers a chat what the Chat view's menu offers, in its order: its row in the list and its links each in one sub-menu", async () => {
+  const chat = { engine: { threadId: "th-1", model: "claude-sonnet-5-6", launched: true as const }, sessionId: undefined };
+  await seed(chat);
+  mockIPC((command) => (command === "git_worktree" ? { root: "C:/code", branch: "main", linked: false } : undefined));
+  const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, ...chat }} status={{ state: "stopped" }} />);
+  const items = await openMore(view.host);
+  await vi.waitFor(() => expect(textOf(items())).toContain("New chat on main"));
+  expect(textOf(items()).map((text) => text?.replace(/Ctrl\+F$|It has no reply yet$/, ""))).toEqual([
+    "Find in this chat",
+    "Review changes",
+    "Quick note",
+    "Rename",
+    "New chat on main",
+    "In the chat list",
+    "Copy",
+    "Link to an agent",
+    "Restart the chat",
+    "Compact the conversation",
+    "Terminal view",
+    "Terminal view with Remote Control",
+    "Draw again",
+    "Close",
+  ]);
+  await view.unmount();
 });

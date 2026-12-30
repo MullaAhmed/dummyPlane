@@ -63,9 +63,9 @@ const choose = (text: string) => act(async () => [...document.querySelectorAll<H
 describe("Settings > Menus", () => {
   it("heads what a list menu holds once, a hairline where the menu draws one between its sections (COPY-01)", async () => {
     const headings = () => [...host.querySelectorAll("[data-menu-editor] h4")].map((h) => h.textContent);
-    // The terminal's ⋯ has four sections: one heading, three hairlines, never "In the menu" four times.
+    // The terminal's ⋯ has seven sections: one heading, six hairlines, never "In the menu" seven times.
     expect(headings()).toEqual(["In the menu"]);
-    expect(host.querySelectorAll("[data-menu-editor] [data-menu-rule]")).toHaveLength(3);
+    expect(host.querySelectorAll("[data-menu-editor] [data-menu-rule]")).toHaveLength(6);
     await pick("menu.gear");
     expect(headings()).toEqual(["In the gear menu"]);
     expect(host.querySelectorAll("[data-menu-editor] [data-menu-rule]")).toHaveLength(2);
@@ -75,7 +75,7 @@ describe("Settings > Menus", () => {
     expect([...host.querySelectorAll("[data-menu-pick]")].map((b) => b.textContent)).toEqual(["Canvas ring", "Terminal ring", "Group ring", "Fleet ring", "Selection ring", "Terminal ⋯ menu", "Fleet ⋯ menu", "Group menu", "Add to canvas ＋ menu", "Gear menu"]);
     // Neither group is "Menus" again under the section's own name, and no row is a bare "Canvas" or "Fleet" (NAV-05).
     expect([...host.querySelectorAll("nav h4")].map((h) => h.textContent)).toEqual(["Rings", "Lists"]);
-    expect(names()).toEqual(["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "chat.find", "terminal.copyLink", "terminal.copyDummyPlaneLink", "terminal.leaveGroup", "terminal.restart", "terminal.continueAsChat", "terminal.terminalView", "terminal.terminalViewRemote", "chat.redraw", "router.follow", "terminal.model", "terminal.stop"]);
+    expect(names()).toEqual(["chat.find", "terminal.review", "terminal.note", "terminal.minimize", "terminal.rename", "terminal.duplicate", "chat.newOnBranch", "chat.inList", "terminal.copyLink", "terminal.copyDummyPlaneLink", "terminal.link", "terminal.leaveGroup", "terminal.restart", "terminal.continueAsChat", "terminal.terminalView", "terminal.terminalViewRemote", "chat.redraw", "router.follow", "terminal.model", "terminal.stop", "terminal.close"]);
     expect(row("terminal.review").textContent).toContain("Review changes");
   });
 
@@ -94,7 +94,7 @@ describe("Settings > Menus", () => {
     await opensMenu("terminal.note");
     await choose("Show");
     expect(groupOf("terminal.note")).toBe("In the menu");
-    expect(names().indexOf("terminal.note")).toBe(3);
+    expect(names().indexOf("terminal.note")).toBe(2);
   });
 
   it("keeps the keyboard in the list when a row is hidden: on the row beside it", async () => {
@@ -110,9 +110,9 @@ describe("Settings > Menus", () => {
     await choose("Pin to the top");
     expect(names()[0]).toBe("terminal.copyLink");
     await act(async () => row("terminal.review").querySelector<HTMLButtonElement>('button[aria-label^="Move down"]')!.click());
-    expect(names().slice(0, 4)).toEqual(["terminal.copyLink", "terminal.minimize", "terminal.review", "terminal.duplicate"]);
+    expect(names().slice(0, 4)).toEqual(["terminal.copyLink", "chat.find", "terminal.note", "terminal.review"]);
     await act(async () => void row("terminal.review").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true })));
-    expect(names().slice(0, 4)).toEqual(["terminal.copyLink", "terminal.minimize", "terminal.duplicate", "terminal.review"]);
+    expect(names().slice(0, 5)).toEqual(["terminal.copyLink", "chat.find", "terminal.note", "terminal.minimize", "terminal.review"]);
   });
 
   it("gives a locked row its reason as text and no Hide", async () => {

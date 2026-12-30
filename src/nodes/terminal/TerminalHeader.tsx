@@ -49,6 +49,10 @@ import { AutonomyMark } from "@/autonomy/AutonomyMark";
 import { autonomyMessages } from "@/autonomy/messages";
 import { TerminalOptionsDialog } from "./TerminalOptionsDialog";
 import { useMessages } from "@/i18n";
+import { ChatListDialog } from "@/chat/list/ChatListDialogs";
+import type { Asking } from "@/chat/list/ChatListMenu";
+import { apply } from "@/chat/list/useChatList";
+import { ChatCopyRows, InChatListRow, NewOnBranchRow } from "./ChatRows";
 import { nodesMessages } from "@/nodes/messages";
 import { AgentViewSwitch, hasTwoViews } from "./AgentViewSwitch";
 
@@ -70,6 +74,8 @@ function switchAgent(nodeId: string, payload: TerminalPayload, agent: AgentId) {
  */
 function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running: boolean; onDuplicate?: () => void }) {
   const { nodeId, payload, running, onDuplicate } = props;
+  // What a row of "In the chat list" asks first (a time to snooze until): the menu is shut by then.
+  const [asking, setAsking] = useState<Asking | null>(null);
   const t = useMessages(nodesMessages).header;
   // A chat run by the engine (`@/engine`): its restart and stop are its own, its model its engine's (`chat.*` commands).
   const chat = payload.engine !== undefined;
@@ -84,6 +90,13 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
   /** One key of the menu: a command of the registry, or a block of this menu's own. */
   const render = (key: string): ReactNode => {
     switch (key) {
+      case "chat.newOnBranch":
+        return <NewOnBranchRow nodeId={nodeId} payload={payload} running={running} />;
+      case "chat.inList":
+        return payload.engine ? <InChatListRow threadId={payload.engine.threadId} ask={setAsking} /> : null;
+      // A chat's links are in its "Copy", with its ID, branch and path; a terminal has its one link.
+      case "terminal.copyLink":
+        return chat ? <ChatCopyRows nodeId={nodeId} payload={payload} running={running} ctx={ctx} /> : <CommandItem id={key} ctx={ctx} />;
       case "terminal.duplicate":
         return <CommandItem id={key} ctx={ctx} run={onDuplicate} />;
       case "terminal.note":
@@ -126,6 +139,10 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
     }
   };
   const visible = (key: string) => {
+    if (key === "chat.newOnBranch" || key === "chat.inList") return chat;
+    // A terminal's menu is its own: these are a chat's, whose menu the Chat view has too (a terminal has them elsewhere).
+    if (!chat && (key === "terminal.rename" || key === "terminal.close" || key === "terminal.link")) return false;
+    if (key === "terminal.copyDummyPlaneLink") return !chat && commandVisible(key, ctx);
     if (key === "terminal.duplicate") return onDuplicate !== undefined;
     if (key === "terminal.restart") return chat ? commandVisible("chat.restart", ctx) : true;
     // A Decider runs on its fixed model (`@/autonomy/decider`): the router never picks one for it.
@@ -135,11 +152,17 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
     return commandVisible(key, ctx);
   };
   return (
-    <HeaderMenu label={t.more}>
-      <MenuRows entries={entries} render={render} visible={visible} />
-    </HeaderMenu>
+    <>
+      <HeaderMenu label={t.more}>
+        <MenuRows entries={entries} render={render} visible={visible} />
+      </HeaderMenu>
+      {asking && <ChatListDialog asking={asking} shown={NONE_SHOWN} change={(ids, change) => void apply(ids, change)} close={() => setAsking(null)} />}
+    </>
   );
 }
+
+/** A snooze's time is asked of no chat's name or cards. */
+const NONE_SHOWN = { chatOf: () => undefined, cardsOf: () => 0 };
 
 /**
  * The Claude profile a terminal started with, once there is a choice to show:

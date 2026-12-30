@@ -77,6 +77,7 @@ import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { textQuestionsStore } from "@/store/textQuestions";
 import { answerPlan, planFor } from "./plans";
+import { chatMenuOf, chatMenuWords, runChatRow } from "./chatMenu";
 import { backendStore } from "@/engine/browser/backend";
 import { judge } from "@/engine/clientGate";
 import { retryEngine } from "@/engine/trouble";
@@ -96,7 +97,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; model?: unknown; outputs?: unknown; output?: unknown; planAnswer?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; at?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; model?: unknown; outputs?: unknown; output?: unknown; planAnswer?: unknown; chatRow?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; at?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** Settings asked for in the page, opened here: the row's section, scrolled to the row. */
 function openPageSetting(at: unknown) {
@@ -157,7 +158,7 @@ export function wordsMessage() {
   const known = errorWords();
   const errors = { ...known, notSignedIn: { ...known.notSignedIn, next: plainErrors.notSignedInView }, other: { title: runStopped, next: runNext } };
   const { ready, working, waiting, failed: broke } = messages(stateWords);
-  return { dp: "words", modes, errors, states: { ready, working, waiting, failed: broke }, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, finished: messages(chatMessages).client.finished("{count}"), archived: { ...messages(chatMessages).archived }, commands: { ...messages(engineMessages).resume.commands } } as const;
+  return { dp: "words", modes, errors, states: { ready, working, waiting, failed: broke }, sender: { message: t.message, task: t.task, report: t.report("{status}"), status: { ...t.status }, app: t.app, claimed: t.claimed("{name}"), claimedApp: t.claimed(null), unchecked: t.unchecked, stopped: t.stopped, more: t.more, open: t.open, fold: t.fold, files: files.label, line: files.line("{name}") }, asks: { ...messages(chatMessages).askedInText }, closed: messages(chatMessages).client.closed, close: messages(chatMessages).client.close, finished: messages(chatMessages).client.finished("{count}"), archived: { ...messages(chatMessages).archived }, commands: { ...messages(engineMessages).resume.commands }, menu: chatMenuWords() } as const;
 }
 
 /** The marks of a chat's agents, in the order they first spoke, as its card's feed reads them. */
@@ -245,6 +246,8 @@ export function agentsMessage() {
         ...(textQuestionsStore.getState().asks[nodeId]?.plan ? { plan: true as const } : {}),
         // And the card that answers it, as the chat card draws it (`./plans.ts`).
         ...(planAsk ? { planAsk } : {}),
+        // The rows of its menu that the app runs, and why one is greyed (`./chatMenu.ts`).
+        menu: chatMenuOf(nodeId, payload.engine.threadId),
         // What it reported it is blocked on, as its card says it.
         ...(blocked ? { blocked } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
@@ -380,7 +383,8 @@ const DRAWN_LATEST = 4000;
 export const clientTiedStore = createStore<{ tied: boolean }>()(() => ({ tied: false }));
 
 /** One of dummyPlane's own controls in the page's header was pressed (`./Around.tsx` says what they are). */
-export type AroundPress = "notes" | "steps" | "board" | "edit" | "canvas" | "waiting";
+/** `showNotes` is the app's own: a quick note made from the chat's menu opens the panel, and never shuts it. */
+export type AroundPress = "notes" | "steps" | "board" | "edit" | "canvas" | "waiting" | "showNotes";
 const AROUND: readonly AroundPress[] = ["notes", "steps", "board", "edit", "canvas", "waiting"];
 let aroundPressed: ((what: AroundPress) => void) | null = null;
 export function onAroundPress(heard: (what: AroundPress) => void): () => void {
@@ -577,6 +581,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.model !== undefined) void pickModel(message.model).then((answer) => answer && tellClient(answer));
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (message.planAnswer !== undefined) void answerPlan(message.planAnswer, nodeOfThread).then((not) => not && tellClient(not));
+    if (message.chatRow !== undefined) void runChatRow(message.chatRow, nodeOfThread, () => aroundPressed?.("showNotes"));
     if (typeof message.canvas === "string") {
       // A thread, or the node of an agent that has none (`others`).
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas) ?? (knownNode(message.canvas) ? message.canvas : undefined);

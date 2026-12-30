@@ -121,10 +121,14 @@ export function menuDef(id: MenuId): MenuDef {
         kind: "list",
         ...none,
         sections: [
-          { id: "node", keys: ["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "chat.find", "terminal.copyLink", "terminal.copyDummyPlaneLink", "terminal.leaveGroup"] },
+          // A chat's rows are the Chat view's menu too, in this order (t3/chatMenu.ts, docs/design-system.md).
+          { id: "node", keys: ["chat.find", "terminal.review", "terminal.note", "terminal.minimize"] },
+          { id: "name", keys: ["terminal.rename", "terminal.duplicate", "chat.newOnBranch"] },
+          { id: "list", keys: ["chat.inList"] },
+          { id: "share", keys: ["terminal.copyLink", "terminal.copyDummyPlaneLink", "terminal.link", "terminal.leaveGroup"] },
           { id: "restart", keys: ["terminal.restart", "terminal.continueAsChat", "terminal.terminalView", "terminal.terminalViewRemote", "chat.redraw", "router.follow"] },
           { id: "model", keys: ["terminal.model"] },
-          { id: "danger", keys: ["terminal.stop"] },
+          { id: "danger", keys: ["terminal.stop", "terminal.close"] },
         ],
         locks: lock("terminal.stop"),
       };
