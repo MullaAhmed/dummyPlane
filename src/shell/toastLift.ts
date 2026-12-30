@@ -21,6 +21,12 @@ export interface ToastOffset {
   right: number;
 }
 
+/** The same from the top: the Chat view, whose message field is at the foot. */
+export interface ToastTopOffset {
+  top: number;
+  right: number;
+}
+
 /** Where an open rail popover stands in the window. */
 export interface OverlayBox {
   top: number;
@@ -44,6 +50,18 @@ export function toastOffset(overlay: OverlayBox | null, window: { width: number;
   const beside = window.width - overlay.left + TOAST_GAP;
   if (beside + TOAST_WIDTH <= window.width - TOAST_GAP) return { bottom: base.bottom, right: Math.max(base.right, beside) };
   return base;
+}
+
+/**
+ * Where the toasts stand at the top right: at `base`, or left of a rail popover or a work window that stands where the
+ * front toast would, while they fit beside it.
+ */
+export function toastTopRight(boxes: readonly OverlayBox[], window: { width: number; height: number }, base: ToastTopOffset): ToastTopOffset {
+  const right = window.width - base.right;
+  const met = boxes.filter((box) => box.left < right && right - TOAST_WIDTH < box.right && box.top < base.top + TOAST_ROOM && base.top < box.bottom);
+  if (met.length === 0) return base;
+  const beside = window.width - Math.min(...met.map((box) => box.left)) + TOAST_GAP;
+  return beside + TOAST_WIDTH <= window.width - TOAST_GAP ? { top: base.top, right: beside } : base;
 }
 
 /** What the toasts keep off, mounted now: the work windows (review, git) and a Fleet's actions row on the canvas. */
@@ -143,11 +161,11 @@ function useWindows(): OverlayBox[] {
 }
 
 /**
- * The toasts' offset, kept off the open work windows and clear of the rail popover open now. A portal mounting or leaving `<body>` is when
- * one opens or closes; it is measured once placed, again when its open animation ends (it grows from 95 %),
+ * The toasts' offset, kept off the open work windows and clear of the rail popover open now; from the top with `under`,
+ * where they stand then. A portal mounting or leaving `<body>` is when one opens or closes; it is measured once placed, again when its open animation ends (it grows from 95 %),
  * when it changes size and when the window does.
  */
-export function useToastOffset(base: ToastOffset): ToastOffset {
+export function useToastOffset(base: ToastOffset, under: ToastTopOffset | null = null): ToastOffset | ToastTopOffset {
   const windows = useWindows();
   const [overlay, setOverlay] = useState<OverlayBox | null>(null);
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
@@ -193,5 +211,6 @@ export function useToastOffset(base: ToastOffset): ToastOffset {
       detach();
     };
   }, []);
+  if (under) return toastTopRight(overlay ? [...windows, overlay] : windows, size, under);
   return toastOffset(overlay, size, clearOfWindows(windows, size, base));
 }

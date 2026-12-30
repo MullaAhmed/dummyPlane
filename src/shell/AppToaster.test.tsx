@@ -7,9 +7,10 @@ import { themeStore } from "@/app/theme";
 import { TOAST_ASKS, TOAST_CLASSES, TOAST_MS } from "@/components/ui/sonner";
 import { readSource } from "@/theme/cssBlocks";
 import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
+import { chatViewStore } from "@/chat/chatViewStore";
 import { toastError } from "@/lib/errorToast";
 import { showDecisionToast } from "./DecisionToast";
-import { AppToaster, beyondRoom, MAX_TOASTS, TOAST_BOTTOM, TOAST_RIGHT, visibleToasts } from "./AppToaster";
+import { AppToaster, beyondRoom, MAX_TOASTS, TOAST_BOTTOM, TOAST_RIGHT, TOAST_TOP, visibleToasts } from "./AppToaster";
 import { LANE_BOTTOM, LANE_RIGHT } from "./layout";
 import { TOAST_IN_BAND, TOAST_WIDTH, useKeepToastsOff } from "./toastLift";
 
@@ -31,6 +32,31 @@ it("keeps every toast in the bottom-right corner, above the zoom control", async
   // At the right lane's foot, on its edge: clear of the activity rail (shell/layout.ts).
   expect([TOAST_BOTTOM, TOAST_RIGHT]).toEqual([LANE_BOTTOM, LANE_RIGHT]);
   expect(parseFloat(toaster!.style.getPropertyValue("--offset-right"))).toBe(TOAST_RIGHT);
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+// The Chat view's message field is at the foot, in a page the app cannot read: a toast in the corner lay on its Send.
+it("stands the toasts at the top right, under the chat's header, while the Chat view is on screen, and back after", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<AppToaster />));
+  await act(async () => {
+    toast.custom(() => <div>Resume all conversations?</div>, { duration: Infinity });
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
+  const at = (y: "top" | "bottom") => host.querySelector<HTMLElement>(`[data-sonner-toaster][data-y-position="${y}"][data-x-position="right"]`);
+  await act(async () => chatViewStore.setState({ open: true }));
+  expect(at("bottom")).toBeNull();
+  expect(parseFloat(at("top")!.style.getPropertyValue("--offset-top"))).toBe(TOAST_TOP);
+  expect(parseFloat(at("top")!.style.getPropertyValue("--offset-right"))).toBe(TOAST_RIGHT);
+  // Under the docked bar (42 px) and the page's header (52 px), a gap below both.
+  expect(TOAST_TOP).toBe(42 + 52 + 12);
+  await act(async () => chatViewStore.setState({ open: false }));
+  expect(at("top")).toBeNull();
+  expect(parseFloat(at("bottom")!.style.getPropertyValue("--offset-bottom"))).toBe(TOAST_BOTTOM);
+  await act(async () => toast.dismiss());
   await act(async () => root.unmount());
   host.remove();
 });

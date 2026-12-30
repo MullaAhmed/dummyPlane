@@ -5,8 +5,9 @@ import { LANE_BOTTOM } from "@/shell/layout";
 import { TOAST_GAP, TOAST_WIDTH } from "@/shell/toastLift";
 
 /*
- * The app's toasts and the notices of the Chat view's page stand in the same corner, and the page, a frame, does not see the
- * app's: it is told how high they reach, and lifts its own over them (t3/toasts.ts).
+ * Where the app's toasts stand in the corner of the Chat view's page's notices, the page, a frame, does not see them: it
+ * is told how high they reach, and lifts its own over them (t3/toasts.ts). Over the Chat view the app's stand at the top
+ * right (shell/AppToaster.tsx), so the corner is the page's and it is told of none.
  */
 
 /** The app's toasts as they stand in its window: the height of their stack, and what it keeps from the window's foot and right edge. Null with none. */
@@ -24,7 +25,8 @@ const BETWEEN = 14;
 export function readToasts(): ToastStack | null {
   const list = document.querySelector<HTMLElement>("[data-sonner-toaster]");
   const toasts = Array.from(list?.querySelectorAll<HTMLElement>('[data-sonner-toast]:not([data-removed="true"])') ?? []);
-  if (!list || toasts.length === 0) return null;
+  // At the top they are not in the corner.
+  if (!list || list.dataset.yPosition === "top" || toasts.length === 0) return null;
   const { bottom, right } = getComputedStyle(list);
   return { height: toasts.reduce((sum, toast) => sum + toast.offsetHeight, 0) + BETWEEN * (toasts.length - 1), bottom: parseFloat(bottom) || 0, right: parseFloat(right) || 0 };
 }

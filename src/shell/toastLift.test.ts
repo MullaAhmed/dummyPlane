@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OVERLAY_TOP } from "./overlayBounds";
 import { workWindowPlace } from "./layout";
-import { clearOfWindows, TOAST_GAP, TOAST_IN_BAND, TOAST_ROOM, TOAST_WIDTH, toastOffset } from "./toastLift";
+import { clearOfWindows, TOAST_GAP, TOAST_IN_BAND, TOAST_ROOM, TOAST_WIDTH, toastOffset, toastTopRight } from "./toastLift";
 
 const base = { bottom: 58, right: 12 };
 const window960 = { width: 960, height: 600 };
@@ -97,5 +97,26 @@ describe("the toasts beside an open work window (review, git)", () => {
     expect(offset).toEqual({ bottom: TOAST_IN_BAND, right: lane.right });
     // A one-line toast (up to 64 px) stands wholly under the window's foot.
     expect(meet(toastAt(window960, offset, 64), review)).toBe(false);
+  });
+});
+
+describe("the toasts in the Chat view, at the top right", () => {
+  const top = { top: 106, right: 68 };
+
+  it("stay there with nothing in their way", () => {
+    expect(toastTopRight([], window960, top)).toBe(top);
+    // A popover low by the rail's foot does not reach them.
+    expect(toastTopRight([box(640, 400, 250, 190)], window960, top)).toBe(top);
+  });
+
+  it("step left of a rail popover or a work window that stands where the front toast would", () => {
+    const notifications = box(507, 90, 384, 300);
+    const offset = toastTopRight([notifications], window960, top);
+    expect(offset).toEqual({ top: top.top, right: 960 - notifications.left + TOAST_GAP });
+    expect(960 - offset.right - TOAST_WIDTH).toBeGreaterThanOrEqual(TOAST_GAP);
+  });
+
+  it("stay put where there is no room beside it", () => {
+    expect(toastTopRight([box(60, 90, 880, 480)], window960, top)).toBe(top);
   });
 });
