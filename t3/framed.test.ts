@@ -28,7 +28,7 @@ it("holds every rule for a page of ours alone, the app's window and a paired bro
 
 /** The rules that are the window's alone, each with why. */
 const WINDOW_ONLY: Record<string, string> = {
-  'html[data-dp-window] [data-sidebar="sidebar"] a[href="/"]': "the app's title bar right over the page carries the brand; a browser has none",
+  'html[data-dp-window] [data-sidebar="sidebar"] a[href="/"]': "the app's title bar right over the page carries the brand; a browser has none, but for the whole app's Chats tab (data-dp-barred)",
 };
 
 /** And those a paired browser has alone, each with why. */

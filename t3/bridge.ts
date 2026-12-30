@@ -986,6 +986,8 @@ if (inWindow) {
 if (isRemote(window)) {
   // A paired browser's page wears what the window's does (`./framed.css`): the app sends it the same tokens.
   document.documentElement.dataset.dpFramed = "";
+  // In the whole app's Chats tab, whose bar right over the page carries the brand (`./cohesive.css`).
+  if (window.parent !== window) document.documentElement.dataset.dpBarred = "";
   remote = connectRemote(window, (message) => take(message as FromApp), () => {
     said = "";
     sayRoute();

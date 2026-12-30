@@ -61,7 +61,9 @@ export function Chats({ shown, fits }: { shown: boolean; fits: boolean }) {
   if (!opened) return null;
   return (
     // Hidden, never taken down. Not `display: none`: the page inside would lay itself out anew for no width.
-    <div className={cn("absolute inset-0", fits && "pt-[58px]", !shown && "invisible")} inert={!shown}>
+    // Under the bar it stands as the other pages do (`Page.tsx`), a pane of its own on the background; the page inside
+    // draws that background where this window draws it (`t3/ground.ts`). With no room for the bar it has the screen.
+    <div className={cn("absolute", fits ? "inset-x-3 top-[58px] bottom-3 overflow-hidden rounded-xl dp-glass-strong" : "inset-0", !shown && "invisible")} inert={!shown}>
       {engine && "error" in engine ? (
         <InlineProblem place="pane" title={followerMessages.chats.failed} error={engine.error} action={{ label: followerMessages.states.retry, onClick: read }} />
       ) : (

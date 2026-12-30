@@ -4,8 +4,10 @@
  * above the page already says is not said again: a browser of the person's has no such bar.
  */
 
-/* The brand beside the sidebar's button: the app's title bar, flush over the page, carries the mark and the project. */
-html[data-dp-window] [data-sidebar="sidebar"] a[href="/"] {
+/* The brand beside the sidebar's button: the app's title bar, flush over the page, carries the mark and the project; so
+   does the bar of the whole app in a browser, over its Chats tab. */
+html[data-dp-window] [data-sidebar="sidebar"] a[href="/"],
+html[data-dp-barred] [data-sidebar="sidebar"] a[href="/"] {
   display: none;
 }
 

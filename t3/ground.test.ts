@@ -74,12 +74,25 @@ describe("the background in a paired browser", () => {
     expect(picture.style.backgroundImage).toContain("/dp/ground?name=bg-1767077000000.jpg");
     expect(scrim.style.opacity).toBe("0.45");
     expect(picture.style.filter).toBe("blur(12px)");
-    expect(picture.style.inset).toBe("-24px");
+    // Overscanned by twice the blur, over the page's own window.
+    expect([picture.style.left, picture.style.top, picture.style.width]).toEqual(["-24px", "-24px", `${innerWidth + 48}px`]);
     // The frost is the pane's alone: the picture has its own blur, no other.
     expect([pane.style.backgroundColor, pane.style.backdropFilter]).toEqual(["var(--dp-pane)", "var(--dp-over-blur)"]);
     expect(document.documentElement.dataset.dpGround).toBe("");
     take({ dp: "ground", drawn: null });
     expect([layers(), document.documentElement.dataset.dpGround]).toEqual([null, undefined]);
+  });
+
+  it("in a frame of its own address, lays the picture where the window round it does: one picture, no seam", () => {
+    Object.defineProperty(window, "frameElement", { configurable: true, get: () => ({ getBoundingClientRect: () => ({ left: 12, top: 58 }) }) });
+    vi.stubGlobal("parent", { innerWidth: 1440, innerHeight: 900 });
+    const take = holdGround(document);
+    take({ dp: "ground", drawn });
+    const picture = layers()!.firstElementChild as HTMLElement;
+    expect([picture.style.left, picture.style.top, picture.style.width, picture.style.height]).toEqual(["-36px", "-82px", "1488px", "948px"]);
+    take({ dp: "ground", drawn: null });
+    Object.defineProperty(window, "frameElement", { configurable: true, get: () => null });
+    vi.unstubAllGlobals();
   });
 
   it("draws a built-in's CSS as it is, and asks for no file but one the app named", () => {
