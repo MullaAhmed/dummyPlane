@@ -22,7 +22,7 @@ export function MoreAbout({ line, more, paragraphs }: { line: string; more: stri
               event.preventDefault();
               setOpen(!open);
             }}
-            className="mt-0.5 rounded-sm text-dp-text underline decoration-dp-line-strong underline-offset-4 hover:decoration-current"
+            className="mt-0.5 rounded-sm text-dp-text underline decoration-dp-line-strong underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-dp-accent/70"
           >
             {more}
           </button>
