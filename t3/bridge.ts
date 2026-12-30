@@ -637,8 +637,11 @@ const bridge = {
       if (newChatIn === open) newChatIn = undefined;
     };
   },
-  /** Why a chat's files are not offered back: null where they are, or the app says nothing of the chat. */
-  noRestore: (threadId: string): { why: string } | null => {
+  /**
+   * Why a chat's files are not offered back: null where they are, or the app says nothing of the chat. `_asked`: the
+   * question as it stands open; the page keeps an answer until what it asked with changes, so it asks with that.
+   */
+  noRestore: (threadId: string, _asked?: unknown): { why: string } | null => {
     const why = bridge.agent(threadId)?.noRestore;
     return why === undefined ? null : { why };
   },

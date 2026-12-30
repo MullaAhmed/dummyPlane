@@ -6693,7 +6693,7 @@
         ],
         [
           "  const fileRestore =\n    // The server refuses file restore outside an isolated worktree.\n",
-          "  // dummyPlane: and while another chat's folder is in the way (src/engine/restoreBlock.ts, told by the app).\n  const dpNo = (window as { __dpBridge?: { noRestore?: (threadId: string) => { why: string } | null } }).__dpBridge?.noRestore?.(parseScopedThreadKey(props.threadKey)?.threadId ?? \"\");\n  const fileRestore = dpNo\n    ? null\n    : // The server refuses file restore outside an isolated worktree.\n"
+          "  // dummyPlane: and while another chat's folder is in the way (src/engine/restoreBlock.ts, told by the app).\n  const dpNo = (window as { __dpBridge?: { noRestore?: (threadId: string, asked: unknown) => { why: string } | null } }).__dpBridge?.noRestore?.(parseScopedThreadKey(props.threadKey)?.threadId ?? \"\", pending);\n  const fileRestore = dpNo\n    ? null\n    : // The server refuses file restore outside an isolated worktree.\n"
         ],
         [
           "            )}\n          </AlertDialogDescription>\n        </AlertDialogHeader>\n        <AlertDialogFooter>\n          <AlertDialogClose render={<Button variant=\"outline\" />}>\n            <T>Cancel</T>\n          </AlertDialogClose>\n          <Button\n            variant=\"destructive-outline\"\n",
