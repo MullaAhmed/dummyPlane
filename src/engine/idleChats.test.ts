@@ -31,7 +31,8 @@ describe("an idle chat", () => {
   });
 
   it("is pinned only by the person, from a chat list", () => {
-    expect(files.filter(({ text }) => /thread\.pin\b/.test(text)).map(({ path }) => path)).toEqual(["engine/manage/change.ts"]);
+    // The command itself: the list of shortcuts names the page's key for it.
+    expect(files.filter(({ text }) => /type: "thread\.pin\b/.test(text)).map(({ path }) => path)).toEqual(["engine/manage/change.ts"]);
   });
 
   it("is stopped by the engine as it decides: no setting of its idle stop is sent", () => {
