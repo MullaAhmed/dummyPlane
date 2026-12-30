@@ -173,15 +173,15 @@ html[data-dp-framed] .dropdown-glass label.cursor-text > .border-b [data-slot$="
 }
 
 /*
- * The page's notices stand where the app's do, at the bottom right (its own toasts, 24 px from the page's edge and 72 from its
- * foot), above them while there are any (`--dp-toasts`, ./toasts.ts), and in their shape: their width, their type, the
- * X inside. The place itself is the page's (the toast.tsx patch), which its motions follow.
+ * The page's notices stand at the bottom right, 24 px from the page's edge and 72 from its foot, in the shape of the app's
+ * toasts, which stand at the top there (src/shell/AppToaster.tsx): their width, their type, the X inside. The place itself
+ * is the page's (the toast.tsx patch), which its motions follow.
  */
 html[data-dp-framed] [data-slot="toast-viewport"] {
   /* Never both ends: held to the top and the foot, the empty box took every press of the page's right side. */
   top: auto;
   right: 1.5rem;
-  bottom: calc(4.5rem + var(--dp-toasts, 0px));
+  bottom: 4.5rem;
   width: min(21rem, calc(100% - 3rem));
 }
 

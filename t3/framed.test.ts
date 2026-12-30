@@ -49,7 +49,6 @@ it("reads no token of the app's that the page is not sent", () => {
   const sent = new Set(Object.keys(clientColours((name) => name, "window")));
   const own = new Set([...css.matchAll(/(--dp-[\w-]+)\s*:/g)].map(([, name]) => name!));
   for (const [, name, rest] of css.matchAll(/var\((--(?:dp|app-theme)-[\w-]+)([,)])/g)) {
-    // `--dp-toasts` is written by ./toasts.ts, and has its fallback.
     if (rest === ",") continue;
     expect(sent.has(name!) || own.has(name!), name).toBe(true);
   }

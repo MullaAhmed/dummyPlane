@@ -9,7 +9,7 @@ const put = JSON.parse(readFileSync("t3/manifest.json", "utf8")).patches["apps/w
 it("places the notices' box by one end alone, so that empty it is 0 px high", () => {
   const rule = /html\[data-dp-framed\] \[data-slot="toast-viewport"\] \{([^}]*)\}/.exec(css)![1]!;
   expect(rule).toMatch(/top: auto;/);
-  expect(rule).toMatch(/bottom: calc\(/);
+  expect(rule).toMatch(/bottom: 4\.5rem;/);
   expect(rule).not.toMatch(/height:/);
 });
 

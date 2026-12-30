@@ -51,7 +51,6 @@ import { holdRoom } from "./headerRoom";
 import { restOf, type Finishable } from "./finished";
 import { dotOf, inkOf, markOf, needsYou, nowKey, rowStatus, standOf, STATE_WORDS, statusNow, stillFailed, waitsHeard, type Stand, type StateWords } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
-import { takeToasts } from "./toasts";
 import { watchVeil } from "./veil";
 import { browserHere, browserWhy, ON_PC, tookByApp } from "./browserHere";
 import { errorOver } from "./errorOver";
@@ -161,7 +160,6 @@ type FromApp =
   | { dp: "open"; path: string }
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string>; look?: Omit<OutputLook, "scheme"> }
   | GroundMessage
-  | { dp: "toasts"; room: number }
   | { dp: "settings"; values: unknown }
   | { dp: "sidebarRows" }
   | { dp: "licences" }
@@ -401,7 +399,6 @@ function take(message: FromApp) {
   if (message.dp === "sidebarRows" && inWindow) askPage("dp:sidebar-rows");
   // Settings > General > Help: the packages' licences, over the chat (the OpenSourceLicenses.tsx patch).
   if (message.dp === "licences" && inWindow) askPage("dp:licences");
-  if (message.dp === "toasts" && inWindow) takeToasts(document.documentElement, message.room);
   if (message.dp === "outputs") outputs.take(message);
   if (message.dp === "draft" && inWindow) drafts.hear(message);
   if (message.dp === "newDrafts" && inWindow) drafts.hearNew(message);

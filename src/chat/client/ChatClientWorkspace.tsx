@@ -35,7 +35,6 @@ import { pageStartSettings } from "@/settings/chatSettings";
 import { placeFor } from "./place";
 import { FramedBrowser } from "./FramedBrowser";
 import { FramedGuard } from "./FramedGuard";
-import { useToastStack } from "./toasts";
 
 /** The page of the client and the engine's environment id, once known; "off" when no client was built. */
 interface ClientState {
@@ -145,7 +144,6 @@ const PAGE_LEAST = 780;
  * unseen under it. Its src is set once: a later chat is shown by its router (`./show.ts`), not by a reload.
  */
 export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
-  useToastStack();
   const page = useStore(chatClientStore, (s) => s.page);
   const error = useStore(chatClientStore, (s) => s.error);
   const asked = useChatView((s) => s.asked);

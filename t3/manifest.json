@@ -6405,7 +6405,7 @@
     },
     "apps/web/src/components/ui/toast.tsx": {
       "upstreamBlob": "515a3f976dfe152e7fb9851cfd803496584fa280",
-      "why": "in the app's window the page's notices stand where the app's do, at the bottom right (t3/framed.css, t3/toasts.ts); in a paired browser too, as the rule of t3/framed.css that places them holds there; an error notice is said in the app's words, as a card's failed turn, and its raw text stands behind Details",
+      "why": "in the app's window the page's notices stand at the bottom right (t3/framed.css), the app's own at the top; in a paired browser too, as the rule of t3/framed.css that places them holds there; an error notice is said in the app's words, as a card's failed turn, and its raw text stands behind Details",
       "edits": [
         [
           "function ToastProvider({ children, position = \"top-right\", ...props }: ToastProviderProps) {\n",
