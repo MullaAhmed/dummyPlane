@@ -3,7 +3,8 @@
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 import type { ChatGroup, ListChat } from "./chat";
-import { sortActive, sortPinned, sortSettled } from "./order";
+import { createInbox, sortInbox, type Inbox } from "./inbox";
+import { sortPinned, sortSettled } from "./order";
 import { chatStatus, isSnoozed, isUnread } from "./status";
 
 export interface ListView {
@@ -14,7 +15,8 @@ export interface ListView {
   hiddenTags?: readonly string[] | null;
   projectId?: string | null;
   settledShown?: number;
-  byReturn?: boolean;
+  /** What the list remembers of its chats from one reading to the next (`./inbox.ts`): without it, each is read afresh. */
+  inbox?: Inbox;
 }
 
 export interface ChatList {
@@ -61,9 +63,10 @@ export function buildList(chats: readonly ListChat[], view: ListView): ChatList 
   const pinnedGroups = new Set(awake.flatMap((chat) => (chat.pinnedAt !== null && chat.group ? chat.group.id : [])));
   const isPinned = (chat: ListChat) => chat.pinnedAt !== null || (!chat.settled && pinnedGroups.has(chat.group?.id ?? ""));
   const pinned = sortPinned(awake.filter(isPinned));
-  const active = sortActive(
+  const active = sortInbox(
     awake.filter((chat) => !isPinned(chat) && !chat.settled),
-    view.byReturn,
+    listed,
+    view.inbox ?? createInbox(),
   );
   const allSettled = sortSettled(awake.filter((chat) => !isPinned(chat) && chat.settled));
   const settled = allSettled.slice(0, view.settledShown ?? SETTLED_PAGE);

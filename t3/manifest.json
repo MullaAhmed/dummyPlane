@@ -7615,7 +7615,7 @@
     },
     "packages/client-runtime/src/state/threadInbox.ts": {
       "upstreamBlob": "ddfc05dcb16133fdda6e889f07e70f02799e73d9",
-      "why": "the inbox order places a chat at work too, now that the Working section is off by default: where it stood when its work began, until the person writes to it or it comes back (t3/listPlace.ts)",
+      "why": "the inbox order places a chat at work too, now that the Working section is off by default: where it stood when its work began, until the person writes to it or it comes back (src/engine/manage/workPlace.ts)",
       "edits": [
         [
           "function inboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number): string {\n",
@@ -7623,7 +7623,7 @@
         ],
         [
           "  // The tracker drops an observed return when it sees a later move, so one still here is newer\n",
-          "  // dummyPlane: one at work keeps its place in the list (t3/listPlace.ts).\n  const placedAt = (globalThis as { __dpBridge?: { placeAt?: (chat: object, working: boolean, back: number) => number } }).__dpBridge?.placeAt?.(\n    thread,\n    working,\n    Math.max(returnedAt, observedReturnAt ?? 0),\n  );\n  if (working && placedAt !== undefined) return arrangedInboxKey(thread, placedAt) ?? activeOrderKeyAt(placedAt);\n  // The tracker drops an observed return when it sees a later move, so one still here is newer\n"
+          "  // dummyPlane: one at work keeps its place in the list (src/engine/manage/workPlace.ts).\n  const placedAt = (globalThis as { __dpBridge?: { placeAt?: (chat: object, working: boolean, back: number) => number } }).__dpBridge?.placeAt?.(\n    thread,\n    working,\n    Math.max(returnedAt, observedReturnAt ?? 0),\n  );\n  if (working && placedAt !== undefined) return arrangedInboxKey(thread, placedAt) ?? activeOrderKeyAt(placedAt);\n  // The tracker drops an observed return when it sees a later move, so one still here is newer\n"
         ],
         [
           "  observedReturnAt?: (thread: T) => number | undefined,\n): ActiveOrder<T> {\n  return {\n    key: (thread) => inboxThreadSortKey(thread, observedReturnAt?.(thread)),\n",

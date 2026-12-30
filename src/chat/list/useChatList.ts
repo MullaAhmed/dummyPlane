@@ -10,6 +10,7 @@ import { addChat } from "@/engine/placeChat";
 import type { Change } from "@/engine/manage/change";
 import type { ListChat } from "@/engine/manage/chat";
 import type { ChangeResult } from "@/engine/manage/changes";
+import { createInbox } from "@/engine/manage/inbox";
 import { groupsOf, SETTLED_PAGE, tagsOf } from "@/engine/manage/list";
 import { archivedChats, chatChanges, loadArchive, searchEngineMessages } from "@/engine/manage/live";
 import { menuFor } from "@/engine/manage/menu";
@@ -35,6 +36,9 @@ import { rowPulls } from "./rowPull";
 import { isTerminalRow, useTerminalRows } from "./terminalRows";
 import { chatListMessages } from "./messages";
 import type { ChatListActions, ChatListShown, FoundChats } from "./shown";
+
+/** Where each chat stood: kept while the list is closed, as the Chat view's page keeps its own. */
+const inbox = createInbox();
 
 /** A message search waits for a pause in the typing: each one is a call to the engine. */
 const SEARCH_PAUSE_MS = 250;
@@ -127,7 +131,7 @@ export function useChatList(openId: string | null): { shown: ChatListShown; acti
   );
   const freshIds = useMemo(() => new Set(fresh.filter(({ id }) => unlaunched.has(id)).map(({ id }) => id)), [fresh, unlaunched]);
   const now = useListNow(here);
-  const list = useMemo(() => chatSections(here, { now, openId, settledShown }, cards, fresh), [here, now, openId, settledShown, cards, fresh]);
+  const list = useMemo(() => chatSections(here, { now, openId, settledShown, inbox }, cards, fresh), [here, now, openId, settledShown, cards, fresh]);
   const { hits, state } = useMessageSearch(query);
   const pulls = useMemo(() => rowPulls({ ...archived, ...records }), [records, archived]);
 

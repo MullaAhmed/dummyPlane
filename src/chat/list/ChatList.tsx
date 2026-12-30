@@ -279,9 +279,10 @@ function Section({ section: { id, count, blocks }, row }: { section: ListedSecti
   return (
     <Part title={t.sections[id]} count={count} fold={FOLDED.includes(id) ? id : undefined}>
       {id === "settled" && <p className="px-2 pb-1.5 text-xs leading-4 text-pretty text-dp-text-2">{t.settledHow}</p>}
-      {blocks.map(({ group, rows }) =>
+      {/* A block keeps its name when another chat comes first in it: by that chat's, every row was drawn anew. */}
+      {blocks.map(({ group, rows }, at) =>
         group ? (
-          <section key={group.id + rows[0].chat.id} aria-label={group.name} className="my-1 rounded-lg border border-dp-line">
+          <section key={group.id} aria-label={group.name} className="my-1 rounded-lg border border-dp-line">
             <h4 className="flex h-7 items-center gap-2 px-2 text-xs font-medium text-dp-text">
               <span className="flex w-4 justify-center">
                 <Layers aria-hidden className="size-3.5 text-dp-text-2" />
@@ -291,7 +292,7 @@ function Section({ section: { id, count, blocks }, row }: { section: ListedSecti
             <ul>{rows.map((one) => row(one))}</ul>
           </section>
         ) : (
-          <ul key={rows[0].chat.id}>{rows.map((one) => row(one, { namesGroup: id === "needs" }))}</ul>
+          <ul key={`loose ${blocks.slice(0, at).filter((block) => !block.group).length}`}>{rows.map((one) => row(one, { namesGroup: id === "needs" }))}</ul>
         ),
       )}
     </Part>

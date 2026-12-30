@@ -59,7 +59,10 @@ it("draws the one chat the engine has news of, once, and none of the others", as
   expect(document.querySelectorAll("[data-chat-row]")).toHaveLength(CHATS);
   const drawn = await patch(7, { status: "completed", latestRunCompletedAt: ago(0) });
   expect([drawn.Listed, drawn.List, drawn.ChatListRow]).toEqual([1, 1, 1]);
-  expect(document.querySelector('[data-chat-row="chat-7"]')!.textContent).toContain("Ready");
+  const row = document.querySelector('[data-chat-row="chat-7"]')!;
+  expect(row.textContent).toContain("Ready");
+  // It came back: it is the first of the list, moved there, the others left as they are.
+  expect(document.querySelector("[data-chat-row]")).toBe(row);
 });
 
 it("draws nothing for news that concerns no chat of it", async () => {

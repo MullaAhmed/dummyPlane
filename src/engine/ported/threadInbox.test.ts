@@ -4,13 +4,16 @@
  * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
  */
 import { describe, expect, it } from "vitest";
+import { createInbox, sortInbox } from "../manage/inbox";
 import { sortActive } from "../manage/order";
+import type { ListChat } from "../manage/chat";
 import { chatStatus } from "../manage/status";
 import { chat, ids, NOW } from "./engineRow";
 
 const done = (id: string, at: string, more: Record<string, unknown> = {}) =>
   chat(id, { latestRunId: "run", status: "completed", latestRunRequestedAt: at, latestRunCompletedAt: at, ...more });
 const group = { id: "g", name: "Group" };
+const byReturn = (rows: ListChat[]) => ids(sortInbox(rows, rows, createInbox()));
 
 describe("a chat going to the top as it comes back", () => {
   it("puts the one that finished last on top, whatever its age", () => {
@@ -18,7 +21,7 @@ describe("a chat going to the top as it comes back", () => {
       done("young", "2026-04-02T10:00:00.000Z", { createdAt: "2026-04-02T09:00:00.000Z" }),
       done("old", "2026-04-03T10:00:00.000Z", { createdAt: "2026-03-01T09:00:00.000Z" }),
     ];
-    expect(ids(sortActive(rows, true))).toEqual(["old", "young"]);
+    expect(byReturn(rows)).toEqual(["old", "young"]);
     expect(ids(sortActive(rows))).toEqual(["young", "old"]);
   });
 
@@ -27,16 +30,16 @@ describe("a chat going to the top as it comes back", () => {
     const moved = chat("moved", { ...hand, activeOrderKey: "t" });
     const top = chat("top", { ...hand, activeOrderKey: "0n" });
     const middle = chat("middle");
-    expect(ids(sortActive([moved, middle, top], true))).toEqual(["top", "middle", "moved"]);
+    expect(byReturn([moved, middle, top])).toEqual(["top", "middle", "moved"]);
     const back = done("moved", "2026-04-03T00:00:00.000Z", { ...hand, activeOrderKey: "t" });
-    expect(ids(sortActive([middle, top, back], true))).toEqual(["moved", "top", "middle"]);
+    expect(byReturn([middle, top, back])).toEqual(["moved", "top", "middle"]);
   });
 
   it("holds a group at its oldest chat's place, whatever its other chats do", () => {
     const first = done("first", "2026-04-02T09:00:00.000Z", { group });
     const other = chat("other", { createdAt: "2026-04-01T10:00:00.000Z" });
     const child = chat("child", { createdAt: "2026-04-05T12:00:00.000Z", group });
-    expect(ids(sortActive([child, other, first], true))).toEqual(["first", "child", "other"]);
+    expect(byReturn([child, other, first])).toEqual(["first", "child", "other"]);
     expect(ids(sortActive([child, other, first]))).toEqual(["other", "first", "child"]);
   });
 });

@@ -1,10 +1,11 @@
-// Where a chat at work stands in the client's list. The chat last written to, or last come back, is the first of the list
+// Where a chat at work stands in a list of chats: the Chat view's page (t3/bridge.ts) and the app's own list
+// (./inbox.ts) both read it here. The chat last written to, or last come back, is the first of the list
 // (the page's inbox order), and one at work stands among the others (the Working section, which took it out, is off). By
 // the engine's times alone it would move while its agent merely works: its turn ends while its background work goes on, or
 // a wake or another agent's message starts a new one. So it keeps the place it had when its work began, until the person
 // writes to it or it comes back.
 
-/** What the page's list knows of a chat, of what is read here. */
+/** What a list knows of a chat, of what is read here. */
 export interface Placed {
   readonly id: string;
   readonly environmentId?: string;

@@ -1,15 +1,20 @@
 /**
  * The order of the chat list: the chat last written to, or last come back, first, with the Working section off (as it is
  * by default) as with it on. The page's own sorting is run as our patches leave it where its source is synced
- * (`node t3/sync.mjs`), beside stand-ins for the two files it takes only types and one check from.
+ * (`node t3/sync.mjs`), beside stand-ins for what it takes only types or a word from. The app's own list, drawn where the
+ * page is not there, is held to the same order on the same chats.
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readChat } from "../src/engine/manage/chat";
+import { createInbox, isAtWork } from "../src/engine/manage/inbox";
+import { buildList } from "../src/engine/manage/list";
+import { chatPlaces, type Placed } from "../src/engine/manage/workPlace";
+import { engineRow } from "../src/engine/ported/engineRow";
 import { applyEdits } from "./edits.mjs";
-import { chatPlaces, type Placed } from "./listPlace";
 
 const VENDOR = resolve(__dirname, "../vendor/t3code");
 const synced = existsSync(VENDOR);
@@ -70,20 +75,39 @@ function patched(file: string): string {
   return applied.code!;
 }
 
+const STATE = "packages/client-runtime/src/state";
+const page = globalThis as { __dpBridge?: unknown };
+
+/** The page's sorting as the build reads it, in a folder of its own, what it needs of other files stood in for. */
+function writeSorting() {
+  const put = (name: string, code: string) => writeFileSync(join(folder, name), code);
+  put("pinOrderKey.ts", readFileSync(join(VENDOR, "packages/shared/src/pinOrderKey.ts"), "utf8"));
+  put("threadSort.ts", patched(`${STATE}/threadSort.ts`).replaceAll('"@t3tools/shared/pinOrderKey"', '"./pinOrderKey.ts"'));
+  put("models.ts", 'export const threadRuntimeIsActive = (runtime) => ["preparing", "queued", "starting", "running", "waiting"].includes(runtime?.status);\n');
+  put("threadSettled.ts", "export const effectiveSnoozed = () => false;\n");
+  put("threadInbox.ts", patched(`${STATE}/threadInbox.ts`));
+  const none = (...names: string[]) => names.map((name) => `export const ${name} = () => ({});\n`).join("");
+  put("others.ts", `${none("foldSearchQuery", "rankSearchItems", "scoreThreadSearch", "threadSearchMatchKey", "threadSearchSubject", "ProjectId", "resolveSidebarRowLayout", "legacyThreadPullRequestKey", "resolveThreadCurrentPullRequestLink", "threadPullRequestKeyOf", "visibleThreadPullRequests")}
+export const scopeThreadRef = (environmentId, threadId) => ({ environmentId, threadId });
+export const scopedThreadKey = (ref) => ref.environmentId + ":" + ref.threadId;
+export const threadKey = scopedThreadKey;
+export const isShownUnderParent = () => false;
+export const movedThreadCopyKeys = () => new Set();
+`);
+  const apart = (code: string) => code.replace(/from "(?:@t3tools\/[^"]*|\.\.\/[^"]*|\.\/(?:entities|threadSearch|threadShell|olderSettledThreads)\.ts)"/g, 'from "./others.ts"');
+  put("threadGroups.ts", apart(patched(`${STATE}/threadGroups.ts`)));
+  put("threadList.ts", apart(patched(`${STATE}/threadList.ts`)).replace('export * from "./threadListV2.ts";', ""));
+}
+const load = async <T,>(name: string) => (await import(/* @vite-ignore */ pathToFileURL(join(folder, name)).href)) as T;
+
 describe.skipIf(!synced)("the list's order", () => {
-  const STATE = "packages/client-runtime/src/state";
   let inbox: Inbox;
   let tracker: ReturnType<Inbox["createInboxReturnTracker"]>;
-  const page = globalThis as { __dpBridge?: unknown };
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: ms(30) });
     page.__dpBridge = { placeAt: chatPlaces() };
-    writeFileSync(join(folder, "pinOrderKey.ts"), readFileSync(join(VENDOR, "packages/shared/src/pinOrderKey.ts"), "utf8"));
-    writeFileSync(join(folder, "threadSort.ts"), patched(`${STATE}/threadSort.ts`).replaceAll('"@t3tools/shared/pinOrderKey"', '"./pinOrderKey.ts"'));
-    writeFileSync(join(folder, "models.ts"), 'export const threadRuntimeIsActive = (runtime) => ["preparing", "queued", "starting", "running", "waiting"].includes(runtime?.status);\n');
-    writeFileSync(join(folder, "threadSettled.ts"), "export const effectiveSnoozed = () => false;\n");
-    writeFileSync(join(folder, "threadInbox.ts"), patched(`${STATE}/threadInbox.ts`));
-    inbox = (await import(/* @vite-ignore */ pathToFileURL(join(folder, "threadInbox.ts")).href)) as Inbox;
+    writeSorting();
+    inbox = await load<Inbox>("threadInbox.ts");
     tracker = inbox.createInboxReturnTracker();
   });
   afterEach(() => {
@@ -150,5 +174,105 @@ describe.skipIf(!synced)("the list's order", () => {
     expect(list).toContain("inboxReturns.observe(sortActiveBySend ? null : threads)");
     expect(list).toContain("    inboxOrder: true,\n    isWorking: inboxObservation.isWorking,");
     expect(list).toContain("folderGroups === null ? inboxActiveOrder(partition.inboxReturnAt, partition.inboxWorking) : undefined");
+  });
+});
+
+interface Lists {
+  partitionThreadList: (input: Record<string, unknown>) => { activeThreads: readonly Shell[]; workingThreads: readonly Shell[] };
+}
+
+describe.skipIf(!synced)("the app's own list and the page's", () => {
+  afterEach(() => {
+    delete page.__dpBridge;
+    vi.useRealTimers();
+  });
+
+  type Raw = Record<string, unknown>;
+  /** A row of the engine's as the page reads it (presentThreadShell), of what its sorting reads. */
+  const shellOf = (raw: Raw): Shell => {
+    const [task] = raw.pendingBackgroundTasks as unknown[];
+    const request = raw.pendingRuntimeRequest as { kind: string } | null;
+    return {
+      ...(raw as unknown as Placed),
+      environmentId: "pc",
+      latestRun: raw.latestRunId ? ({ runId: raw.latestRunId, status: raw.status === "idle" ? "completed" : raw.status, requestedAt: raw.latestRunRequestedAt, completedAt: raw.latestRunCompletedAt } as Shell["latestRun"]) : null,
+      runtime: raw.latestRunId ? { status: task ? "idle" : raw.status, activeRunId: raw.activeRunId } : null,
+      hasPendingApprovals: request !== null && request.kind !== "user_input",
+      hasPendingUserInput: request?.kind === "user_input",
+    };
+  };
+
+  /** The same chats, one thing happening to one of them at a time, read by both lists after each. */
+  async function compare(seed: number, steps: number) {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: ms(0) });
+    page.__dpBridge = { placeAt: chatPlaces() };
+    writeSorting();
+    const tracker = (await load<Inbox>("threadInbox.ts")).createInboxReturnTracker();
+    const { partitionThreadList } = await load<Lists>("threadList.ts");
+    const inbox = createInbox();
+    let state = seed;
+    const pick = (below: number) => ((state = (state * 1_103_515_245 + 12_345) % 2_147_483_648) >> 8) % below;
+    const now = () => new Date().toISOString();
+    const rows = new Map<string, Raw>();
+    const change = (id: string, more: Raw) => rows.set(id, { ...rows.get(id)!, ...more });
+    let made = 0;
+    const make = () => {
+      const id = `chat-${String.fromCharCode(97 + ((made * 7) % 26))}${made++}`;
+      const group = [null, null, null, { id: "g1", name: "One" }, { id: "g2", name: "Two" }][pick(5)];
+      rows.set(id, engineRow(id, { createdAt: now(), group }));
+    };
+    const run = (id: string, byPerson: boolean) => change(id, { status: "running", latestRunId: `${id}-${now()}`, activeRunId: `${id}-${now()}`, latestRunRequestedAt: now(), latestRunCompletedAt: null, pendingBackgroundTasks: [], pendingRuntimeRequest: null, ...(byPerson ? { latestUserAuthoredMessageAt: now() } : {}) });
+    const done = { status: "completed", activeRunId: null, pendingRuntimeRequest: null };
+    const happens: [string, (id: string, raw: Raw) => void][] = [
+      ["written to", (id) => run(id, true)],
+      ["written to while it works", (id, raw) => (raw.status === "running" ? change(id, { latestUserAuthoredMessageAt: now() }) : run(id, true))],
+      ["a wake", (id) => run(id, false)],
+      ["comes back", (id, raw) => raw.status === "running" && change(id, { ...done, latestRunCompletedAt: now() })],
+      ["its turn ends, its background work goes on", (id, raw) => raw.status === "running" && change(id, { ...done, latestRunCompletedAt: now(), pendingBackgroundTasks: [{ kind: "subagent" }] })],
+      ["asks", (id, raw) => raw.status === "running" && change(id, { pendingRuntimeRequest: { id: "r", kind: pick(2) ? "command" : "user_input", createdAt: now() } })],
+      ["is answered", (id, raw) => raw.pendingRuntimeRequest && change(id, { pendingRuntimeRequest: null })],
+      ["placed by hand", (id) => change(id, { activeOrderKey: `${"bfkpuz"[pick(6)]}n`, activeOrderAt: now() })],
+      ["settled or back", (id, raw) => (raw.settledOverride ? change(id, { settledOverride: null, settledAt: null, unsettledAt: now() }) : raw.status !== "running" && change(id, { settledOverride: "settled", settledAt: now() }))],
+      ["another is made", make],
+    ];
+    for (let i = 0; i < 5; i++) {
+      make();
+      vi.advanceTimersByTime(60_000);
+    }
+    const told: string[] = [];
+    let moves = 0;
+    let last = "";
+    for (let step = 0; step < steps; step++) {
+      const ids = [...rows.keys()];
+      const id = ids[pick(ids.length)]!;
+      const [what, does] = happens[pick(made > 11 ? 9 : 10)]!;
+      does(id, rows.get(id)!);
+      told.push(`${id}: ${what}`);
+      const threads = () => [...rows.values()].map(shellOf);
+      const read = () => {
+        const all = threads();
+        const seen = tracker.observe(all);
+        const input = { threads: all, now: now(), inboxOrder: true, isWorking: seen.isWorking, inboxReturnAt: seen.returnedAt };
+        const theirs = (shelf: boolean) => partitionThreadList({ ...input, workingShelfEnabled: shelf }).activeThreads.map((one) => one.id);
+        return { off: theirs(false), on: theirs(true) };
+      };
+      read();
+      // The page waits two seconds before it takes a chat for back; the app's list takes it at once.
+      const chats = [...rows.values()].map((raw) => readChat(raw)!);
+      const ours = buildList(chats, { now: now(), inbox }).active;
+      vi.advanceTimersByTime(2_500);
+      const { off, on } = read();
+      const said = told.slice(-6).join("; ");
+      expect(ours.map((chat) => chat.id), `seed ${seed}, step ${step}: ${said}`).toEqual(off);
+      expect(ours.filter((chat) => chat.group || !isAtWork(chat)).map((chat) => chat.id), `the Working section on, seed ${seed}, step ${step}: ${said}`).toEqual(on);
+      if (off.join() !== last) moves++;
+      last = off.join();
+      vi.advanceTimersByTime(57_500);
+    }
+    return moves;
+  }
+
+  it("stand in one order whatever happens to the chats, with the Working section off and on", async () => {
+    for (const seed of [1, 7, 42, 2026, 90_210, 555_555]) expect(await compare(seed, 150), `seed ${seed}: the order changed`).toBeGreaterThan(20);
   });
 });

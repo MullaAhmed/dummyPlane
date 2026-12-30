@@ -14,16 +14,16 @@ export interface Step {
   change: Change;
 }
 
-const time = (iso: string | null) => (iso === null ? 0 : Date.parse(iso) || 0);
+export const time = (iso: string | null) => (iso === null ? 0 : Date.parse(iso) || 0);
 const byId = (a: ListChat, b: ListChat) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const byAge = (a: ListChat, b: ListChat) => time(a.createdAt) - time(b.createdAt) || byId(a, b);
+export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const byAge = (a: ListChat, b: ListChat) => time(a.createdAt) - time(b.createdAt) || byId(a, b);
 
 const KEY_WIDTH = 10;
 const KEY_MAX = 26 ** KEY_WIDTH - 1;
 
 /** The key of a chat nobody placed: the newer the moment, the higher, in a tier above every hand-given key. */
-function keyAt(moment: number): string {
+export function keyAt(moment: number): string {
   let value = KEY_MAX - Math.min(Math.max(moment, 0), KEY_MAX);
   let digits = "";
   for (let at = 0; at < KEY_WIDTH; at += 1) {
@@ -34,19 +34,9 @@ function keyAt(moment: number): string {
   return `0${digits}n`;
 }
 
-/**
- * The sort key of an active chat. `byReturn`: it goes to the top when it comes back, over a place given by hand before
- * that; else it keeps the place of the day it was made or reopened.
- */
-export function activeKey(chat: ListChat, byReturn?: boolean): string {
-  const made = Math.max(time(chat.createdAt), time(chat.unsettledAt));
-  if (!byReturn) return chat.activeOrderKey ?? keyAt(made);
-  const returned = Math.max(made, time(chat.runRequestedAt), time(chat.runCompletedAt));
-  const placed = time(chat.activeOrderAt);
-  if (chat.activeOrderKey === null || returned > placed) return keyAt(returned);
-  // A hand-given key above the first row can sort far into the future; a later return must still beat it.
-  const top = keyAt(placed + 60_000);
-  return chat.activeOrderKey < top ? top : chat.activeOrderKey;
+/** The place given by hand, else that of the day the chat was made or reopened. The lists' own order is `./inbox.ts`. */
+export function activeKey(chat: ListChat): string {
+  return chat.activeOrderKey ?? keyAt(Math.max(time(chat.createdAt), time(chat.unsettledAt)));
 }
 
 /** A group's chats stand together at the place of its oldest one; inside it, by hand-given keys, else oldest first. */
@@ -72,9 +62,9 @@ export function sortPinned(chats: readonly ListChat[]): ListChat[] {
   return grouped(sorted, (chat) => chat.pinOrderKey);
 }
 
-/** New and reopened chats above the arranged ones; `byReturn`: the one that finished last on top. */
-export function sortActive(chats: readonly ListChat[], byReturn?: boolean): ListChat[] {
-  const sorted = [...chats].sort((a, b) => compare(activeKey(a, byReturn), activeKey(b, byReturn)) || byId(a, b));
+/** New and reopened chats above the arranged ones. */
+export function sortActive(chats: readonly ListChat[]): ListChat[] {
+  const sorted = [...chats].sort((a, b) => compare(activeKey(a), activeKey(b)) || byId(a, b));
   return grouped(sorted, (chat) => chat.activeOrderKey);
 }
 
@@ -127,9 +117,8 @@ export function planDrop(drop: {
   /** Where among the chats of `to` that are not moved. */
   at: number;
   now: Date;
-  byReturn?: boolean;
 }): Step[] {
-  const { shelves, to, byReturn } = drop;
+  const { shelves, to } = drop;
   const all = (Object.keys(shelves) as Shelf[]).flatMap((shelf) => shelves[shelf].map((chat) => ({ chat, shelf })));
   // A group moves as one.
   const groups = new Set(all.filter((row) => drop.moved.includes(row.chat.id)).flatMap((row) => row.chat.group?.id ?? []));
@@ -147,7 +136,7 @@ export function planDrop(drop: {
   const stayed = lifted.every((row) => row.shelf === to) && order.every((chat, at) => chat.id === shelves[to][at]?.id);
   if (stayed) return [];
 
-  const keyOf = (chat: ListChat) => (to === "pinned" ? chat.pinOrderKey : activeKey(chat, byReturn));
+  const keyOf = (chat: ListChat) => (to === "pinned" ? chat.pinOrderKey : activeKey(chat));
   // What places a block is its oldest chat's key.
   const anchor = (block: ListChat[] | undefined) => (block ? keyOf([...block].sort(byAge)[0]) : null);
   const above = anchor(blocks[index - 1]);
