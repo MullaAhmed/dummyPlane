@@ -68,10 +68,9 @@ export function settingsIndex(): FoundSetting[] {
     general("app-version", s.search.version, s.search.versionHint),
     general("auto-updates", t.autoUpdates, s.hints.autoUpdates),
     general("keyboard-shortcuts", s.shortcuts.label),
-    general("package-licences", s.packageLicences.label, s.packageLicences.hint, { inWindow: true }),
+    general("licences", s.licences.label, s.licences.hint),
     general("help", t.openLogs, s.hints.help, { group: true }),
     general("help", t.troubleshoot.replace(/…$/, ""), s.hints.help, { group: true }),
-    { section: "general", at: "[data-licences]", name: s.groups.licences, hint: s.hints.licences },
 
     { section: "themes", at: "[data-palette-choice]", group: true, name: t.theme, hint: s.hints.theme },
     found("themes", "diffColorScheme", s.diffColours.label, s.diffColours.hint),

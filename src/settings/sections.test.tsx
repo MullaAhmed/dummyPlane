@@ -128,10 +128,10 @@ it("gives a list to choose from the width of its choice, and its explanation the
   }
 });
 
-it("opens the licences with the app's own chevron", async () => {
+it("shows every licence from one row", async () => {
   const content = await show("general");
-  expect(content.querySelector("[data-licences] summary svg")).not.toBeNull();
-  expect(content.querySelector("[data-licences] summary")!.classList.contains("list-none")).toBe(true);
+  await act(async () => content.querySelector<HTMLButtonElement>('[data-setting="licences"] button')!.click());
+  expect(document.querySelector("[data-notices]")!.textContent).toContain("MIT");
 });
 
 describe("Themes", () => {

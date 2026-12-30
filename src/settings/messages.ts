@@ -59,7 +59,6 @@ export const settingsMessages = defineMessages({
     clock: "Clock",
     updates: "Updates",
     help: "Help",
-    licences: "Open-source licences",
     /** Themes' second group: the colour words are written in, per palette. */
     text: "Text",
     /** Its third: what shows behind the canvas, in every palette. */
@@ -144,7 +143,6 @@ export const settingsMessages = defineMessages({
     arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
     autoUpdates: "Looks at the start, then every 6 hours",
     help: "What dummyPlane sees here, and logs for a report",
-    licences: "The code dummyPlane builds on, and its licences",
     textApp: "The quieter text follows it. Each theme keeps its own",
     textTerminal: "What agents and shells write, in open terminals too",
     background: "Shown behind the canvas, under the frosted panes",
@@ -306,8 +304,14 @@ export const settingsMessages = defineMessages({
   },
   /** Settings > General > Clock: every time the app shows (`@/i18n/format`). */
   timeFormat: { label: "Time format", hint: "For every time shown: cards, chats and notifications", choices: { locale: "System", "12-hour": "12-hour", "24-hour": "24-hour" } },
-  /** Settings > General > Help: the licences of the packages the Chat view's page is built with, shown over the chat. */
-  packageLicences: { label: "Packages' licences", hint: "Of what the Chat view is built with, over the chat", view: "View" },
+  /** Settings > General > Help: one row for every licence; the Chat view's page lists its own packages over the chat. */
+  licences: {
+    label: "Open-source licences",
+    hint: "What dummyPlane and its Chat view are built from",
+    view: "View",
+    from: "From the T3 Code source, MIT. Unofficial: not affiliated with T3 Tools",
+    packages: "The Chat view's packages",
+  },
   /** Settings > Themes. */
   diffColours: { label: "Diff colours", hint: "Blue and orange suit eyes that do not tell red from green", choices: { "red-green": "Red and green", "blue-orange": "Blue and orange" } },
   textSize: { label: "Text size", hint: "Everything in the window grows: cards, panels and the Chat view", percent: (size: number) => `${Math.round(size * 100)}%` },

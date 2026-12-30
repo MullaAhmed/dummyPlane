@@ -66,7 +66,7 @@ export const PAGE_ROWS: Readonly<Record<string, AppRow>> = {
   "read-aloud": ["chat", "readAloud"],
   // Keybindings, Maintenance, About, Archive
   "keybindings": ["general", "keyboard-shortcuts"],
-  "open-source-licenses": ["general", "package-licences"],
+  "open-source-licenses": ["general", "licences"],
   "app-version": ["general", "app-version"],
   "diagnostics": ["general"],
   "privacy-policy": ["general"],
