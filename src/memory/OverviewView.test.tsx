@@ -121,8 +121,26 @@ describe("the memory at a glance", () => {
   it("says which part could not be read, and shows the rest", async () => {
     failing = "memory_learned";
     await mount();
-    expect(rowOf("learned").textContent).toContain("Could not read the memory");
+    expect(rowOf("learned").textContent).toContain("Could not be read");
     expect(rowOf("notes").textContent).toContain("2 notes");
+  });
+
+  it("says a failed read once, as every failed read, and reads again on Try again", async () => {
+    failing = "memory_learned";
+    await mount();
+    const problem = () => host.querySelector<HTMLElement>("[data-problem='error']");
+    expect(host.querySelectorAll("[data-problem]")).toHaveLength(1);
+    expect(problem()!.textContent).toContain("Could not read the memory");
+    expect(problem()!.textContent).toContain("memory_learned refused");
+    const again = [...problem()!.querySelectorAll("button")].find((b) => b.textContent === "Try again")!;
+    await act(async () => again.click());
+    await settle();
+    expect(problem(), "it still fails").not.toBeNull();
+    failing = null;
+    await act(async () => problem()!.querySelector("button")!.click());
+    await settle();
+    expect(problem()).toBeNull();
+    expect(rowOf("learned").textContent).toContain("3 facts in 2 subjects");
   });
 
   it("reads again when the memory changes", async () => {
@@ -138,6 +156,7 @@ it("says the facts could not be read at the start, not that there is none (audit
   failing = "memory_learned";
   await mount();
   const launch = host.querySelector("[data-overview-launch]")!.textContent;
-  expect(launch).toContain("Could not read the memory");
+  expect(launch).toContain("Could not be read");
   expect(launch).not.toContain("No fact yet");
+  expect(launch, "nor a count of what was not read").not.toMatch(/Read at the start\s*0/);
 });

@@ -16,7 +16,10 @@ export const memoryMessages = defineMessages({
         : `Every new agent of this project reads your instructions and the newest ${launch === facts ? plural(facts, "learned fact", "learned facts") : `${count(launch)} of ${plural(facts, "learned fact", "learned facts")}`} when it starts. The rest, and the notes, it reads with the memory tool when it needs them.`,
     reading: "Reading the memory…",
     readFailed: "Could not read the memory",
-    readNext: "Check that .dummyplane can be read, then open the tab again",
+    readNext: "Check that .dummyplane can be read, then try again",
+    retry: "Try again",
+    /** In the place of a part's figures, and of the facts read at the start; what went wrong is said once, over them. */
+    notRead: "Could not be read",
     instructions: {
       what: "Your rules for every agent, here and in all projects",
       figure: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters`,

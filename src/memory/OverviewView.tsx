@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState, type ComponentType } from "react";
 import { ChevronRight, Lightbulb, NotebookText, ScrollText } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { Figures } from "@/components/Figures";
+import { InlineProblem } from "@/components/InlineProblem";
 import { useMessages } from "@/i18n";
 import { getSetting } from "@/ipc/db";
 import { logError } from "@/lib/errorToast";
@@ -14,12 +15,13 @@ import { globalInstructions, LAUNCH_INSTRUCTIONS_CHARS, memoryInstructions, memo
 import { showMemoryView, useMemoryUi, type MemoryView } from "./memoryStore";
 import { memoryMessages } from "./messages";
 
-/** What the overview reads; a part that could not be read is null, and its row says so. */
+/** What the overview reads; a part that could not be read is null, its row says so, and `failure` holds the first error. */
 interface Summary {
   instructions: { project: number; global: number } | null;
   facts: Fact[] | null;
   notes: number | null;
   seen: string | null;
+  failure?: unknown;
 }
 
 const chars = (text: string) => [...text.trim()].length;
@@ -32,8 +34,10 @@ async function readSummary(projectId: string): Promise<Summary> {
     notesAll(projectId),
     getSetting<unknown>(`memory.seen.${projectId}`),
   ]);
-  for (const read of [project, global, learned, notes]) if (read.status === "rejected") logError("memory overview read", read.reason);
+  const failures = [project, global, learned, notes].flatMap((read) => (read.status === "rejected" ? [read.reason as unknown] : []));
+  for (const reason of failures) logError("memory overview read", reason);
   return {
+    failure: failures[0],
     instructions: project.status === "fulfilled" && global.status === "fulfilled" ? { project: chars(project.value?.text ?? ""), global: chars(global.value) } : null,
     facts: learned.status === "fulfilled" ? learned.value.facts : null,
     notes: notes.status === "fulfilled" ? notes.value.notes.length : null,
@@ -96,6 +100,7 @@ export function OverviewView({ projectId }: { projectId: string }) {
   const o = t.overview;
   const revision = useMemoryUi((s) => s.revision);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     let gone = false;
@@ -105,7 +110,7 @@ export function OverviewView({ projectId }: { projectId: string }) {
     return () => {
       gone = true;
     };
-  }, [projectId, revision]);
+  }, [projectId, revision, tries]);
 
   const facts = useMemo(() => summary?.facts ?? [], [summary]);
   const launch = useMemo(() => launchNames(facts), [facts]);
@@ -131,13 +136,16 @@ export function OverviewView({ projectId }: { projectId: string }) {
             <h3 className="text-sm font-medium text-dp-text">{o.title}</h3>
             <p className={cn(SETTING_HINT, "max-w-[65ch]")}>{o.lead(launch.size, facts.length)}</p>
           </div>
+          {(instructions === null || summary.facts === null || summary.notes === null) && (
+            <InlineProblem place="row" title={o.readFailed} next={o.readNext} error={summary.failure} action={{ label: o.retry, onClick: () => setTries((n) => n + 1) }} />
+          )}
           <ul className="divide-y divide-dp-line rounded-lg border border-dp-line">
             <Row
               view="instructions"
               icon={ScrollText}
               title={t.views.instructions}
               what={o.instructions.what}
-              figure={instructions === null ? o.readFailed : used === 0 ? o.instructions.none : cut ? o.instructions.overFigure(used) : o.instructions.figure(used, LAUNCH_INSTRUCTIONS_CHARS)}
+              figure={instructions === null ? o.notRead : used === 0 ? o.instructions.none : cut ? o.instructions.overFigure(used) : o.instructions.figure(used, LAUNCH_INSTRUCTIONS_CHARS)}
               detail={cut ? o.instructions.over(LAUNCH_INSTRUCTIONS_CHARS) : undefined}
               loud={cut}
             />
@@ -146,7 +154,7 @@ export function OverviewView({ projectId }: { projectId: string }) {
               icon={Lightbulb}
               title={t.views.learned}
               what={o.learned.what}
-              figure={summary.facts === null ? o.readFailed : facts.length === 0 ? o.learned.none : o.learned.figure(facts.length, subjects.length)}
+              figure={summary.facts === null ? o.notRead : facts.length === 0 ? o.learned.none : o.learned.figure(facts.length, subjects.length)}
               detail={facts.length === 0 ? undefined : [o.learned.launch(launch.size), fresh > 0 ? o.learned.fresh(fresh) : ""].filter(Boolean).join(" · ")}
             />
             <Row
@@ -154,7 +162,7 @@ export function OverviewView({ projectId }: { projectId: string }) {
               icon={NotebookText}
               title={t.views.notes}
               what={o.notes.what}
-              figure={summary.notes === null ? o.readFailed : summary.notes === 0 ? o.notes.none : o.notes.figure(summary.notes)}
+              figure={summary.notes === null ? o.notRead : summary.notes === 0 ? o.notes.none : o.notes.figure(summary.notes)}
             />
           </ul>
         </div>
@@ -162,12 +170,12 @@ export function OverviewView({ projectId }: { projectId: string }) {
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3 id={launchId} className={GROUP_HEADING}>
               {o.launchTitle}
-              <span className="ml-2 font-mono text-xs font-normal tabular-nums text-dp-text-3">{atLaunch.length}</span>
+              {summary.facts !== null && <span className="ml-2 font-mono text-xs font-normal tabular-nums text-dp-text-3">{atLaunch.length}</span>}
             </h3>
             <p className="text-xs text-dp-text-3">{o.launchRule}</p>
           </div>
           {atLaunch.length === 0 ? (
-            <p className="text-xs text-dp-text-3">{summary.facts === null ? o.readFailed : o.launchNone}</p>
+            <p className="text-xs text-dp-text-3">{summary.facts === null ? o.notRead : o.launchNone}</p>
           ) : (
             // The facts an agent gets, the newest first, two lines each: Learned shows them whole.
             <ol className="divide-y divide-dp-line rounded-lg border border-dp-line">
