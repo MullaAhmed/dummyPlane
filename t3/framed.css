@@ -578,3 +578,16 @@ html[data-dp-framed] [data-slot="composer-shell"]:has([data-composer-banner-surf
 html[data-dp-framed] [data-dp-effort-menu] .text-sm {
   font-size: 0.8125rem;
 }
+
+/*
+ * A question and a Blocked notice, as on the card: the message field's width, with no box of their own. They keep the glass
+ * they stand on, as the conversation passes behind them.
+ */
+html[data-dp-framed] [data-slot="composer-banner-attachment"]:has([data-dp-blocked], [data-pending-user-input-toggle]) {
+  --chat-composer-drawer-inset: 0px;
+}
+
+html[data-dp-framed] [data-slot="composer-banner-attachment"]:has([data-dp-blocked], [data-pending-user-input-toggle]) [data-composer-banner-surface]::before {
+  border-color: transparent;
+  box-shadow: none;
+}
