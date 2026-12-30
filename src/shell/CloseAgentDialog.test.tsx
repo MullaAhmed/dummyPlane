@@ -153,7 +153,7 @@ it("offers the closed agent back, and gives the canvas the keyboard", async () =
   await act(async () => uiStore.getState().setClosing({ agents: ["batman"], remove: ["batman"] }));
   await act(async () => button("Close the agent").click());
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-  expect(removeUndoably).toHaveBeenLastCalledWith("w1", ["batman"]);
+  expect(removeUndoably).toHaveBeenLastCalledWith("w1", ["batman"], undefined);
   expect(removeNodes).not.toHaveBeenCalled();
   expect(toast.success).toHaveBeenCalledWith("1 agent closed", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
   expect(document.activeElement).toBe(canvas);
@@ -169,7 +169,7 @@ it("closes agents of several canvases each on its own, with one Undo for all", a
   await act(async () => uiStore.getState().setClosing({ agents: ["batman", "far"], remove: ["batman", "wire", "far"] }));
   await act(async () => button("Close the agents").click());
   // What has no row of its own (a wire) goes with the first.
-  expect(vi.mocked(removeUndoably).mock.calls).toEqual([["w1", ["batman", "wire"]], ["w2", ["far"]]]);
+  expect(vi.mocked(removeUndoably).mock.calls).toEqual([["w1", ["batman", "wire"], undefined], ["w2", ["far"], undefined]]);
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("2 agents closed", expect.anything());
   (vi.mocked(toast.success).mock.calls[0][1]!.action as unknown as { onClick: () => void }).onClick();
   expect(here).toHaveBeenCalledOnce();

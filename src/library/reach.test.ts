@@ -141,11 +141,13 @@ describe("what agents can reach", () => {
     // An agent's start, a mission's, the Decider's, an Undo and a wake go without what waits: none of them asks.
     const using = (name: RegExp) => [...files].filter((file) => name.test(textOf(file))).sort();
     expect(using(/\baskBeforeStart\(/)).toEqual(["agents/personStart.ts"]);
+    // The gate asks for a chat the person starts in the Chat view: what its page launches is always theirs.
     expect(using(/\bpersonMayStart\(/)).toEqual([
       "agents/groups.ts",
       "agents/launchAgent.ts",
       "agents/personStart.ts",
       "agents/terminals.ts",
+      "engine/clientGate.ts",
       "engine/placeChat.ts",
       "engine/undecided.ts",
       "fleet/fleets.ts",
