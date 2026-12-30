@@ -195,7 +195,7 @@ function useComposerOff(off: boolean) {
 }
 
 /** Without the app (a page not tied to it yet), the same words. */
-const ARCHIVED = { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" };
+const ARCHIVED = { word: "Archived", takeOut: "Restore from the archive", failed: "The chat was not restored from the archive" };
 
 /** A button in one of these bars: the app's 28 px one, with its corners and its 13 px (src/components/ui/button.tsx "sm"). */
 const BAR_BUTTON = "inline-flex h-7 cursor-pointer items-center rounded-lg px-2.5 dp-text-ui font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring";

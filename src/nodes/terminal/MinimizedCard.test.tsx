@@ -168,7 +168,7 @@ it("says a chat that was archived is, over its last report, and takes it out wit
   const view = await render(<MinimizedCard nodeId="robin" payload={chat} status={{ state: "running" }} />);
   expect(view.host.textContent).toContain("Archived");
   expect(view.host.textContent).not.toContain("Done");
-  const press = [...view.host.querySelectorAll("button")].find((button) => button.textContent === "Take out of the archive")!;
+  const press = [...view.host.querySelectorAll("button")].find((button) => button.textContent === "Restore from the archive")!;
   await act(async () => press.click());
   expect(takeOut).toHaveBeenCalledExactlyOnceWith("t-1");
   await view.unmount();

@@ -18,7 +18,7 @@ import { threadCommand } from "./threadCommand";
  * one act wherever it is pressed.
  */
 
-/** What was taken off for the archive, by thread: its Undo and "Take out of the archive" bring back the same card, of this run. */
+/** What was taken off for the archive, by thread: its Undo and "Restore from the archive" bring back the same card, of this run. */
 const away = new Map<string, NodeRemoval>();
 
 /**

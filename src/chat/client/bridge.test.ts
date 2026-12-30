@@ -228,7 +228,7 @@ describe("a closed chat opened from the client's search", () => {
 });
 
 it("tells the page the words of an archived chat", () => {
-  expect(wordsMessage()).toMatchObject({ archived: { word: "Archived", takeOut: "Take out of the archive" } });
+  expect(wordsMessage()).toMatchObject({ archived: { word: "Archived", takeOut: "Restore from the archive" } });
 });
 
 describe("the built-in browser's slot, as the page wishes it", () => {

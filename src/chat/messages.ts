@@ -123,7 +123,7 @@ export const chatMessages = defineMessages({
     changesGone: { title: "The changes of that turn are gone", next: "The turn was undone, or its changes were not kept" },
   },
   /** A chat in the archive: read as it is, on its card and in the Chat view's page, with one press to take it out. */
-  archived: { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" },
+  archived: { word: "Archived", takeOut: "Restore from the archive", failed: "The chat was not restored from the archive" },
   /** Under a reply, and over a plan. */
   copy: { reply: "Copy reply", plan: "Copy plan" },
   changed: (files: number) => `${plural(files, "file", "files")} changed`,

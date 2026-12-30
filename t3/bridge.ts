@@ -207,7 +207,7 @@ let closedWord = "Closed";
 let closeWord = "Close";
 /** `{count}`: how many finished sub-agents of a family stand under the line (`./finished.ts`). */
 let finishedWords = "{count} finished";
-let archivedWords = { word: "Archived", takeOut: "Take out of the archive", failed: "The chat was not taken out of the archive" };
+let archivedWords = { word: "Archived", takeOut: "Restore from the archive", failed: "The chat was not restored from the archive" };
 let askWords: AskWords = { title: "Asks you", yes: "Yes", no: "No", write: "Write an answer", aside: "No answer needed" };
 let modeWords: ModeWords | null = null;
 /** What a new chat of each project starts in (src/chat/client/starts.ts): null until the app said. */

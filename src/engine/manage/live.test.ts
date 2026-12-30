@@ -52,7 +52,7 @@ describe("managing chats, wired to the engine", () => {
     expect(chatChanges.view().b).toBeUndefined();
   });
 
-  it("shows no import the gate did not set up, open or archived, and does nothing to it: no Take out of the archive, no pin", async () => {
+  it("shows no import the gate did not set up, open or archived, and does nothing to it: no Restore from the archive, no pin", async () => {
     vi.mocked(threadCommand).mockReset().mockResolvedValue(undefined);
     // The engine's import of a project brings its sessions in full access on its own instance, a dummyPlane chat's own among them.
     const held = engineRow("import:claudeAgent:11111111-2222-4333-8444-555555555555", { modelSelection: { instanceId: "claudeAgent", model: "m" } });

@@ -248,7 +248,7 @@ for or selected on the canvas since; its open panel comes from its own storage, 
 (`t3/place.ts`, the `timelineScrollAnchoring.ts` patch).
 
 Archiving a chat in the page does what the app's own list does (`src/engine/archivedCards.ts`): the gate lets the command
-through, the app waits until the engine did it, and the chat's card leaves its canvas; Undo and "Take out of the archive"
+through, the app waits until the engine did it, and the chat's card leaves its canvas; Undo and "Restore from the archive"
 bring the same card back, or a new one for a chat archived in an earlier run. An archived chat opens on its own conversation
 (`threadRoutes.ts` patch: upstream took it for missing and went to an empty new chat), with "Archived", the press that takes it
 out, and its composer off (`ChatBannerLane.tsx` override). Both searches find archived chats by their title and mark them

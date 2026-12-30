@@ -22,7 +22,7 @@ const MENU: Record<MenuId, string> = {
   autoSettleOn: "Settle by itself",
   autoSettleOff: "Never settle by itself",
   archive: "Archive",
-  unarchive: "Take out of the archive",
+  unarchive: "Restore from the archive",
   delete: "Delete chat",
 };
 
@@ -121,7 +121,7 @@ export const chatListMessages = defineMessages({
     snooze: (count: number) => `Snoozed ${chats(count)}`,
     unsnooze: (count: number) => `Woke ${chats(count)}`,
     archive: (count: number) => `Archived ${chats(count)}`,
-    unarchive: (count: number) => `${chats(count)} out of the archive`,
+    unarchive: (count: number) => `${chats(count)} restored from the archive`,
     delete: (count: number) => `Deleted ${chats(count)}`,
   },
   /** Under "Settled 2 chats": what it does beyond the list. */

@@ -385,10 +385,10 @@ describe("the message field", () => {
 describe("an archived chat", () => {
   it("shows its conversation, says Archived, and one press takes it out: nothing can be written to it", async () => {
     const { actions } = await body({ archived: true, approvals: [], queued: [] });
-    expect(find("[data-chat-archived]")!.textContent).toBe("ArchivedTake out of the archive");
+    expect(find("[data-chat-archived]")!.textContent).toBe("ArchivedRestore from the archive");
     expect(find("textarea")).toBeNull();
     expect(chatWord(shownOf({ archived: true }))).toEqual({ label: "Archived", tone: "stopped" });
-    await click(button("Take out of the archive")!);
+    await click(button("Restore from the archive")!);
     expect(actions.unarchive).toHaveBeenCalledOnce();
   });
 
