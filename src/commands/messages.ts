@@ -18,6 +18,18 @@ export const commandsMessages = defineMessages({
       title: "Keyboard shortcuts",
       description: "The keys that work in dummyPlane",
       settings: "Open or close settings",
+      /** The Chat view's own keys, which a press changes (`./ShortcutsChatKeys`). */
+      chat: {
+        title: "Chat view",
+        waiting: "Its keys show once the chat engine runs",
+        press: "Press the keys",
+        cancel: "Esc keeps the old one",
+        set: "Set a key",
+        change: (label: string, key: string) => `Change ${label}, now ${key}`,
+        add: (label: string) => `Set a key for ${label}`,
+        reset: (label: string) => `Reset ${label}`,
+        failed: "The key was not changed",
+      },
     },
     closeSettings: "Close settings",
     failed: (label: string) => `Could not run “${clip(label, 30)}”`,

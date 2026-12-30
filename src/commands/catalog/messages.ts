@@ -210,6 +210,8 @@ export const catalogMessages = defineMessages({
       "app.settings": e("Open settings", "settings", "preferences", "options", "config"),
       "app.settings.general": e("Settings: General", "general", "alerts", "notifications", "updates", "layout", "preferences"),
       "app.settings.themes": e("Settings: Themes", "theme", "themes", "colour", "color", "dark", "light", "text", "background", "glass", "appearance"),
+      "app.settings.chat": e("Settings: Chat", "chat", "send", "enter", "replies", "tool calls", "diff", "snooze", "settle", "read aloud", "voice"),
+      "app.settings.archive": e("Settings: Archive", "archive", "archived", "old chats", "restore", "delete"),
       "app.settings.agents": e("Settings: Agents", "agents", "sub-agents", "launch", "full auto", "permissions"),
       "app.settings.agentPresets": e("Library: Presets", "library", "browse", "preset", "presets", "instructions", "model", "kit"),
       "app.settings.fleets": e("Library: Fleet types", "library", "browse", "fleet", "fleet type", "lanes", "phases"),

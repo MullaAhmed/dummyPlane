@@ -53,6 +53,8 @@ export const APP: readonly Command[] = [
     [
       ["app.settings.general", "general", settingsAvailable],
       ["app.settings.themes", "themes", settingsAvailable],
+      ["app.settings.chat", "chat", settingsAvailable],
+      ["app.settings.archive", "archive", settingsAvailable],
       ["app.settings.agents", "agents", settingsAvailable],
       ["app.settings.worktrees", "worktrees", inProject],
       ["app.settings.webAccess", "web-access", settingsAvailable],

@@ -3,6 +3,7 @@ import { useMessages } from "@/i18n";
 import { labelOf, sectionOf, type Command } from "./command";
 import { commandsMessages } from "./messages";
 import { COMMANDS, commandContext } from "./registry";
+import { ShortcutsChatKeys } from "./ShortcutsChatKeys";
 import { closeShortcutsWindow, useShortcutsWindow } from "./shortcutsWindow";
 
 /** Every command that has a key, by its section, in the catalog's order: nothing is listed by hand, so none goes stale. */
@@ -36,6 +37,8 @@ function List() {
           </ul>
         </section>
       ))}
+      {/* The Chat view's own, which the person can change. */}
+      <ShortcutsChatKeys />
     </DialogBody>
   );
 }
