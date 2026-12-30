@@ -4,6 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useMessages } from "@/i18n";
+import { QuietButton } from "@/shell/buttons";
 import { shellMessages } from "@/shell/messages";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
@@ -63,9 +64,7 @@ export function CloseAgent({ nodeId, stand, onDone }: { nodeId: string; stand: S
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" size="lg" onClick={onDone}>
-            {t.cancel}
-          </Button>
+          <QuietButton onClick={onDone}>{t.cancel}</QuietButton>
           <Button variant="destructive" size="lg" onClick={close}>
             {fleet ? t.confirmFleet : t.confirmOne}
           </Button>
