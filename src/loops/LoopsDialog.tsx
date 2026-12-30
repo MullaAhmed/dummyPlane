@@ -334,7 +334,7 @@ export function LoopsDialog() {
                 <legend className={cn(FIELD_LABEL, "mb-1")}>{t.targets}</legend>
                 {terminals.length === 0 && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.noTargets}</p>}
                 {terminals.map(([id, node]) => (
-                  <label key={id} className="-mx-2 flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-dp-text transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
+                  <label key={id} className="-mx-2 flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-(length:--text-ui) text-dp-text transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
                     <Checkbox
                       data-target={id}
                       checked={form.targets.includes(id)}
