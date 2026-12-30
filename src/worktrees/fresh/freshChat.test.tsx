@@ -75,7 +75,7 @@ describe("a new chat in a worktree", () => {
     app.draft.mockReturnValue(true);
     await ask();
     await click("Make it");
-    await vi.waitFor(() => expect(app.draft).toHaveBeenCalledExactlyOnceWith({ workspaceId: "w1", branch: "me/fix-the-sign-in-page", cwd: "C:/api.worktrees/fix" }));
+    await vi.waitFor(() => expect(app.draft).toHaveBeenCalledExactlyOnceWith({ workspaceId: "w1", branch: "me/fix-the-sign-in-page", cwd: "C:/api.worktrees/fix", words: "Fix the sign-in page!" }));
     expect([app.addChat.mock.calls.length, app.openView.mock.calls.length]).toEqual([0, 0]);
     expect(step()).toBeNull();
   });

@@ -7,6 +7,7 @@ import { joiningStore, noteGroupStart } from "@/chat/groupStarts";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore, type Project } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
+import { keepWorktreeWords, worktreeWords } from "@/chat/client/worktreeWords";
 import { forgetReadProjects } from "./cardsAnywhere";
 import { emptyShell } from "./shell";
 import { shellStore } from "./roster";
@@ -15,7 +16,7 @@ import { shellStore } from "./roster";
  * "New chat in group" of the Chat view's list: the card goes into that group's frame, on the canvas that holds it, whichever
  * is on screen, and its thread joins the group as soon as the engine has it. Project "a" is open on canvas "a1".
  */
-const world = vi.hoisted(() => ({ placed: [] as { workspaceId: string; groupId: unknown }[], asked: [] as [string, unknown][], places: true, refuses: null as string | null }));
+const world = vi.hoisted(() => ({ placed: [] as { workspaceId: string; groupId: unknown; title?: string }[], asked: [] as [string, unknown][], places: true, refuses: null as string | null }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 // Git's own list of the project's worktrees, in the folders dummyPlane makes them in.
 const git = vi.hoisted(() => ({ names: vi.fn(async (_: string) => [{ name: "fix", path: "D:\\agents\\api\\fix", branch: "me/fix" }]) }));
@@ -28,8 +29,8 @@ vi.mock("./threadCommand", () => ({
   },
 }));
 vi.mock("./placeChat", () => ({
-  placeChatOf: async (workspaceId: string, _: unknown, given: { cwd: string; groupId?: string | null; starts: { threadId: string } }) => {
-    world.placed.push({ workspaceId, groupId: given.groupId });
+  placeChatOf: async (workspaceId: string, _: unknown, given: { cwd: string; title?: string; groupId?: string | null; starts: { threadId: string } }) => {
+    world.placed.push({ workspaceId, groupId: given.groupId, title: given.title });
     if (!world.places) return null;
     await nodesStore.getState().create("new", { workspaceId, kind: "terminal", payload: { title: "", name: "Robin", agent: "claude", cwd: given.cwd, shell: "default", command: "", engine: { threadId: given.starts.threadId, model: "m", launched: true } } });
     return "new";
@@ -168,4 +169,11 @@ it("asks git nothing for a project that is not dummyPlane's", async () => {
   shellStore.setState({ shell: { ...shellStore.getState().shell, projects: { api: { id: "api", workspaceRoot: "D:/theirs" } } } as never });
   expect(await inWorktree("D:/agents/api/fix")).toMatchObject({ kind: "refuse" });
   expect(git.names).not.toHaveBeenCalled();
+});
+
+it("titles the card of a worktree chat by the words typed for it, once", async () => {
+  keepWorktreeWords("D:/agents/api/fix", "Fix the footer");
+  await inWorktree("D:/agents/api/fix");
+  expect(world.placed[0]!.title).toBe("Fix the footer");
+  expect(worktreeWords("D:/agents/api/fix")).toBeUndefined();
 });

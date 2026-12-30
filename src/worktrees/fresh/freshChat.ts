@@ -70,7 +70,7 @@ export async function openIn({ workspaceId, words, branch, cwd }: { workspaceId:
   const here = shown();
   set({ step: "opening", words, branch });
   try {
-    if (here && draftInView({ workspaceId, branch, cwd })) return freshStore.setState({ state: null, shown: false });
+    if (here && draftInView({ workspaceId, branch, cwd, words })) return freshStore.setState({ state: null, shown: false });
     const nodeId = await addChat(workspaceId, viewportCenter(canvasStore.getState().view, currentWorkArea()), { cwd, title: words });
     if (!nodeId) throw new Error(cwd);
     freshStore.setState({ state: null, shown: false });

@@ -63,6 +63,7 @@ import { Undecided, personSendsOn } from "./undecided";
 import { noteTold, withOwedNote } from "./unheardCalls";
 import { isKnownFolder } from "./clientRoots";
 import { worktreeRoot } from "./worktreeRoot";
+import { forgetWorktreeWords, worktreeWords } from "@/chat/client/worktreeWords";
 import { asideNodeOf, refusedAside } from "./chatAside";
 import { respondable } from "./clientGateRequests";
 import { isNo } from "./requests";
@@ -162,7 +163,9 @@ async function launchAt(ask: GateAsk, threadId: string, start: GroupStart | null
   const picked = await pickedIn(payload, projectOfWorkspace(workspaceId), cwd);
   const began = Date.now();
   if (!(await personMayStart(workspaceId, ["claude"], cwd)) || Date.now() - began > HEARD_WITHIN_MS) return refuse(words().held);
-  const nodeId = await placeChatOf(workspaceId, center, { cwd, ...(start && { groupId: start.frame?.id ?? null }), starts: { ...picked, threadId, mode } });
+  // A worktree chat asked from the view's window is titled by the words typed there, as one from the canvas.
+  const title = worktreeWords(cwd);
+  const nodeId = await placeChatOf(workspaceId, center, { cwd, ...(title && { title }), ...(start && { groupId: start.frame?.id ?? null }), starts: { ...picked, threadId, mode } });
   if (!nodeId) return refuse(words().noCard);
   const kit = await kitOfStart(nodeId);
   const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
@@ -171,6 +174,7 @@ async function launchAt(ask: GateAsk, threadId: string, start: GroupStart | null
     takeOff(workspaceId, [nodeId], { undoable: false });
     return refuse("why" in kit ? kit.why : words().noCard);
   }
+  if (title) forgetWorktreeWords(cwd);
   const name = nodeNameOf(nodesStore.getState().nodes[nodeId]);
   // A stricter one picked on its card meanwhile (the Library's question can wait long) holds as well.
   const ceiling = stricter(mode, nextChatModeOf(nodeId) ?? mode);
