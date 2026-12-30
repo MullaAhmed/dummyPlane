@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { modelSelection } from "@/engine/engine";
 import { FakeConnection } from "@/engine/ported/fakeConnection";
 import { engineModelsStore, followEngineModels, listedAs, modelsIn, runsAs, runsLabel, switchesOf, switchOn, switchOptions, windowNow, windowsOf } from "./engineModels";
@@ -133,12 +133,46 @@ it("knows an alias by the model the engine runs for it, and offers and sends wha
   expect(["opus", "sonnet", "haiku", "fable", "gpt-6.1-sol"].map(runsLabel)).toEqual(["Opus 5.6", "Sonnet 5.6", "Haiku 5.5", "Fable 5.2", "gpt-6.1-sol"]);
 });
 
-it("offers a name that says its window its levels alone, as the engine drops the rest of it, and says that window", () => {
-  known();
-  for (const model of ["fable[1m]", "claude-fable-5-2[1M]", "claude-opus-4-6[1m]"]) {
-    expect([switchesOf(model), windowsOf(model)], model).toEqual([[], []]);
-    expect(switchOptions(model, { fast: true, ultracode: true, contextWindow: "200k" }), model).toEqual([]);
-    expect(modelSelection(model, "i", "high").options, model).toEqual([{ id: "effort", value: "high" }]);
-  }
-  expect([runsLabel("fable[1m]"), listedAs("fable[1m]"), runsLabel("claude-opus-4-6[1m]")]).toEqual(["Fable 5.2 · 1M", "fable[1m]", "Opus 4.6 · 1M"]);
+describe("a name that says its window", () => {
+  const windows200 = [{ id: "200k", name: "200k", usual: true as const }, { id: "1m", name: "1M" }];
+  const both = ["fast", "ultracode"] as const;
+  beforeEach(() =>
+    engineModelsStore.setState({
+      models: [
+        { model: "claude-opus-5-6", aliases: ["opus"], levels: ["low", "high"], switches: both },
+        { model: "claude-sonnet-4-6", levels: ["low", "high"], switches: ["ultracode"], windows: windows200 },
+        { model: "claude-opus-4-5", levels: ["low", "high"], switches: both },
+        { model: "claude-next-9", levels: ["low", "high"], switches: both },
+      ],
+    }),
+  );
+  const sent = (model: string, switches = {}) => modelSelection(model, "i", "high", switches);
+  const effortHigh = { id: "effort", value: "high" };
+
+  it("is told as the plain one, with its switches, for a model that always holds 1M", () => {
+    expect(switchesOf("opus[1m]")).toEqual(both);
+    expect(sent("opus[1m]")).toEqual({ instanceId: "i", model: "opus", options: [effortHigh] });
+    expect(sent("claude-opus-5-6[1M]", { ultracode: true })).toEqual({ instanceId: "i", model: "claude-opus-5-6", options: [effortHigh, { id: "ultracode", value: true }] });
+    expect([runsLabel("opus[1m]"), listedAs("opus[1m]")]).toEqual(["Opus 5.6 · 1M", "opus[1m]"]);
+  });
+
+  it("is told as the plain one with that window picked, for a model with a choice, until another is picked", () => {
+    const name = "claude-sonnet-4-6[1m]";
+    expect(windowNow(windowsOf(name))).toBe("1m");
+    expect(windowNow(windowsOf("claude-sonnet-4-6"))).toBe("200k");
+    expect(sent(name)).toEqual({ instanceId: "i", model: "claude-sonnet-4-6", options: [effortHigh, { id: "contextWindow", value: "1m" }] });
+    expect(sent(name, { contextWindow: undefined }).options).toContainEqual({ id: "contextWindow", value: "1m" });
+    expect(sent(name, { contextWindow: "200k", ultracode: true }).options).toEqual([effortHigh, { id: "ultracode", value: true }, { id: "contextWindow", value: "200k" }]);
+    // The row of windows says it.
+    expect([runsLabel(name), listedAs(name)]).toEqual(["Sonnet 4.6", "claude-sonnet-4-6"]);
+  });
+
+  it("stays as it is, with a level alone, where the plain one would be another call or nobody knows", () => {
+    for (const model of ["claude-opus-4-5[1m]", "claude-next-9[1m]", "opus[2m]"]) {
+      expect([switchesOf(model), windowsOf(model), effortLevelsShown(null, model, false)], model).toEqual([[], [], ["low", "high"]]);
+      expect(sent(model, { fast: true, ultracode: true, contextWindow: "200k" }), model).toEqual({ instanceId: "i", model, options: [effortHigh] });
+    }
+    engineModelsStore.setState({ models: [] });
+    expect(sent("opus[1m]").model).toBe("opus[1m]");
+  });
 });

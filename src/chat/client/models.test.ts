@@ -103,7 +103,9 @@ it("shows a chat on an alias as the model it runs, and turns off there the Ultra
   // What the person picked as the model stays.
   expect(engine()).toMatchObject({ model: "opus", ultracode: false });
   card({ model: "opus[1m]", ultracode: true });
-  expect(told()).toMatchObject({ model: "opus[1m]", name: "Opus 5.6 · 1M", levels: LEVELS, switches: [] });
+  expect(told()).toMatchObject({ model: "opus[1m]", name: "Opus 5.6 · 1M", levels: LEVELS, switches: ["ultracode"], ultracode: true });
+  await pick({ ultracode: false });
+  expect(engine()).toMatchObject({ model: "opus[1m]", ultracode: false });
 });
 
 it("tells and takes the thinking of a model that takes no level", async () => {

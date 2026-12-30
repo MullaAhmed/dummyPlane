@@ -4,7 +4,7 @@ import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, 
 import { typeBlockFor } from "@/mission/fleetGrants";
 import { othersOnProxy, proxyLevels, proxyModelsRead } from "@/modelProxy/models";
 import { fitEffort } from "@/agents/modelEfforts";
-import { followEngineModels, switchOptions, type Switches } from "@/agents/engineModels";
+import { followEngineModels, switchOptions, toldAs, type Switches } from "@/agents/engineModels";
 import { canvasMessages } from "@/canvas/messages";
 import { messages } from "@/i18n";
 import type { EffortLevel } from "@/mission/router";
@@ -40,12 +40,12 @@ export const TEXT_MODEL = "claude-haiku-5-5";
 
 /**
  * A chat's model as the engine takes it: on the Claude of its kit, with the effort it comes to there (`fitEffort`), and Fast
- * and Ultracode as chosen, where the model has them (`switches`: the chat itself will do).
+ * and Ultracode as chosen, where the model has them (`switches`: the chat itself will do). "opus[1m]" is said as `toldAs` has it.
  */
 export const modelSelection = (model: string, instanceId: string = DEFAULT_INSTANCE, effort?: string, switches: Switches = {}) => {
   const held = effort ? fitEffort(model, effort) : undefined;
   const options = [...(held ? [{ id: "effort", value: held }] : []), ...switchOptions(model, switches)];
-  return { instanceId, model, ...(options.length > 0 ? { options } : {}) };
+  return { instanceId, model: toldAs(model).model, ...(options.length > 0 ? { options } : {}) };
 };
 
 /**

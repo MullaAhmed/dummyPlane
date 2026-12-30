@@ -28,7 +28,7 @@ import { call } from "@/ipc/invoke";
 import { messages } from "@/i18n";
 import { groupStartOf, type GroupStart } from "@/chat/groupStarts";
 import { takeOff } from "@/agents/closeAnywhere";
-import { runsAs, SWITCH_NAMES, windowInName } from "@/agents/engineModels";
+import { runsAs, SWITCH_NAMES, toldAs, windowInName } from "@/agents/engineModels";
 import { personMayStart } from "@/agents/personStart";
 import { claudeLists } from "@/modelProxy/models";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
@@ -126,10 +126,10 @@ async function pickedIn(payload: Raw, projectId: string | null, cwd: string): Pr
   const { options } = (payload.modelSelection ?? {}) as { options?: unknown };
   if (!model || (Array.isArray(options) && options.some((one) => (one as Raw | null)?.id === AS_STARTED))) return {};
   if (!(claudeLists(model) ?? model.startsWith("claude"))) return {};
-  // The page shows "opus" as the model it stands for: picking a level alone does not change it. "opus[1m]" takes none of the
-  // switches (`engineModel`): one picked is for the model the page showed.
+  // The page shows "opus" as the model it stands for: picking a level alone does not change it. A name whose
+  // window stays in it takes none of the switches (`toldAs`): one picked is for the model the page showed.
   const starts = (await startOf(projectId, cwd)).model;
-  const same = runsAs(starts) === model && !(windowInName(starts) && SWITCH_NAMES.some((name) => switches[name] !== undefined));
+  const same = runsAs(starts) === model && !(windowInName(toldAs(starts).model) && SWITCH_NAMES.some((name) => switches[name] !== undefined));
   return { ...(same ? {} : { model }), ...(effort ? { effort } : {}), ...switches };
 }
 

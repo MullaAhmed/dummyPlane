@@ -3,7 +3,7 @@
  * page is then what its card and its Edit panel say too. Only a change of the thread's is taken up, so a pick made here,
  * on the node before the engine says it, is not undone by the thread as it stood.
  */
-import { engineModel, SWITCH_NAMES, switchesIn, takesSwitch, type Switches } from "@/agents/engineModels";
+import { engineModel, SWITCH_NAMES, switchesIn, takesSwitch, toldAs, type Switches } from "@/agents/engineModels";
 import { fitEffort } from "@/agents/modelEfforts";
 import { readEffort, type EffortLevel } from "@/mission/router";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
@@ -33,6 +33,8 @@ export function followThreadSelections(): () => void {
       // Picked here and not yet told: the node's stands, and the engine hears it once the chat can talk.
       if (pickedEarly.has(nodeId)) continue;
       const next = { ...engine, ...said };
+      // "opus[1m]" is told as "opus": the card keeps the name picked.
+      if (said.model === toldAs(engine.model).model) next.model = engine.model;
       // The thread holds what the card's level comes to on its model: the card's is kept, for a model that takes it.
       if (said.effort && engine.effort && said.effort === fitEffort(next.model, engine.effort)) next.effort = engine.effort;
       // A model picked elsewhere with no level runs on the engine's own: the one of the model before is not the chat's.

@@ -101,6 +101,21 @@ it("turns off on the card what a chat on an alias was started with in the Chat v
   expect(engine().ultracode).toBeUndefined();
 });
 
+it("keeps the name picked where it says its window, which the engine is told besides the model, and follows a window picked in the other view", async () => {
+  threadSays(`${WINDOWS}[1m]`, [{ id: "effort", value: "high" }]);
+  expect(engine().model).toBe(`${WINDOWS}[1m]`);
+  await setChatSwitch("n1", "fast", true);
+  expect(sent()).toMatchObject({ model: WINDOWS, options: [{ id: "effort", value: "high" }, { id: "fastMode", value: true }, { id: "contextWindow", value: "1m" }] });
+  threadSays(WINDOWS, [{ id: "effort", value: "high" }, { id: "fastMode", value: true }, { id: "contextWindow", value: "1m" }]);
+  expect(engine()).toMatchObject({ model: `${WINDOWS}[1m]`, fast: true });
+  threadSays(WINDOWS, [{ id: "effort", value: "high" }, { id: "contextWindow", value: "200k" }]);
+  expect(engine()).toMatchObject({ model: `${WINDOWS}[1m]`, contextWindow: "200k" });
+  expect(engine().fast).toBeUndefined();
+  // Another model picked there is another model.
+  threadSays(BOTH, [{ id: "effort", value: "high" }]);
+  expect(engine().model).toBe(BOTH);
+});
+
 it("keeps Haiku 4.5's thinking off, set in either view, and over a restart of the app", async () => {
   engineModelsStore.setState((state) => ({ models: [...state.models, { model: "claude-haiku-4-5", levels: [], switches: ["thinking"] }] }));
   threadSays("claude-haiku-4-5", [{ id: "thinking", value: false }]);

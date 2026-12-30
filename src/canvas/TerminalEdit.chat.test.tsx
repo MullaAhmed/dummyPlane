@@ -93,7 +93,7 @@ describe("a chat's Edit panel: what it runs with is the engine's", () => {
     engineModelsStore.setState({ models: [] });
   });
 
-  it("names an alias by the model it runs, with its switches, and one with its window in its name without them", async () => {
+  it("names an alias by the model it runs, with its switches, and one with its window in its name the same way", async () => {
     engineModelsStore.setState({ models: [{ model: "claude-opus-5-6", aliases: ["opus"], levels: ["low", "high"], switches: ["ultracode"] }] });
     await open(chat({ engine: { threadId: "thread-superman", model: "opus", mode: "asks", ultracode: true } }));
     const switches = () => [...host.querySelectorAll<HTMLElement>("[data-model-switch]")];
@@ -104,7 +104,7 @@ describe("a chat's Edit panel: what it runs with is the engine's", () => {
     await act(async () => root.render(null));
     await open(chat({ engine: { threadId: "thread-superman", model: "opus[1m]", mode: "asks", ultracode: true } }));
     expect(select("Model")!.textContent).toBe("Opus 5.6 · 1M");
-    expect(switches()).toEqual([]);
+    expect(switches().map((one) => one.getAttribute("aria-checked"))).toEqual(["true"]);
     engineModelsStore.setState({ models: [] });
   });
 

@@ -187,15 +187,16 @@ describe("what the person picked in the Chat view's own fields", () => {
     }
   });
 
-  it("gives a switch picked for \"opus[1m]\" to the model the page showed, as that name takes none, and leaves \"opus\" its name", async () => {
-    engineModelsStore.setState({ models: [{ model: "claude-opus-5-6", aliases: ["opus"], levels: ["low", "high"], switches: ["ultracode"] }] });
+  it("leaves the name a chat starts on with a switch picked, told as the engine takes it, but where that name can take none", async () => {
+    const models = [{ model: "claude-opus-5-6", aliases: ["opus"], levels: ["low", "high"] as const, switches: ["ultracode"] as const }];
+    engineModelsStore.setState({ models: [...models, { ...models[0], model: "claude-opus-4-5", aliases: [] }] });
     const options = [{ id: "effort", value: "high" }, { id: "ultracode", value: true }];
-    for (const [starts, runs] of [["opus[1m]", "claude-opus-5-6"], ["opus", "opus"]]) {
+    for (const [starts, page, holds, told] of [["opus[1m]", "claude-opus-5-6", "opus[1m]", "opus"], ["opus", "claude-opus-5-6", "opus", "opus"], ["claude-opus-4-5[1m]", "claude-opus-4-5", "claude-opus-4-5", "claude-opus-4-5"]]) {
       nodesStore.setState({ nodes: {} });
       world.defaults = { model: starts, effort: "low" };
-      const answer = await launch({ modelSelection: { model: "claude-opus-5-6", instanceId: "claudeAgent", options } });
-      expect(answer, starts).toMatchObject({ payload: { modelSelection: { model: runs, options } } });
-      expect(cardOf(cards()[0][0]).engine, starts).toMatchObject({ model: runs, ultracode: true });
+      const answer = await launch({ modelSelection: { model: page, instanceId: "claudeAgent", options } });
+      expect(answer, starts).toMatchObject({ payload: { modelSelection: { model: told, options } } });
+      expect(cardOf(cards()[0][0]).engine, starts).toMatchObject({ model: holds, ultracode: true });
     }
     engineModelsStore.setState({ models: [] });
   });
