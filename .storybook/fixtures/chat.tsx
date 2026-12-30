@@ -148,6 +148,7 @@ const ACTIONS: ChatActions = {
   pasted: log("pasted"),
   setModel: log("model"),
   setEffort: log("effort"),
+  setSwitch: log("switch"),
   setMode: log("mode"),
   goOnWithout: () => (log("go on without it")(), Promise.resolve("missing" as const)),
   tryPicksAgain: () => (log("try the picks again")(), Promise.resolve("missing" as const)),

@@ -3,7 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { setChatEffort, setChatModel } from "@/engine/chatCommands";
+import { engineModelsStore } from "@/agents/engineModels";
+import { setChatEffort, setChatModel, setChatSwitch } from "@/engine/chatCommands";
 import { setChatMode } from "@/engine/chatModePicker";
 import { applyChoicesAtRest } from "@/engine/together/rechoose";
 import type { TerminalPayload } from "@/nodes/types";
@@ -12,7 +13,7 @@ import { launchEdited } from "./launchRestart";
 import { TerminalEdit } from "./TerminalEdit";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately" }, mutateElement: vi.fn() }));
-vi.mock("@/engine/chatCommands", () => ({ setChatModel: vi.fn(() => Promise.resolve(true)), setChatEffort: vi.fn(() => Promise.resolve(true)) }));
+vi.mock("@/engine/chatCommands", () => ({ setChatModel: vi.fn(() => Promise.resolve(true)), setChatEffort: vi.fn(() => Promise.resolve(true)), setChatSwitch: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("@/engine/chatModePicker", () => ({ setChatMode: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("@/engine/together/rechoose", () => ({ applyChoicesAtRest: vi.fn() }));
 
@@ -39,13 +40,13 @@ async function open(payload: TerminalPayload) {
 }
 
 const text = () => host.textContent ?? "";
-const select = (label: string) => host.querySelector<HTMLButtonElement>(`button[role="combobox"][aria-label="${label}"]`);
+const select = (label: string) => host.querySelector<HTMLButtonElement>(`button[role="combobox"][aria-label="${label}"], button[aria-haspopup="menu"][aria-label^="${label}:"]`);
 
 /** Picks `option` in the select named `label` (Radix: the trigger opens on a pointer press, the item takes a click). */
 async function choose(label: string, option: string) {
   const trigger = select(label)!;
   await act(async () => trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false, pointerType: "mouse" })));
-  const item = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((one) => one.textContent?.trim() === option);
+  const item = [...document.querySelectorAll<HTMLElement>('[role="option"], [role="menuitemradio"]')].find((one) => one.textContent?.trim() === option);
   expect(item, option).toBeDefined();
   await act(async () => item!.click());
 }
@@ -77,6 +78,19 @@ describe("a chat's Edit panel: what it runs with is the engine's", () => {
     expect(select("Shell")).toBeNull();
     expect(host.querySelector('button[aria-label="Change folder"]')).toBeNull();
     expect(text()).toContain("Manager");
+  });
+
+  it("offers Fast and Ultracode under the effort for a model that has them, and the older models as its own picker does", async () => {
+    engineModelsStore.setState({ models: [{ model: "claude-opus-4-8", levels: ["low", "high"], switches: ["fast"] }] });
+    await open(chat({ engine: { threadId: "thread-superman", model: "claude-opus-4-8", mode: "asks", fast: true } }));
+    const fast = [...host.querySelectorAll<HTMLElement>("[data-model-switch]")];
+    expect(fast.map((one) => [one.getAttribute("aria-label"), one.getAttribute("aria-checked")])).toEqual([["Fast", "true"]]);
+    await act(async () => fast[0].click());
+    expect(setChatSwitch).toHaveBeenCalledWith("superman", "fast", false);
+    // Unfolded, as the one in use is among them.
+    await choose("Model", "Opus 4.8");
+    expect(setChatModel).not.toHaveBeenCalled();
+    engineModelsStore.setState({ models: [] });
   });
 
   it("changes its model and its permissions in the engine, as its own pickers do", async () => {

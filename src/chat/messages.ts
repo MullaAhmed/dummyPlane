@@ -250,8 +250,20 @@ export const chatMessages = defineMessages({
     stopping: "Stopping…",
     model: "Model",
     modelHint: "For its next turns",
+    /** The same while the chat works: what runs, and what waits its turn, stay on what they were sent with. */
+    modelLater: "From your next message on",
+    proxyModels: "From your model proxy",
+    olderModels: "Older models",
+    searchModels: "Search the models",
+    noModel: "No model by that name",
     effort: "Effort",
     effortHint: "How hard it thinks, for its next turns",
+    effortLater: "How hard it thinks, from your next message on",
+    /** Under the effort, for a model that has them. */
+    switches: {
+      fast: { name: "Fast", does: "Answers faster, at a higher price" },
+      ultracode: { name: "Ultracode", does: "Splits big tasks among many agents" },
+    },
     reconnecting: "Reconnecting… what you write is kept",
     /** The engine did not start: the reason stands above, with its Try again. */
     kept: "What you write is kept",

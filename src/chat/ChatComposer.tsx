@@ -1,14 +1,12 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { ArrowUp, ChevronDown, Loader2, Paperclip, Square } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { ArrowUp, Loader2, Paperclip, Square } from "lucide-react";
 import { takesEffort } from "@/agents/modelEfforts";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { readyToSend } from "@/engine/attachments";
 import { useMessages } from "@/i18n";
 import { useFileTaker } from "@/lib/fileTaker";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
-import { modelLabel } from "@/mission/router";
-import { useClaudeChoices, useProxyModels } from "@/modelProxy/models";
+import { useProxyModels } from "@/modelProxy/models";
 import { HintedButton } from "@/shell/buttons";
 import { isPicture } from "@/engine/chatFiles";
 import { useCommandMenu } from "./CommandMenu";
@@ -16,6 +14,7 @@ import { EffortChoice } from "./EffortChoice";
 import { FileChips } from "./FileChips";
 import { chatMessages } from "./messages";
 import { ModeChoice } from "./ModeChoice";
+import { ModelChoice } from "./ModelChoice";
 import { RefLayer, useRefs } from "./RefText";
 import type { ChatActions, ChatShown } from "./shown";
 
@@ -38,8 +37,8 @@ function fitField(field: HTMLTextAreaElement) {
   field.style.overflowY = needed > Math.min(FIELD_MAX_PX, Number.isNaN(room) ? Infinity : room) ? "auto" : "hidden";
 }
 
-type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "elsewhere" | "model" | "effort" | "mode" | "nextMode" | "threadMode"> &
-  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "findFiles" | "stop" | "setModel" | "setEffort" | "setMode" | "leave"> & {
+type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "elsewhere" | "model" | "effort" | "fast" | "ultracode" | "mode" | "nextMode" | "threadMode"> &
+  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "findFiles" | "stop" | "setModel" | "setEffort" | "setSwitch" | "setMode" | "leave"> & {
     /** Its permissions are picked in the card's foot instead. */
     modeInFoot?: boolean;
     /** No field, no files and no Send: the model, its effort and the permissions alone (`ChatBody`'s `fieldFolded`). */
@@ -60,7 +59,7 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "elsewhere" 
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, effort, mode, nextMode, threadMode, denies, online, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setMode, leave, modeInFoot = false, folded = false, elsewhere = [] } = props;
+  const { name, phase, draft, files, model, effort, fast, ultracode, mode, nextMode, threadMode, denies, online, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setSwitch, setMode, leave, modeInFoot = false, folded = false, elsewhere = [] } = props;
   const { field: t, files: f } = useMessages(chatMessages);
   // Read again with the proxy's list, which says which of its models take an effort.
   useProxyModels((state) => state.list);
@@ -118,8 +117,8 @@ export function ChatComposer(props: Props) {
 
   const choices = (
     <>
-      <ModelChoice model={model} setModel={setModel} />
-      {takesEffort(model) && <EffortChoice model={model} effort={effort} setEffort={setEffort} />}
+      <ModelChoice model={model} works={works} setModel={setModel} />
+      {takesEffort(model) && <EffortChoice model={model} effort={effort} fast={fast} ultracode={ultracode} works={works} setEffort={setEffort} setSwitch={setSwitch} />}
       {!modeInFoot && <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />}
     </>
   );
@@ -226,41 +225,3 @@ export function ChatComposer(props: Props) {
     </div>
   );
 }
-
-/** The model of the chat's next turns. */
-const ModelChoice = memo(function ModelChoice({ model, setModel }: { model: string; setModel: (model: string) => void }) {
-  const t = useMessages(chatMessages).field;
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  // On the canvas no key of a chat climbs past it, the menu's own opening keys included: they are heard here.
-  useNativeKeyDown(trigger, (event) => {
-    if (event.key !== "Enter" && event.key !== " " && event.key !== "ArrowDown") return;
-    event.preventDefault();
-    setOpen(true);
-  });
-  const label = modelLabel(model);
-  const offered = useClaudeChoices(model);
-  // The one it had when the card opened stays on the list once another is picked: there is a way back to it.
-  const [had] = useState(model);
-  const choices = !had || offered.some((choice) => choice.model === had) ? offered : [{ model: had, modelLabel: modelLabel(had) }, ...offered];
-  return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <Button ref={trigger} type="button" size="xs" variant="ghost" aria-label={`${t.model}: ${label}`} className="min-w-0 shrink text-dp-text-2">
-          <span className="truncate">{label}</span>
-          <ChevronDown aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="min-w-44">
-        <DropdownMenuLabel>{t.modelHint}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={model} onValueChange={setModel}>
-          {choices.map((choice) => (
-            <DropdownMenuRadioItem key={choice.model} value={choice.model}>
-              {choice.modelLabel}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-});

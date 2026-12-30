@@ -76,7 +76,7 @@ async function show(payload: TerminalPayload) {
 }
 
 const payloadOf = () => (nodesStore.getState().nodes.t1 as { payload: TerminalPayload }).payload;
-const select = (label: string) => host.querySelector<HTMLButtonElement>(`button[role='combobox'][aria-label="${label}"]`);
+const select = (label: string) => host.querySelector<HTMLButtonElement>(`button[role='combobox'][aria-label="${label}"], button[aria-haspopup='menu'][aria-label^="${label}:"]`);
 const field = (label: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
 const rows = () => [...host.querySelectorAll("label")].map((label) => label.textContent);
 const slider = () => host.querySelector<HTMLElement>("[role='slider']");
@@ -89,7 +89,7 @@ async function optionsOf(label: string): Promise<string[]> {
     select(label)!.focus();
     select(label)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   });
-  const options = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].map((o) => o.textContent ?? "");
+  const options = [...document.body.querySelectorAll<HTMLElement>("[role='option'], [role='menuitemradio']")].map((o) => o.textContent ?? "");
   await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
   return options;
 }
@@ -102,7 +102,7 @@ async function pick(label: string, option: string) {
       select(label)!.focus();
       select(label)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     });
-    const found = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].find((o) => o.textContent === option)!;
+    const found = [...document.body.querySelectorAll<HTMLElement>("[role='option'], [role='menuitemradio']")].find((o) => o.textContent === option)!;
     await act(async () => {
       found.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerType: "mouse", button: 0 }));
       found.click();

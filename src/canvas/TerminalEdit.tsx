@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { open } from "@/host";
-import { Check, ClipboardCopy, Folder, RotateCw, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ClipboardCopy, Folder, RotateCw, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
@@ -23,7 +23,7 @@ import { renameFleet } from "@/fleet/fleets";
 import { claudeLaunchDefaults, skillStyle, skillStylePlugin, type ClaudeLaunchDefaults, type ExtensionChoice } from "@/ipc/claudeExtensions";
 import { createBlankPreset } from "@/agentPresets/createPreset";
 import type { ModelChoice } from "@/ipc/agentModels";
-import { useClaudeChoices } from "@/modelProxy/models";
+import { useModelList, type ModelList } from "@/modelProxy/modelList";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
 import { modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
@@ -65,9 +65,13 @@ import { SwitchRow } from "./SwitchRow";
 import { useFolderMove, useLaunchRestartPending, useStartedLaunch, type FolderMove } from "./startedLaunch";
 import { useAgentModels, type ModelsRead } from "./useAgentModels";
 import { chatMessages } from "@/chat/messages";
+import { ModelMenu } from "@/chat/ModelMenu";
 import { modesShown } from "@/chat/useChatShown";
 import { EffortSlider } from "./EffortSlider";
-import { setChatEffort, setChatModel } from "@/engine/chatCommands";
+import { setChatEffort, setChatModel, setChatSwitch } from "@/engine/chatCommands";
+import { chatStore } from "@/engine/chatStore";
+import { chatPhase } from "@/engine/reducer";
+import { switchesOf } from "@/agents/engineModels";
 import { chatModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
 import { shellStore } from "@/engine/roster";
@@ -84,6 +88,9 @@ export function selectedEditId(selectedIds: readonly string[], nodes: Record<str
 const FIELD = "h-7 rounded-md px-2";
 /** A select of the panel: as tall as its fields. */
 const CHOICE = "w-full rounded-md pl-2";
+/** A field that opens a menu, with the looks of a select's beside it (`components/ui/select`). */
+const MENU_FIELD =
+  "flex h-7 items-center justify-between gap-1.5 border border-dp-field-edge bg-dp-field pr-2 text-(length:--text-ui) text-dp-text transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) outline-none select-none hover:border-dp-field-edge-hover hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70";
 /** A button beside a field (Edit, New, Change folder, Restart now): as tall, its word at the meta step (12 px), quiet until pointed at. */
 const SIDE_BUTTON = "text-xs font-normal text-dp-text-2 hover:text-dp-text";
 
@@ -479,12 +486,16 @@ function General({
  */
 function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayload }) {
   const t = useMessages(canvasMessages).selection;
-  const m = useMessages(chatMessages).mode;
+  const { mode: m, field: f } = useMessages(chatMessages);
   const ids = { model: useId(), mode: useId() };
   // The mode the engine has for it, read again with its thread (the chat's own card reads it so).
   const threadMode = useStore(shellStore, () => chatModeOf(nodeId));
   const engine = session.engine;
-  const models = useClaudeChoices(engine?.model);
+  // The list the chat's own picker opens (`@/chat/ModelChoice`), with the model it ran on as the panel opened.
+  const [had] = useState(engine?.model);
+  const models = useModelList(engine?.model, had);
+  // As under the chat's field: when a pick counts.
+  const works = useStore(chatStore, ({ chats }) => chats[nodeId] !== undefined && ["running", "stopping"].includes(chatPhase(chats[nodeId])));
   if (!engine) return null;
   const { mode, nextMode } = modesShown(threadMode, engine.next);
   const levels = effortLevelsShown(null, engine.model, false);
@@ -493,19 +504,16 @@ function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayloa
   return (
     <>
       <Row label={t.model} htmlFor={ids.model}>
-        <Choice
-          id={ids.model}
-          label={t.model}
-          value={engine.model}
-          options={models.map((choice) => ({ value: choice.model, label: choice.modelLabel }))}
-          onChange={(model) => void setChatModel(nodeId, model).then(failed(t.chatModelFailed))}
-        />
+        <ModelField id={ids.model} value={engine.model} shown={modelLabel(engine.model)} list={models} heading={works ? f.modelLater : f.modelHint} onPick={(model) => void setChatModel(nodeId, model).then(failed(t.chatModelFailed))} />
       </Row>
       {takesEffort(engine.model) && (
-        <Row label={t.effort}>
+        <Row label={t.effort} note={works ? f.modelLater : undefined}>
           <EffortSlider key={nodeId} settled levels={levels} value={effort} own={engineEffort(engine.model)} onChange={(level) => level && void setChatEffort(nodeId, level).then(failed(t.chatModelFailed))} />
         </Row>
       )}
+      {switchesOf(engine.model).map((name) => (
+        <SwitchRow key={name} label={f.switches[name].name} note={f.switches[name].does} checked={engine[name] ?? false} onCheckedChange={(on) => void setChatSwitch(nodeId, name, on).then(failed(t.chatModelFailed))} data-model-switch={name} />
+      ))}
       <Row label={t.permission} htmlFor={ids.mode} note={nextMode ? m.then(m.names[mode], m.names[nextMode]) : m.does[mode].join(". ")}>
         <Choice
           id={ids.mode}
@@ -844,6 +852,20 @@ function Choice(props: { id: string; label: string; value: string; options: read
   );
 }
 
+/** The model, in a field that opens the one list of models (`@/chat/ModelMenu`). `none`: its first row, which names none. */
+function ModelField({ id, value, shown, list, none, heading, onPick }: { id: string; value: string; shown: string; list: ModelList; none?: string; heading?: string; onPick: (model: string) => void }) {
+  const t = useMessages(canvasMessages).selection;
+  const [open, setOpen] = useState(false);
+  return (
+    <ModelMenu value={value} list={list} none={none} heading={heading} onPick={(model) => model !== value && onPick(model)} open={open} onOpenChange={setOpen}>
+      <button type="button" id={id} aria-label={`${t.model}: ${shown}`} className={cn(MENU_FIELD, CHOICE)}>
+        <span className="min-w-0 truncate">{shown}</span>
+        <ChevronDown aria-hidden className="size-4 shrink-0 text-dp-text-3" />
+      </button>
+    </ModelMenu>
+  );
+}
+
 /** A model chosen: and the effort kept only while the new model takes it. */
 function modelChange(current: TerminalPayload | undefined, model: string | undefined, models: readonly ModelChoice[]): Partial<TerminalPayload> {
   const effort = current?.effort;
@@ -927,10 +949,9 @@ function EffortRow({
 
 /** The model of a CLI that lists its own: none (its own pick), or one of the list; a stored one off the list stays offered. */
 function ListedModelSelect({ id, value, own, models, onChange }: { id: string; value: string | undefined; own: string; models: readonly ModelChoice[]; onChange: (model: string | undefined) => void }) {
-  const t = useMessages(canvasMessages).selection;
-  const listed = models.map((m) => ({ value: m.id, label: m.label }));
-  const options = [{ value: NONE, label: own }, ...(value && !models.some((m) => m.id === value) ? [{ value, label: value }] : []), ...listed];
-  return <Choice id={id} label={t.model} value={value ?? NONE} options={options} onChange={(next) => onChange(next === NONE ? undefined : next)} />;
+  const listed = models.map((m) => ({ model: m.id, modelLabel: m.label }));
+  const list = { own: [...(value && !models.some((m) => m.id === value) ? [{ model: value, modelLabel: value }] : []), ...listed], proxy: [], older: [] };
+  return <ModelField id={id} value={value ?? ""} shown={value ? (models.find((m) => m.id === value)?.label ?? value) : own} none={own} list={list} onPick={(model) => onChange(model || undefined)} />;
 }
 
 /**
@@ -972,13 +993,10 @@ function ModelNameField({ id, value, placeholder, onChange }: { id: string; valu
 
 /**
  * The `--model` of the next launch: none, the model Claude picks itself (`own` names it), or one of the
- * current family (of the person's model proxy, while it is on); a stored one off the list stays offered.
+ * list a chat's picker opens; a stored one off the list stays offered.
  */
 function ModelSelect({ id, value, own, onChange }: { id: string; value: string | undefined; own: string; onChange: (model: string | undefined) => void }) {
-  const t = useMessages(canvasMessages).selection;
-  const models = useClaudeChoices(value);
-  const options = [{ value: NONE, label: own }, ...models.map((m) => ({ value: m.model, label: m.modelLabel }))];
-  return <Choice id={id} label={t.model} value={value ?? NONE} options={options} onChange={(next) => onChange(next === NONE ? undefined : next)} />;
+  return <ModelField id={id} value={value ?? ""} shown={value ? modelLabel(value) : own} none={own} list={useModelList(value)} onPick={(model) => onChange(model || undefined)} />;
 }
 
 /** Claude Code's own output styles, as its settings name them (what Claude Code 2.1.345 lists beside `default`). */

@@ -1,8 +1,10 @@
 import { memo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Workflow, Zap } from "lucide-react";
+import { switchesOf, useEngineModels, type ModelSwitch } from "@/agents/engineModels";
 import { effortLevelsShown, engineEffort, fitEffort } from "@/agents/modelEfforts";
 import { EffortSlider } from "@/canvas/EffortSlider";
 import { canvasMessages } from "@/canvas/messages";
+import { SwitchRow } from "@/canvas/SwitchRow";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMessages } from "@/i18n";
@@ -11,14 +13,27 @@ import { useProxyModels } from "@/modelProxy/models";
 import { readEffort, type EffortLevel } from "@/mission/router";
 import { chatMessages } from "./messages";
 
+interface Props {
+  model: string;
+  effort?: EffortLevel;
+  fast?: boolean;
+  ultracode?: boolean;
+  works: boolean;
+  setEffort: (effort: EffortLevel) => void;
+  setSwitch: (name: ModelSwitch, on: boolean) => void;
+}
+
 /**
- * How hard the chat's next turns think, beside its model: the button says the level, always one, and opens the Edit
- * panel's slider, which sets the same thing. A chat with none yet is given one as it is shown (`settleEffort`); until
+ * How hard the chat's next turns think, beside its model: the button says the level, always one, with a mark for Fast and
+ * one for Ultracode while they are on, and opens the Edit panel's slider, which sets the same thing. Under it, those two, for
+ * a model that has them. The Chat view's page draws the same (`src/t3-overrides/.../ComposerModelEffort.tsx`). A chat with none yet is given one as it is shown (`settleEffort`); until
  * then the engine's default stands here.
  */
-export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, setEffort }: { model: string; effort?: EffortLevel; setEffort: (effort: EffortLevel) => void }) {
-  // Read again with the proxy's list, which says the levels of its models.
+export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, fast = false, ultracode = false, works, setEffort, setSwitch }: Props) {
+  // Read again with the proxy's list and the engine's, which say the levels of their models.
   useProxyModels((state) => state.list);
+  useEngineModels((state) => state.models);
+  const switches = switchesOf(model).map((name) => ({ name, on: { fast, ultracode }[name] }));
   const effort = readEffort(fitEffort(model, chosen ?? engineEffort(model))) ?? engineEffort(model);
   const t = useMessages(chatMessages).field;
   const names = useMessages(canvasMessages).selection.efforts;
@@ -33,8 +48,9 @@ export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button ref={trigger} type="button" size="xs" variant="ghost" data-chat-effort={effort} aria-label={`${t.effort}: ${names[effort]}`} className="min-w-0 shrink text-dp-text-2">
+        <Button ref={trigger} type="button" size="xs" variant="ghost" data-chat-effort={effort} aria-label={`${t.effort}: ${[names[effort], ...switches.filter(({ on }) => on).map(({ name }) => t.switches[name].name)].join(", ")}`} className="min-w-0 shrink text-dp-text-2">
           <span className="truncate">{names[effort]}</span>
+          {switches.map(({ name, on }) => on && <SwitchMark key={name} name={name} />)}
           <ChevronDown aria-hidden />
         </Button>
       </PopoverTrigger>
@@ -50,9 +66,19 @@ export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, 
           (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[role=slider]")?.focus();
         }}
       >
-        <p className="text-xs leading-4 text-dp-text-2">{t.effortHint}</p>
+        <p className="text-xs leading-4 text-dp-text-2">{works ? t.effortLater : t.effortHint}</p>
         <EffortSlider settled levels={effortLevelsShown(null, model, false)} value={effort} onChange={(level) => level && setEffort(level)} />
+        {switches.length > 0 && (
+          <div className="flex flex-col gap-0.5 border-t border-dp-line pt-2">
+            {switches.map(({ name, on }) => (
+              <SwitchRow key={name} label={t.switches[name].name} note={t.switches[name].does} checked={on} onCheckedChange={(next) => setSwitch(name, next)} data-model-switch={name} />
+            ))}
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );
 });
+
+/** Beside the level, while it is on. */
+const SwitchMark = ({ name }: { name: ModelSwitch }) => (name === "fast" ? <Zap aria-hidden data-mark="fast" className="fill-current" /> : <Workflow aria-hidden data-mark="ultracode" />);
