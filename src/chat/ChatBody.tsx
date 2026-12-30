@@ -317,6 +317,7 @@ const Conversation = memo(function Conversation({ name, folder, rows, more = fal
                 sendAgain={actions.sendAgain}
                 discard={actions.discard}
                 goBack={actions.goBack}
+                filesBack={actions.filesBack}
               />
             </ChatFolder>
             {(failed || errors.length > 0) && (

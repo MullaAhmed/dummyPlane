@@ -7,7 +7,9 @@ import { approvalText } from "@/engine/approvalText";
 import { chatModeOf, stricter, threadModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
 import { goAhead } from "@/engine/planAnswer";
+import { toast } from "sonner";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
+import { restoreListOfChat } from "@/engine/code/chat";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, setChatSwitch, settleEffort, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { clearErrors, discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat, wholeChat } from "@/engine/chatSession";
@@ -191,8 +193,10 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       answerQuestion: (requestId, answers) => answerQuestion(nodeId, requestId, answers),
       dismissQuestion: (question) => dismissQuestion(nodeId, question),
       sendSecret: (requestId, answer) => sendSecret(nodeId, requestId, answer),
-      goBack: async (messageId, shown) => {
-        const { done, aside } = await rewindChat(nodeId, messageId, { shown });
+      filesBack: (messageId) => (rewindable(chatOf(nodeId))[messageId]?.files ? () => restoreListOfChat(nodeId, messageId) : null),
+      goBack: async (messageId, shown, restoreFiles) => {
+        const { done, aside, unrestored } = await rewindChat(nodeId, messageId, { shown, restoreFiles });
+        if (unrestored.length > 0) toast.warning(messages(chatMessages).back.unrestored(unrestored.join(", ")));
         // Something was written meanwhile: the message's words go after it, never lost.
         if (aside) chatStore.getState().setDraft(nodeId, `${chatStore.getState().drafts[nodeId] ?? ""}\n\n${aside}`);
         return done;

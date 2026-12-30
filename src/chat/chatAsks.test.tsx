@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import type { Read } from "@/engine/code/calls";
+import type { RestoreList } from "@/engine/code/restore";
+import type { ChatActions } from "./shown";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +24,7 @@ vi.mock("@excalidraw/excalidraw", () => ({}));
 let root: Root | undefined;
 let host: HTMLDivElement;
 
-async function body(extra: Partial<ChatShown>, over: Partial<ReturnType<typeof actionsOf>> = {}) {
+async function body(extra: Partial<ChatShown>, over: Partial<ChatActions> = {}) {
   const actions = { ...actionsOf(), ...over };
   host = document.createElement("div");
   document.body.append(host);
@@ -251,10 +254,37 @@ describe("going back to a message", () => {
   it("says what is lost and what stays before it does it", async () => {
     const actions = await body({ rows, canGoBack: (id) => id === "m1" });
     await click(button("Go back to before this message"));
-    expect(host.querySelector("[data-chat-back]")!.textContent).toContain("Your files stay as they are");
+    expect(host.querySelector("[data-chat-back]")!.textContent).toContain("The files stay as they are.");
+    expect(button("Put the files back too")).toBeUndefined();
     expect(actions.goBack).not.toHaveBeenCalled();
-    await click(button("Go back"));
-    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("m1", expect.any(String));
+    await click(button("Go back, keep the files"));
+    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("m1", expect.any(String), false);
+  });
+
+  it("puts the files back only once the person has seen which would be deleted", async () => {
+    let answer!: (read: Read<RestoreList>) => void;
+    const read = () => new Promise<Read<RestoreList>>((resolve) => (answer = resolve));
+    const actions = await body({ rows, canGoBack: () => true }, { filesBack: () => read });
+    await click(button("Go back to before this message"));
+    expect(host.querySelector("[data-chat-back]")!.textContent).toContain("deletes files made since");
+    expect((button("Put the files back too") as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => answer({ ok: true, value: { changed: [], deleted: ["a", "b", "c", "d", "e", "f"].map((name) => ({ path: `src/${name}.ts`, sure: true })), complete: false } }));
+    const files = host.querySelector("[data-back-files]")!;
+    expect(files.textContent).toContain("Deletes 6 files:");
+    expect([...files.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts"]);
+    expect(files.textContent).toContain("and 1 more");
+    expect(files.textContent).toContain("There may be more than these");
+    await click(button("Put the files back too"));
+    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("m1", expect.any(String), true);
+  });
+
+  it("leaves the files alone where what would change cannot be read", async () => {
+    const actions = await body({ rows, canGoBack: () => true }, { filesBack: () => async () => ({ ok: false, message: "the engine is away" }) });
+    await click(button("Go back to before this message"));
+    expect(host.querySelector("[data-back-files]")!.textContent).toContain("the files cannot be put back");
+    expect((button("Put the files back too") as HTMLButtonElement).disabled).toBe(true);
+    await click(button("Go back, keep the files"));
+    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("m1", expect.any(String), false);
   });
 
   it("gives back the person's words as they are shown, without dummyPlane's note before them", async () => {
@@ -262,8 +292,8 @@ describe("going back to a message", () => {
     markHanded(text, "note");
     const actions = await body({ rows: [{ kind: "message", id: "n", entry: { kind: "message", id: "n", role: "user", text, streaming: false, run: 1, at: 1 } }], canGoBack: () => true });
     await click(button("Go back to before this message"));
-    await click(button("Go back"));
-    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("n", "Go on");
+    await click(button("Go back, keep the files"));
+    expect(actions.goBack).toHaveBeenCalledExactlyOnceWith("n", "Go on", false);
   });
 
   it("is not offered on what the person did not write: a notice of dummyPlane's, another agent's message", async () => {

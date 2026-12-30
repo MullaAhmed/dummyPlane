@@ -19,6 +19,7 @@ import { HintedButton } from "@/shell/buttons";
 import type { Block } from "./blocks";
 import { RunFailure } from "./ErrorWords";
 import { NamedFiles, picturesOf, SentFiles } from "./FileChips";
+import { GoBack } from "./GoBack";
 import { chatMessages } from "./messages";
 import type { ChatActions, ChatShown, LiveWords } from "./shown";
 import { underTurns } from "./TurnRow";
@@ -80,9 +81,9 @@ const sizeOf = (rows: readonly FeedRow[]) => rows.reduce((sum, row) => sum + hei
  * reads beside that object (a request's end, the steps that failed) is handed to it as plain words.
  */
 export const ChatFeed = memo(function ChatFeed(
-  props: { blocks: readonly Block[]; undrawn: number; asked?: string; waits?: boolean } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "openTurn">,
+  props: { blocks: readonly Block[]; undrawn: number; asked?: string; waits?: boolean } & Pick<ChatShown, "words" | "outcomeOf" | "stepFailed" | "canGoBack" | "turnLines"> & Pick<ChatActions, "openStep" | "sendAgain" | "discard" | "goBack" | "filesBack" | "openTurn">,
 ) {
-  const { blocks, undrawn, asked, waits = false, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, turnLines, openTurn } = props;
+  const { blocks, undrawn, asked, waits = false, words = NO_WORDS, outcomeOf, stepFailed, canGoBack, openStep, sendAgain, discard, goBack, filesBack, turnLines, openTurn } = props;
   // The chat's agents in the order they first spoke: each its own mark (`agentMarks`).
   const marks = useMemo(
     () =>
@@ -108,7 +109,7 @@ export const ChatFeed = memo(function ChatFeed(
               if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} pinned={row.entry.requestId === asked} />;
               if (row.kind === "work") return <WorkRow key={row.id} row={row} waits={row.live && waits} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;
               if (row.kind === "message" && (row.entry.unsent || row.entry.waits)) return <UnsentRow key={row.id} row={row} sendAgain={sendAgain} discard={discard} />;
-              return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} />;
+              return <StillRow key={row.id} row={row} goBack={row.kind === "message" && canGoBack(row.id) ? goBack : undefined} filesBack={filesBack} />;
             }).map(underTurns(block.rows, turnLines, openTurn))}
           </div>
         ))}
@@ -118,8 +119,8 @@ export const ChatFeed = memo(function ChatFeed(
   );
 });
 
-const StillRow = memo(function StillRow({ row, goBack }: { row: Exclude<FeedRow, { kind: "request" | "work" }>; goBack?: ChatActions["goBack"] }) {
-  if (row.kind === "message") return row.entry.role === "assistant" ? <ReplyRow entry={row.entry} /> : <MessageRow row={row} goBack={goBack} />;
+const StillRow = memo(function StillRow({ row, goBack, filesBack }: { row: Exclude<FeedRow, { kind: "request" | "work" }>; goBack?: ChatActions["goBack"]; filesBack?: ChatActions["filesBack"] }) {
+  if (row.kind === "message") return row.entry.role === "assistant" ? <ReplyRow entry={row.entry} /> : <MessageRow row={row} goBack={goBack} filesBack={filesBack} />;
   if (row.kind === "agents") return <AgentsRow agents={row.agents} />;
   if (row.kind === "plan") return <PlanRow row={row} />;
   if (row.kind === "proposal") return <ProposalRow id={row.id} markdown={row.markdown} />;
@@ -210,7 +211,7 @@ function ReplyRow({ entry }: { entry: Of<"message">["entry"] }) {
   );
 }
 
-function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions["goBack"] }) {
+function MessageRow({ row, goBack, filesBack }: { row: Of<"message">; goBack?: ChatActions["goBack"]; filesBack?: ChatActions["filesBack"] }) {
   const { pending, files, named } = row.entry;
   const t = useMessages(chatMessages).back;
   const [asking, setAsking] = useState(false);
@@ -266,37 +267,7 @@ function MessageRow({ row, goBack }: { row: Of<"message">; goBack?: ChatActions[
         </HintedButton>
         {mine}
       </div>
-      {asking && <GoBack close={() => setAsking(false)} go={() => goBack(row.entry.id, text)} />}
-    </div>
-  );
-}
-
-/** Asked before the chat loses what came after a message: what goes, and what stays. */
-function GoBack({ go, close }: { go: () => Promise<boolean>; close: () => void }) {
-  const t = useMessages(chatMessages).back;
-  const [going, setGoing] = useState(false);
-  const confirm = () => {
-    setGoing(true);
-    // Done, the message itself is gone, and this with it.
-    void go().then(
-      (done) => {
-        if (!done) close();
-      },
-      () => close(),
-    );
-  };
-  return (
-    <div data-chat-back="" role="group" aria-label={t.title} className="ml-auto max-w-[85%] rounded-lg border border-dp-line p-3">
-      <p className="text-(length:--text-ui) font-medium text-dp-text">{t.title}</p>
-      <p className="mt-0.5 text-(length:--text-ui) leading-5 text-dp-text-2">{t.what}</p>
-      <div className="mt-2 flex gap-2">
-        <Button type="button" size="sm" disabled={going} onClick={confirm}>
-          {t.confirm}
-        </Button>
-        <Button type="button" size="sm" variant="ghost" disabled={going} onClick={close}>
-          {t.cancel}
-        </Button>
-      </div>
+      {asking && <GoBack close={() => setAsking(false)} go={(restoreFiles) => goBack(row.entry.id, text, restoreFiles)} read={filesBack?.(row.entry.id) ?? null} />}
     </div>
   );
 }

@@ -214,9 +214,18 @@ export const chatMessages = defineMessages({
   back: {
     open: "Go back to before this message",
     title: "Go back to before this message?",
-    what: "What came after it leaves the chat. Your files stay as they are.",
-    confirm: "Go back",
+    // The Chat view's page asks the same, in these words (t3/words.mjs, the ChatOverlayHosts.tsx patch).
+    whatFiles: "What came after it leaves the chat. Your words return to the field. “Put the files back too” also undoes your own edits, and deletes files made since.",
+    whatStay: "What came after it leaves the chat. Your words return to the field. The files stay as they are.",
+    confirm: "Go back, keep the files",
+    putBack: "Put the files back too",
     cancel: "Cancel",
+    reading: "Reading what would change…",
+    unread: "What would change could not be read, so the files cannot be put back",
+    deletes: (count: number) => `Deletes ${plural(count, "file", "files")}:`,
+    more: (count: number) => `and ${count} more`,
+    short: "There may be more than these",
+    unrestored: (folders: string) => `The files of ${folders} could not be put back`,
   },
   queue: {
     label: "Waiting their turn",

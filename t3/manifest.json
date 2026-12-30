@@ -6631,15 +6631,27 @@
     },
     "apps/web/src/components/chat/ChatOverlayHosts.tsx": {
       "upstreamBlob": "ab0d90e5368e5479fda5ddd069b7166ada52d20e",
-      "why": "where files cannot be put back (a chat that works in the project's own folder), 'Edit from here' has no 'Revert files too' and does not speak of it",
+      "why": "where files cannot be put back (a chat that works in the project's own folder), 'Edit from here' has no 'Revert files too' and does not speak of it The question says that putting files back deletes those made since, as a card's does.",
       "edits": [
         [
+          "Your prompt and attachments return to the\n                composer. “Revert repositories too”",
+          "Your words and attachments return to the\n                field. “Revert repositories too”"
+        ],
+        [
           "            ) : (\n              <T>\n                Rewind chat to before this message. Your prompt and attachments return to the\n                composer. “Revert files too” also undoes your own edits.",
-          "            ) : fileRestore === null ? (\n              <T>\n                Rewind chat to before this message. Your prompt and attachments return to the\n                composer. The files stay as they are.\n              </T>\n            ) : (\n              <T>\n                Rewind chat to before this message. Your prompt and attachments return to the\n                composer. “Revert files too” also undoes your own edits."
+          "            ) : fileRestore === null ? (\n              <T>\n                Rewind chat to before this message. Your words and attachments return to the\n                field. The files stay as they are.\n              </T>\n            ) : (\n              <T>\n                Rewind chat to before this message. Your words and attachments return to the\n                field. “Revert files too” also undoes your own edits."
         ],
         [
           "          <Button\n            variant=\"destructive-outline\"\n            disabled={fileRestore === null}\n            onClick={() => confirm(true)}\n          >",
           "          <Button\n            variant=\"destructive-outline\"\n            className={fileRestore === null ? \"hidden\" : undefined}\n            disabled={fileRestore === null}\n            onClick={() => confirm(true)}\n          >"
+        ],
+        [
+          "field. “Revert files too” also undoes your own edits.",
+          "field. “Revert files too” also undoes your own edits, and deletes files made since."
+        ],
+        [
+          "repository worktrees. Files in the project folder itself stay as they are.",
+          "repository worktrees, and deletes files made there since. Files in the project folder itself stay as they are."
         ]
       ]
     },

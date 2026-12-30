@@ -1,4 +1,6 @@
 import type { SwitchName, Switches } from "@/agents/engineModels";
+import type { Read } from "@/engine/code/calls";
+import type { RestoreList } from "@/engine/code/restore";
 import type { Attachment } from "@/engine/attachments";
 import type { FeedRow } from "@/engine/feed";
 import type { ChatLink } from "@/engine/chatStore";
@@ -151,8 +153,10 @@ export interface ChatActions {
   goAhead?: (mode: ChatMode) => Promise<boolean>;
   /** Rejects when the engine did not take it. */
   sendSecret: (requestId: string, answer: SecretAnswer) => Promise<void>;
-  /** Takes the chat back to before a message of the person's, whose `words`, as they are shown, return to the field. The files stay as they are. */
-  goBack: (messageId: string, words: string) => Promise<boolean>;
+  /** Takes the chat back to before a message of the person's, whose `words`, as they are shown, return to the field. The files stay as they are unless `restoreFiles`. */
+  goBack: (messageId: string, words: string, restoreFiles?: boolean) => Promise<boolean>;
+  /** What putting the files back to before that message would touch, to be read; null where they cannot be put back. */
+  filesBack?: (messageId: string) => (() => Promise<Read<RestoreList>>) | null;
   openStep: (stepId: string) => Promise<StepDetail | null>;
   /** Opens a file of its folder that its words name, beside the conversation: `path` from that folder. */
   openFile?: (path: string, line?: number) => void;
