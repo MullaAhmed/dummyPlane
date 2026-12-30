@@ -101,6 +101,8 @@ describe("the colours of the chat page on the app's background (./ground.ts)", (
               "the row chosen in the list": [solid(role("sidebar-row-active"), list), ["sidebar-foreground", "sidebar-muted-foreground", "--dp-danger-on-soft", "amber", "green"]],
               "Settings, Usage and a phone's list": [window, ["text", "muted-foreground", "placeholder", "sidebar-foreground", "sidebar-muted-foreground", ...states]],
               "their chosen or pointed section": [solid(role("sidebar-row-active"), window), ["sidebar-foreground"]],
+              // t3/framed.css clears its ground: its words are the second ink on the pane.
+              "the row under a new chat's field": [pane, ["muted-foreground"]],
               "a menu": [over, ["text", "muted-foreground", "placeholder", ...states]],
               "a menu's row under the pointer": [solid(colours["--dp-over-hover"]!, over), ["text", "muted-foreground", ...states]],
               "a picker's chosen part": [solid(colours["--dp-over-chosen"]!, solid(colours["--dp-over-hover"]!, over)), ["text"]],

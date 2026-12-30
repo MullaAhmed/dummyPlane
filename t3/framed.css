@@ -678,3 +678,21 @@ html[data-dp-framed] :is([data-slot="sidebar"][data-mobile="true"], [data-slot="
 html[data-dp-framed] [data-slot="sheet-popup"] .bg-background.self-stretch {
   background: transparent;
 }
+
+/*
+ * The row under a new chat's field (checkout, branch, permission) is no pane: no ground, no edge, no blur, its words on the
+ * page's glass as the card's bottom line stands. In a running chat that keeps the row, the conversation passes behind it:
+ * there it takes the one glass, not one of the page's own.
+ */
+html[data-dp-framed] [data-slot="composer-context-strip"] {
+  color: var(--muted-foreground);
+  background: var(--dp-pane);
+  -webkit-backdrop-filter: var(--dp-over-blur);
+  backdrop-filter: var(--dp-over-blur);
+}
+
+html[data-dp-framed] [data-chat-composer-overlay].inset-0 [data-slot="composer-context-strip"] {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
