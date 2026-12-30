@@ -11,7 +11,7 @@
 // insets (clear of the details card) and the timeline keeps its height free at the top, so it covers no message.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import { CircleAlertIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, OctagonPauseIcon, ShieldCheckIcon } from "lucide-react";
+import { CircleAlertIcon, ListChecksIcon, LockIcon, MessageCircleQuestionIcon, MoonIcon, OctagonPauseIcon, ShieldCheckIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ModelSelection, PreviewSessionSnapshot, RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
 import type { PreviewStreamControl } from "@t3tools/client-runtime/preview/server-browser-stream";
@@ -65,6 +65,8 @@ type Bridge = {
   asked?: (threadId: string, version: number) => Asked | null;
   blocked?: (threadId: string, version: number) => Blocked | null;
   answerAsked?: (threadId: string, key: string, answer: "yes" | "no" | "aside") => void;
+  planAsked?: (threadId: string, version: number) => Planned | null;
+  goAhead?: (threadId: string, key: string, mode: string) => void;
   errorInRows?: (rows: readonly object[], error: string) => boolean;
   errorOver?: (was: Standing, now: Standing) => boolean;
   framed: boolean;
@@ -297,8 +299,67 @@ export function DpAskedCard({ threadRef }: { threadRef: ScopedThreadRef }) {
   const asked = b?.framed ? b.asked?.(threadRef.threadId, version) : null;
   const blocked = b?.framed && !asked ? (b.blocked?.(threadRef.threadId, version) ?? null) : null;
   if (blocked) return <BlockedCard blocked={blocked} threadRef={threadRef} />;
+  const planned = b?.framed && !asked ? (b.planAsked?.(threadRef.threadId, version) ?? null) : null;
+  if (planned) return <PlanCard key={planned.plan.key} planned={planned} goAhead={(mode) => b?.goAhead?.(threadRef.threadId, planned.plan.key, mode)} />;
   if (!b || !asked) return null;
   return <AskedCard key={asked.ask.key} asked={asked} threadRef={threadRef} answer={(answer) => b.answerAsked?.(threadRef.threadId, asked.ask.key, answer)} />;
+}
+
+type Planned = { plan: { key: string; title: string; how: string; write: string; sending: string; go: { mode: string; label: string; hint?: string }[] }; failed: { why: string } | null };
+
+/**
+ * The answer to a plan the agent proposed, which stands whole in the conversation above, as the chat card's
+ * (src/chat/PlanReadyCard.tsx): the field to change it, and a button for each permission it may go ahead with.
+ */
+function PlanCard({ planned: { plan, failed }, goAhead }: { planned: Planned; goAhead: (mode: string) => void }) {
+  // Pressed, the card goes as the turn starts; when the yes did not go, its buttons open again and it says why.
+  const [pressed, setPressed] = useState<{ failed: Planned["failed"] } | null>(null);
+  const sending = pressed !== null && pressed.failed === failed;
+  // It comes under a pointer that pressed something else: its answers wait until it can have been read.
+  const answers = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => (answers.current ? holdAnswers(answers.current) : undefined), []);
+  return (
+    <ComposerBanner.Attachment>
+      <ComposerBanner.Root variant="warning" role="group" aria-label={plan.title} data-dp-plan="">
+        <ComposerBanner.Row>
+          <ComposerBanner.Icon className="text-warning">
+            <ListChecksIcon />
+          </ComposerBanner.Icon>
+          <ComposerBanner.Content className="font-medium text-warning-foreground">{plan.title}</ComposerBanner.Content>
+        </ComposerBanner.Row>
+        <ComposerBanner.Body className="pe-4 pb-1 text-muted-foreground text-xs">{plan.how}</ComposerBanner.Body>
+        {failed && !sending ? (
+          <ComposerBanner.Body role="alert" className="pe-4 pb-1 text-destructive wrap-anywhere">
+            {failed.why}
+          </ComposerBanner.Body>
+        ) : null}
+        <ComposerBanner.Body className="flex flex-wrap items-center justify-end gap-2 pe-1 pt-1 pb-1">
+          {sending ? <span className="me-auto text-muted-foreground text-xs">{plan.sending}</span> : null}
+          <span ref={answers} className="contents">
+            <Button type="button" size="sm" variant="outline" data-answer-instant="" disabled={sending} onClick={(event) => focusField(event.currentTarget)}>
+              {plan.write}
+            </Button>
+            {plan.go.map((choice, at) => (
+              <Button
+                key={choice.mode}
+                type="button"
+                size="sm"
+                variant={at === plan.go.length - 1 ? "default" : "outline"}
+                title={choice.hint}
+                disabled={sending}
+                onClick={() => {
+                  setPressed({ failed });
+                  goAhead(choice.mode);
+                }}
+              >
+                {choice.label}
+              </Button>
+            ))}
+          </span>
+        </ComposerBanner.Body>
+      </ComposerBanner.Root>
+    </ComposerBanner.Attachment>
+  );
 }
 
 /** Why a change to a waiting message is not saved, by thread. */

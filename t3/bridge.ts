@@ -98,6 +98,8 @@ type Message = { id: string; text: string; createdBy?: string; creationSource?: 
 type Ask = { key: string; part: string; yesOrNo: boolean };
 type Blocked = { title: string; what: string; note: string; write: string };
 type AskWords = { title: string; yes: string; no: string; write: string; aside: string };
+/** As src/chat/client/plans.ts `PlanAsk`. */
+type PlanAsk = { key: string; title: string; how: string; write: string; sending: string; go: { mode: string; label: string; hint?: string }[] };
 
 type Agent = {
   threadId: string;
@@ -118,6 +120,8 @@ type Agent = {
   blocked?: Blocked;
   /** Its plan is ready, which the person takes or changes. */
   plan?: true;
+  /** The card that answers it, as the chat card draws it (src/chat/client/plans.ts). */
+  planAsk?: PlanAsk;
   /** Full auto's quiet lines (`./fullAuto.ts`): from the app alone. */
   fullAuto?: FullAutoLine[];
   /** What it is on, in its card's words (its step under way, else its task): the third line of its row in the list. */
@@ -848,6 +852,19 @@ const bridge = {
     const failed = notSent.get(threadId);
     return { ask, words: askWords, failed: failed?.key === ask.key ? failed : null };
   },
+  /**
+   * The card of the plan thread `threadId`'s reply proposes, and the yes that did not go. In the app's window alone: a
+   * browser of the person's cannot give a chat more than it has. `_version`: as `withFullAuto`'s `_key`.
+   */
+  planAsked(threadId: string, _version?: number): { plan: PlanAsk; failed: { why: string } | null } | null {
+    const agent = inWindow ? agents.get(threadId) : undefined;
+    const plan = agent?.readOnly === undefined ? agent?.planAsk : undefined;
+    if (!plan) return null;
+    const failed = notSent.get(threadId);
+    return { plan, failed: failed?.key === plan.key ? failed : null };
+  },
+  /** The person's press on that card: the app changes the chat's permission and says yes, as its card does. */
+  goAhead: (threadId: string, key: string, mode: string) => tell({ planAnswer: { threadId, key, mode } }),
   /** What thread `threadId`'s agent reported it is blocked on: answered by a message. */
   blocked: (threadId: string, _version?: number): Blocked | null => agents.get(threadId)?.blocked ?? null,
   /** The person's press on that card: the app answers in its own words, or puts the question aside in both views. */

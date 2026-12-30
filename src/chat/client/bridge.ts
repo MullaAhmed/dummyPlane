@@ -76,6 +76,7 @@ import { chatListMessages } from "../list/messages";
 import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { textQuestionsStore } from "@/store/textQuestions";
+import { answerPlan, planFor } from "./plans";
 import { backendStore } from "@/engine/browser/backend";
 import { judge } from "@/engine/clientGate";
 import { retryEngine } from "@/engine/trouble";
@@ -95,7 +96,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; model?: unknown; outputs?: unknown; output?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; at?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; model?: unknown; outputs?: unknown; output?: unknown; planAnswer?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; at?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** Settings asked for in the page, opened here: the row's section, scrolled to the row. */
 function openPageSetting(at: unknown) {
@@ -218,6 +219,7 @@ export function agentsMessage() {
     const asks = askOf(nodeId);
     const mode = modeFor(nodeId, payload.engine);
     const blocked = blockedFor(nodeId, payload);
+    const planAsk = planFor(nodeId, payload.engine);
     const said = saidOf(statuses[nodeId], activities[nodeId], payload);
     return [
       {
@@ -241,6 +243,8 @@ export function agentsMessage() {
         ...(asks ? { asks } : {}),
         // Its plan is ready, which the person takes or changes: the page shows the plan itself.
         ...(textQuestionsStore.getState().asks[nodeId]?.plan ? { plan: true as const } : {}),
+        // And the card that answers it, as the chat card draws it (`./plans.ts`).
+        ...(planAsk ? { planAsk } : {}),
         // What it reported it is blocked on, as its card says it.
         ...(blocked ? { blocked } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
@@ -572,6 +576,7 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.mode !== undefined) void pickMode(message.mode, false).then((answer) => answer && tellClient(answer));
     if (message.model !== undefined) void pickModel(message.model).then((answer) => answer && tellClient(answer));
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
+    if (message.planAnswer !== undefined) void answerPlan(message.planAnswer, nodeOfThread).then((not) => not && tellClient(not));
     if (typeof message.canvas === "string") {
       // A thread, or the node of an agent that has none (`others`).
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas) ?? (knownNode(message.canvas) ? message.canvas : undefined);

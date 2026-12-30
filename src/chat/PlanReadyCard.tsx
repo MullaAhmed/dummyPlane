@@ -7,18 +7,18 @@ import type { ChatMode } from "@/nodes/types";
 import { HintedButton } from "@/shell/buttons";
 import { AskAnswers, AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
+import { planChoices } from "./planChoices";
 import type { ChatActions } from "./shown";
 
 /**
- * The answer to a plan the agent proposed, which stands whole in the conversation above. In Plan only a yes needs another
- * permission, and never picks one unsaid: each button names what the chat may do from then on, in the words of its
- * permissions (`ModeChoice`), and the press is that choice. Auto is not offered here: it is picked where it says what it
- * does.
+ * The answer to a plan the agent proposed, which stands whole in the conversation above: its buttons are
+ * `./planChoices.ts`'s, the Chat view's too, and the press is that choice of permission.
  */
 export function PlanReadyCard({ plan, mode, write, goAhead }: { plan: string; mode: ChatMode; write: () => void; goAhead: NonNullable<ChatActions["goAhead"]> }) {
   const all = useMessages(chatMessages);
   const t = all.proposal;
   const [sending, setSending] = useState(false);
+  const { how, go: choices } = planChoices(mode, all);
   const go = (picked: ChatMode) => {
     setSending(true);
     // Taken, the card goes as the turn starts; not taken, its buttons open again and the chat, or a toast, says why.
@@ -29,27 +29,25 @@ export function PlanReadyCard({ plan, mode, write, goAhead }: { plan: string; mo
   };
   return (
     <AskCard kind="plan" asked={plan} icon={ListChecks} title={t.title} more={0}>
-      <p className="text-xs leading-4 text-pretty text-dp-text-2">{mode === "plan" ? t.how : t.howFree}</p>
+      <p className="text-xs leading-4 text-pretty text-dp-text-2">{how}</p>
       {/* Live before the chat is the active node (canvas/liveControls.ts), as the blocked card's. */}
       <div data-node-chrome="">
         <AskAnswers aside={sending && <Sending />}>
           <Button type="button" size="sm" variant="outline" data-write-answer="" {...INSTANT} disabled={sending} onClick={write}>
             {t.write}
           </Button>
-          {mode === "plan" ? (
-            <>
-              <HintedButton size="sm" variant="outline" hint={all.mode.does.edits[0]} hintSide="top" disabled={sending} onClick={() => go("edits")}>
-                {t.goEdits}
+          {choices.map(({ mode: next, label, hint }, at) => {
+            const look = { size: "sm", variant: at === choices.length - 1 ? undefined : "outline", disabled: sending, onClick: () => go(next) } as const;
+            return hint ? (
+              <HintedButton key={next} hint={hint} hintSide="top" {...look}>
+                {label}
               </HintedButton>
-              <HintedButton size="sm" hint={all.mode.does.asks[0]} hintSide="top" disabled={sending} onClick={() => go("asks")}>
-                {t.goAsks}
-              </HintedButton>
-            </>
-          ) : (
-            <Button type="button" size="sm" disabled={sending} onClick={() => go(mode)}>
-              {t.go}
-            </Button>
-          )}
+            ) : (
+              <Button key={next} type="button" {...look}>
+                {label}
+              </Button>
+            );
+          })}
         </AskAnswers>
       </div>
     </AskCard>
