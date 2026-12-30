@@ -2,7 +2,8 @@ import { messages } from "@/i18n";
 import { answerChat, command, ready } from "./chatSession";
 import { chatOf, chatStore } from "./chatStore";
 import { rewindable } from "./chatView";
-import { withoutImages } from "./imageRefs";
+import { attachBack, readBack } from "./chatFiles";
+import { shiftImages } from "./imageRefs";
 import { engineMessages } from "./messages";
 import { activeRun, pendingApprovals, withError, type ChatState, type Raw } from "./reducer";
 import { rewindCommand } from "./rewind";
@@ -99,7 +100,7 @@ function saidOf(state: ChatState, key: "rollbackFailure" | "rollbackUnrestored",
 }
 
 /**
- * Takes the chat back to before the message `messageId`, whose words return to the field. The files stay as they are
+ * Takes the chat back to before the message `messageId`, whose words and attachments return to the field. The files stay as they are
  * unless `restoreFiles`: putting them back also deletes those Git does not have, so the person must have seen which. The
  * engine only says it took the command; this resolves once it has done it, or could not. `shown`: the person's words as the
  * chat shows them, without what dummyPlane put before them; absent, the message's own.
@@ -116,6 +117,8 @@ export async function rewindChat(nodeId: string, messageId: string, { restoreFil
     return not;
   }
   const words = chat.entries.find((entry) => entry.id === messageId);
+  // Read while the message is still there.
+  const attached = await readBack(words?.kind === "message" ? (words.files ?? []) : []);
   const commandId = crypto.randomUUID();
   if (!(await command(nodeId, rewindCommand(target, restoreFiles), commandId))) return not;
   const failure = await new Promise<string | null>((resolve) => {
@@ -139,8 +142,11 @@ export async function rewindChat(nodeId: string, messageId: string, { restoreFil
   }
   const { repositories } = saidOf(chatOf(nodeId), "rollbackUnrestored", commandId) ?? {};
   const unrestored = Array.isArray(repositories) ? repositories.filter((one): one is string => typeof one === "string") : [];
-  // Its pictures stay behind with it, and so do their references.
-  const said = words?.kind === "message" ? withoutImages(shown ?? words.text, words.files?.filter((file) => file.type === "image").length ?? 0) : "";
+  // Its pictures come after those the field has: the words count on from there.
+  const pictures = (list: readonly { image: boolean }[]) => list.filter((file) => file.image).length;
+  const there = pictures((chatStore.getState().files[nodeId] ?? []).map((file) => ({ image: file.image === true })));
+  const said = words?.kind === "message" ? shiftImages(shown ?? words.text, there, pictures(attached.map(({ sent }) => ({ image: sent.type === "image" })))) : "";
+  attachBack(nodeId, attached);
   if ((chatStore.getState().drafts[nodeId] ?? "").trim()) return { done: true, aside: said || null, unrestored };
   setDraft(nodeId, said);
   return { done: true, aside: null, unrestored };

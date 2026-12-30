@@ -50,13 +50,6 @@ export const shiftImages = (text: string, by: number, images: number): string =>
     .map((piece) => (piece.image ? imageRef(piece.image + by) : piece.text))
     .join("");
 
-/** The words alone, for a message that comes back without its pictures. */
-export function withoutImages(text: string, images: number): string {
-  let left = text;
-  for (let number = images; number > 0; number--) left = withoutImage(left, number, number);
-  return left;
-}
-
 /** What goes in at the cursor for `added` pictures attached after the `have` there are, kept apart from the words around. */
 export function refsToInsert(text: string, start: number, end: number, have: number, added: number): string {
   const refs = Array.from({ length: added }, (_, i) => imageRef(have + i + 1)).join(" ");

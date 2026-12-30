@@ -21,6 +21,8 @@ vi.mock("./link", () => ({
   },
 }));
 vi.mock("./engine", () => ({ ensureKit: () => Promise.resolve(), ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+const up = vi.hoisted(() => vi.fn(async (_url: string, _file: File) => undefined));
+vi.mock("./upload", () => ({ uploadBytes: up }));
 vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
 
 const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-6" } } as unknown as TerminalPayload;
@@ -58,6 +60,7 @@ afterEach(() => {
   // A closed card keeps what was written: the next case starts clean.
   forgetWritten("n1");
   (mocks.link as EngineSupervisor).release();
+  vi.unstubAllGlobals();
   nodesStore.setState({ nodes: {} });
 });
 
@@ -230,6 +233,49 @@ describe("going back to a message", () => {
     news("run.updated", run(2, "rolled_back"));
     await expect(going).resolves.toMatchObject({ done: true, aside: null });
     expect(chatStore.getState().drafts.n1).toBe("Go on");
+  });
+
+  /** A second turn whose message has two pictures and a report; the engine gives each file but those of `gone`. */
+  async function withAttachments(gone: readonly string[] = []) {
+    const files = [["a", "image", "one.png", "image/png"], ["b", "image", "two.png", "image/png"], ["c", "file", "report.pdf", "application/pdf"]].map(([id, type, name, mimeType]) => ({ id, type, name, mimeType, sizeBytes: 3 }));
+    Object.assign(connection, { url: "http://engine" });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (gone.some((id) => url.endsWith(`/${id}`)) ? new Response("", { status: 404 }) : new Response(`of ${url.at(-1)}`))));
+    await open({ ...twoTurns, messages: [message(1), { ...message(2), text: "Set [Image 2] beside [Image 1], as the report says", attachments: files }] });
+    call.mockImplementation((async (tag: string, input: { resource?: { attachmentId: string }; name?: string }) => {
+      if (tag === "assets.createUrl") return { relativeUrl: `/asset/${input.resource!.attachmentId}` };
+      if (tag === "attachments.createUploadUrl") return { attachmentId: `new-${input.name}`, relativeUrl: `/up/${input.name}` };
+      return {};
+    }) as never);
+    const going = rewindChat("n1", "m-2");
+    await vi.waitFor(() => expect(commands().some((one) => one.type === "checkpoint.rollback")).toBe(true));
+    // Each was read while its message was there.
+    expect(fetch).toHaveBeenCalledTimes(3);
+    news("run.updated", run(2, "rolled_back"));
+    return going;
+  }
+  const attached = () => (chatStore.getState().files.n1 ?? []).map(({ name, image, state }) => [name, image === true, state.status === "failed" ? state.reason : state.status]);
+
+  it("gives the attachments back with the words, as the Chat view does", async () => {
+    up.mockClear();
+    await expect(withAttachments()).resolves.toMatchObject({ done: true, aside: null });
+    await vi.waitFor(() => expect(attached()).toEqual([["one.png", true, "ready"], ["two.png", true, "ready"], ["report.pdf", false, "ready"]]));
+    expect(chatStore.getState().drafts.n1).toBe("Set [Image 2] beside [Image 1], as the report says");
+    // Sent up anew: what the engine keeps of a message taken back is its own affair.
+    expect(up.mock.calls.map(([url, file]) => [url, file.name, file.type])).toEqual([["http://engine/up/one.png", "one.png", "image/png"], ["http://engine/up/two.png", "two.png", "image/png"], ["http://engine/up/report.pdf", "report.pdf", "application/pdf"]]);
+  });
+
+  it("counts its pictures on from those the field has", async () => {
+    chatStore.getState().setFiles("n1", [{ id: "x", name: "mine.png", image: true, state: { status: "ready", uploadedId: "x" } }]);
+    chatStore.getState().setDraft("n1", "See [Image 1]");
+    await expect(withAttachments()).resolves.toMatchObject({ done: true, aside: "Set [Image 3] beside [Image 2], as the report says" });
+    expect(attached().map(([name]) => name)).toEqual(["mine.png", "one.png", "two.png", "report.pdf"]);
+  });
+
+  it("says so of one that cannot be read again, in its place among the others, and goes back all the same", async () => {
+    await expect(withAttachments(["b"])).resolves.toMatchObject({ done: true });
+    await vi.waitFor(() => expect(attached()).toEqual([["one.png", true, "ready"], ["two.png", true, "It could not be read again: attach it anew, or take it off"], ["report.pdf", false, "ready"]]));
+    // Its number still means it, until it is taken off.
+    expect(chatStore.getState().drafts.n1).toBe("Set [Image 2] beside [Image 1], as the report says");
   });
 
   it("says why when the engine could not", async () => {

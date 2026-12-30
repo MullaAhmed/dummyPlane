@@ -266,6 +266,35 @@ export function giveBackFiles(nodeId: string, files: readonly SentFile[]) {
   change(nodeId, (list) => [...back, ...list.filter((file) => !known.has(file.id))]);
 }
 
+/** A sent file read again, for its message to come back to the field: null for one that cannot be. */
+export interface ReadBack {
+  sent: SentFile;
+  file: File | null;
+}
+
+/**
+ * Reads the files of a sent message, before the chat goes back to before it: what the engine keeps of a message taken back
+ * is its own affair, so they are attached anew, as the Chat view's page does.
+ */
+export const readBack = (files: readonly SentFile[]): Promise<ReadBack[]> =>
+  Promise.all(
+    files.map(async (sent) => {
+      const file = heldFile(sent.id) ?? (await fetchFile(sent).then((blob) => new File([blob], sent.name, { type: sent.mimeType || blob.type })).catch((error: unknown) => (console.warn("a sent file could not be read", error), null)));
+      return { sent, file };
+    }),
+  );
+
+/** Attaches those files after what the field has. One that could not be read stands there too, and says so: its message named it. */
+export function attachBack(nodeId: string, files: readonly ReadBack[]) {
+  for (const { sent, file } of files) {
+    if (file) attachFile(nodeId, file);
+    else {
+      const id = crypto.randomUUID();
+      change(nodeId, (list) => uploadFailed(attach(list, { id, name: sent.name, image: sent.type === "image" }), id, messages(engineMessages).files.notRead, true));
+    }
+  }
+}
+
 /** Those files went after all, with a message the engine turned out to have: they leave the field, and stay in the engine. */
 export function forgetFiles(nodeId: string, files: readonly SentFile[]) {
   const gone = new Set(files.map((file) => file.id));

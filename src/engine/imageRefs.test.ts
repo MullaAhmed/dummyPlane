@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { piecesOf, refBeside, refsToInsert, withoutImage, withoutImages } from "./imageRefs";
+import { piecesOf, refBeside, refsToInsert, withoutImage } from "./imageRefs";
 
 describe("the references to a message's pictures", () => {
   it("are those with a picture behind them; any other stays plain words", () => {
@@ -23,10 +23,6 @@ describe("the references to a message's pictures", () => {
   it("leave alone what only looks like one", () => {
     expect(withoutImage("[Image 1] and [Image 7]", 1, 2)).toBe("and [Image 7]");
     expect(withoutImage("[Image 1]", 3, 2)).toBe("[Image 1]");
-  });
-
-  it("all go when the words come back without the pictures", () => {
-    expect(withoutImages("Look at [Image 2] beside [Image 1], not [Image 4]", 2)).toBe("Look at beside, not [Image 4]");
   });
 
   it("are put in apart from the words around the cursor, numbered after those there", () => {

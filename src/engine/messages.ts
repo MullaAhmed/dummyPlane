@@ -136,6 +136,7 @@ export const engineMessages = defineMessages({
     cut: "The transfer was cut",
     notKept: "It was still going up when the app closed: attach it again",
     refused: (status: number) => `The engine refused the file (${status})`,
+    notRead: "It could not be read again: attach it anew, or take it off",
   },
   /** Skills, plugins or MCP servers changed in the Edit panel, that the chat's agent could not be given. */
   choicesNotApplied: {

@@ -215,11 +215,11 @@ export const chatMessages = defineMessages({
     open: "Go back to before this message",
     title: "Go back to before this message?",
     // The Chat view's page asks the same, in these words (t3/words.mjs, the ChatOverlayHosts.tsx patch).
-    whatFiles: "What came after it leaves the chat. Your words return to the field. “Put the files back too” also undoes your own edits, and deletes files made since.",
-    whatStay: "What came after it leaves the chat. Your words return to the field. The files stay as they are.",
+    whatFiles: "What came after it leaves the chat. Your words and attachments return to the field. “Put the files back too” also undoes your own edits, and deletes files made since.",
+    whatStay: "What came after it leaves the chat. Your words and attachments return to the field. The files stay as they are.",
     // The Chat view's page says the same reason after its own sentences (the ChatOverlayHosts.tsx patch).
-    whatShared: "What came after it leaves the chat. Your words return to the field. The files stay as they are. Another chat works in a folder around this one.",
-    what: "What came after it leaves the chat. Your words return to the field.",
+    whatShared: "What came after it leaves the chat. Your words and attachments return to the field. The files stay as they are. Another chat works in a folder around this one.",
+    what: "What came after it leaves the chat. Your words and attachments return to the field.",
     shared: "Another chat works in a folder around this one",
     confirm: "Go back, keep the files",
     putBack: "Put the files back too",
