@@ -742,6 +742,23 @@ describe("Workflow: phases", () => {
     expect(cell("Auditor", "Plan").firstElementChild!.classList.contains("border-transparent")).toBe(false);
   });
 
+  it("puts a tick in a cell that is on, and in the one bar of a type with no phases, never in one that is off", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor"), role("Writer")], phases: [phase("Audit", { roles: ["Auditor"] }), phase("Fix", { roles: ["Auditor"] })] })]);
+    await show();
+    const ticked = (lane: string, title: string) => cell(lane, title).querySelector("svg") !== null;
+    expect([ticked("Auditor", "Audit"), ticked("Auditor", "Fix"), ticked("Writer", "Audit")]).toEqual([true, true, false]);
+    await press(cell("Writer", "Audit"));
+    await vi.waitFor(() => expect(ticked("Writer", "Audit")).toBe(true));
+    // Its name comes in the app's hint, never in Windows' own.
+    expect(host.querySelector("[data-workflow-cell][title], [data-workflow-gate][title]")).toBeNull();
+  });
+
+  it("ticks the whole mission of a type with no phases", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")] })]);
+    await show();
+    expect(host.querySelector("td svg")).not.toBeNull();
+  });
+
   it("writes the grid's heads at the scale's medium, not a table head's bold", async () => {
     seed([type("a", "Alpha", { roles: [role("Auditor")], phases: [{ title: "Plan", goal: "", roles: [], gate: "" }] })]);
     await show();

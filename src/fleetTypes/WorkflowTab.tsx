@@ -1,17 +1,21 @@
 import { useState } from "react";
-import { DoorClosed, Plus, X } from "lucide-react";
+import { Check, DoorClosed, Plus, X } from "lucide-react";
 import type { AgentPreset } from "@/agentPresets/types";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { PROSE } from "@/settings/parts";
-import { IconButton } from "@/shell/buttons";
+import { Hint, IconButton } from "@/shell/buttons";
 import { fleetTypesMessages } from "./messages";
 import { PhaseCard } from "./PhaseCard";
 import { RoleCard } from "./RoleCard";
 import { addedPhase, addedRole, phaseRoles } from "./rosterEdit";
 import { saveFleetType } from "./save";
 import type { FleetRole, FleetType } from "./types";
+
+/** A lane that works in a phase: a filled bar with a tick in it, as the fill alone read as an empty grey field. */
+const BAR = "flex h-6 w-full items-center justify-center rounded-md border";
+const BAR_ON = "border-dp-accent/60 bg-dp-accent/30 text-dp-text";
 
 /** What the panel beside the grid edits: a lane (a role of the roster) or a phase, by its place in its list. */
 type Picked = { kind: "lane"; index: number } | { kind: "phase"; index: number };
@@ -95,11 +99,13 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
                             <span className="flex items-center gap-1.5 text-xs text-dp-text-3 tabular-nums">
                               {w.phaseNumber(index + 1)}
                               {p.gate.trim() !== "" && (
-                                <span data-workflow-gate title={w.gate(p.gate)} className="inline-flex items-center gap-1 text-dp-wait">
-                                  <DoorClosed aria-hidden className="size-3.5" />
-                                  <span className="sr-only">{w.gate(p.gate)}</span>
-                                  <span aria-hidden>{w.gateMark}</span>
-                                </span>
+                                <Hint label={w.gate(p.gate)}>
+                                  <span data-workflow-gate className="inline-flex items-center gap-1 text-dp-wait">
+                                    <DoorClosed aria-hidden className="size-3.5" />
+                                    <span className="sr-only">{w.gate(p.gate)}</span>
+                                    <span aria-hidden>{w.gateMark}</span>
+                                  </span>
+                                </Hint>
                               )}
                             </span>
                             <span className="w-full truncate text-(length:--text-ui) font-medium text-dp-text" title={p.title}>
@@ -143,7 +149,9 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
                         </th>
                         {type.phases.length === 0 ? (
                           <td className="px-1.5 py-1">
-                            <span aria-hidden className="block h-6 rounded-md border border-dp-accent/60 bg-dp-accent/30" />
+                            <span aria-hidden className={cn(BAR, BAR_ON)}>
+                              <Check className="size-3.5" />
+                            </span>
                           </td>
                         ) : (
                           type.phases.map((p, phaseIndex) => {
@@ -153,28 +161,30 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
                             const after = phaseIndex < type.phases.length - 1 && type.phases[phaseIndex + 1].roles.includes(r.name);
                             return (
                               <td key={p.title} className="px-0 py-1">
-                                <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={on}
-                                  aria-label={w.cell(r.name, p.title)}
-                                  title={w.cell(r.name, p.title)}
-                                  data-workflow-cell={`${r.name}|${p.title}`}
-                                  onClick={() => toggle(r, phaseIndex, !on)}
-                                  className="group/cell flex h-8 w-full items-center px-1.5 focus-visible:outline-none"
-                                >
-                                  <span
-                                    aria-hidden
-                                    className={cn(
-                                      "block h-6 w-full rounded-md border transition-colors group-focus-visible/cell:ring-2 group-focus-visible/cell:ring-dp-accent",
-                                      on
-                                        ? "border-dp-accent/60 bg-dp-accent/30 group-hover/cell:bg-dp-accent/40"
-                                        : "border-dashed border-dp-line group-hover/cell:border-dp-line-strong",
-                                      on && before && "rounded-l-none border-l-transparent",
-                                      on && after && "rounded-r-none border-r-transparent",
-                                    )}
-                                  />
-                                </button>
+                                <Hint label={w.cell(r.name, p.title)}>
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={on}
+                                    aria-label={w.cell(r.name, p.title)}
+                                    data-workflow-cell={`${r.name}|${p.title}`}
+                                    onClick={() => toggle(r, phaseIndex, !on)}
+                                    className="group/cell flex h-8 w-full items-center px-1.5 focus-visible:outline-none"
+                                  >
+                                    <span
+                                      aria-hidden
+                                      className={cn(
+                                        BAR,
+                                        "transition-colors group-focus-visible/cell:ring-2 group-focus-visible/cell:ring-dp-accent",
+                                        on ? cn(BAR_ON, "group-hover/cell:bg-dp-accent/40") : "border-dashed border-dp-line group-hover/cell:border-dp-line-strong",
+                                        on && before && "rounded-l-none border-l-transparent",
+                                        on && after && "rounded-r-none border-r-transparent",
+                                      )}
+                                    >
+                                      {on && <Check className="size-3.5" />}
+                                    </span>
+                                  </button>
+                                </Hint>
                               </td>
                             );
                           })
