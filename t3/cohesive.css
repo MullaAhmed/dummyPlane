@@ -10,8 +10,8 @@ html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
 }
 
 /*
- * dummyPlane's own controls in the page's header (the PanelLayoutControls.tsx patch): where the agent's work stands, its notes
- * and its boards, another agent that waits. The page's toggles draw them; these only lay them out.
+ * dummyPlane's own controls in the page's header (the PanelLayoutControls.tsx patch): another agent that waits, and the "…"
+ * of what the canvas shows around this one. The page's own parts draw them; these only lay them out.
  */
 .dp-around {
   pointer-events: auto;
@@ -33,33 +33,13 @@ html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
 }
 
 .dp-around [data-slot="toggle"]:hover,
-.dp-around [data-slot="toggle"][data-pressed] {
+.dp-around [data-slot="toggle"][data-pressed],
+.dp-around [data-dp-around-more]:is(:hover, [data-popup-open]) {
   color: var(--foreground);
 }
 
-.dp-around-count {
-  font-variant-numeric: tabular-nums;
-}
-
-.dp-around-step {
-  max-width: 22rem;
-  min-width: 0;
-}
-
-.dp-around-step b {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 500;
-  color: var(--foreground);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dp-around-failed {
-  border-radius: 0.25rem;
-  padding: 0.125rem 0.375rem;
-  background: color-mix(in srgb, var(--destructive, #e5484d) 15%, transparent);
-  color: var(--foreground);
+.dp-around [data-dp-around-more] {
+  color: var(--muted-foreground);
 }
 
 .dp-around-waiting {
@@ -87,8 +67,7 @@ html[data-dp-framed] [data-sidebar="sidebar"] a[href="/"] {
 
 /*
  * The room these take is measured (./headerRoom.ts): the row under them, the chat's name or the open panel's tabs, keeps clear
- * of it. Short of room, `data-dp-fit` goes up and they say less, each still named by its label and its hint: the words
- * but the step's title, shorter; then that title; then who waits is its dot; last, a line of their own.
+ * of it. Short of room, `data-dp-fit` goes up: who waits is said shorter, then is its dot; last, a line of their own.
  */
 [data-chat-header] .pr-24,
 [data-right-panel-tabbar].pr-28 {
@@ -133,19 +112,8 @@ html:has([data-dp-back]) [data-workspace-titlebar-controls] > span[aria-hidden="
   display: none;
 }
 
-.dp-around:is([data-dp-fit="1"], [data-dp-fit="2"], [data-dp-fit="3"], [data-dp-fit="4"]) .dp-around-word,
-.dp-around:is([data-dp-fit="2"], [data-dp-fit="3"], [data-dp-fit="4"]) :is(.dp-around-step b, .dp-around-failed),
 .dp-around:is([data-dp-fit="3"], [data-dp-fit="4"]) .dp-around-waiting span:not(.dp-around-dot) {
   display: none;
-}
-
-/* Show on canvas says its word only where there is room for it too (./headerRoom.ts). */
-.dp-around:not([data-dp-canvas]) .dp-around-canvas-word {
-  display: none;
-}
-
-.dp-around[data-dp-fit="1"] .dp-around-step {
-  max-width: 12rem;
 }
 
 .dp-around:is([data-dp-fit="1"], [data-dp-fit="2"]) .dp-around-waiting {

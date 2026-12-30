@@ -20,8 +20,8 @@ describe("the empty views", () => {
 });
 
 describe("the way to the card", () => {
-  it("has its word, which gives way with the others (headerRoom.ts)", () => {
-    expect(put("chat/PanelLayoutControls.tsx")).toContain('<span className="dp-around-word dp-around-canvas-word">{around.canvas}</span>');
+  it("is a row of the header's one menu", () => {
+    expect(put("chat/PanelLayoutControls.tsx")).toContain("label={around.canvas} onClick={() => bridge.aroundPress(\"canvas\")}");
   });
 });
 

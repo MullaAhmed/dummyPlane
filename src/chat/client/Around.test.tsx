@@ -43,11 +43,11 @@ afterEach(async () => {
 
 it("gives the page's header the Edit of the agent on screen, and its press opens and closes the app's panel", async () => {
   await draw("quill", "quill");
-  expect(last()).toMatchObject({ threadId: "quill", edit: { label: "Edit" }, open: null, hints: { open: { edit: "Edit Quill" } } });
+  expect(last()).toMatchObject({ threadId: "quill", edit: { label: "Edit" }, open: null, more: "More actions" });
   await act(async () => void page.press("edit"));
   expect(last()).toMatchObject({ open: "edit" });
   await draw("robin", "robin");
-  expect(last()).toMatchObject({ threadId: "robin", open: "edit", hints: { open: { edit: "Edit Robin" } } });
+  expect(last()).toMatchObject({ threadId: "robin", open: "edit" });
   await act(async () => void page.press("edit"));
   expect(last()).toMatchObject({ open: null });
 });
@@ -59,16 +59,24 @@ it("offers nothing on a page of no agent: a new chat, or a thread with no card",
   expect(last()).toBeNull();
 });
 
-it("leaves the chat's title its room short of room: marks alone, then the dot of who waits", () => {
+it("puts no step in the corner: the steps are a row of the one menu, said by how far they are", async () => {
+  await draw("quill", "quill");
+  expect(last()).not.toHaveProperty("step");
+  const patch = readSource("../t3/manifest.json");
+  expect(patch).not.toContain("dp-around-step");
+  for (const row of ["notes", "steps", "board", "edit"]) expect(patch).toContain(`bridge.aroundPress(\\"${row}\\")`);
+  expect(patch).toContain("data-dp-around-more");
+});
+
+it("leaves the chat's title its room short of room: who waits is a dot", () => {
   const css = readSource("../t3/cohesive.css").replace(/\s+/g, " ");
   // How much room there is, t3/headerRoom.ts measures (its own test); what goes at each step is the stylesheet's.
-  expect(css).toMatch(/\[data-dp-fit="1"\][^{}]*\.dp-around-word,/);
   expect(css).toMatch(/\.dp-around:is\(\[data-dp-fit="3"\], \[data-dp-fit="4"\]\) \.dp-around-waiting span:not\(\.dp-around-dot\) \{ display: none; \}/);
 });
 
 it("is drawn by the page's header only where the app sends it, so a browser from elsewhere has no dead button", () => {
   const patch = readSource("../t3/manifest.json");
-  expect(patch).toContain("{around.edit ? (");
+  expect(patch).toContain("{around.edit ? <DpAroundItem");
   expect(patch).toContain("if (!bridge || !around) return null;");
   // The bridge takes a press by its name: one it does not list is dropped.
   expect(readSource("chat/client/bridge.ts")).toMatch(/const AROUND[^;]*"edit"/);

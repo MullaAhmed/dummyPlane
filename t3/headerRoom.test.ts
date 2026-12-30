@@ -112,18 +112,3 @@ it("puts the marks under the tabs only where not even a tab would be left", () =
   expect(fitOf(takes, 540, 900)).toBe(MARKS);
   expect(fitOf(takes, 360, 900)).toBe(LINE);
 });
-
-it("gives the card's button its word only where it costs no other word", () => {
-  const word = () => document.querySelector<HTMLElement>(".dp-around")!.dataset.dpCanvas;
-  const room = page(800, [80, 24]);
-  expect(word()).toBe("");
-  // Too narrow for the word as well as the rest: the rest keeps all its words.
-  room.size.panel = WIDTHS[0] + 20 + 112;
-  const around = document.querySelector<HTMLElement>(".dp-around")!;
-  const controls = document.querySelector("[data-workspace-titlebar-controls]")!;
-  const taken = () => WIDTHS[Number(around.dataset.dpFit)] + (around.dataset.dpCanvas === undefined ? 0 : 100);
-  at(controls, () => RIGHT - taken(), taken);
-  resized();
-  expect(room.fit()).toBe(0);
-  expect(word()).toBeUndefined();
-});

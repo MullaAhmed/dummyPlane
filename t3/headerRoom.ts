@@ -1,7 +1,7 @@
 // Inside the Chat view's client (bundled with t3/bridge.ts). dummyPlane's controls in the page's header (`.dp-around`, the
 // PanelLayoutControls.tsx patch) stand fixed over the window's top right, and the page keeps room there for its own toggles
 // alone: over the chat's title, or, with the right panel open, over its tabs, their × and the +. Their width changes (who
-// waits, the step's words, a count), so it is measured: the row under them keeps clear of what they take (`--dp-room`,
+// waits), so it is measured: the row under them keeps clear of what they take (`--dp-room`,
 // ./cohesive.css), and short of room they say less, step by step (`data-dp-fit`), before the row under them loses any.
 // In a small window the panel lies over the chat and holds them on a line of their own: there they only say less.
 
@@ -55,15 +55,9 @@ export function holdRoom(win: Window & typeof globalThis, around: HTMLElement): 
     const back = panel?.querySelector("[data-dp-back]")?.getBoundingClientRect().width ?? 0;
     const has = row.clientWidth - (back && back + GAP);
     const need = sheet ? 0 : panel ? GAP + widthIn(panel.querySelector("[data-right-panel-tab-list] .w-max")) : TITLE_ROOM;
-    delete around.dataset.dpCanvas;
     const wanted = fitOf(takes, has, need);
     // Under the panel's tabs only: the chat's name has no line below it to give, nor the line itself another.
     const step = panel && !sheet ? wanted : Math.min(wanted, MARKS);
-    // The card's button has its word only where every other word stands with it: it never costs another one.
-    if (step === 0) {
-      around.dataset.dpCanvas = "";
-      if (has - takes(0) < need) delete around.dataset.dpCanvas;
-    }
     const room = Math.ceil(takes(step));
     root.toggleAttribute("data-dp-line", step === LINE);
     if (sheet) root.style.removeProperty("--dp-room");

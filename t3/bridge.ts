@@ -138,14 +138,15 @@ type Terminal = Omit<Agent, "threadId" | "waiting" | "readOnly" | "back" | "guar
  */
 type Around = {
   threadId: string | null;
-  step?: { at: string; title: string; failed?: string };
+  steps?: { label: string; meta: string };
   notes?: { label: string; count: number };
   board?: { label: string; count: number };
   edit?: { label: string };
   open?: "notes" | "steps" | "board" | "edit" | null;
   waiting?: { label: string; hint: string };
   canvas?: string;
-  hints?: { open: Record<string, string>; close: string };
+  /** The name of the "…" that holds all but who waits. */
+  more?: string;
 };
 type FromApp =
   | { dp: "open"; path: string }

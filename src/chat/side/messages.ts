@@ -13,6 +13,8 @@ export const chatSideMessages = defineMessages({
   narrow: "Back to a narrow panel",
   /** On the button of an agent that waits for the person, when it says nothing of what it asks. */
   goAnswer: "Go and answer",
+  /** The Chat view's "…" in the page's header: what the canvas shows around the agent. */
+  more: "More actions",
   notes: {
     byAgent: (name: string) => (name ? `${name}'s note` : "The agent's note"),
     yours: "Your note",
