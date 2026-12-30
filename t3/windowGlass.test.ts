@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
 const css = readFileSync("t3/framed.css", "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
-const rule = (selector: string) => new RegExp(`\\n${selector.replace(/[[\]().*"=]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+const rule = (selector: string) => new RegExp(`\\n${selector.replace(/[[\]().*"=\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
 
 it("gives the two windows a pane's tint over its blur, no ground of their own", () => {
   const window = rule("html[data-dp-framed] [data-app-modal]");

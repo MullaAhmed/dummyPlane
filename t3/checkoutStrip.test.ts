@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
 const css = readFileSync("t3/framed.css", "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
-const rule = (selector: string) => new RegExp(`\\n${selector.replace(/[[\]().*"=]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+const rule = (selector: string) => new RegExp(`\\n${selector.replace(/[[\]().*"=\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
 const NEW_CHAT = 'html[data-dp-framed] [data-chat-composer-overlay].inset-0 [data-slot="composer-context-strip"]';
 
 it("gives it no ground, no edge and no blur under a new chat's field", () => {

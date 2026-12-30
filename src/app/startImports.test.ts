@@ -4,11 +4,19 @@ import { expect, it } from "vitest";
 
 const SRC = resolve(import.meta.dirname, "..");
 
+/** Whether the names of an import are all types (`{ type A, type B as C }`), which loads nothing. */
+function onlyTypes(names: string): boolean {
+  const text = names.trim();
+  if (!text.startsWith("{") || !text.endsWith("}")) return false;
+  const each = text.slice(1, -1).split(",").map((name) => name.trim()).filter(Boolean);
+  return each.length > 0 && each.every((name) => /^type\s+\w+(?:\s+as\s+\w+)?$/.test(name));
+}
+
 /** What a file imports as it loads: neither a type alone nor what `import()` fetches later. */
 function importsOf(text: string): string[] {
   const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   const found = [...code.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:([\w*{}\s,$]+?)\s+from\s+)?["']([^"']+)["']/gm)];
-  return found.filter(([, names]) => !names || !/^\{\s*(?:type\s+\w+(?:\s+as\s+\w+)?\s*,?\s*)+\}$/.test(names)).map(([, , from]) => from);
+  return found.filter(([, names]) => !names || !onlyTypes(names)).map(([, , from]) => from);
 }
 
 function fileOf(from: string, importer: string): string | null {
