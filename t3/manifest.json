@@ -5743,7 +5743,7 @@
     },
     "apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx": {
       "upstreamBlob": "abcff6b4d82ef17b754fc1881ccd40f2153ba09b",
-      "why": "a question looks as what waits does on the card: amber, with a question mark, \"Question 1 of 2\"; Skip in a word, Skip all of several, as on the canvas card: it lets go of all the agent asked at once. And its choices, each of which answers, wait until the question can have been read (src/lib/answerHold.ts)",
+      "why": "a question looks as what waits does on the card: amber, with a question mark, \"Question 1 of 2\"; Skip in a word, Skip all of several, as on the canvas card: it lets go of all the agent asked at once. And its choices, each of which answers, wait until the question can have been read (src/lib/answerHold.ts); a question's count and Skip all stand at its foot, as on the card; its head keeps them while it is folded",
       "edits": [
         [
           "              render={<span role=\"button\" tabIndex={0} />}\n              aria-label={gt`Dismiss question without answering`}\n              title={gt`Dismiss question without answering`}\n",
@@ -5796,6 +5796,18 @@
         [
           "              {questionIndex + 1}/{prompt.questions.length}\n",
           "              Question {questionIndex + 1} of {prompt.questions.length}\n"
+        ],
+        [
+          "          {prompt.questions.length > 1 ? (\n            <ComposerBanner.Count>",
+          "          {isCollapsed && prompt.questions.length > 1 ? (\n            <ComposerBanner.Count>"
+        ],
+        [
+          "          <ComposerBanner.ToggleIcon expanded={!isCollapsed} />\n          {prompt.dismissible ? (",
+          "          <ComposerBanner.ToggleIcon expanded={!isCollapsed} />\n          {isCollapsed && prompt.dismissible ? ("
+        ],
+        [
+          "            </div>\n          </ComposerBanner.Body>\n        </ComposerBanner.Scroll>",
+          "            </div>\n            {/* dummyPlane: the count and Skip all at the foot, as on the card (src/chat/QuestionCard.tsx). */}\n            {prompt.questions.length > 1 || prompt.dismissible ? (\n              <div data-dp-question-foot=\"\" className=\"flex items-center gap-2 pt-1.5 pb-0.5 text-xs\">\n                {prompt.questions.length > 1 ? (\n                  <span className=\"text-muted-foreground tabular-nums\">\n                    Question {questionIndex + 1} of {prompt.questions.length}\n                  </span>\n                ) : null}\n                {prompt.dismissible ? (\n                  <ComposerBanner.Dismiss\n                    size=\"xs\"\n                    className=\"ms-auto\"\n                    title={gt`Go on without an answer`}\n                    disabled={isResponding}\n                    data-pending-user-input-dismiss\n                    onClick={() => {\n                      if (mayAnswer(prompt.requestId)) onDismiss(prompt.requestId);\n                    }}\n                  >\n                    {prompt.questions.length > 1 ? \"Skip all\" : \"Skip\"}\n                  </ComposerBanner.Dismiss>\n                ) : null}\n              </div>\n            ) : null}\n          </ComposerBanner.Body>\n        </ComposerBanner.Scroll>"
         ]
       ]
     },

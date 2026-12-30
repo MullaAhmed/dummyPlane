@@ -13,3 +13,13 @@ it("gives a question and a Blocked notice the field's width and no edge", () => 
 it("finds them by marks the page and its slot draw", () => {
   expect(readFileSync("src/t3-overrides/apps/web/src/components/chat/ChatBannerLane.tsx", "utf8")).toContain('data-dp-blocked=""');
 });
+
+it("puts a question's count and Skip all at its foot, and at its head only while it is folded", () => {
+  const put = JSON.parse(readFileSync("t3/manifest.json", "utf8")).patches["apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx"].edits.map(([, to]: [string, string]) => to).join("\n");
+  expect(put).toContain("{isCollapsed && prompt.questions.length > 1 ? (");
+  expect(put).toContain("{isCollapsed && prompt.dismissible ? (");
+  const foot = put.slice(put.indexOf('data-dp-question-foot=""'));
+  expect(foot).toContain("Question {questionIndex + 1} of {prompt.questions.length}");
+  expect(foot).toContain("data-pending-user-input-dismiss");
+  expect(foot).toContain("if (mayAnswer(prompt.requestId)) onDismiss(prompt.requestId);");
+});
