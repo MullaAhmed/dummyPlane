@@ -5429,7 +5429,7 @@
     },
     "apps/web/src/components/usage/UsagePage.tsx": {
       "upstreamBlob": "385f24a2067f686746e10b7ebff2b7f984f8f9df",
-      "why": "one question for all of dummyPlane's Claudes, not one for each; a model's price is set on the PC, so a browser has no entry for it",
+      "why": "one question for all of dummyPlane's Claudes, not one for each; a model's price is set on the PC, so a browser has no entry for it; a choice of one is no choice: the head names no environment where there is one, nor providers where there is one",
       "edits": [
         [
           "  const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>\n    environment.accessRequests.map((request) => ({\n",
@@ -5438,6 +5438,18 @@
         [
           "        <MenuSeparator />\n        <MenuItem onClick={onOpenModelPrices}>\n          <SlidersHorizontalIcon aria-hidden />\n          <T>Model prices</T>\n        </MenuItem>\n",
           "        {(globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow !== false ? (\n          <>\n            <MenuSeparator />\n            <MenuItem onClick={onOpenModelPrices}>\n              <SlidersHorizontalIcon aria-hidden />\n              <T>Model prices</T>\n            </MenuItem>\n          </>\n        ) : null}\n"
+        ],
+        [
+          "  const topbarContent = (",
+          "  // dummyPlane: a choice of one is no choice. The providers there are: the ones set up here and the ones with usage read.\n  const dpProviders = new Set<UsageProviderKind>([\n    ...PROVIDER_ORDER.filter((kind) =>\n      [...presentationsWithProviders].some(([, one]) =>\n        (one.serverConfig?.providers ?? []).some((provider) => provider.enabled && provider.driver === PROVIDER_PRESENTATION[kind].driverKind),\n      ),\n    ),\n    ...providersWithUsage(merged.providers),\n  ]);\n  const dpOneEnvironment = environments.length <= 1;\n  // One a person hid keeps the filter, or there would be no way to show it again.\n  const dpOneProvider = dpProviders.size <= 1 && hiddenProviders.size === 0;\n  const topbarContent = ("
+        ],
+        [
+          "        <WorkspaceBreadcrumbSeparator />\n        <WorkspaceBreadcrumbItem className=\"min-w-10 shrink\">\n          <UsageEnvironmentFilter",
+          "        {dpOneEnvironment ? null : <WorkspaceBreadcrumbSeparator />}\n        {dpOneEnvironment ? null : (\n        <WorkspaceBreadcrumbItem className=\"min-w-10 shrink\">\n          <UsageEnvironmentFilter"
+        ],
+        [
+          "            onOpenModelPrices={() => setPriceDialog({})}\n          />\n        </WorkspaceBreadcrumbItem>\n        <WorkspaceBreadcrumbSeparator />\n        <WorkspaceBreadcrumbItem current className=\"min-w-10\">\n          <UsageProviderFilter\n            hiddenProviders={hiddenProviders}\n            onChange={(next) => updatePreferences({ hiddenProviders: next })}\n          />\n        </WorkspaceBreadcrumbItem>",
+          "            onOpenModelPrices={() => setPriceDialog({})}\n          />\n        </WorkspaceBreadcrumbItem>\n        )}\n        {dpOneProvider ? null : <WorkspaceBreadcrumbSeparator />}\n        {dpOneProvider ? null : (\n        <WorkspaceBreadcrumbItem current className=\"min-w-10\">\n          <UsageProviderFilter\n            hiddenProviders={hiddenProviders}\n            onChange={(next) => updatePreferences({ hiddenProviders: next })}\n          />\n        </WorkspaceBreadcrumbItem>\n        )}"
         ]
       ]
     },
