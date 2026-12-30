@@ -125,7 +125,6 @@ export function settingsIndex(): FoundSetting[] {
     agents("stop-idle", t.stopIdle, s.hints.stopIdle),
     agents("low-priority", t.lowPriority, s.hints.lowPriority),
     agents("copy-on-select", s.copyOnSelect, s.hints.copyOnSelect),
-    agents("usage-read", s.usageRead, s.hints.usageRead),
     agents("default-agent", s.defaultAgent, s.hints.defaultAgent),
     agents("codex-guard", t.codexGuard, s.codexGuard.front, advanced),
     agents("gemini-extension", gemini.rowLabel(AGENTS.gemini.label), gemini.rowHint(AGENTS.gemini.label), advanced),
