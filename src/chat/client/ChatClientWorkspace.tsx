@@ -35,6 +35,7 @@ import { pageStartSettings } from "@/settings/chatSettings";
 import { placeFor } from "./place";
 import { FramedBrowser } from "./FramedBrowser";
 import { FramedGuard } from "./FramedGuard";
+import { useToastsTold } from "./toasts";
 
 /** The page of the client and the engine's environment id, once known; "off" when no client was built. */
 interface ClientState {
@@ -182,6 +183,7 @@ export function ChatClientWorkspace({ nodeId }: { nodeId: string | null }) {
   }, [page, src, threadId, again, screen]);
   // The page and the app, tied: a later chat is shown by the client's router, not by a reload.
   const iframe = useRef<HTMLIFrameElement>(null);
+  useToastsTold(() => iframe.current);
   // Once the page has drawn, its own opaque ground covers the pane: the pane's blur, unseen, is dropped then, as it would
   // be drawn again on every frame the page moves (index.css, [data-page-shown]).
   const told = useRef<string | undefined>(undefined);

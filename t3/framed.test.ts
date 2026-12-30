@@ -31,13 +31,8 @@ const WINDOW_ONLY: Record<string, string> = {
   'html[data-dp-window] [data-sidebar="sidebar"] a[href="/"]': "the app's title bar right over the page carries the brand; a browser has none, but for the whole app's Chats tab (data-dp-barred)",
 };
 
-/** And those a paired browser has alone, each with why. */
-const BROWSER_ONLY: Record<string, string> = {
-  'html[data-dp-framed]:not([data-dp-window]) [data-slot="toast-viewport"]': "with no bar and rail beside the page the field reaches under the notices: they stand above it",
-};
-
-it("keeps to a browser alone only what stands elsewhere there", () => {
-  expect(selectors.filter((list) => list.includes(":not([data-dp-window])"))).toEqual(Object.keys(BROWSER_ONLY));
+it("has no rule of a paired browser's alone", () => {
+  expect(selectors.filter((list) => list.includes(":not([data-dp-window])"))).toEqual([]);
 });
 
 it("keeps to the window only what a browser has no window for", () => {

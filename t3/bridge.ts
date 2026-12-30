@@ -48,6 +48,7 @@ import { panelAsks } from "./panelAsks";
 import { watchSlot } from "./panelSlot";
 import { focusField } from "./focusField";
 import { holdRoom } from "./headerRoom";
+import { watchNotices } from "./noticePlace";
 import { restOf, type Finishable } from "./finished";
 import { dotOf, inkOf, markOf, needsYou, nowKey, rowStatus, standOf, STATE_WORDS, statusNow, stillFailed, waitsHeard, type Stand, type StateWords } from "./needsYou";
 import { watchSelectCopy } from "../src/lib/selectCopy";
@@ -161,6 +162,7 @@ type FromApp =
   | { dp: "open"; path: string }
   | { dp: "theme"; scheme: "dark" | "light"; vars: Record<string, string>; look?: Omit<OutputLook, "scheme"> }
   | GroundMessage
+  | { dp: "toasts"; reach: number }
   | { dp: "settings"; values: unknown }
   | { dp: "sidebarRows" }
   | { dp: "licences" }
@@ -213,6 +215,8 @@ let around: Around | null = null;
 let commandWords: Record<string, string> = {};
 let stateWords: StateWords = STATE_WORDS;
 let closedWord = "Closed";
+/** How far down the app's own notices reach over the page (`./noticePlace.ts`). */
+let toastsReach = 0;
 let closeWord = "Close";
 /** The names of the page's own menu rows, as a card says them (`./chatMenu.ts`). */
 let menuWords: Record<string, string> | undefined;
@@ -395,6 +399,7 @@ function take(message: FromApp) {
     if (message.look && typeof message.look.palette === "string") outputs.look({ ...message.look, scheme: theme.scheme });
   }
   if (message.dp === "ground") ground(message);
+  if (message.dp === "toasts" && inWindow && Number.isFinite(message.reach)) toastsReach = message.reach;
   if (message.dp === "settings" && inWindow) takeSettings(window, message.values);
   // Settings > Chat > Rows > Customize: the page's own editor, over the chat (the SidebarRowLayoutRow.tsx patch).
   if (message.dp === "sidebarRows" && inWindow) askPage("dp:sidebar-rows");
@@ -750,6 +755,8 @@ const bridge = {
   },
   /** Keeps the header's row clear of them, whatever their width (`./headerRoom.ts`). Answers the stop: a ref of theirs. */
   aroundRoom: (at: HTMLElement) => holdRoom(window, at),
+  /** The page's notices, kept off the message field and off the app's own (`./noticePlace.ts`). */
+  watchNotices: (box: HTMLElement) => watchNotices(box, () => toastsReach),
   /** Whether a binding's keys are dummyPlane's here: its action shows no key (the keybindings.ts patch, `./keys.ts`). */
   takes: (binding: PageBinding) => inWindow && isTakenFromPage(binding, /mac/i.test(navigator.platform)),
   /** A press on one of them: the app opens its panel beside the page, shows the card, or goes to who waits. */

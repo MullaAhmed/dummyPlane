@@ -173,22 +173,17 @@ html[data-dp-framed] .dropdown-glass label.cursor-text > .border-b [data-slot$="
 }
 
 /*
- * The page's notices stand at the bottom right, 24 px from the page's edge and 72 from its foot, in the shape of the app's
- * toasts, which stand at the top there (src/shell/AppToaster.tsx): their width, their type, the X inside. The place itself
- * is the page's (the toast.tsx patch), which its motions follow.
+ * The page's notices stand at the bottom right, 24 px from the page's edge and 72 from its foot, over the message field where
+ * there is one, however high it is (./noticePlace.ts measures it), in the shape of the app's toasts, which stand at the top
+ * there (src/shell/AppToaster.tsx): their width, their type, the X inside. The place itself is the page's (the toast.tsx
+ * patch), which its motions follow.
  */
 html[data-dp-framed] [data-slot="toast-viewport"] {
   /* Never both ends: held to the top and the foot, the empty box took every press of the page's right side. */
   top: auto;
-  right: 1.5rem;
-  bottom: 4.5rem;
+  right: var(--dp-notice-right, 1.5rem);
+  bottom: var(--dp-notice-foot, 4.5rem);
   width: min(21rem, calc(100% - 3rem));
-}
-
-/* A browser has no bar and no rail beside the page, and the field stands further right and, on a phone, is the whole width:
-   the notices stand above it there. */
-html[data-dp-framed]:not([data-dp-window]) [data-slot="toast-viewport"] {
-  bottom: 9rem;
 }
 
 html[data-dp-framed] :is([data-slot="toast-viewport"], [data-slot="toast-popup"]) div:has(> [data-slot="toast-close"]) {
