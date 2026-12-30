@@ -8,6 +8,7 @@ import { accountsStore, loadAccounts } from "@/accounts/store";
 import type { AgentPreset } from "@/agentPresets/types";
 import { withDefaultPreset } from "@/agentPresets/launch";
 import { agentPresetsStore, findLoadedPreset } from "@/agentPresets/store";
+import type { Switches } from "@/agents/engineModels";
 import { engineEffort, settingsEffort, takesEffort } from "@/agents/modelEfforts";
 import { claudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId, Permission } from "@/ipc/pty";
@@ -101,8 +102,8 @@ export function asChat(payload: TerminalPayload, model: string, preset?: AgentPr
   return chat;
 }
 
-/** What the person chose for a chat before it was there, in the Chat view's own fields: each wins over what a chat starts with. */
-export interface Picked {
+/** What the person chose for a chat before it was there, in the Chat view's own fields: each wins over what a chat starts with. Fast, Ultracode and the context window among them. */
+export interface Picked extends Switches {
   /** The thread the engine is about to make for it, which its card follows from the start. */
   threadId?: string;
   model?: string;
@@ -122,16 +123,17 @@ export async function asLaunchedChat(payload: TerminalPayload, picked: Picked = 
   const preset = payload.presetId ? findLoadedPreset(payload.presetId) : undefined;
   const chat = asChat(accountId ? { ...payload, accountId } : payload, preset?.model || (await launchModel(payload.cwd)), preset);
   const starts = chat.engine!;
-  const model = picked.model ?? starts.model;
-  const effort = picked.effort ?? starts.effort ?? (await launchEffort(chat.cwd, model, accountId));
+  const { threadId, model = starts.model, effort: level, mode, ...switches } = picked;
+  const effort = level ?? starts.effort ?? (await launchEffort(chat.cwd, model, accountId));
   return {
     ...chat,
     engine: {
       ...starts,
       model,
       ...(effort ? { effort } : {}),
-      ...(picked.mode ? { mode: stricter(picked.mode, starts.mode ?? "asks") } : {}),
-      ...(picked.threadId ? { threadId: picked.threadId, launched: true as const } : {}),
+      ...switches,
+      ...(mode ? { mode: stricter(mode, starts.mode ?? "asks") } : {}),
+      ...(threadId ? { threadId, launched: true as const } : {}),
     },
   };
 }

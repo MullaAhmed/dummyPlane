@@ -120,15 +120,15 @@ const HEARD_WITHIN_MS = 40_000;
 /** The page's mark on the model of a chat nobody chose one for (t3/newModel.ts): what it shows is what the app told it. */
 const AS_STARTED = "dp-start";
 
-/** The model and effort the person picked in the page. A chat runs on a Claude kit: another provider's model, unless the person's proxy has it, is no pick. */
+/** The model, the effort, Fast, Ultracode and the context window the person picked in the page. A chat runs on a Claude kit: another provider's model, unless the person's proxy has it, is no pick. */
 async function pickedIn(payload: Raw, projectId: string | null, cwd: string): Promise<Picked> {
-  const { model, effort } = selectionOfThread(payload);
+  const { model, effort, ...switches } = selectionOfThread(payload);
   const { options } = (payload.modelSelection ?? {}) as { options?: unknown };
   if (!model || (Array.isArray(options) && options.some((one) => (one as Raw | null)?.id === AS_STARTED))) return {};
   if (!(claudeLists(model) ?? model.startsWith("claude"))) return {};
   // The page shows "opus" as the model it stands for: picking a level alone does not change it.
   const starts = (await startOf(projectId, cwd)).model;
-  return { ...(settingsModelId(starts) === model ? {} : { model }), ...(effort ? { effort } : {}) };
+  return { ...(settingsModelId(starts) === model ? {} : { model }), ...(effort ? { effort } : {}), ...switches };
 }
 
 /** The question first, then its card, its kit, its mode and its name. */
@@ -168,7 +168,7 @@ async function launchAt(ask: GateAsk, threadId: string, start: GroupStart | null
   const name = nodeNameOf(nodesStore.getState().nodes[nodeId]);
   // A stricter one picked on its card meanwhile (the Library's question can wait long) holds as well.
   const ceiling = stricter(mode, nextChatModeOf(nodeId) ?? mode);
-  const out = capped({ ...payload, threadId, modelSelection: modelSelection(engine.model, kit.instance, engine.effort), ...(name ? { title: name } : {}) }, ceiling);
+  const out = capped({ ...payload, threadId, modelSelection: modelSelection(engine.model, kit.instance, engine.effort, engine), ...(name ? { title: name } : {}) }, ceiling);
   nodesStore.getState().update(nodeId, { engine: { ...engine, instance: kit.instance, mode: modeAsked(out) } });
   return { kind: "payload", payload: out };
 }
