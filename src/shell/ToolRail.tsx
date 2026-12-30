@@ -26,7 +26,7 @@ export function ToolRail() {
   const tool = useCanvas((s) => s.view.tool);
   const active = railToolOf(tool);
   return (
-    <nav className="dp-glass absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full p-1">
+    <nav data-tool-rail="" className="dp-glass absolute left-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full p-1">
       <RailButton toggle label={t.selection} active={active === "selection"} onClick={() => setTool("selection")}>
         <MousePointer2 />
       </RailButton>

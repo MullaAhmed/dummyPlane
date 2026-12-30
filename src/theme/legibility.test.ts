@@ -880,6 +880,71 @@ describe("the glass chrome's panes read over any background, in each palette (to
     });
   }
 
+  // What floats over the canvas lies over whatever is drawn there, a terminal's dark body among it: in Calm, over the
+  // person's picture, the zoom's figure read 3.7:1 there (2026-12-30). It has a pane and three inks of its own.
+  for (const palette of ["calm", "expressive"] as const) {
+    it(`${palette}: reads what floats over the canvas over a terminal's dark body as over the picture, at every Opacity (--dp-glass-over-canvas)`, () => {
+      const t = tokensOf(palette);
+      for (const opacity of OPACITY_STEPS) {
+        for (const plain of [true, false]) {
+          const v = at(palette, opacity, plain);
+          /** A chrome token as the browser reads it there. */
+          const read = (name: string): string => {
+            const value = t[name];
+            const floored = /^color-mix\(in srgb, (#\w{6}) calc\(max\(var\(--dp-glass-opacity, [\d.]+\), ([\d.]+)\) \* 100%\), transparent\)$/.exec(value);
+            if (floored) return `rgba(${[1, 3, 5].map((i) => parseInt(floored[1].slice(i, i + 2), 16)).join(",")},${Math.max(opacity, Number(floored[2]))})`;
+            const mixed = /^color-mix\(in srgb, var\((--dp-[\w-]+)\) (\d+)%, var\((--dp-[\w-]+)\)\)$/.exec(value);
+            return mixed ? blend(v[mixed[3]], v[mixed[1]], Number(mixed[2]) / 100) : resolve(v, value);
+          };
+          const chrome: Record<string, string> = {
+            ...v,
+            "--dp-glass-pane": read("--dp-glass-over-canvas"),
+            "--dp-text-3": read("--dp-over-canvas-text-3"),
+            "--dp-wait": read("--dp-over-canvas-wait"),
+            "--dp-ok": read("--dp-over-canvas-ok"),
+            "--dp-danger": read("--dp-over-canvas-danger"),
+          };
+          for (const [ground, hex] of Object.entries({ ...grounds(palette, plain), "terminal's body": t["--dp-terminal"] })) {
+            for (const [where, bg] of Object.entries(inside(hex, chrome))) {
+              for (const ink of inksOn(where)) expect(contrast(chrome[ink], bg), `${ink} on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
+              for (const mark of MARK_TOKENS) expect(contrast(v[mark], bg), `${mark} on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(3);
+              expect(contrast(over(bg, v["--dp-line-strong"]), bg), `line-strong on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(3);
+            }
+          }
+          // Expressive's dark pane hides a terminal as it is: nothing of its own there.
+          if (palette === "expressive") expect(chrome).toEqual(v);
+        }
+      }
+    });
+  }
+
+  it("gives that pane to what stands over the canvas, and never to a docked bar or rail", () => {
+    const rule = /:root\[data-palette\] :where\(([^)]*)\):not\(\[data-docked\] \*\) \{([^}]*)\}/.exec(index.replace(/\r\n/g, "\n"));
+    const CHROME = {
+      "data-title-bar": "shell/TitleBar.tsx",
+      "data-activity-rail": "shell/ActivityRail.tsx",
+      "data-tool-rail": "shell/ToolRail.tsx",
+      "data-zoom-control": "shell/ZoomControl.tsx",
+      "data-git-chip": "shell/GitChip.tsx",
+      "data-command-bar": "shell/CommandBar.tsx",
+      "data-mode-exit": "shell/ModeExit.tsx",
+      "data-selection-panel": "canvas/SelectionPanel.tsx",
+    };
+    expect(rule?.[1].split(", ")).toEqual(Object.keys(CHROME).map((mark) => `[${mark}]`));
+    for (const [mark, file] of Object.entries(CHROME)) expect(readSource(file), file).toMatch(new RegExp(`(?<![\\w\\[.-])${mark}(?![\\w-])`));
+    expect(rule![2].replace(/\s+/g, " ").trim()).toBe(
+      [
+        "--dp-surface: var(--dp-glass-over-canvas);",
+        // The hover's fill is laid on that pane too, or a chip turned grey again under the pointer.
+        "--dp-hover: color-mix(in srgb, var(--dp-glass-hover-tone) calc(var(--dp-glass-hover-alpha) * 100%), var(--dp-glass-over-canvas));",
+        "--dp-text-3: var(--dp-over-canvas-text-3);",
+        "--dp-wait: var(--dp-over-canvas-wait);",
+        "--dp-ok: var(--dp-over-canvas-ok);",
+        "--dp-danger: var(--dp-over-canvas-danger);",
+      ].join(" "),
+    );
+  });
+
   it("reads every text role at 4.5:1 and the marks at 3:1 at every Opacity and every Dim, the inks solved at the Dim set", async () => {
     const { GROUND_DIM_MIN, GROUND_DIM_MAX } = await import("@/app/ground");
     const dims = Array.from({ length: Math.round((GROUND_DIM_MAX - GROUND_DIM_MIN) / 0.05) + 1 }, (_, i) => Math.round((GROUND_DIM_MIN + i * 0.05) * 100) / 100);
@@ -945,7 +1010,7 @@ describe("the glass chrome's panes read over any background, in each palette (to
           const v = at(palette, opacity, plain);
           for (const behind of plain ? [canvas] : ["#FFFFFF", "#C1B1A0", "#190A0C", "#000000"].map((end) => blend(end, canvas, dimMin))) {
             const node = over(behind, v["--dp-glass-pane"]);
-            // What opens over the page: the pane again in Expressive, its opaque reading in Calm (--dp-glass-over); the Edit panel is the pane in both.
+            // What opens over the page: the pane again in Expressive, its opaque reading in Calm (--dp-glass-over). The Edit panel is the pane in both, nearer the opaque one in Calm over the canvas.
             for (const fill of [over(node, v["--dp-glass-pane"]), v["--dp-glass-solid"]]) {
               const edge = over(fill, v["--dp-float-edge"]);
               expect(contrast(edge, fill), `${palette} edge on its fill at ${opacity}`).toBeGreaterThanOrEqual(1.6);

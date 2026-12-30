@@ -18,6 +18,7 @@ export function ModeExit() {
   return (
     <Button
       variant="ghost"
+      data-mode-exit=""
       onClick={leave}
       style={{ top: TOP_ROW_HEIGHT + FLOAT_INSET }}
       className="dp-glass-strong absolute right-3 z-30 h-8 gap-2 rounded-lg px-3 text-xs font-normal text-dp-text-2 transition-[color,background-color,scale] hover:bg-dp-hover hover:text-dp-text"

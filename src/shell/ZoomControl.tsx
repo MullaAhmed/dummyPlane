@@ -30,7 +30,7 @@ export function ZoomControl() {
   const percent = useCanvas((s) => Math.round(s.view.zoom * 100));
 
   return (
-    <div className="dp-glass-strong pointer-events-auto flex h-8 items-center gap-0.5 rounded-lg px-1">
+    <div data-zoom-control="" className="dp-glass-strong pointer-events-auto flex h-8 items-center gap-0.5 rounded-lg px-1">
       <StepButton by={-1} />
       <Hint label={t.zoom.reset}>
         <Button

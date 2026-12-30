@@ -187,6 +187,14 @@
   /* What opens over the page (menus, dialogs, the search, the Agents panel) is opaque here (the user, 2026-12-20): the light pane turned
      grey over a terminal, and grey-green over the page a dialog dims. */
   --dp-glass-over: var(--dp-glass-solid);
+  /* What floats over the canvas (the bars, the rails, the corner chips) may lie over a terminal's dark body: its pane is the panes' Opacity,
+     never under 90%, where the second ink reads at 4.5:1 there, the marks and a control's edge at 3:1 on every ground inside. The third ink is written as the second, and the
+     status words nearer the ink (legibility.test.ts). */
+  --dp-glass-over-canvas: color-mix(in srgb, #F7F2E8 calc(max(var(--dp-glass-opacity, 0.6), 0.9) * 100%), transparent);
+  --dp-over-canvas-text-3: var(--dp-text-2);
+  --dp-over-canvas-wait: color-mix(in srgb, var(--dp-wait) 65%, var(--dp-text));
+  --dp-over-canvas-ok: color-mix(in srgb, var(--dp-ok) 55%, var(--dp-text));
+  --dp-over-canvas-danger: color-mix(in srgb, var(--dp-danger) 75%, var(--dp-text));
   --dp-glass-edge: rgba(23,63,50,0.12);
   --dp-glass-light: 0 0 #0000;
   --dp-glass-float: 0 8px 24px rgba(0,0,0,0.06);
@@ -283,6 +291,12 @@
   --dp-terminal-inset: transparent;
   /* What opens over the page keeps its glass: the dark pane hides what is under it. */
   --dp-glass-over: var(--dp-glass-pane);
+  /* What floats over the canvas too: the dark pane hides a terminal as it is. */
+  --dp-glass-over-canvas: var(--dp-glass-pane);
+  --dp-over-canvas-text-3: var(--dp-text-3);
+  --dp-over-canvas-wait: var(--dp-wait);
+  --dp-over-canvas-ok: var(--dp-ok);
+  --dp-over-canvas-danger: var(--dp-danger);
   --dp-glass-edge: rgba(255,255,255,0.12);
   --dp-glass-light: inset 0 1px 0 rgba(255,255,255,0.07);
   /* What lifts a rail or a bar: the line of light alone, as the dark palette has no shadow. */

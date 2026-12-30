@@ -735,6 +735,18 @@
   opacity: 0 !important;
 }
 
+/* What floats over the canvas, never docked: the top bar, the two rails, the zoom control, the branch chip, the command bar,
+   a mode's exit and the Edit panel. A terminal's dark body may lie under it, so its pane and three inks are its own
+   (tokens.css): the pane's in Expressive, a nearer cream and inks nearer the ink in Calm. */
+:root[data-palette] :where([data-title-bar], [data-activity-rail], [data-tool-rail], [data-zoom-control], [data-git-chip], [data-command-bar], [data-mode-exit], [data-selection-panel]):not([data-docked] *) {
+  --dp-surface: var(--dp-glass-over-canvas);
+  --dp-hover: color-mix(in srgb, var(--dp-glass-hover-tone) calc(var(--dp-glass-hover-alpha) * 100%), var(--dp-glass-over-canvas));
+  --dp-text-3: var(--dp-over-canvas-text-3);
+  --dp-wait: var(--dp-over-canvas-wait);
+  --dp-ok: var(--dp-over-canvas-ok);
+  --dp-danger: var(--dp-over-canvas-danger);
+}
+
 /* What opens over the page (menus, popovers, lists, dialogs, the search, the Agents panel), and the two cards that lie
    over an agent's words (the corner notice, "Resume?"), stand on the palette's own choice (--dp-glass-over, tokens.css):
    the pane in Expressive, its opaque reading in Calm, whose light pane turns grey over a dark terminal. */

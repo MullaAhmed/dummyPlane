@@ -66,10 +66,12 @@ describe("one glass", () => {
     );
   });
 
-  it("tints every pane alike: a surface is the pane, a veil on it, what opens over the page, or a listed solid ground", () => {
+  it("tints every pane alike: a surface is the pane, a veil on it, what opens over the page or floats over the canvas, or a listed solid ground", () => {
     // tokens.css gives the palettes' own colours, which stand where no glass rule reaches.
     const tints = declared("--dp-surface").filter(({ file }) => file !== "theme/tokens.css");
-    expect(tints.filter(({ value }) => !["var(--dp-glass-pane)", "var(--dp-glass-inner)", "var(--dp-glass-over)", "var(--dp-glass-solid)"].includes(value))).toEqual([]);
+    expect(tints.filter(({ value }) => !["var(--dp-glass-pane)", "var(--dp-glass-inner)", "var(--dp-glass-over)", "var(--dp-glass-over-canvas)", "var(--dp-glass-solid)"].includes(value))).toEqual([]);
+    // The nearer pane is one rule's alone: what floats over the canvas (legibility.test.ts holds its list).
+    expect(tints.filter(({ value }) => value === "var(--dp-glass-over-canvas)")).toHaveLength(1);
     // No pane's tint of its own: the palettes' two alone, and the code writes the one Opacity into it.
     expect(declared("--dp-glass-pane").map(({ file }) => file)).toEqual(["theme/tokens.css", "theme/tokens.css"]);
     for (const palette of ["calm", "expressive"] as const) {
