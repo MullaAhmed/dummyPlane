@@ -72,19 +72,18 @@ describe("the pane", () => {
     for (const palette of PALETTE_IDS) {
       const t = tokensOf(palette);
       const { vars } = paletteLook(palette, DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, true);
-      for (const name of ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur"] as const) {
+      for (const name of ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-blur-canvas"] as const) {
         expect(vars[name], `${palette} ${name}`).toBe(t[name]);
       }
     }
   });
 
-  it("blurs by the frost, one blur for all, and not at all at 0: the string none", () => {
-    expect(look(0.6, 0).vars).toMatchObject({ "--dp-glass-frost": "0px", "--dp-glass-blur": "none" });
-    expect(look(0.6, 1).vars["--dp-glass-blur"]).toBe("blur(1px) saturate(1.5)");
-    expect(look(0.6, 40).vars["--dp-glass-blur"]).toBe("blur(40px) saturate(1.5)");
+  it("blurs by the frost, what moves with the canvas by 0.6 of it, and not at all at 0: the string none", () => {
+    expect(look(0.6, 0).vars).toMatchObject({ "--dp-glass-frost": "0px", "--dp-glass-blur": "none", "--dp-glass-blur-canvas": "none" });
+    expect(look(0.6, 1).vars).toMatchObject({ "--dp-glass-blur": "blur(1px) saturate(1.5)", "--dp-glass-blur-canvas": "blur(1px) saturate(1.5)" });
+    expect(look(0.6, 40).vars).toMatchObject({ "--dp-glass-blur": "blur(40px) saturate(1.5)", "--dp-glass-blur-canvas": "blur(24px) saturate(1.5)" });
     expect(look(0.6, 99).vars["--dp-glass-frost"]).toBe("40px");
-    // No narrower one for the nodes, none for a group.
-    expect(GLASS_VARS.filter((name) => name.includes("blur"))).toEqual(["--dp-glass-blur"]);
+    expect(GLASS_VARS.filter((name) => name.includes("blur"))).toEqual(["--dp-glass-blur", "--dp-glass-blur-canvas"]);
   });
 
   it("tints by the opacity, and rounds the solid the way the browser composes the pane over the canvas", () => {

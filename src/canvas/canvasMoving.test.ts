@@ -80,6 +80,6 @@ it("is read by the glass alone: every blur off while it is there, the tints as t
   expect(ground).toMatch(/^\s*--dp-surface: var\(--dp-glass-solid\);\s*$/);
   for (const pane of ["[data-agents-panel]", "[data-selection-panel]", '[data-slot="popover-content"]', "[data-waiting-notice]"]) expect(floating).toContain(pane);
   expect(floating).not.toMatch(/\*|:not\(|data-node|data-kanban/);
-  expect(css).toMatch(/:root\[data-palette\] \[data-chat\] \{\s*-webkit-backdrop-filter: var\(--dp-glass-blur\);\s*backdrop-filter: var\(--dp-glass-blur\);\s*\}/);
+  expect(css).toMatch(/:root\[data-palette\] \[data-chat\] \{\s*-webkit-backdrop-filter: var\(--dp-glass-blur-canvas\);\s*backdrop-filter: var\(--dp-glass-blur-canvas\);\s*\}/);
   expect(css).toMatch(/:root\[data-palette\] :is\(\[data-chat\] > header, \[data-chat\] > \[data-chat-body\], \[data-chat\] \[data-agent-foot\]\) \{\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;\s*\}/);
 });

@@ -70,10 +70,12 @@
   --dp-glass-opacity: 0.6;
   --dp-glass-frost: 20px;
   --dp-terminal-opacity: 0.85;
-  /* The one blur, of every pane and of a group (docs/design-system.md, Surfaces and layers). */
+  /* The glass's blur, and the narrower one of what moves with the canvas, 0.6 of it (docs/design-system.md, Surfaces and
+     layers; glass.ts writes both from the Frost). */
   --dp-glass-blur: blur(20px) saturate(1.5);
-  /* A group's body (src/canvas/overlay/GroupBackdrops.tsx, the frost rule of index.css) is no pane: the panes' blur under
-     a third of their tint. */
+  --dp-glass-blur-canvas: blur(12px) saturate(1.5);
+  /* A group's body (src/canvas/overlay/GroupBackdrops.tsx, the frost rule of index.css) is no pane: a third of the panes'
+     tint. */
   --dp-glass-group: color-mix(in srgb, var(--dp-glass-pane) 33%, transparent);
   /* The background (src/app/ground.ts): plain unless <html data-ground> names a picture (index.css draws it then),
      its scrim (Dim) and its blur. The defaults are the ones the settings start from. */

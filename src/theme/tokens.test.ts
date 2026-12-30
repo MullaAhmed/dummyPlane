@@ -25,7 +25,7 @@ const SCHEME: Record<PaletteId, "light" | "dark"> = { calm: "light", expressive:
 const GLASS_TOKENS = [
   "pane", "inner", "inner-2", "hover", "hover-tone", "hover-alpha", "soft", "tab-on", "field", "solid", "edge", "light", "float", "shadow", "group-light",
 ].map((name) => `--dp-glass-${name}`).concat("--dp-terminal-glass", "--dp-terminal-inset");
-const SHARED_GLASS_TOKENS = ["--dp-glass-opacity", "--dp-glass-frost", "--dp-terminal-opacity", "--dp-glass-blur", "--dp-glass-group", "--dp-ground-image", "--dp-ground-dim", "--dp-ground-blur"];
+const SHARED_GLASS_TOKENS = ["--dp-glass-opacity", "--dp-glass-frost", "--dp-terminal-opacity", "--dp-glass-blur", "--dp-glass-blur-canvas", "--dp-glass-group", "--dp-ground-image", "--dp-ground-dim", "--dp-ground-blur"];
 
 /** Every token the components read, in each palette. */
 const REQUIRED = [
@@ -183,12 +183,12 @@ describe("design tokens", () => {
       const t = cssBlock(tokens, PALETTE_SELECTORS[palette]);
       for (const name of SURFACES) expect(t[name], `${palette} ${name}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
     }
-    // The one blur is the glass chrome's alone, shared by every palette; the radial
+    // The two blurs are the glass chrome's alone, shared by every palette; the radial
     // wheel wears the panes'. Nothing else blurs, and nothing is a transparency fallback.
     const shared = cssBlock(tokens, ":root");
     expect(tokens).not.toMatch(/--dp-dial-(glass|disc|wedge|hub|edge|rim|sheen|shadow|text)/);
-    for (const name of ["--dp-glass-blur"]) expect(shared[name], name).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
-    const blurs = /--dp-glass-blur: [^;]*;/g;
+    for (const name of ["--dp-glass-blur", "--dp-glass-blur-canvas"]) expect(shared[name], name).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
+    const blurs = /--dp-glass-blur(-canvas)?: [^;]*;/g;
     const code = tokens.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(code.replace(blurs, "")).not.toMatch(/--dp-blur|--dp-head\b|data-transparency|prefers-reduced-transparency|blur\(/);
     // No palette of its own for the glass any more.
@@ -204,7 +204,7 @@ describe("design tokens", () => {
       if (!/--dp-(glass|ground)-/.test(body)) continue;
       for (const selector of topLevel(selectors)) {
         expect(selector, "a glass rule").toMatch(/^:root\[data-palette\]|^:root:is\(\[data-ground=|^:root\[data-terminal-frost\]/);
-        if (selector.startsWith(":root[data-terminal-frost]")) expect(body.replaceAll("var(--dp-glass-blur)", "")).not.toMatch(/var\(--dp-(glass|ground)-[\w-]+\)/);
+        if (selector.startsWith(":root[data-terminal-frost]")) expect(body.replaceAll("var(--dp-glass-blur-canvas)", "")).not.toMatch(/var\(--dp-(glass|ground)-[\w-]+\)/);
       }
     }
     // The ground's picture and its blur are on a pseudo-element under everything: .dp-ambient itself, the ancestor of

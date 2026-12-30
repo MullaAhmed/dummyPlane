@@ -1,11 +1,12 @@
 /*
  * There is one glass (docs/design-system.md, Surfaces and layers; the user, 2026-12-30): every pane has the same tint, at
- * the one Opacity, over the same blur. This reads every rule of the app's styles and fails on a pane with a tint, an
- * opacity or a blur of its own, and on a new solid ground nobody listed.
+ * the one Opacity, and the same saturation. What moves with the canvas is blurred narrower, nothing else is. This reads
+ * every rule of the app's styles and fails on a pane with a tint, an opacity or a blur of its own, on a narrower blur
+ * anywhere not listed, and on a new solid ground nobody listed.
  */
 import { describe, expect, it } from "vitest";
 import { sourceFiles } from "./cssBlocks";
-import { DEFAULT_GLASS_FROST, GLASS_SCHEMES, GLASS_VARS, OPACITY_STEPS, paletteLook } from "./glass";
+import { CANVAS_BLUR, DEFAULT_GLASS_FROST, GLASS_FROST_MAX, GLASS_SCHEMES, GLASS_VARS, OPACITY_STEPS, paletteLook } from "./glass";
 
 const files = sourceFiles();
 const sheets = Object.entries(files).filter(([file]) => file.endsWith(".css"));
@@ -22,9 +23,9 @@ const declared = (property: string) =>
   );
 
 describe("one glass", () => {
-  it("blurs every pane by the same blur, or not at all", () => {
+  it("blurs by two widths alone, the Frost and 0.6 of it, at one saturation, or not at all", () => {
     for (const property of ["backdrop-filter", "-webkit-backdrop-filter"]) {
-      const own = declared(property).filter(({ value }) => value !== "var(--dp-glass-blur)" && value !== "none");
+      const own = declared(property).filter(({ value }) => !["var(--dp-glass-blur)", "var(--dp-glass-blur-canvas)", "none"].includes(value));
       expect(own, property).toEqual([]);
     }
     // Not by a utility or an inline style either.
@@ -32,7 +33,37 @@ describe("one glass", () => {
       expect(text, `${file}: a backdrop utility`).not.toMatch(/(?<![\w-])backdrop-(blur|saturate|brightness)\b/);
       for (const [, value] of text.matchAll(/(?:backdropFilter|WebkitBackdropFilter)\s*:\s*"([^"]*)"/g)) expect(value, file).toBe("var(--dp-glass-blur)");
     }
-    expect(GLASS_VARS.filter((name) => name.includes("blur"))).toEqual(["--dp-glass-blur"]);
+    expect(GLASS_VARS.filter((name) => name.includes("blur"))).toEqual(["--dp-glass-blur", "--dp-glass-blur-canvas"]);
+    expect(CANVAS_BLUR).toBe(0.6);
+    for (let frost = 1; frost <= GLASS_FROST_MAX; frost++) {
+      const { vars } = paletteLook("expressive", frost, 0.6, false);
+      expect(vars["--dp-glass-blur"]).toBe(`blur(${frost}px) saturate(1.5)`);
+      expect(vars["--dp-glass-blur-canvas"]).toBe(`blur(${Math.round(frost * CANVAS_BLUR)}px) saturate(1.5)`);
+    }
+    expect(paletteLook("expressive", 0, 0.6, false).vars["--dp-glass-blur-canvas"]).toBe("none");
+  });
+
+  it("gives the narrower blur to what moves with the canvas, and to nothing else", () => {
+    const narrow = declared("backdrop-filter")
+      .filter(({ value }) => value === "var(--dp-glass-blur-canvas)")
+      .map(({ selector }) => selector)
+      .sort();
+    expect(narrow).toEqual(
+      [
+        // A node's frame, a chat card's head, body and foot, a minimized card, a group's label.
+        ":root[data-palette] :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-chat-body], [data-subagent] > header, [data-agent-foot], [data-minimized], [data-group-label])",
+        // A chat card's one blur, on its frame.
+        ":root[data-palette] [data-chat]",
+        // A group.
+        ":root[data-palette] [data-backdrop][data-frost] > [data-frost-pane]",
+        // A terminal's body, on a node also behind its content.
+        ":root[data-terminal-frost] [data-terminal-body]",
+        ":root[data-terminal-frost] [data-terminal] > [data-terminal-body]::before",
+        // A step's name, a strip of finished agents, the "Resume?" card.
+        ":root[data-palette] [data-step-label]",
+        ":root[data-palette] :is([data-strip], [data-resume-card])",
+      ].sort(),
+    );
   });
 
   it("tints every pane alike: a surface is the pane, a veil on it, what opens over the page, or a listed solid ground", () => {

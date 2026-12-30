@@ -179,6 +179,7 @@ describe("the panes' glass on the root", () => {
     groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, frost: 40, opacity: 1 } });
     applyGround();
     expect(value("--dp-glass-blur")).toBe("blur(40px) saturate(1.5)");
+    expect(value("--dp-glass-blur-canvas")).toBe("blur(24px) saturate(1.5)");
     expect(value("--dp-glass-pane")).toBe("rgba(20,22,29,1)");
     expect(value("--dp-glass-solid")).toBe("#14161D");
     expect(value("--dp-terminal-opacity")).toBe("1");

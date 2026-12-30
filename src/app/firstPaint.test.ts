@@ -87,7 +87,7 @@ describe("the panes' glass, as src/app/ground.ts mirrors it", () => {
     const allowed = [...source.matchAll(/^\s+"(--dp-[\w-]+)": true,$/gm)].map((m) => m[1]);
     // And the text's colour over them, when one is chosen.
     expect(allowed.sort()).toEqual([...new Set([...GLASS_LOOK_VARS, ...TEXT_VARS])].sort());
-    for (const name of ["--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-opacity", "--dp-glass-frost"]) expect(allowed).not.toContain(name);
+    for (const name of ["--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-blur-canvas", "--dp-glass-opacity", "--dp-glass-frost"]) expect(allowed).not.toContain(name);
   });
 
   it("paints the text in the colour chosen for it, from the first frame, and the palette's own when none is", () => {

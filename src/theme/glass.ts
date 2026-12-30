@@ -26,8 +26,8 @@ const contrast = (a: string, b: string) => {
  *   in Expressive), and a selected row and a card are still told from their pane while the ink holds 4.5:1.
  *
  * There is one glass (docs/design-system.md, the user, 2026-12-30): a bar, a card, a board, a menu, a page and a
- * terminal's body are the same pane, at the one Opacity over the one blur. A group is no pane: the same blur under a
- * third of the tint (tokens.css). Calm's terminals alone keep their dark body, as their ink is cream.
+ * terminal's body are the same pane, at the one Opacity and the one saturation. What moves with the canvas is blurred at
+ * 0.6 of the Frost, the rest at the whole of it. A group is no pane: a third of the tint (tokens.css). Calm's terminals alone keep their dark body, as their ink is cream.
  *
  * A lighter pane lets a bright picture through, and the inks the palette writes on it (tokens.css) would stop reading.
  * This module is the one place that decides what each token becomes, as plain strings: ground.ts writes them on <html>,
@@ -63,6 +63,8 @@ export const GLASS_OPACITY_MAX = 1;
 export const DEFAULT_GLASS_OPACITY = 0.6;
 export const GLASS_FROST_MAX = 40;
 export const DEFAULT_GLASS_FROST = 20;
+/** How much of the Frost what moves with the canvas is blurred by (docs/design-system.md, Surfaces and layers). */
+export const CANVAS_BLUR = 0.6;
 /** What a terminal's body of its own colour reads, Calm's (a number): the panes' Opacity, never under the palette's floor. */
 export const TERMINAL_OPACITY_VAR = "--dp-terminal-opacity";
 
@@ -209,6 +211,7 @@ export const GLASS_VARS = [
   "--dp-glass-pane",
   "--dp-glass-solid",
   "--dp-glass-blur",
+  "--dp-glass-blur-canvas",
   "--dp-glass-inner",
   "--dp-glass-inner-2",
   "--dp-glass-hover",
@@ -229,7 +232,7 @@ export const GLASS_VARS = [
 export type GlassVar = (typeof GLASS_VARS)[number];
 
 /** What public/first-paint.js cannot work out itself: the inks, the tints and the boundary (it derives the pane's own tokens from Frost and Opacity). */
-const PANE_VARS: readonly GlassVar[] = ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur"];
+const PANE_VARS: readonly GlassVar[] = ["--dp-glass-opacity", "--dp-glass-frost", "--dp-glass-pane", "--dp-glass-solid", "--dp-glass-blur", "--dp-glass-blur-canvas"];
 export const GLASS_LOOK_VARS: readonly GlassVar[] = GLASS_VARS.filter((name) => !PANE_VARS.includes(name));
 
 /** The part of a look that the first paint takes as written. */
@@ -571,6 +574,7 @@ function solverFor(scheme: GlassScheme) {
       "--dp-glass-solid": solidPane(opacity),
       // A blur of 0 px is still a filter, drawn at each frame: none.
       "--dp-glass-blur": frost === 0 ? "none" : `blur(${frost}px) saturate(1.5)`,
+      "--dp-glass-blur-canvas": frost === 0 ? "none" : `blur(${Math.round(frost * CANVAS_BLUR)}px) saturate(1.5)`,
       "--dp-glass-inner": rgba(rgb, alpha["--dp-glass-inner"]),
       "--dp-glass-inner-2": rgba(rgb, alpha["--dp-glass-inner-2"]),
       "--dp-glass-hover": rgba(rgb, hoverAlpha),

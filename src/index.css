@@ -754,17 +754,20 @@
 }
 
 /* A node's frame reads no shadow token: its light is written here, with a focus ring's own shadows, which it must not
-   hide. A group's label tab moves with the nodes and is lit as they are. */
+   hide. A group's label tab moves with the nodes and is lit as they are. What moves with the canvas is blurred narrower
+   (--dp-glass-blur-canvas): blurred again under whatever writes beneath it, the whole Frost cost half as much again. */
 :root[data-palette]
   :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-chat-body], [data-subagent] > header, [data-agent-foot], [data-minimized], [data-group-label]) {
   box-shadow: var(--dp-glass-light), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000);
+  -webkit-backdrop-filter: var(--dp-glass-blur-canvas);
+  backdrop-filter: var(--dp-glass-blur-canvas);
 }
 
 /* A chat card blurs once, on its frame (clear, rounded), and its head, body and foot lay their tints over that one blur:
    the same look as three blurs of the same backdrop, a third of the work while the canvas moves. */
 :root[data-palette] [data-chat] {
-  -webkit-backdrop-filter: var(--dp-glass-blur);
-  backdrop-filter: var(--dp-glass-blur);
+  -webkit-backdrop-filter: var(--dp-glass-blur-canvas);
+  backdrop-filter: var(--dp-glass-blur-canvas);
 }
 
 :root[data-palette] :is([data-chat] > header, [data-chat] > [data-chat-body], [data-chat] [data-agent-foot]) {
@@ -1081,8 +1084,8 @@
   --dp-surface: var(--dp-glass-solid);
 }
 
-/* A group's body (src/canvas/overlay/GroupBackdrops.tsx marks it, never a group of groups) is no pane: the panes' own
-   blur under a third of their tint, so a group reads as one place over the background, lit along its top in Expressive. This selector is
+/* A group's body (src/canvas/overlay/GroupBackdrops.tsx marks it, never a group of groups) is no pane: a third of the
+   panes' tint over the canvas's blur, so a group reads as one place over the background, lit along its top in Expressive. This selector is
    the one switch: the frost is laid here and nowhere else. Unlayered, it outweighs the role's tint (a utility).
    It moves with the canvas and its blur is drawn again on every frame of a pan: the containment keeps that redraw to
    its box, and clips the frost to its rounded corners. The tint and the blur are on its pane, the part of it in sight
@@ -1094,8 +1097,8 @@
 
 :root[data-palette] [data-backdrop][data-frost] > [data-frost-pane] {
   background-color: var(--dp-glass-group);
-  -webkit-backdrop-filter: var(--dp-glass-blur);
-  backdrop-filter: var(--dp-glass-blur);
+  -webkit-backdrop-filter: var(--dp-glass-blur-canvas);
+  backdrop-filter: var(--dp-glass-blur-canvas);
 }
 
 :root[data-palette] [data-backdrop][data-frost]::after {
@@ -1130,8 +1133,8 @@
 
 :root[data-terminal-frost] [data-terminal-body] {
   background-color: var(--dp-terminal-glass);
-  -webkit-backdrop-filter: var(--dp-glass-blur);
-  backdrop-filter: var(--dp-glass-blur);
+  -webkit-backdrop-filter: var(--dp-glass-blur-canvas);
+  backdrop-filter: var(--dp-glass-blur-canvas);
 }
 
 /* Inside a pane (a Fleet's session, the Chat view's dock, a paired browser's card) a body is that same glass: no second
@@ -1172,8 +1175,8 @@
   z-index: -1;
   pointer-events: none;
   background-color: var(--dp-terminal-glass);
-  -webkit-backdrop-filter: var(--dp-glass-blur);
-  backdrop-filter: var(--dp-glass-blur);
+  -webkit-backdrop-filter: var(--dp-glass-blur-canvas);
+  backdrop-filter: var(--dp-glass-blur-canvas);
 }
 
 :root[data-palette][data-canvas-moving] [data-terminal] > [data-terminal-body]::before {
@@ -1202,8 +1205,14 @@
 :root[data-palette] [data-step-label] {
   border-radius: var(--radius-sm);
   background: var(--dp-glass-pane);
-  -webkit-backdrop-filter: var(--dp-glass-blur);
-  backdrop-filter: var(--dp-glass-blur);
+  -webkit-backdrop-filter: var(--dp-glass-blur-canvas);
+  backdrop-filter: var(--dp-glass-blur-canvas);
+}
+
+/* A strip of finished agents and the "Resume?" card are panes by their class, and move with the canvas. */
+:root[data-palette] :is([data-strip], [data-resume-card]) {
+  -webkit-backdrop-filter: var(--dp-glass-blur-canvas);
+  backdrop-filter: var(--dp-glass-blur-canvas);
 }
 
 /* The lines of the node the user is at (WireActivity), over the faint ones of the scene: the accent, a step wider than the

@@ -1005,8 +1005,8 @@ describe("the glass chrome's panes read over any background, in each palette (to
     expect(panes![1]).toContain("[data-empty-canvas] > div");
   });
 
-  it("frosts a group's body lighter than a pane, a third of its tint over the same blur, and makes its label tab a pane", () => {
-    // No pane: the panes' blur, under a third of their tint (a fifth at the default Opacity).
+  it("frosts a group's body lighter than a pane, a third of its tint over the canvas's blur, and makes its label tab a pane", () => {
+    // No pane: a third of the panes' tint (a fifth at the default Opacity), over the blur of what moves with the canvas.
     expect(shared["--dp-glass-group"]).toBe("color-mix(in srgb, var(--dp-glass-pane) 33%, transparent)");
     expect(tokensOf("expressive")["--dp-glass-group-light"]).toMatch(/^inset 0 1px 0 rgba\(255,255,255,0\.\d+\)$/);
     for (const palette of IDS) expect(Number(/,(0\.\d+)\)$/.exec(tokensOf(palette)["--dp-glass-pane"])![1]), palette).toBe(0.6);
@@ -1015,14 +1015,14 @@ describe("the glass chrome's panes read over any background, in each palette (to
     // The tint and the blur on its pane in sight (FrostPane); the light along its top on the outline, over the pane.
     expect(index).toMatch(/:root\[data-palette\] \[data-backdrop\]\[data-frost\] \{\s*background-color: transparent;\s*contain: strict;\s*\}/);
     expect(index).toMatch(
-      /:root\[data-palette\] \[data-backdrop\]\[data-frost\] > \[data-frost-pane\] \{\s*background-color: var\(--dp-glass-group\);\s*-webkit-backdrop-filter: var\(--dp-glass-blur\);\s*backdrop-filter: var\(--dp-glass-blur\);\s*\}/,
+      /:root\[data-palette\] \[data-backdrop\]\[data-frost\] > \[data-frost-pane\] \{\s*background-color: var\(--dp-glass-group\);\s*-webkit-backdrop-filter: var\(--dp-glass-blur-canvas\);\s*backdrop-filter: var\(--dp-glass-blur-canvas\);\s*\}/,
     );
     expect(index).toMatch(/:root\[data-palette\] \[data-backdrop\]\[data-frost\]::after \{[^}]*box-shadow: var\(--dp-glass-group-light\);\s*\}/);
     expect(index.match(/\[data-frost\]/g)).toHaveLength(3);
     const backdrops = readSource("canvas/overlay/GroupBackdrops.tsx");
     expect(backdrops).toContain('data-frost={isGroup(frame) && !frame.nest ? "" : undefined}');
     expect(backdrops).not.toMatch(/usePalette|currentPalette|themeStore|"glass"/);
-    // The label tab: one of the panes, the tint written on by bg-dp-surface, blurred as every pane is.
+    // The label tab: one of the panes, the tint written on by bg-dp-surface, blurred as the nodes it moves with are.
     const panes = /:root\[data-palette\]\s*:where\(([^{]*)\)\s*\{\s*--dp-surface: var\(--dp-glass-pane\);/.exec(index);
     expect(panes![1]).toContain("[data-group-label]");
     expect(index).toMatch(/:where\([^{]*\[data-group-label\]\)\s*\{\s*box-shadow: var\(--dp-glass-light\)/);
@@ -1070,12 +1070,12 @@ describe("a frosted terminal's ink reads over any background, down to the least 
     };
   };
 
-  it("lays the pane itself as a body over the one blur, Calm's its own dark colour, xterm's viewport cleared, the frame clear", () => {
+  it("lays the pane itself as a body over the canvas's blur, Calm's its own dark colour, xterm's viewport cleared, the frame clear", () => {
     const body = /:root\[data-terminal-frost\] \[data-terminal-body\] \{([^}]*)\}/.exec(index);
     expect(body, "the frosted body's rule").not.toBeNull();
     expect(body![1]).toContain("background-color: var(--dp-terminal-glass);");
-    expect(body![1]).toContain("-webkit-backdrop-filter: var(--dp-glass-blur);");
-    expect(body![1]).toContain("backdrop-filter: var(--dp-glass-blur);");
+    expect(body![1]).toContain("-webkit-backdrop-filter: var(--dp-glass-blur-canvas);");
+    expect(body![1]).toContain("backdrop-filter: var(--dp-glass-blur-canvas);");
     // What that glass is, per palette (tokens.css): the pane in Expressive, the dark terminal colour in Calm.
     expect(cssBlock(tokens, PALETTES.expressive)["--dp-terminal-glass"]).toBe("var(--dp-glass-pane)");
     expect(cssBlock(tokens, PALETTES.expressive)["--dp-terminal-inset"]).toBe("transparent");
@@ -1084,7 +1084,7 @@ describe("a frosted terminal's ink reads over any background, down to the least 
     // A terminal node's body carries it behind its content, so a card over the terminal blurs the words under it.
     const behind = /:root\[data-terminal-frost\] \[data-terminal\] > \[data-terminal-body\]::before \{([^}]*)\}/.exec(index);
     expect(behind![1]).toContain("background-color: var(--dp-terminal-glass);");
-    expect(behind![1]).toContain("backdrop-filter: var(--dp-glass-blur);");
+    expect(behind![1]).toContain("backdrop-filter: var(--dp-glass-blur-canvas);");
     expect(index).toMatch(/:root\[data-terminal-frost\] \[data-terminal\] > \[data-terminal-body\] \{\s*background-color: transparent;\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;\s*isolation: isolate;/);
     // Inside a pane (a Fleet's session, the Chat view's dock) it is that pane's glass: no second one.
     expect(index).toMatch(/:root\[data-terminal-frost\] :is\(\.dp-glass, \.dp-glass-strong, \[data-fleet\]\) \[data-terminal-body\] \{\s*background-color: var\(--dp-terminal-inset\);/);
