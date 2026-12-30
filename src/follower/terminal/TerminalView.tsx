@@ -11,6 +11,7 @@ import { followerMessages } from "../messages";
 import { DOCK_FRAME } from "../Page";
 import { go } from "../route";
 import { StandMark, useStand } from "../state";
+import { TerminalNote } from "./TerminalNote";
 import { createScreen, type NotTyped, type Screen, type ScreenState } from "./xtermScreen";
 import type { Held } from "./stream";
 
@@ -103,7 +104,7 @@ export function TerminalView({ nodeId }: { nodeId: string }) {
         </header>
         <div data-terminal-body="" className="relative min-h-0 flex-1 p-3">
           <div ref={box} className={cn("relative h-full", note && "opacity-0")} />
-          {note && <p role="status" className="pointer-events-none absolute inset-0 grid place-items-center p-6 text-center text-(length:--text-ui) text-dp-text">{note}</p>}
+          {note && <TerminalNote role="status" text={note} className="p-6" />}
         </div>
         {there && !note && (words || lost) && (
           <Foot asks={asks(held)} icon={asks(held) || held === "cut" ? <Lock /> : <Eye />}>

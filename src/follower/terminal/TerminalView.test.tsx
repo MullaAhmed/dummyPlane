@@ -4,7 +4,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { themeStore } from "@/app/theme";
 import { HELD } from "@/host/wire";
+import { TERMINAL_THEMES } from "@/nodes/terminal/terminalTheme";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { AgentCard } from "../cards/AgentCard";
@@ -62,6 +64,20 @@ it("says nothing while keys go to the PC, and else why they do not", async () =>
     expect(box.querySelector("footer")?.textContent).toBe(`${title}: ${why}`);
     // No key of the agent's own is offered either.
     expect(box.textContent).not.toContain(t.interrupt);
+  }
+});
+
+it("says why no screen is shown in the terminal's own ink, large and on the card, as its ground is dark in the light palette too", async () => {
+  const ink = (color: string) => Object.assign(document.createElement("i"), { style: `color: ${color}` }).style.color;
+  themeStore.setState({ choice: "calm" });
+  for (const [what, words] of [[<TerminalView key="view" nodeId="n" />, t.waiting], [<AgentCard key="card" nodeId="n" />, t.waiting]] as const) {
+    await show(what);
+    const note = await vi.waitFor(() => {
+      const one = box.querySelector<HTMLElement>("[data-terminal-note]");
+      expect(one?.textContent).toBe(words);
+      return one!;
+    });
+    expect(note.style.color).toBe(ink(TERMINAL_THEMES.calm.foreground));
   }
 });
 

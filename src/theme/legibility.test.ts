@@ -1238,4 +1238,23 @@ describe("a frosted terminal's ink reads over any background, down to the least 
     expect(subagent).toContain("terminalThemeFor(palette, ground)");
     expect(subagent).toContain("...inks(theme, done)");
   });
+
+  // A browser's terminal says on that ground that it waits, or ended. The app's ink is dark there in the light palette:
+  // the note was dark green on dark green, on the card and opened large.
+  it("writes a browser's note over a terminal in the terminal's own ink, which reads where the app's inks would not", async () => {
+    const { TERMINAL_THEMES } = await import("@/nodes/terminal/terminalTheme");
+    const calm = cssBlock(tokens, PALETTES.calm);
+    for (const ink of ["--dp-text", "--dp-text-2"]) expect(contrast(calm[ink], calm["--dp-terminal"]), ink).toBeLessThan(4.5);
+    for (const palette of ["calm", "expressive"] as const) {
+      expect(contrast(TERMINAL_THEMES[palette].foreground, cssBlock(tokens, PALETTES[palette])["--dp-terminal"]), palette).toBeGreaterThanOrEqual(4.5);
+    }
+    const note = readSource("follower/terminal/TerminalNote.tsx");
+    expect(note).toContain("terminalLookFor(usePalette(), useTerminalGround())");
+    expect(note).toContain("style={{ color: theme.foreground }}");
+    for (const view of ["TerminalView", "CardTerminal"]) {
+      const body = readSource(`follower/terminal/${view}.tsx`).split('data-terminal-body=""')[1].split("</div>")[0];
+      expect(body, view).toContain("<TerminalNote ");
+      expect(body, view).not.toContain("text-dp-text");
+    }
+  });
 });
