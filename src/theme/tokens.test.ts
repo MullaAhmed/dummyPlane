@@ -210,7 +210,7 @@ describe("design tokens", () => {
     // The ground's picture and its blur are on a pseudo-element under everything: .dp-ambient itself, the ancestor of
     // every pane, carries no filter, opacity, mask or clip, which would make it their backdrop root. Only a picture
     // draws it: plain, the default, leaves the canvas flat with its dots.
-    const pictures = ':root:is([data-ground="aurora"], [data-ground="dusk"], [data-ground="tide"], [data-ground="graphite"], [data-ground="image"])';
+    const pictures = ':root:is([data-ground="aurora"], [data-ground="dusk"], [data-ground="tide"], [data-ground="graphite"], [data-ground="fresco"], [data-ground="pagoda"], [data-ground="image"])';
     const ambient = new RegExp(`${pictures.replace(/[[\]()*:.]/g, "\\$&")} \\.dp-ambient \\{([^}]*)\\}`).exec(bare);
     expect(ambient?.[1]).toMatch(/background-color: transparent;/);
     expect(ambient?.[1]).not.toMatch(/filter|opacity|mask|clip|isolation/);

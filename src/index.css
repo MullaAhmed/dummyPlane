@@ -660,11 +660,11 @@
    overscanned by twice the blur so its edges never fade in. It is a sibling of the panes, never their ancestor: a
    filter, an opacity under 1, a mask or a clip on an ancestor of a pane would become its backdrop root, and the pane
    would blur nothing (the dial's trap, above). */
-:root:is([data-ground="aurora"], [data-ground="dusk"], [data-ground="tide"], [data-ground="graphite"], [data-ground="image"]) .dp-ambient {
+:root:is([data-ground="aurora"], [data-ground="dusk"], [data-ground="tide"], [data-ground="graphite"], [data-ground="fresco"], [data-ground="pagoda"], [data-ground="image"]) .dp-ambient {
   background-color: transparent;
 }
 
-:root:is([data-ground="aurora"], [data-ground="dusk"], [data-ground="tide"], [data-ground="graphite"], [data-ground="image"]) .dp-ambient::before {
+:root:is([data-ground="aurora"], [data-ground="dusk"], [data-ground="tide"], [data-ground="graphite"], [data-ground="fresco"], [data-ground="pagoda"], [data-ground="image"]) .dp-ambient::before {
   content: "";
   position: fixed;
   inset: calc(var(--dp-ground-blur) * -2);

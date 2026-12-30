@@ -42,9 +42,12 @@ function frosting(): Frosting {
   };
 }
 
-/** A built-in picture is CSS gradients (tokens.css): drawn by the browser itself, through an image of one box they fill. */
+/** A built-in picture of CSS gradients (tokens.css): drawn by the browser itself, through an image of one box they fill. */
 const drawnBy = (css: string, width: number, height: number) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;background:${css.replace(/\s+/g, " ").replace(/[<>&"]/g, "")}"></div></foreignObject></svg>`)}`;
+
+/** The file a picture's CSS names, when it is one of the app's own (tokens.css): an image inside an image loads nothing, so it is read by its address. */
+export const fileIn = (css: string) => /^url\(\s*(["']?)(.+)\1\s*\)$/.exec(css.trim())?.[2] ?? null;
 
 const pictures = new Map<string, Promise<HTMLImageElement>>();
 /** The last pictures read, kept: a slider's drag asks for the same one at each step. */
@@ -68,7 +71,8 @@ async function drawGround(width: number, height: number, dpr: number): Promise<C
   const box = groundBox(width, height, look.blur);
   const own = groundStore.getState().imageUrl;
   if (id === "image" && !own) return null;
-  const picture = await pictureAt(id === "image" ? own! : drawnBy(getComputedStyle(document.documentElement).getPropertyValue("--dp-ground-image"), box.width, box.height));
+  const css = getComputedStyle(document.documentElement).getPropertyValue("--dp-ground-image");
+  const picture = await pictureAt(id === "image" ? own! : (fileIn(css) ?? drawnBy(css, box.width, box.height)));
   const scale = workScale(box, blurOf(look), dpr);
   const canvas = new OffscreenCanvas(Math.ceil(box.width * scale), Math.ceil(box.height * scale));
   const context = canvas.getContext("2d", { willReadFrequently: true });

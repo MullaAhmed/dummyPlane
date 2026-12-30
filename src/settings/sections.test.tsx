@@ -242,8 +242,8 @@ describe("Themes", () => {
     let content = await show("themes");
     expect(content.querySelector("[data-ground-preview]")).not.toBeNull();
     const grounds = () => [...content.querySelectorAll<HTMLElement>("[data-ground-choice]")];
-    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Plain", "Aurora", "Dusk", "Tide", "Graphite"]);
-    expect(grounds().map((choice) => choice.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false"]);
+    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Plain", "Aurora", "Dusk", "Tide", "Graphite", "Fresco", "Pagoda"]);
+    expect(grounds().map((choice) => choice.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", "false", "false", "false"]);
     expect(names(content)).toContain("Choose picture");
     expect(content.querySelector('[data-ground-action="remove"]')).toBeNull();
     // Plain has no picture to veil or soften.
@@ -258,10 +258,15 @@ describe("Themes", () => {
     content = await show("themes");
     expect(content.querySelector('[data-setting="ground-dim"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("45%");
     expect(content.querySelector('[data-setting="ground-blur"]')).toBeNull();
+    // One that is a file of the app's is sharp: Blur too, and nothing to remove.
+    await act(async () => groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "fresco", blur: 6 } }));
+    content = await show("themes");
+    expect(content.querySelector('[data-setting="ground-blur"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("6 px");
+    expect(content.querySelector('[data-ground-action="remove"]')).toBeNull();
     await act(async () => groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-1.png", blur: 8 } }));
     content = await show("themes");
-    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Plain", "Aurora", "Dusk", "Tide", "Graphite", "Your picture"]);
-    expect(grounds()[5].getAttribute("aria-checked")).toBe("true");
+    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Plain", "Aurora", "Dusk", "Tide", "Graphite", "Fresco", "Pagoda", "Your picture"]);
+    expect(grounds()[7].getAttribute("aria-checked")).toBe("true");
     expect(names(content)).toEqual(expect.arrayContaining(["Replace picture", "Remove picture"]));
     expect(content.querySelector('[data-setting="ground-blur"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("8 px");
     await act(async () => groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS }));

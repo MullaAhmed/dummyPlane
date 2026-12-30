@@ -10,12 +10,14 @@ import {
   BUILT_IN_GROUNDS,
   chooseBuiltInGround,
   chooseSavedImage,
+  FILE_GROUNDS,
   GROUND_BLUR_MAX,
   GROUND_DIM_MAX,
   GROUND_FROST_MAX,
   GROUND_OPACITY_MAX,
   GROUND_OPACITY_MIN,
   importGroundImage,
+  isSharp,
   PLAIN_GROUND,
   removeGroundImage,
   setGroundLevel,
@@ -71,12 +73,12 @@ function Preview({ blur, plain }: { blur: number; plain: boolean }) {
   );
 }
 
-/** A choice's picture: the canvas and its dots for Plain, a built-in's gradient (shared tokens) or the user's image. */
+/** A choice's picture: the canvas and its dots for Plain, a built-in's gradient or the small copy of its file (shared tokens), or the user's image. */
 function Thumb({ id, imageUrl, chosen }: { id: GroundId; imageUrl: string | null; chosen: boolean }) {
   const style: CSSProperties =
     id === PLAIN_GROUND
       ? { backgroundImage: DOTS, backgroundSize: "10px 10px" }
-      : { backgroundImage: id === "image" ? (imageUrl ? `url("${imageUrl}")` : undefined) : `var(--dp-ground-${id})` };
+      : { backgroundImage: id === "image" ? (imageUrl ? `url("${imageUrl}")` : undefined) : `var(--dp-ground-${id}${(FILE_GROUNDS as readonly GroundId[]).includes(id) ? "-small" : ""})` };
   return (
     <span aria-hidden className={`relative block aspect-[16/10] w-full rounded-md bg-dp-canvas ring-1 ring-dp-line ring-inset ${id === PLAIN_GROUND ? "" : "bg-cover bg-center"}`} style={style}>
       {/* The chosen one says so by a mark, as a palette does: on the picture, in the ink on a dark disc that holds it. */}
@@ -92,8 +94,8 @@ function Thumb({ id, imageUrl, chosen }: { id: GroundId; imageUrl: string | null
 /**
  * Background, under the palettes, in every palette: Plain (the canvas and its dots, the default), the built-in
  * pictures and the user's own, a way to choose one or remove it, and the Dim and Blur of a picture. Dim shows for a
- * picture only, held to the palette's floor (glass.ts); Blur for the user's picture only: the built-in ones are soft
- * already, and blurring them changes nothing a person would see. Under it the Glass group: Frost and Opacity, the
+ * picture only, held to the palette's floor (glass.ts); Blur for a sharp one only, the user's or one of the app's files:
+ * the gradients are soft already, and blurring them changes nothing a person would see. Under it the Glass group: Frost and Opacity, the
  * one glass of every pane, a terminal's body with them, for every ground, the preview above them following them as they
  * move.
  */
@@ -105,7 +107,7 @@ export function BackgroundSection() {
   const { settings, imageUrl } = useGround();
   const choices: GroundId[] = [PLAIN_GROUND, ...BUILT_IN_GROUNDS, ...(settings.file ? ["image" as const] : [])];
   const plain = settings.id === PLAIN_GROUND;
-  const picture = settings.id === "image";
+  const sharp = isSharp(settings.id);
   const dim = dimFor(palette, settings.dim);
 
   const chooseImage = async () => {
@@ -118,7 +120,7 @@ export function BackgroundSection() {
       <SettingsGroup label={s.groups.background}>
         <GroupBlock className="flex flex-col gap-3">
           <p className={SETTING_HINT}>{s.hints.background}</p>
-          <Preview blur={picture ? settings.blur : 0} plain={plain} />
+          <Preview blur={sharp ? settings.blur : 0} plain={plain} />
           <ToggleGroup
             type="single"
             variant="choice"
@@ -179,7 +181,7 @@ export function BackgroundSection() {
             )}
           />
         )}
-        {picture && (
+        {sharp && (
           <SettingRow
             data-setting="ground-blur"
             label={t.blur}

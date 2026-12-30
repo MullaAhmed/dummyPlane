@@ -100,6 +100,12 @@
     radial-gradient(60% 60% at 30% 20%, #3A3E48 0%, transparent 70%),
     radial-gradient(50% 50% at 75% 80%, #2B2F38 0%, transparent 70%),
     linear-gradient(135deg, #15171C 0%, #22252C 50%, #121418 100%);
+  /* And two pictures of the app's own files, each with a small copy for its choice in Settings. A file is read only
+     once something draws it. */
+  --dp-ground-fresco: url("../assets/backgrounds/fresco.webp");
+  --dp-ground-fresco-small: url("../assets/backgrounds/fresco-small.webp");
+  --dp-ground-pagoda: url("../assets/backgrounds/pagoda.webp");
+  --dp-ground-pagoda-small: url("../assets/backgrounds/pagoda-small.webp");
 }
 
 /* Cream #EDE3CC and deep green #173F32. Surfaces are the cream lifted, the
@@ -316,6 +322,14 @@
 
 :root[data-ground="graphite"] {
   --dp-ground-image: var(--dp-ground-graphite);
+}
+
+:root[data-ground="fresco"] {
+  --dp-ground-image: var(--dp-ground-fresco);
+}
+
+:root[data-ground="pagoda"] {
+  --dp-ground-image: var(--dp-ground-pagoda);
 }
 
 /* The user's image, set inline as --dp-ground-image once it is read; until then the canvas alone, never a gradient

@@ -106,7 +106,7 @@ export function HomeScreen() {
             </h1>
             {/* With no project it is the first step of "Getting started", the page's filled button; else a quiet one here. */}
             {!none && (
-              <Button type="button" variant="secondary" size="sm" data-add-project onClick={() => void addProject()} className="[[data-ground=image]_&]:bg-dp-surface">
+              <Button type="button" variant="secondary" size="sm" data-add-project onClick={() => void addProject()} className="[:is([data-ground=image],[data-ground=fresco],[data-ground=pagoda])_&]:bg-dp-surface">
                 <FolderPlus /> {t.add}
               </Button>
             )}

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import {
   applyGround,
   BUILT_IN_ENDS,
   BUILT_IN_GROUNDS,
+  FILE_GROUNDS,
   startGround,
   DEFAULT_FROST,
   DEFAULT_GROUND_SETTINGS,
@@ -26,6 +28,7 @@ import {
   chooseSavedImage,
   groundStore,
   importGroundImage,
+  isSharp,
   loadGroundSettings,
   readGround,
   removeGroundImage,
@@ -303,12 +306,28 @@ describe("choosing", () => {
 });
 
 describe("the picture's own light, which a field's edge is worked out for", () => {
-  it("is each built-in's lightest and darkest colour, as tokens.css draws it", () => {
+  it("is each gradient's lightest and darkest colour, as tokens.css draws it", () => {
     const shared = cssBlock(readSource("theme/tokens.css"), ":root");
-    for (const id of BUILT_IN_GROUNDS) {
+    for (const id of BUILT_IN_GROUNDS.filter((one) => !(FILE_GROUNDS as readonly string[]).includes(one))) {
       const stops = shared[`--dp-ground-${id}`].match(/#[0-9A-Fa-f]{6}/g)!.sort((a, b) => luminance(a) - luminance(b));
       expect(BUILT_IN_ENDS[id], id).toEqual({ dark: stops[0], light: stops[stops.length - 1] });
     }
+  });
+
+  it("is a shipped picture's own while it is seen blurred, and the worst there is once it is seen sharp", () => {
+    const edge = () => root.style.getPropertyValue("--dp-field-edge");
+    const worst = paletteLook("expressive", 20, 0.6, false).vars["--dp-field-edge"];
+    groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "pagoda" } });
+    applyGround();
+    expect(edge()).toBe(paletteLook("expressive", 20, 0.6, false, undefined, BUILT_IN_ENDS.pagoda).vars["--dp-field-edge"]);
+    expect(edge()).not.toBe(worst);
+    groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "pagoda", frost: 4 } });
+    applyGround();
+    expect(edge()).toBe(worst);
+    // A gradient has no spot sharper than its own colours.
+    groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "tide", frost: 4 } });
+    applyGround();
+    expect(edge()).toBe(paletteLook("expressive", 4, 0.6, false, undefined, BUILT_IN_ENDS.tide).vars["--dp-field-edge"]);
   });
 
   it("is the user's image's once read, and never another image's", () => {
@@ -329,6 +348,34 @@ describe("the picture's own light, which a field's edge is worked out for", () =
     groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-2.png" } });
     applyGround();
     expect(edge()).toBe(worst);
+  });
+});
+
+describe("the pictures that come with the app", () => {
+  it("are files of the app's own, each with a small copy, light enough to ship", () => {
+    const shared = cssBlock(readSource("theme/tokens.css"), ":root");
+    for (const id of FILE_GROUNDS) {
+      for (const [token, most] of [[`--dp-ground-${id}`, 1_000_000], [`--dp-ground-${id}-small`, 40_000]] as const) {
+        const file = /^url\("\.\.\/(assets\/backgrounds\/[a-z-]+\.webp)"\)$/.exec(shared[token])?.[1];
+        expect(file, token).toBeDefined();
+        const bytes = readFileSync(`src/${file}`);
+        expect(bytes.toString("latin1", 8, 12), token).toBe("WEBP");
+        expect(bytes.byteLength, token).toBeLessThan(most);
+      }
+    }
+  });
+
+  it("are each drawn by their name on the root, in the stylesheets and before the first paint", () => {
+    const [tokens, index, first] = [readSource("theme/tokens.css"), readSource("index.css"), readSource("../public/first-paint.js")];
+    for (const id of BUILT_IN_GROUNDS) {
+      expect(id === BUILT_IN_GROUNDS[0] ? tokens.includes(`--dp-ground-image: var(--dp-ground-${id});`) : cssBlock(tokens, `:root[data-ground="${id}"]`)["--dp-ground-image"] === `var(--dp-ground-${id})`, id).toBe(true);
+      expect(index.split(`[data-ground="${id}"]`).length - 1, id).toBe(2);
+      expect(first, id).toContain(`${id}: true`);
+    }
+  });
+
+  it("are sharp, as the user's own is: Blur is for them, and not for a gradient", () => {
+    expect([...BUILT_IN_GROUNDS, "image" as const, "plain" as const].filter(isSharp)).toEqual([...FILE_GROUNDS, "image"]);
   });
 });
 

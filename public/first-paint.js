@@ -15,7 +15,7 @@
     calm: { canvas: [237, 227, 204], pane: [247, 242, 232], dim: 0.55, terminal: 0.85 },
     expressive: { canvas: [14, 16, 22], pane: [20, 22, 29], dim: 0.45, terminal: 0.55 },
   };
-  var pictures = { aurora: true, dusk: true, tide: true, graphite: true, image: true };
+  var pictures = { aurora: true, dusk: true, tide: true, graphite: true, fresco: true, pagoda: true, image: true };
   // What glass.ts mirrors as `look`, with the text's chosen color (textInk.ts) when there is one: the inks and tints, a value each, written as given when it reads as a color or a number.
   var looks = {
     "--dp-glass-inner": true,

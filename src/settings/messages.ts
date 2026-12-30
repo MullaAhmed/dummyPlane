@@ -185,7 +185,7 @@ export const settingsMessages = defineMessages({
   ground: {
     /** The choices, for a screen reader. */
     choices: "Background",
-    names: { plain: "Plain", aurora: "Aurora", dusk: "Dusk", tide: "Tide", graphite: "Graphite", image: "Your picture" },
+    names: { plain: "Plain", aurora: "Aurora", dusk: "Dusk", tide: "Tide", graphite: "Graphite", fresco: "Fresco", pagoda: "Pagoda", image: "Your picture" },
     preview: "How the background looks behind a pane",
     choose: "Choose picture",
     /** The same button once a picture is kept: it replaces it. */

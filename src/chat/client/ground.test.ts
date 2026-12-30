@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_GROUND_SETTINGS, groundStore } from "@/app/ground";
 import { themeMessage } from "./bridge";
-import { chatGroundStore, groundFor, groundMessage, type ChatGround } from "./ground";
+import { chatGroundStore, fileIn, groundFor, groundMessage, type ChatGround } from "./ground";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
 
@@ -76,6 +76,13 @@ describe("the background the Chat view's page draws", () => {
     await there;
     await frames();
     expect(told.map((message) => message.picture?.pixels)).toEqual([last.pixels.buffer]);
+  });
+
+  it("is read by its address when it is a file of the app's, and drawn from its CSS when it is gradients", () => {
+    expect(fileIn("url(/assets/fresco-1a2b3c.webp)")).toBe("/assets/fresco-1a2b3c.webp");
+    expect(fileIn(' url("/src/assets/backgrounds/fresco.webp") ')).toBe("/src/assets/backgrounds/fresco.webp");
+    expect(fileIn("radial-gradient(55% 60% at 18% 22%, #2F6F7E 0%, transparent 70%), linear-gradient(135deg, #0C1222 0%, #0E1016 100%)")).toBeNull();
+    expect(fileIn("none")).toBeNull();
   });
 
   it("is none on a plain background, and leaves with the view", async () => {

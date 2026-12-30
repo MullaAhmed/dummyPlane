@@ -30,8 +30,8 @@ import { appMessages } from "./messages";
 
 /*
  * The background, the same in every theme (a theme is colours only): what shows behind the canvas and under the
- * frosted panes. Plain by default, the palette's canvas and its dots; else one of the built-in pictures (CSS gradients,
- * `--dp-ground-<id>` in tokens.css, chosen by `data-ground` on <html>) or the user's own image, under a scrim of the
+ * frosted panes. Plain by default, the palette's canvas and its dots; else one of the built-in pictures (CSS gradients or
+ * the app's own files, `--dp-ground-<id>` in tokens.css, chosen by `data-ground` on <html>) or the user's own image, under a scrim of the
  * canvas color (Dim) and a blur (Blur). The panes over it take two more choices, Frost (their blur) and Opacity (their
  * tint), one glass for every pane, a terminal's body with them, which src/theme/glass.ts turns into tokens.
  *
@@ -42,14 +42,21 @@ import { appMessages } from "./messages";
  */
 
 /** The built-in pictures, in the order Settings › Background shows them, after Plain. */
-export const BUILT_IN_GROUNDS = ["aurora", "dusk", "tide", "graphite"] as const;
+export const BUILT_IN_GROUNDS = ["aurora", "dusk", "tide", "graphite", "fresco", "pagoda"] as const;
 export type BuiltInGround = (typeof BUILT_IN_GROUNDS)[number];
-/** Each one's lightest and darkest colour (tokens.css, --dp-ground-<id>; ground.test.ts reads them there): what a field's edge is worked out over. */
+/** Those of them that are files (src/assets/backgrounds), sharp where the gradients are soft. */
+export const FILE_GROUNDS = ["fresco", "pagoda"] as const satisfies readonly BuiltInGround[];
+/**
+ * Each one's lightest and darkest colour: what a field's edge is worked out over. A gradient's are its own colours
+ * (tokens.css, --dp-ground-<id>; ground.test.ts reads them there), a file's are what `pictureEnds` reads in it.
+ */
 export const BUILT_IN_ENDS: Record<BuiltInGround, PictureEnds> = {
   aurora: { light: "#2F6F7E", dark: "#0E1016" },
   dusk: { light: "#B4693F", dark: "#140F18" },
   tide: { light: "#1E7A78", dark: "#0C1620" },
   graphite: { light: "#3A3E48", dark: "#121418" },
+  fresco: { light: "#EDEBE2", dark: "#141011" },
+  pagoda: { light: "#A69585", dark: "#040303" },
 };
 /** The palette's canvas and its dots, no picture. */
 export const PLAIN_GROUND = "plain";
@@ -98,6 +105,11 @@ export const DEFAULT_GROUND_SETTINGS: GroundSettings = { id: DEFAULT_GROUND, fil
 
 function isBuiltIn(value: unknown): value is BuiltInGround {
   return (BUILT_IN_GROUNDS as readonly unknown[]).includes(value);
+}
+
+/** Whether a ground is a sharp picture, the user's own or one of the app's files: Blur is theirs alone, as a gradient is soft already. */
+export function isSharp(id: GroundId): boolean {
+  return id === "image" || (FILE_GROUNDS as readonly GroundId[]).includes(id);
 }
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
@@ -162,12 +174,13 @@ export function shownGround(): GroundId {
   return shownIn(groundStore.getState());
 }
 
-/** The ends of the picture drawn: a built-in's own, the user's once read and as long as it is seen blurred (its own Blur and the panes' Frost); null for none known, and the edge is held over the worst there is. */
+/** The ends of the picture drawn: a gradient's own; a sharp picture's (the user's once read) as long as it is seen blurred (its own Blur and the panes' Frost); null for none known, and the edge is held over the worst there is. */
 function endsIn(state: GroundState): PictureEnds | null {
   const id = shownIn(state);
-  if (isBuiltIn(id)) return BUILT_IN_ENDS[id];
   const { file, blur, frost } = state.settings;
-  return id === "image" && state.ends?.file === file && Math.hypot(blur, frost) >= READ_BLUR ? state.ends : null;
+  if (isSharp(id) && Math.hypot(blur, frost) < READ_BLUR) return null;
+  if (isBuiltIn(id)) return BUILT_IN_ENDS[id];
+  return id === "image" && state.ends?.file === file ? state.ends : null;
 }
 
 /**

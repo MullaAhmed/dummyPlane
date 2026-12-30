@@ -30,6 +30,9 @@ export const Plain: Story = {};
 /** A built-in picture chosen: its Dim, no Blur (there is nothing to blur). */
 export const BuiltIn: Story = { globals: aurora };
 
+/** One of the pictures that come with the app: its Dim, and its Blur, as it is sharp. */
+export const BuiltInPicture: Story = { globals: { ground: "fresco" } };
+
 // After the story is up: the toolbar's ground is set as it mounts.
 const withPicture = (blur: number, dim: number): Story["play"] => async () => {
   groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "example.png", dim, blur }, imageUrl: PICTURE });

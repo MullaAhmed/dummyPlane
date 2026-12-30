@@ -62,3 +62,8 @@ subject to the following conditions:
   out of or in connection with the Software or the use or other dealings in the
   Software.
 ```
+
+## The Fresco background (Unsplash License)
+
+`src/assets/backgrounds/fresco.webp` and its small copy are made from a photograph by Alvaro Bernal, published on Unsplash
+(photo `IWxO0aUmPxs`) under the Unsplash License: https://unsplash.com/license
