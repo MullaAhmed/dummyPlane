@@ -8,6 +8,8 @@ let kept = pageSettings;
 
 /** What the page saved before this start: its one object of settings, every field it has. */
 const saved = (fields: Record<string, unknown>) => kept.keepSetting({ key: T3_SETTINGS_KEY, value: JSON.stringify(fields) });
+/** What an earlier version of the app had kept of it, fields it now fixes included. */
+const keptBefore = (fields: Record<string, unknown>) => kept.keepFields(fields);
 /** The store as a start of the app reads it: what runs once runs again. */
 async function started() {
   vi.resetModules();
@@ -29,13 +31,13 @@ describe("one value for both views", () => {
   });
 
   it("keeps what a person had changed, and takes the page's defaults it saved with it for nobody's choice", async () => {
-    saved({ diffIgnoreWhitespace: true, sidebarWorkingShelfEnabled: true, usageLimitsShowUsed: false, wordWrap: false, sendShortcut: "mod-enter", fontSizeInterface: 20 });
+    keptBefore({ diffIgnoreWhitespace: true, sidebarWorkingShelfEnabled: true, usageLimitsShowUsed: false, wordWrap: false, sendShortcut: "mod-enter", fontSizeInterface: 20 });
     const { chatSetting } = await started();
     expect(chatSetting("wordWrap")).toBe(false);
     expect(chatSetting("sendShortcut")).toBe("mod-enter");
     expect(chatSetting("diffIgnoreWhitespace")).toBe(false);
     expect(chatSetting("sidebarWorkingShelfEnabled")).toBe(false);
-    // What has no row any more stays with the page all the same.
+    // What has no row any more is kept as it was, and no longer told to the page.
     expect(kept.keptFields()).toEqual({ wordWrap: false, sendShortcut: "mod-enter", fontSizeInterface: 20 });
   });
 
@@ -44,6 +46,17 @@ describe("one value for both views", () => {
     first.setChatSetting("diffIgnoreWhitespace", true);
     const { chatSetting } = await started();
     expect(chatSetting("diffIgnoreWhitespace")).toBe(true);
+  });
+
+  it("tells the page its default for what has no row, and leaves what was saved", async () => {
+    keptBefore({ fontSizeInterface: 20, mathRenderingEnabled: true, diffLayout: "split", language: "de" });
+    const { pageValues, pageStartSettings } = await started();
+    expect(pageValues()).toMatchObject({ fontSizeInterface: 16, mathRenderingEnabled: false, language: "en", diffLayout: "split" });
+    expect(pageStartSettings()["t3code.hiddenNavigationEntries"]).toBe("[]");
+    // The page writes back what it was told: what was kept is as it was.
+    saved(pageValues());
+    expect(kept.keptFields()).toMatchObject({ fontSizeInterface: 20, mathRenderingEnabled: true, language: "de" });
+    expect(kept.keptFields()).not.toHaveProperty("appearanceContrast");
   });
 
   it("follows what the page saves, and never turns off what is no longer a choice", async () => {

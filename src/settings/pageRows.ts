@@ -74,6 +74,37 @@ export const PAGE_ROWS: Readonly<Record<string, AppRow>> = {
   "archive": ["archive"],
 };
 
+/**
+ * Each setting the page shows that has no row here, and why none is needed: the app fixes its values
+ * (`FIXED_SETTINGS`), the person changes it elsewhere in the page, or it holds no value of theirs.
+ */
+export const WITHOUT_ROW: Readonly<Record<string, { fixed: readonly string[] } | { changedBy: string } | { noValue: string }>> = {
+  "delete-confirmation": { fixed: ["confirmThreadDelete"] },
+  "language": { fixed: ["language"] },
+  "usage-limits-show-used": { fixed: ["usageLimitsShowUsed"] },
+  "setting-appearance-contrast": { fixed: ["appearanceContrast"] },
+  "interface-font": { fixed: ["fontFamilySans", "fontSizeInterface"] },
+  "prompt-font": { fixed: ["fontFamilyComposer", "fontSizePrompt"] },
+  "code-font": { fixed: ["fontFamilyCode", "fontSizeCode", "fontFamilyTerminal", "fontSizeTerminal"] },
+  "panel-animations": { fixed: ["panelAnimationDurationMs"] },
+  "html-preview-width": { fixed: ["htmlPreviewWidth"] },
+  "effort-display": { fixed: ["effortDisplay"] },
+  "math-rendering": { fixed: ["mathRenderingEnabled"] },
+  "composer-context": { fixed: ["persistComposerContextStrip"] },
+  "composer-rich-text": { fixed: ["composerRichTextEnabled"] },
+  "side-thread-open-target": { fixed: ["sideThreadOpenTarget"] },
+  "proactive-panels": { fixed: ["proactivePanelsEnabled"] },
+  "thread-details-items": { changedBy: "a right click on the chat's details card" },
+  "diff-layout": { changedBy: "the changes' own toolbar" },
+  "navigation-entries": { noValue: "the list's foot links are sent as none hidden" },
+  "separate-fonts": { noValue: "with the fonts fixed, one field or two shows the same" },
+  "font-smoothing": { noValue: "not carried over a start (macOS alone shows it)" },
+  "archive": { noValue: "a section of its own" },
+  "privacy-policy": { noValue: "a link, which the build leaves out" },
+  "diagnostics": { noValue: "a link to figures" },
+  "git-fetch-interval": { noValue: "the engine's own, which the page may not write" },
+};
+
 /** A page of the page's settings, where nothing names a row: the section that holds what it did. */
 const PAGE_SECTIONS: Readonly<Record<string, SettingsSectionId | "plugins">> = {
   general: "general",

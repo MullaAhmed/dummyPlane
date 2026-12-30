@@ -68,6 +68,35 @@ export const CARRIED_SETTINGS = [
 /** Where the page keeps them, all in one. */
 export const T3_SETTINGS_KEY = "t3code:client-settings:v1";
 
+/**
+ * What nobody can change in dummyPlane's window, as its Settings has no row for it and the page's own are not shown there:
+ * the page is told these whatever was saved, and what was saved stays as it was. Each is the page's default, but the two
+ * last: deleting always asks, and usage counts what is used.
+ */
+export const FIXED_SETTINGS = {
+  appearanceContrast: 100,
+  panelAnimationDurationMs: 0,
+  fontFamilySans: "",
+  fontFamilyComposer: "",
+  fontFamilyCode: "",
+  fontFamilyTerminal: "",
+  fontSizeInterface: 16,
+  fontSizePrompt: 14,
+  fontSizeCode: 13,
+  fontSizeTerminal: 12,
+  htmlPreviewWidth: "chat",
+  effortDisplay: "label",
+  mathRenderingEnabled: false,
+  composerRichTextEnabled: true,
+  sideThreadOpenTarget: "panel",
+  proactivePanelsEnabled: false,
+  persistComposerContextStrip: false,
+  language: "en",
+  sidebarThreadSortOrder: "updated_at",
+  confirmThreadDelete: true,
+  usageLimitsShowUsed: true,
+} as const;
+
 /** What the page keeps under a key of its own: open or shut, on or off. */
 const SWITCH_KEYS = [
   "t3code:typography-advanced",
@@ -85,7 +114,7 @@ const SWITCH_KEYS = [
 ] as const;
 
 /** And as a list or an object of its own: the links hidden at the sidebar's foot, what the Usage page shows. */
-const HIDDEN_LINKS_KEY = "t3code.hiddenNavigationEntries";
+export const HIDDEN_LINKS_KEY = "t3code.hiddenNavigationEntries";
 const USAGE_PAGE_KEY = "t3code:usage-page-preferences:v1";
 const USAGE_FIELDS = ["metric", "windowDays", "hiddenProviders"];
 
@@ -161,11 +190,18 @@ function keep(all: Record<string, string>) {
   for (const listener of heard) listener();
 }
 
+/** The page's object as said, its fixed values put back to what was kept: the page only says what it was told. */
+function unfixed(said: string): string {
+  const before = keptFields();
+  const now = Object.entries(JSON.parse(said) as Record<string, unknown>).filter(([name]) => !(name in FIXED_SETTINGS));
+  return JSON.stringify({ ...Object.fromEntries(now), ...Object.fromEntries(Object.keys(FIXED_SETTINGS).flatMap((name) => (name in before ? [[name, before[name]]] : []))) });
+}
+
 /** A setting the page said it saved. */
 export function keepSetting(said: unknown) {
   const { key, value } = (said ?? {}) as { key?: unknown; value?: unknown };
   const kept = readSetting(key, value);
-  if (kept !== null) keep({ ...keptSettings(), [key as string]: kept });
+  if (kept !== null) keep({ ...keptSettings(), [key as string]: key === T3_SETTINGS_KEY ? unfixed(kept) : kept });
 }
 
 /** The fields of the page's one object of settings, as kept. */

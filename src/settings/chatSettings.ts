@@ -1,5 +1,5 @@
 import { createStore, useStore } from "zustand";
-import { keepFields, keptFields, keptSettings, onKept, T3_SETTINGS_KEY } from "@/chat/client/pageSettings";
+import { FIXED_SETTINGS, HIDDEN_LINKS_KEY, keepFields, keptFields, keptSettings, onKept, T3_SETTINGS_KEY } from "@/chat/client/pageSettings";
 import { setHourFormat } from "@/i18n/format";
 
 /*
@@ -82,7 +82,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
 const PAGE_DEFAULTS = { diffIgnoreWhitespace: true, sidebarWorkingShelfEnabled: true, usageLimitsShowUsed: false } as const;
 
 /** No longer anyone's to change: deleting always asks, and usage counts what is used. */
-const FIXED = { confirmThreadDelete: true, usageLimitsShowUsed: true } as const;
+const FIXED = { confirmThreadDelete: FIXED_SETTINGS.confirmThreadDelete, usageLimitsShowUsed: FIXED_SETTINGS.usageLimitsShowUsed } as const;
 
 /** The values each choice may take: anything else kept is as if nothing was. */
 const ONE_OF: { readonly [K in keyof ChatSettings]?: readonly ChatSettings[K][] } = {
@@ -151,12 +151,17 @@ export function setChatSetting<K extends keyof ChatSettings>(name: K, value: Cha
   for (const listener of told) listener({ [name]: value });
 }
 
-/** What the page is told of all of it: what is kept, and ours where its own default is another. */
+/** What the page is told of all of it: what is kept, ours where its own default is another, and what is fixed here. */
 export function pageValues(): Record<string, unknown> {
   const now = chatSettingsStore.getState();
   const ours = Object.keys(PAGE_DEFAULTS).map((name) => [name, now[name as keyof ChatSettings]]);
-  return { ...keptFields(), ...Object.fromEntries(ours), ...FIXED };
+  return { ...keptFields(), ...Object.fromEntries(ours), ...FIXED_SETTINGS };
 }
 
 /** The settings a page that opens starts with, in its address (`@/chat/client/layout`). */
-export const pageStartSettings = (): Record<string, string> => ({ ...keptSettings(), [T3_SETTINGS_KEY]: JSON.stringify(pageValues()) });
+export const pageStartSettings = (): Record<string, string> => ({
+  ...keptSettings(),
+  [T3_SETTINGS_KEY]: JSON.stringify(pageValues()),
+  // The list's foot links, whose row is gone: none hidden, whatever was saved.
+  [HIDDEN_LINKS_KEY]: "[]",
+});
