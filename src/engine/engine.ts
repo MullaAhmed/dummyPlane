@@ -4,6 +4,7 @@ import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, 
 import { typeBlockFor } from "@/mission/fleetGrants";
 import { othersOnProxy, proxyLevels, proxyModelsRead } from "@/modelProxy/models";
 import { fitEffort } from "@/agents/modelEfforts";
+import { readEngineModels, switchOptions, type Switches } from "@/agents/engineModels";
 import { canvasMessages } from "@/canvas/messages";
 import { messages } from "@/i18n";
 import type { EffortLevel } from "@/mission/router";
@@ -37,10 +38,14 @@ export const DEFAULT_INSTANCE = "claudeAgent";
  */
 export const TEXT_MODEL = "claude-haiku-5-5";
 
-/** A chat's model as the engine takes it: on the Claude of its kit, with the effort it comes to there (`fitEffort`). */
-export const modelSelection = (model: string, instanceId: string = DEFAULT_INSTANCE, effort?: string) => {
+/**
+ * A chat's model as the engine takes it: on the Claude of its kit, with the effort it comes to there (`fitEffort`), and Fast
+ * and Ultracode as chosen, where the model has them (`switches`: the chat itself will do).
+ */
+export const modelSelection = (model: string, instanceId: string = DEFAULT_INSTANCE, effort?: string, switches: Switches = {}) => {
   const held = effort ? fitEffort(model, effort) : undefined;
-  return { instanceId, model, ...(held ? { options: [{ id: "effort", value: held }] } : {}) };
+  const options = [...(held ? [{ id: "effort", value: held }] : []), ...switchOptions(model, switches)];
+  return { instanceId, model, ...(options.length > 0 ? { options } : {}) };
 };
 
 /**
@@ -101,6 +106,8 @@ async function start(onLost: () => void): Promise<EngineConnection> {
   }
   // Not waited for: a chat works whatever it answers.
   void connection.call("server.updateSettings", CODEX_OFF).catch((error: unknown) => console.warn("the engine's codex instance not switched off", error));
+  // Nor this: until it answers, a picker offers the app's own four models, with no Fast.
+  void readEngineModels(connection);
   logInfo(`engine: started (or found running) in ${Math.round(started - began)} ms, connected and set up in ${Math.round(now() - started)} ms`);
   // Only the chats on a canvas now: each instance has the engine look at Claude once. The rest follow when opened.
   void registerInTurn(connection, canvasKits());

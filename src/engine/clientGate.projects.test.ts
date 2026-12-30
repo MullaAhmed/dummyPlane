@@ -108,9 +108,9 @@ describe("a chat launched from a page, in a project the window does not show", (
   });
 
   it("keeps the level picked in the page, on its card and in the engine, and names one when the page does not", async () => {
-    const answer = await ask("launch", null, { threadId: "t-new", projectId: "e-b", modelSelection: { model: "claude-opus-5-6", instanceId: "x", options: [{ id: "effort", value: "max" }] } });
-    expect(answer).toMatchObject({ payload: { modelSelection: { options: [{ id: "effort", value: "max" }] } } });
-    expect(terminalOf(nodesStore.getState().nodes.new)?.engine?.effort).toBe("max");
+    const answer = await ask("launch", null, { threadId: "t-new", projectId: "e-b", modelSelection: { model: "claude-opus-5-6", instanceId: "x", options: [{ id: "effort", value: "max" }, { id: "fastMode", value: true }] } });
+    expect(answer).toMatchObject({ payload: { modelSelection: { options: [{ id: "effort", value: "max" }, { id: "fastMode", value: true }] } } });
+    expect(terminalOf(nodesStore.getState().nodes.new)?.engine).toMatchObject({ effort: "max", fast: true });
     nodesStore.setState({ nodes: {} });
     const plain = await ask("launch", null, { threadId: "t-two", projectId: "e-b", modelSelection: { model: "claude-opus-5-6", instanceId: "x" } });
     expect(plain).toMatchObject({ payload: { modelSelection: { options: [{ id: "effort", value: "medium" }] } } });
@@ -237,6 +237,17 @@ it("follows an archive and its undoing in the page, so that the chat's card goes
   // A chat in terminal view is refused, and nothing is followed.
   expect(await ask("unarchive", "t-bob", {}, { command: "thread.unarchive" })).toMatchObject({ kind: "refuse" });
   expect(followed).toHaveBeenCalledTimes(2);
+});
+
+it("runs a message on what its chat's card says, whatever the page had drawn: a pick made just before it counts", async () => {
+  await ask("mode", "t-bea", { runtimeMode: "auto" });
+  const bea = terminalOf(nodesStore.getState().nodes.bea)!;
+  nodesStore.setState((state) => ({ nodes: { ...state.nodes, bea: { ...state.nodes.bea, payload: { ...bea, engine: { ...bea.engine!, model: "claude-opus-5-6", effort: "low", fast: true } } } as never } }));
+  const drawn = { instanceId: "kit-of-bea", model: "claude-sonnet-5-6", options: [{ id: "effort", value: "max" }] };
+  expect(await ask("send", "t-bea", { type: "message.dispatch", threadId: "t-bea", messageId: "m", text: "go on", modelSelection: drawn })).toEqual({
+    kind: "payload",
+    payload: { type: "message.dispatch", threadId: "t-bea", messageId: "m", text: "go on", modelSelection: { instanceId: "kit-of-bea", model: "claude-opus-5-6", options: [{ id: "effort", value: "low" }, { id: "fastMode", value: true }] } },
+  });
 });
 
 describe("the first message from a page after dummyPlane stopped a turn", () => {

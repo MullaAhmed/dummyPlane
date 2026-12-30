@@ -4,6 +4,7 @@ import type { ClaudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { AgentId } from "@/ipc/pty";
 import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, EFFORT_LEVELS, MODEL_CHOICES, readEffort, type EffortLevel } from "@/mission/router";
 import { proxyLevels } from "@/modelProxy/models";
+import { engineModel } from "./engineModels";
 import { errorText } from "@/lib/format";
 import type { TerminalPayload } from "@/nodes/types";
 import { claudeLists } from "@/modelProxy/models";
@@ -122,12 +123,12 @@ export function effortTaken(payload: TerminalPayload): EffortLevel | undefined {
 const CLAUDE_LEVELS: readonly EffortLevel[] = EFFORT_LEVELS;
 
 /**
- * The levels that hold for `model` on Claude Code: Claude's five, but none for Haiku 4.5, the one model of the engine's
- * that drops what it is sent, and for another maker's what the person's proxy honours.
+ * The levels that hold for `model` on Claude Code: those the engine's own list gives it, else Claude's five, but none for
+ * Haiku 4.5, the one model of the engine's that drops what it is sent, and for another maker's what the person's proxy honours.
  */
 function claudeLevels(model: string): readonly EffortLevel[] {
   if (/haiku-4/.test(model)) return [];
-  const stated = proxyLevels(model);
+  const stated = proxyLevels(model) ?? engineModel(model)?.levels;
   return stated ? CLAUDE_LEVELS.filter((level) => stated.includes(level)) : CLAUDE_LEVELS;
 }
 

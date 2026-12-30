@@ -219,7 +219,7 @@ export async function moveTo(connection: EngineConnection, nodeId: string, insta
   if (engine && held && held !== instance) {
     // The engine moves no chat off an instance it does not have (tried): the old one stands in for the move.
     const gone = await standIn(connection, held, instance);
-    const selection = modelSelection(engine.model, instance, engine.effort);
+    const selection = modelSelection(engine.model, instance, engine.effort, engine);
     try {
       if (!(await switchOnceUp(connection, nodeId, engine.threadId, selection))) return leftAlone();
     } finally {
@@ -725,7 +725,7 @@ async function launch(live: Live, message: Outgoing, how: How, asks: boolean): P
         projectId,
         // The chat's one name is its agent's, its card's (`@/chat/chatNames` follows a rename).
         title: payload?.name?.trim() || payload?.title?.trim() || titleOf(message.text) || message.files?.[0]?.name || "",
-        modelSelection: modelSelection(modelOf(session), instance, effort),
+        modelSelection: modelSelection(modelOf(session), instance, effort, card()),
         ...modeSettings(mode),
         workspaceStrategy: session.worktree ? { type: "existing_worktree", worktreePath: session.worktree.path, branch: session.worktree.branch } : { type: "root" },
         initialMessage: { messageId: message.messageId, ...toEngine(message.text, message.files) },
@@ -827,7 +827,7 @@ async function sendHeld(nodeId: string): Promise<void> {
   try {
     const engine = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
     if (engine && pickedEarly.delete(nodeId) && chatOf(nodeId).launched) {
-      await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(engine.model, instanceOf(nodeId), engine.effort) });
+      await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(engine.model, instanceOf(nodeId), engine.effort, engine) });
     }
     if (engine?.next && holdsBack(nodeId)) await modeFirst(nodeId);
     // Lost, closed or switching to its terminal view meanwhile: what waits still waits, and the next time it can talk takes it.

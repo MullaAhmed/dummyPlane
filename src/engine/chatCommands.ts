@@ -1,3 +1,4 @@
+import type { ModelSwitch } from "@/agents/engineModels";
 import type { EngineChat } from "@/nodes/types";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import { command, pickedEarly, ready, turnReady } from "./chatSession";
@@ -61,6 +62,13 @@ export async function setChatEffort(nodeId: string, effort: string): Promise<boo
   return chooseSelection(nodeId, engine, { effort });
 }
 
+/** Fast or Ultracode, on or off, for the chat's next turns: the same way. */
+export async function setChatSwitch(nodeId: string, name: ModelSwitch, on: boolean): Promise<boolean> {
+  const engine = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
+  if (!engine) return false;
+  return chooseSelection(nodeId, engine, { [name]: on });
+}
+
 /** The chats being given a level now, and those the engine refused one: neither is asked again, so no refusal loops. */
 const settling = new Set<string>();
 
@@ -85,8 +93,8 @@ export async function settleEffort(nodeId: string): Promise<void> {
   if (!refused || !ready(nodeId)) settling.delete(nodeId);
 }
 
-/** Its model and effort, on the node at once, and in the engine once it has the thread; put back when it refuses. */
-async function chooseSelection(nodeId: string, engine: EngineChat, change: Partial<Pick<EngineChat, "model" | "effort">>): Promise<boolean> {
+/** Its model, its effort and its switches, on the node at once, and in the engine once it has the thread; put back when it refuses. */
+async function chooseSelection(nodeId: string, engine: EngineChat, change: Partial<Pick<EngineChat, "model" | "effort" | ModelSwitch>>): Promise<boolean> {
   const chosen = { ...engine, ...change };
   const choose = (next: EngineChat) => updateSession(nodeId, { engine: next });
   choose(chosen);
@@ -99,11 +107,12 @@ async function chooseSelection(nodeId: string, engine: EngineChat, change: Parti
   // On the instance it is on: another would move it off its kit.
   const held = (chatOf(nodeId).records.thread?.modelSelection as { instanceId?: unknown } | undefined)?.instanceId;
   const instance = typeof held === "string" ? held : engine.instance;
-  const taken = await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(chosen.model, instance, chosen.effort) });
+  const taken = await command(nodeId, { type: "thread.model-selection.set", modelSelection: modelSelection(chosen.model, instance, chosen.effort, chosen) });
   if (!taken) {
     // What changed meanwhile stays, a newer pick of the same thing too: only what this change still holds is put back.
     const now = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
-    if (now) choose({ ...now, model: now.model === chosen.model ? engine.model : now.model, effort: now.effort === chosen.effort ? engine.effort : now.effort });
+    const kept = <K extends "model" | "effort" | ModelSwitch>(key: K, next: EngineChat) => (next[key] === chosen[key] ? engine[key] : next[key]);
+    if (now) choose({ ...now, model: kept("model", now)!, effort: kept("effort", now), fast: kept("fast", now), ultracode: kept("ultracode", now) });
   }
   return taken;
 }

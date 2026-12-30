@@ -158,6 +158,7 @@ export async function turnTo(connection: EngineConnection, nodeId: string, paylo
       mode,
       model: kept.model,
       effort: kept.effort,
+      switches: kept,
       choices: await chatChoices(nodeId, payload),
       title: payload.name,
     });

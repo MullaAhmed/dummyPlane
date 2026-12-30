@@ -3,18 +3,19 @@
  * page is then what its card and its Edit panel say too. Only a change of the thread's is taken up, so a pick made here,
  * on the node before the engine says it, is not undone by the thread as it stood.
  */
+import { engineModel, MODEL_SWITCHES, switchesIn, type Switches } from "@/agents/engineModels";
 import { fitEffort } from "@/agents/modelEfforts";
 import { readEffort, type EffortLevel } from "@/mission/router";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import { pickedEarly } from "./chatSession";
 import { shellStore } from "./roster";
 
-/** The model and effort of thread record `thread`, each only when it names one. */
-export function selectionOfThread(thread: unknown): { model?: string; effort?: EffortLevel } {
+/** The model, the effort and the switches of thread record `thread`, each only when it names one. */
+export function selectionOfThread(thread: unknown): { model?: string; effort?: EffortLevel } & Switches {
   const selection = (thread as { modelSelection?: { model?: unknown; options?: unknown } } | null | undefined)?.modelSelection;
   const options = Array.isArray(selection?.options) ? (selection.options as { id?: unknown; value?: unknown }[]) : [];
   const effort = readEffort(options.find((option) => option.id === "effort")?.value as string | undefined);
-  return { ...(typeof selection?.model === "string" ? { model: selection.model } : {}), ...(effort ? { effort } : {}) };
+  return { ...(typeof selection?.model === "string" ? { model: selection.model } : {}), ...(effort ? { effort } : {}), ...switchesIn(options) };
 }
 
 export function followThreadSelections(): () => void {
@@ -26,7 +27,7 @@ export function followThreadSelections(): () => void {
       const engine = sessionOf(node)?.engine;
       if (!engine || !records[engine.threadId]) continue;
       const said = selectionOfThread(records[engine.threadId]);
-      const key = `${engine.threadId} ${said.model} ${said.effort}`;
+      const key = `${engine.threadId} ${said.model} ${said.effort} ${said.fast} ${said.ultracode}`;
       if (seen.get(nodeId) === key) continue;
       seen.set(nodeId, key);
       // Picked here and not yet told: the node's stands, and the engine hears it once the chat can talk.
@@ -36,7 +37,10 @@ export function followThreadSelections(): () => void {
       if (said.effort && engine.effort && said.effort === fitEffort(next.model, engine.effort)) next.effort = engine.effort;
       // A model picked elsewhere with no level runs on the engine's own: the one of the model before is not the chat's.
       if (next.model !== engine.model && !said.effort) delete next.effort;
-      if (next.model !== engine.model || next.effort !== engine.effort) updateSession(nodeId, { engine: next });
+      // One its model has and the thread does not name is off; one the model lacks waits on the card for a model that has it.
+      const has = engineModel(next.model)?.switches ?? [];
+      for (const name of MODEL_SWITCHES) if (said[name] === undefined && has.includes(name)) delete next[name];
+      if (next.model !== engine.model || next.effort !== engine.effort || MODEL_SWITCHES.some((name) => next[name] !== engine[name])) updateSession(nodeId, { engine: next });
     }
   };
   const stops = [shellStore.subscribe(look), nodesStore.subscribe(look)];

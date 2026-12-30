@@ -17,6 +17,7 @@ import { engineMessages } from "./messages";
 import { isGating, isImported } from "./imports";
 import { applyShellItem, emptyShell } from "./shell";
 import type { KitChoices, KitShape } from "@/ipc/engine";
+import type { Switches } from "@/agents/engineModels";
 import { workplaceOf } from "./workplace";
 
 /** How long a carry-over waits for the engine to be reached. */
@@ -233,6 +234,8 @@ export interface Gate {
   mode: ChatMode;
   model: string;
   effort?: string;
+  /** Fast and Ultracode, as the chat had them. */
+  switches?: Switches;
   choices?: KitChoices;
   /** Its one name: its agent's (`@/chat/chatNames`). */
   title?: string;
@@ -248,7 +251,7 @@ export async function gateThread(connection: EngineConnection, threadId: string,
   await command(connection, threadId, { type: "thread.runtime-mode.set", runtimeMode });
   await command(connection, threadId, { type: "thread.interaction-mode.set", interactionMode });
   const instance = await chatKit(connection, gate.kitNode, gate.cwd, gate.shape ?? {}, gate.choices ?? {});
-  const selection = modelSelection(gate.model, instance, gate.effort);
+  const selection = modelSelection(gate.model, instance, gate.effort, gate.switches);
   for (let tries = 1; ; tries++) {
     try {
       await command(connection, threadId, { type: "provider.switch", modelSelection: selection });

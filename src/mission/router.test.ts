@@ -18,6 +18,7 @@ describe("the model router", () => {
   it("names a Claude model of another version by its family and version, any other model as it is", () => {
     expect(modelLabel("claude-sonnet-5-6")).toBe("Sonnet 5.6");
     expect(modelLabel("claude-fable-5-1")).toBe("Fable 5.1");
+    expect(modelLabel("claude-opus-5")).toBe("Opus 5");
     expect(modelLabel("sonnet")).toBe("sonnet");
     expect(modelLabel("claude-sonnet-4-20250514")).toBe("claude-sonnet-4-20250514");
     expect(modelLabel("gpt-5.6-luna")).toBe("gpt-5.6-luna");

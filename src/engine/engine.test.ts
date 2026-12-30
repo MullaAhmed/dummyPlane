@@ -393,6 +393,7 @@ describe("ensureEngine", () => {
     expect(connection.calls).toEqual([
       { tag: "server.updateSettings", payload: engine.engineSettings(INFO) },
       { tag: "server.updateSettings", payload: { patch: {}, providerInstanceMutation: { operation: "upsert", instanceId: "codex", instance: { driver: "codex", enabled: false } } } },
+      { tag: "server.getConfig", payload: {} },
     ]);
   });
 
@@ -435,7 +436,7 @@ describe("ensureEngine", () => {
     await expect(engine.ensureEngine()).resolves.toBe(connection);
     expect(mocks.engineStart).toHaveBeenCalledTimes(1);
     expect(mocks.connectEngine).toHaveBeenCalledTimes(1);
-    expect(connection.calls).toHaveLength(2);
+    expect(connection.calls).toHaveLength(3);
   });
 
   it("starts it again after the socket closed: a new address, a new key, the settings sent again", async () => {
@@ -453,6 +454,7 @@ describe("ensureEngine", () => {
     expect(second.calls).toEqual([
       { tag: "server.updateSettings", payload: engine.engineSettings(RESTARTED) },
       { tag: "server.updateSettings", payload: engine.CODEX_OFF },
+      { tag: "server.getConfig", payload: {} },
     ]);
     const env = engine.engineSettings(RESTARTED).patch.mcpServers.dummyplane.transport.env;
     expect(env).toContainEqual({ name: "DUMMYPLANE_MCP_KEY", value: "key-2", sensitive: true });

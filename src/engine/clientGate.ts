@@ -25,6 +25,7 @@ import { listen } from "@/host";
 import { call } from "@/ipc/invoke";
 import { messages } from "@/i18n";
 import { groupStartOf, type GroupStart } from "@/chat/groupStarts";
+import { switchesIn } from "@/agents/engineModels";
 import { claudeLists } from "@/modelProxy/models";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { agentBrowserAllowed } from "./browser/access";
@@ -150,10 +151,24 @@ async function launchAt(ask: GateAsk, threadId: string, start: GroupStart | null
   const most = ask.paired === false ? rules.reduce((held, rule) => stricter(held, rule)) : "asks";
   // A stricter one picked on its card meanwhile (the Library's question can wait long) holds as well.
   const ceiling = stricter(most, nextChatModeOf(nodeId) ?? most);
-  const out = capped({ ...payload, threadId, modelSelection: modelSelection(model, instance, effort), ...(name ? { title: name } : {}) }, ceiling);
+  // Fast and Ultracode picked in the page go with the model they were picked for.
+  const switches = picked === model ? switchesOf(payload) : {};
+  const out = capped({ ...payload, threadId, modelSelection: modelSelection(model, instance, effort, switches), ...(name ? { title: name } : {}) }, ceiling);
   const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
-  if (engine) nodesStore.getState().update(nodeId, { engine: { ...engine, effort, instance, mode: modeAsked(out) } });
+  if (engine) nodesStore.getState().update(nodeId, { engine: { ...engine, effort, ...switches, instance, mode: modeAsked(out) } });
   return { kind: "payload", payload: out };
+}
+
+const switchesOf = (payload: Raw) => {
+  const { options } = (payload.modelSelection ?? {}) as { options?: unknown };
+  return switchesIn(Array.isArray(options) ? options : []);
+};
+
+/** `payload` on what its card says: a pick made a moment ago, in either view, is what the message runs on, whatever the page had drawn. */
+function onCardsModel(payload: Raw, nodeId: string): Raw {
+  const engine = terminalOf(nodesStore.getState().nodes[nodeId])?.engine;
+  const instance = instanceOf(nodeId);
+  return payload.modelSelection && engine && instance ? { ...payload, modelSelection: modelSelection(engine.model, instance, engine.effort, engine) } : payload;
 }
 
 /** A message from the client's composer: on its chat's kit, once the person answered what holds it. */
@@ -166,11 +181,12 @@ async function send(ask: GateAsk): Promise<GateAnswer> {
   if (!(await turnReady(nodeId))) return refuse(words().held);
   // A turn dummyPlane stopped: the first message after it says so, as one from the card does. Sent on without it, the note
   // would wait and come before a later one, about a turn nobody stopped.
-  const written = ask.payload.type === "message.dispatch" ? text(ask.payload.text) : undefined;
-  if (written === undefined) return pass;
+  const payload = onCardsModel(ask.payload, nodeId);
+  const written = payload.type === "message.dispatch" ? text(payload.text) : undefined;
+  if (written === undefined) return payload === ask.payload ? pass : { kind: "payload", payload };
   const said = withOwedNote(nodeId, written);
   noteTold(nodeId, written);
-  return said === written ? pass : { kind: "payload", payload: { ...ask.payload, text: said } };
+  return said === written && payload === ask.payload ? pass : { kind: "payload", payload: { ...payload, text: said } };
 }
 
 function mode(ask: GateAsk): GateAnswer {

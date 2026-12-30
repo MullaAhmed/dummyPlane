@@ -238,8 +238,8 @@ export function cliRouted(cli: AgentId, ladders: Ladders): boolean {
 /** The models a terminal's edit panel offers for its next launch (`--model`): the current family, lightest first. */
 export const MODEL_CHOICES: readonly { model: string; modelLabel: string }[] = Object.values(MODELS);
 
-/** A Claude model's id, family and version: `claude-fable-5-1`; never a date (`claude-sonnet-4-20250514`). */
-const CLAUDE_ID = /^claude-([a-z]+)-(\d{1,2})-(\d{1,2})$/;
+/** A Claude model's id, family and version: `claude-fable-5-1`, `claude-fable-5`; never a date (`claude-sonnet-4-20250514`). */
+const CLAUDE_ID = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?$/;
 
 /**
  * "Haiku 5.5" for the models dummyPlane chooses; a Claude model of another version by its family and version (a
@@ -249,7 +249,7 @@ export function modelLabel(model: string): string {
   const known = MODEL_CHOICES.find((choice) => choice.model === model)?.modelLabel;
   if (known) return known;
   const id = CLAUDE_ID.exec(model);
-  return id ? `${id[1].charAt(0).toUpperCase()}${id[1].slice(1)} ${id[2]}.${id[3]}` : model;
+  return id ? `${id[1].charAt(0).toUpperCase()}${id[1].slice(1)} ${id[2]}${id[3] ? `.${id[3]}` : ""}` : model;
 }
 
 /**
