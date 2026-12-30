@@ -97,8 +97,8 @@ export function HomeScreen() {
       />
       {/* The scroller starts below the title bar: scrolled cards never slide under it. */}
       {/* Settings opened from here stands over the page: the page is hidden under it, so no cut sliver of it shows around the card (audit 3 F-69). */}
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
-        {/* As tall as what it holds, and no taller than the window leaves: then it scrolls inside. */}
+      <div className="flex min-h-0 flex-1 flex-col items-center p-6">
+        {/* At the top, so it stays put as Done today or the projects grow; no taller than the window leaves, then it scrolls inside. */}
         <div data-home-page className={cn("dp-glass-strong relative max-h-full w-full max-w-6xl overflow-y-auto rounded-xl p-8", covered && "invisible")} inert={covered}>
           <header className="mb-4 flex items-center justify-between gap-4">
             <h1 id={heading} data-home-title className="min-w-0 text-2xl font-medium text-dp-text">

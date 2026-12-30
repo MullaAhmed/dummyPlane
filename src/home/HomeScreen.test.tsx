@@ -47,6 +47,9 @@ it("puts the title bar on top and scrolls the projects under it, never into it, 
   expect(scroller!.className.split(" ")).toEqual(expect.arrayContaining(["dp-glass-strong", "max-h-full", "rounded-xl"]));
   expect(scroller!.querySelectorAll(".dp-glass-strong")).toHaveLength(0);
   expect(scroller!.parentElement!.className).not.toContain("dp-glass");
+  // It stands at the top, the padding round it: centred up and down, it moved as Done today or the projects grew.
+  expect(scroller!.parentElement!.className.split(" ")).toEqual(expect.arrayContaining(["flex-col", "items-center", "p-6"]));
+  expect(scroller!.parentElement!.className.split(" ")).not.toContain("justify-center");
   expect(scroller!.textContent).toContain("Something wrong?");
   expect(host.querySelector("[data-home-veil]")).toBeNull();
   await act(async () => root.unmount());
