@@ -71,7 +71,7 @@ export const PAGE_ROWS: Readonly<Record<string, AppRow>> = {
   "diagnostics": ["general"],
   "privacy-policy": ["general"],
   "git-fetch-interval": ["general"],
-  "archive": ["chat"],
+  "archive": ["archive"],
 };
 
 /** A page of the page's settings, where nothing names a row: the section that holds what it did. */
@@ -88,7 +88,7 @@ const PAGE_SECTIONS: Readonly<Record<string, SettingsSectionId | "plugins">> = {
   diagnostics: "general",
   about: "general",
   "open-source-licenses": "general",
-  archived: "chat",
+  archived: "archive",
   providers: "agents",
   browser: "agents",
   tools: "plugins",

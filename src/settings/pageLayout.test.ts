@@ -48,7 +48,7 @@ it("gives a page one of two widths: a form's, or a list's with its detail", () =
   expect([...widths.matchAll(/(\w+): "\[--settings-end:/g)].map(([, name]) => name)).toEqual(["form", "list"]);
   expect(/export const PAGE_EDGE = "([^"]*)"/.exec(parts)![1]).toContain("var(--settings-end");
   const sections = [...readSource("settings/sections.tsx").matchAll(/\{ id: "([\w-]+)".*? width: "(\w+)" \}/g)].map(([, id, width]) => [id, width]);
-  expect(sections).toHaveLength(7);
+  expect(sections).toHaveLength(8);
   expect(sections.filter(([, width]) => width === "list").map(([id]) => id)).toEqual(["menus"]);
 });
 

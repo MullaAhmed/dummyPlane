@@ -19,6 +19,7 @@ export const settingsMessages = defineMessages({
     webAccess: "Web access",
     menus: "Menus",
     chat: "Chat",
+    archive: "Archive",
   },
   /** Under a section's name, in the page's header: what the section holds. */
   descriptions: {
@@ -26,6 +27,7 @@ export const settingsMessages = defineMessages({
     themes: "The colours, the text, the background and the glass",
     agents: "How agents start, how sub-agents run and which model a task gets",
     chat: "The message field, replies, changes, the list of chats and reading aloud",
+    archive: "Chats you put away. Take one out to write in it again",
     worktrees: "The folders agents and chats work in apart from yours, and which can be removed",
     webAccess: "Your chats in a browser, on this PC or another device, with the same agents as here",
     /** `key`: the function palette's own shortcut, as the app registers it. */
@@ -273,6 +275,25 @@ export const settingsMessages = defineMessages({
     code: { label: "Skip code blocks", hint: "Reads the words around them alone" },
     preview: { label: "Preview", hint: "Hear the voice and speed above", play: "Play", sample: "This is how a finished reply will sound." },
     notSaved: "The setting was not saved",
+  },
+  /** Settings > Archive (`./sections/ArchiveSection`). */
+  archive: {
+    none: "Nothing is archived",
+    noneHint: "A chat you archive stands here, out of the list",
+    reading: "Reading the archive",
+    unread: "Could not read the archive",
+    retry: "Try again",
+    elsewhere: "Another project",
+    since: (when: string) => `Archived ${when}`,
+    takeOut: "Take out",
+    takeOutOf: (title: string) => `Take ${title} out of the archive`,
+    closeOf: (title: string) => `Close the card of ${title}`,
+    deleteOf: (title: string) => `Delete ${title}`,
+    deleteTitle: "Delete the chat?",
+    deleteBody: "This cannot be undone",
+    delete: "Delete",
+    cancel: "Cancel",
+    failed: "The archive was not changed",
   },
   /** Settings > General > Clock: every time the app shows (`@/i18n/format`). */
   timeFormat: { label: "Time format", hint: "For every time shown: cards, chats and notifications", choices: { locale: "System", "12-hour": "12-hour", "24-hour": "24-hour" } },

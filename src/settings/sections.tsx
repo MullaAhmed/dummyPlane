@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Bot, FolderGit2, Globe, Menu, MessageSquare, Palette, Settings, type LucideIcon } from "lucide-react";
+import { Archive, Bot, FolderGit2, Globe, Menu, MessageSquare, Palette, Settings, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import { lazyAhead } from "@/lib/lazyAhead";
@@ -45,6 +45,8 @@ export interface SettingsSection {
 const WorktreesSection = lazyAhead(() => import("@/worktrees/page/WorktreesSection"));
 // Web access's too (`src/webAccess/`): the chats in the person's own browser.
 const WebAccessSection = lazyAhead(() => import("@/webAccess/WebAccessSection"));
+// The archive's too: it reaches the canvas, to take cards away and bring them back.
+const ArchiveSection = lazyAhead(() => import("./sections/ArchiveSection"));
 // Menus' too: the editor of the menus' layouts (`src/menus/`).
 const MenusSection = lazyAhead(() => import("./sections/MenusSection"));
 
@@ -56,6 +58,7 @@ export const SETTINGS_SECTIONS = [
   { id: "worktrees", label: (t) => t.sections.worktrees, icon: FolderGit2, description: (t) => t.descriptions.worktrees, component: WorktreesSection, layout: "full", width: "form" },
   { id: "web-access", label: (t) => t.sections.webAccess, icon: Globe, description: (t) => t.descriptions.webAccess, component: WebAccessSection, layout: "form", width: "form" },
   { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full", width: "list" },
+  { id: "archive", label: (t) => t.sections.archive, icon: Archive, description: (t) => t.descriptions.archive, component: ArchiveSection, layout: "form", width: "form" },
 ] as const satisfies readonly (SettingsSection & { id: SettingsSectionId })[];
 
 export type { SettingsSectionId };

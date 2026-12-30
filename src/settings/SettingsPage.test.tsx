@@ -68,7 +68,7 @@ describe("the section registry", () => {
   it("lists each section once, by an id, a name and a component", () => {
     const ids = SETTINGS_SECTIONS.map((section) => section.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(["general", "themes", "chat", "agents", "worktrees", "web-access", "menus"]);
+    expect(ids).toEqual(["general", "themes", "chat", "agents", "worktrees", "web-access", "menus", "archive"]);
   });
 
   it("reads an unknown section as the first", () => {
@@ -88,7 +88,7 @@ describe("the floating page, with no project open", () => {
       await act(async () => openSettings());
       expect(page()).not.toBeNull();
       expect(page()!.hasAttribute("data-floating")).toBe(true);
-      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Chat", "Agents", "Worktrees", "Web access", "Menus"]);
+      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Chat", "Agents", "Worktrees", "Web access", "Menus", "Archive"]);
       expect(chosen()?.dataset.section).toBe("general");
       expect(document.activeElement).toBe(chosen());
       expect(page()!.querySelector("h3")?.textContent).toBe("General");
@@ -137,9 +137,9 @@ describe("the floating page, with no project open", () => {
       expect(document.activeElement).toBe(chosen());
       expect(document.querySelector('[data-section-content="themes"]')).not.toBeNull();
       await press("End");
-      expect(chosen()?.dataset.section).toBe("menus");
+      expect(chosen()?.dataset.section).toBe("archive");
       await press("ArrowUp");
-      expect(chosen()?.dataset.section).toBe("web-access");
+      expect(chosen()?.dataset.section).toBe("menus");
     });
 
     it("closes on Escape, the keyboard back on what opened it", async () => {
@@ -317,7 +317,7 @@ describe("the project's Settings tab", () => {
     expect(page()).not.toBeNull();
     expect(page()!.closest("[data-settings-workspace]")).not.toBeNull();
     expect(page()!.hasAttribute("data-floating")).toBe(false);
-    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Chat", "Agents", "Worktrees", "Web access", "Menus"]);
+    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Chat", "Agents", "Worktrees", "Web access", "Menus", "Archive"]);
   });
 
   it("gives the chosen section's row the keyboard once it is drawn", async () => {
