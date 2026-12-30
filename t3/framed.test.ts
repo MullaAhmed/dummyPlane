@@ -31,6 +31,15 @@ const WINDOW_ONLY: Record<string, string> = {
   'html[data-dp-window] [data-sidebar="sidebar"] a[href="/"]': "the app's title bar right over the page carries the brand; a browser has none",
 };
 
+/** And those a paired browser has alone, each with why. */
+const BROWSER_ONLY: Record<string, string> = {
+  'html[data-dp-framed]:not([data-dp-window]) [data-slot="toast-viewport"]': "with no bar and rail beside the page the field reaches under the notices: they stand above it",
+};
+
+it("keeps to a browser alone only what stands elsewhere there", () => {
+  expect(selectors.filter((list) => list.includes(":not([data-dp-window])"))).toEqual(Object.keys(BROWSER_ONLY));
+});
+
 it("keeps to the window only what a browser has no window for", () => {
   const all = ["t3/cohesive.css", "t3/parts.css", "t3/framed.css"].flatMap((file) => [...readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(html\[data-dp-window\][^{},]*)[{,]/g)].map(([, one]) => one!.trim()));
   expect(all).toEqual(Object.keys(WINDOW_ONLY));
