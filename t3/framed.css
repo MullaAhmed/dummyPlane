@@ -591,3 +591,29 @@ html[data-dp-framed] [data-slot="composer-banner-attachment"]:has([data-dp-block
   border-color: transparent;
   box-shadow: none;
 }
+
+/*
+ * The message field at the card's sizes (src/chat/ChatComposer.tsx): 12 px corners, 24 px buttons with 12 px words, Send
+ * 28 px. Under a finger the page keeps its own, larger ones.
+ */
+@media (pointer: fine) {
+  html[data-dp-framed] [data-slot="composer-shell"] {
+    --radius-2xl: 0.75rem;
+  }
+
+  html[data-dp-framed] [data-chat-composer-footer-controls] button,
+  html[data-dp-framed] [data-chat-composer-footer] button[aria-label="Attach files"] {
+    height: 1.5rem;
+    min-height: 1.5rem;
+    font-size: 0.75rem;
+  }
+
+  html[data-dp-framed] [data-chat-composer-footer] button[aria-label="Attach files"] {
+    width: 1.5rem;
+  }
+
+  html[data-dp-framed] [data-chat-composer-actions] button[type="submit"] {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+}

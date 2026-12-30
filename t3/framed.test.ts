@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { clientColours } from "../src/chat/client/colours";
 
-const css = readFileSync("t3/framed.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+// A rule inside @media is read as the others: the line that opens the block is taken out, its brace at the end matches nothing.
+const css = readFileSync("t3/framed.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]*\{/g, "");
 /** Each rule's selector, a list of them on one line. */
 const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map(([, one]) => one!.replace(/\s+/g, " ").trim());
 /** The commas between selectors, not those inside :is(). */
