@@ -736,9 +736,9 @@
 }
 
 /* What floats over the canvas, never docked: the top bar, the two rails, the zoom control, the branch chip, the command bar,
-   a mode's exit and the Edit panel. A terminal's dark body may lie under it, so its pane and three inks are its own
+   a mode's exit, the Edit panel and the toasts. A terminal's dark body may lie under it, so its pane and three inks are its own
    (tokens.css): the pane's in Expressive, a nearer cream and inks nearer the ink in Calm. */
-:root[data-palette] :where([data-title-bar], [data-activity-rail], [data-tool-rail], [data-zoom-control], [data-git-chip], [data-command-bar], [data-mode-exit], [data-selection-panel]):not([data-docked] *) {
+:root[data-palette] :where([data-title-bar], [data-activity-rail], [data-tool-rail], [data-zoom-control], [data-git-chip], [data-command-bar], [data-mode-exit], [data-selection-panel], [data-sonner-toast], [data-decision-toast], [data-resume-toast]):not([data-docked] *) {
   --dp-surface: var(--dp-glass-over-canvas);
   --dp-hover: color-mix(in srgb, var(--dp-glass-hover-tone) calc(var(--dp-glass-hover-alpha) * 100%), var(--dp-glass-over-canvas));
   --dp-text-3: var(--dp-over-canvas-text-3);

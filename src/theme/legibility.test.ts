@@ -929,8 +929,13 @@ describe("the glass chrome's panes read over any background, in each palette (to
       "data-command-bar": "shell/CommandBar.tsx",
       "data-mode-exit": "shell/ModeExit.tsx",
       "data-selection-panel": "canvas/SelectionPanel.tsx",
+      // The toasts too, the ones that ask among them: a second line read 3.73:1 over a dark terminal in Calm (2026-12-30).
+      "data-decision-toast": "shell/DecisionToast.tsx",
+      "data-resume-toast": "agents/ResumeAllToast.tsx",
     };
-    expect(rule?.[1].split(", ")).toEqual(Object.keys(CHROME).map((mark) => `[${mark}]`));
+    // Sonner writes its own toast's mark.
+    expect(rule?.[1].split(", ").filter((mark) => mark !== "[data-sonner-toast]")).toEqual(Object.keys(CHROME).map((mark) => `[${mark}]`));
+    expect(rule?.[1]).toContain("[data-sonner-toast]");
     for (const [mark, file] of Object.entries(CHROME)) expect(readSource(file), file).toMatch(new RegExp(`(?<![\\w\\[.-])${mark}(?![\\w-])`));
     expect(rule![2].replace(/\s+/g, " ").trim()).toBe(
       [
