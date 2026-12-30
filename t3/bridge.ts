@@ -617,7 +617,10 @@ const bridge = {
   /** A chat's menu, ended as its card ends it (`./closing.ts`) and, for one chat, in the card's order (`./chatMenu.ts`). */
   closingItems<T extends MenuRow>(items: readonly T[], threadIds: readonly string[], counted = false): readonly T[] {
     const closed = closing.closingItems(items, threadIds, counted);
-    return counted || threadIds.length !== 1 ? closed : arranged(closed, inWindow ? bridge.agent(threadIds[0]!)?.menu : undefined, menuWords);
+    if (counted || threadIds.length !== 1) return closed;
+    const menu = bridge.agent(threadIds[0]!)?.menu;
+    // A browser has no app to run a row of the app's; why one is greyed is the same there.
+    return arranged(closed, inWindow ? menu : menu && { off: menu.off }, menuWords);
   },
   /** The other kinds of chat behind "New", asked of the app (src/chat/client/newKinds.ts): none in a browser. */
   newKinds: inWindow

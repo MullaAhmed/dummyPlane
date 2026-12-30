@@ -1,12 +1,12 @@
 // A chat's menu in the view is the card's ⋯: the same rows, under the same names, with the same icons, in the same
 // order (docs/design-system.md). The page builds its own rows (threadActionMenu.logic.ts, the header's and a list
 // row's); here they are put in that order, with the rows only the app can run among them (src/chat/client/chatMenu.ts).
-// A paired browser has no app to ask: it gets the order, and none of those rows.
+// A paired browser has no app to ask: it gets the order and why a row is greyed, and none of those rows.
 // Read through the bridge (`t3/bridge.ts`, `closingItems`).
 
 /** What the app says of one chat's menu: its own rows, and why a row of the page's is greyed. */
 export interface ChatMenu {
-  readonly rows?: readonly { readonly id: string; readonly label: string; readonly off?: string }[];
+  readonly rows?: readonly { readonly id: string; readonly label: string; readonly off?: string; readonly danger?: boolean }[];
   readonly off?: Readonly<Record<string, string>>;
 }
 
@@ -16,6 +16,8 @@ export interface MenuRow {
   readonly icon?: string;
   readonly disabled?: boolean;
   readonly separatorBefore?: boolean;
+  /** It ends something: in danger ink, as on the card. */
+  readonly destructive?: boolean;
   readonly children?: readonly MenuRow[];
   /** Why it is greyed, under its name (the context menu's patch). */
   readonly why?: string;
@@ -31,7 +33,7 @@ const GROUPS: readonly (readonly string[])[] = [
   ["pin", "unpin", "settle", "unsettle", "snooze", "unsnooze", "mark-unread", "auto-settle", "groups", "group", "ungroup"],
   ["copy", "terminal.link", "terminal.leaveGroup", "project-settings"],
   ["chat.restart", "chat.compact", "terminal.terminalView", "terminal.terminalViewRemote"],
-  ["archive", "dp-close", "delete"],
+  ["archive", "chat.stop", "dp-close", "delete"],
 ];
 
 /** The Copy sub-menu's: the link, the link for agents, then what the page has besides. */
@@ -67,6 +69,7 @@ const ICONS: Readonly<Record<string, string>> = {
   "terminal.terminalView": "terminal",
   "terminal.terminalViewRemote": "smartphone",
   archive: "archive",
+  "chat.stop": "square",
   "dp-close": "x",
   delete: "trash",
 };
@@ -78,14 +81,16 @@ const own = (id: string) => (id.startsWith(APP_ROW) ? id.slice(APP_ROW.length) :
 
 export function arranged<T extends MenuRow>(items: readonly T[], menu: ChatMenu | undefined, words: Readonly<Record<string, string>> | undefined): T[] {
   const byApp = new Map<string, MenuRow>(
-    (menu?.rows ?? []).map(({ id, label, off }) => [id, { id: APP_ROW + id, label, ...(off === undefined ? {} : { disabled: true, why: off }) }]),
+    (menu?.rows ?? []).map(({ id, label, off, danger }) => [id, { id: APP_ROW + id, label, ...(danger ? { destructive: true } : {}), ...(off === undefined ? {} : { disabled: true, why: off }) }]),
   );
   /** A row as it stands in the menu: its glyph, the card's name, its reason while greyed, and no hairline of its own. */
   const dressed = (row: MenuRow): MenuRow => {
     const id = own(row.id);
     const { separatorBefore: _line, ...rest } = row;
-    const why = row.disabled ? (menu?.off?.[id] ?? row.why) : undefined;
-    return { ...rest, ...(words?.[id] ? { label: words[id] } : {}), ...(ICONS[id] ? { icon: ICONS[id] } : {}), ...(why ? { why } : {}) };
+    // Greyed where the card's is, though the page would offer it: Settle of a chat that waits, which the engine refuses.
+    const off = menu?.off?.[id];
+    const why = off ?? (row.disabled ? row.why : undefined);
+    return { ...rest, ...(off === undefined ? {} : { disabled: true }), ...(words?.[id] ? { label: words[id] } : {}), ...(ICONS[id] ? { icon: ICONS[id] } : {}), ...(why ? { why } : {}) };
   };
   const rows = new Map<string, MenuRow>(items.filter((item) => !DROPPED.includes(item.id)).map((item) => [item.id, item]));
   // The page leaves Mark unread out where it cannot be: greyed with why, as every row is.

@@ -1,7 +1,7 @@
 /**
  * A chat's menu is one in the card's ⋯ and in the Chat view. The view's page orders it (`t3/chatMenu.ts`); what only
  * the app can do is told to it here, each row under the card's own name and greyed with the card's reason, and run here
- * when the page asks. A paired browser gets none of it: it has no app to ask.
+ * when the page asks. A paired browser has no app to ask: it gets none of those rows, but why its own are greyed.
  */
 import { toast } from "sonner";
 import { labelOf, runCommand, type CommandContext } from "@/commands/command";
@@ -32,6 +32,7 @@ export const APP_ROWS = [
   "chat.compact",
   "terminal.terminalView",
   "terminal.terminalViewRemote",
+  "chat.stop",
 ] as const;
 type AppRow = (typeof APP_ROWS)[number];
 
@@ -47,7 +48,7 @@ export function chatMenuOf(nodeId: string, threadId: string) {
     const command = COMMANDS.find((one) => one.id === id);
     if (!command || !command.available(ctx)) return [];
     const why = command.disabled?.(ctx) ?? null;
-    return [{ id, label: labelOf(command, ctx), ...(why === null ? {} : { off: why }) }];
+    return [{ id, label: labelOf(command, ctx), ...(why === null ? {} : { off: why }), ...(command.tone === "danger" ? { danger: true as const } : {}) }];
   });
   // Why a row of the page's own is greyed, as the app's list says it.
   const chat = chatChanges.view()[threadId];
@@ -55,7 +56,7 @@ export function chatMenuOf(nodeId: string, threadId: string) {
   const off: Record<string, string> = {};
   for (const item of chat ? menuFor([chat], { now: new Date().toISOString(), groupsOn: false }) : []) {
     if (item.disabled === null) continue;
-    if (item.id === "snooze" || item.id === "archive") off[item.id] = greyed[item.disabled];
+    if (item.id === "settle" || item.id === "snooze" || item.id === "archive") off[item.id] = greyed[item.disabled];
     if (item.id === "markUnread") off["mark-unread"] = greyed[item.disabled];
   }
   return { rows, off };

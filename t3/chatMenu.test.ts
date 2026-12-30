@@ -34,8 +34,9 @@ const APP: ChatMenu = {
     { id: "terminal.link", label: "Link to an agent" },
     { id: "chat.restart", label: "Restart the chat", off: "It is at work: stop it first" },
     { id: "terminal.terminalView", label: "Terminal view" },
+    { id: "chat.stop", label: "Stop its work", danger: true },
   ],
-  off: { snooze: "It waits for your answer first", archive: "It is still working", "mark-unread": "It has no reply yet" },
+  off: { settle: "It waits for your answer first", snooze: "It waits for your answer first", archive: "It is still working", "mark-unread": "It has no reply yet" },
 };
 const WORDS = { find: "Find in this chat", unsettle: "Reopen" };
 
@@ -67,8 +68,13 @@ describe("a chat's menu in the view", () => {
       "Terminal view",
       "—",
       "Archive",
+      "Stop its work",
       "Close",
     ]);
+  });
+
+  it("ends its work in danger ink, as the card does", () => {
+    expect(arranged(PAGE, APP, WORDS).filter((row) => row.destructive).map((row) => row.label)).toEqual(["Stop its work"]);
   });
 
   it("copies the link, the link for agents, then what the page has", () => {
@@ -80,6 +86,8 @@ describe("a chat's menu in the view", () => {
   it("says why under each greyed row, one the page left out too", () => {
     const rows = arranged(PAGE, APP, WORDS);
     expect(rows.filter((row) => row.disabled).map((row) => [row.label, row.why])).toEqual([
+      // The page would offer it: the engine refuses it.
+      ["Settle", "It waits for your answer first"],
       ["Snooze", "It waits for your answer first"],
       ["Mark unread", "It has no reply yet"],
       ["Restart the chat", "It is at work: stop it first"],
@@ -100,13 +108,24 @@ describe("a chat's menu in the view", () => {
     expect(rows.some((row) => row.id.startsWith("dp-app:"))).toBe(false);
   });
 
+  it("in a paired browser greys what the card greys, and leaves none of it out", () => {
+    const rows = arranged(PAGE.filter((row) => row.id !== "dp-close"), { off: APP.off }, WORDS);
+    expect(rows.filter((row) => row.disabled).map((row) => [row.label, row.why])).toEqual([
+      ["Settle", "It waits for your answer first"],
+      ["Snooze", "It waits for your answer first"],
+      ["Mark unread", "It has no reply yet"],
+      ["Archive", "It is still working"],
+    ]);
+  });
+
   it("keeps a row of the page's that no group names, before the last group", () => {
     const rows = arranged([...PAGE, { id: "popout", label: "Pop out into window" }], APP, WORDS);
-    expect(read(rows).slice(-4)).toEqual(["Pop out into window", "—", "Archive", "Close"]);
+    expect(read(rows).slice(-5, -4)).toEqual(["Pop out into window"]);
+    expect(read(rows).slice(-4)).toEqual(["—", "Archive", "Stop its work", "Close"]);
   });
 
   it("gives a row the card's glyph", () => {
     const glyphs = Object.fromEntries(arranged(PAGE, APP, WORDS).map((row) => [row.id, row.icon]));
-    expect(glyphs).toMatchObject({ find: "search", pin: "pin", snooze: "moon", "dp-app:terminal.review": "file-diff", "dp-app:chat.restart": "rotate-cw", "dp-close": "x" });
+    expect(glyphs).toMatchObject({ find: "search", pin: "pin", snooze: "moon", "dp-app:terminal.review": "file-diff", "dp-app:chat.restart": "rotate-cw", "dp-app:chat.stop": "square", "dp-close": "x" });
   });
 });
