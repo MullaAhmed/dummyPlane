@@ -63,10 +63,10 @@ export function nodeKindOf(element: ExcalidrawElement): NodeKind | null {
 /**
  * Builds a complete embeddable element for an dummyPlane node, centered on `center`
  * (scene coordinates). Excalidraw's skeleton API does not accept embeddables, so
- * every base field is set here; `index: null` lets Excalidraw assign the order.
+ * every base field is set here; `index: null` lets Excalidraw assign the order. A new node takes an id of its own; `id`,
+ * for one that stood before (a closed chat opened again: `@/engine/goneCards`).
  */
-export function createNodeElement(kind: NodeKind, center: { x: number; y: number }): ExcalidrawEmbeddableElement {
-  const id = crypto.randomUUID();
+export function createNodeElement(kind: NodeKind, center: { x: number; y: number }, id: string = crypto.randomUUID()): ExcalidrawEmbeddableElement {
   const { width, height } = NODE_SIZE[kind];
   const random = () => Math.floor(Math.random() * 2 ** 31);
   return {

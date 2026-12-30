@@ -14,7 +14,7 @@ import { flowLayout, type Size } from "./flowLayout";
 import { frameAround, NODE_GAP, ROW_GAP } from "./groupLayout";
 import { bounds, changed, clearRegion, isDownTree, isPinned, liveNodes, liveParent, rerouted, spawnTreeOf, underFrame, type IsDownRoot, type ParentOf } from "./spawnLayout";
 import type { Point } from "./terminals";
-import { isWire, sameFlags, withWireFlags, withWireForms, wireFlagsOf, type WireFlags } from "./wires";
+import { isWire, sameFlags, standsUnder, withWireFlags, withWireForms, wireFlagsOf, type WireFlags } from "./wires";
 
 /**
  * A family's group, laid out so that who belongs to whom reads at a glance (the user, 2026-12-17: "it's a mess and hard
@@ -27,8 +27,8 @@ import { isWire, sameFlags, withWireFlags, withWireForms, wireFlagsOf, type Wire
  * - the sub-agents that are finished folded into one strip at the bottom of the parent's column (`Folded`, @/canvas/strips),
  *   theirs with them, what they made right of it;
  * - one line per agent: a trunk from the parent, a branch to each sub-agent (./wires.ts `trunk`), a line down to what is
- *   under it (`under`). Every other wire between them stays, and says what it says to the tools, without being drawn
- *   (./wireRest.ts).
+ *   under it (`under`), linked to it by hand or made by it (`hangsUnder`). Every other wire between them stays, and says
+ *   what it says to the tools, without being drawn (./wireRest.ts).
  *
  * It is the flowchart of ./flowLayout.ts. What differs from ./spawnLayout.ts `layoutSpawnTree`, which lays out any other
  * tree: the work goes under its parent, the frame fits what it holds both ways, and a node keeps its place only where the
@@ -187,6 +187,17 @@ export function makerOf(e: ExcalidrawElement, family: Family, anchorOf: ReturnTy
   if (!kind || kind === "terminal" || kind === "fleet" || kind === "subagent" || isByHand(e) || lockedForGood(e)) return null;
   const attachment = anchorOf(e);
   return attachment && !attachment.beside && family.ids.has(attachment.anchor) ? attachment.anchor : null;
+}
+
+/**
+ * Whether the line that joins `agent` to `item` goes straight down beside those to its own work: a parent of the family, and
+ * a board, an output, a file or a git node that stands under it in the group, whoever made it or linked it. Out of its right
+ * side, as any other link, it would split the family's one line down in two.
+ */
+export function hangsUnder(item: ExcalidrawElement, agent: ExcalidrawElement, family: Family): boolean {
+  const kind = nodeKindOf(item);
+  if (kind !== "kanban" && kind !== "output" && kind !== "file" && kind !== "git") return false;
+  return !item.isDeleted && item.frameId === family.frame.id && (family.children[agent.id]?.length ?? 0) > 0 && standsUnder(agent, item);
 }
 
 /** What each agent of the family made that stands in its group with it, but for what the user put elsewhere by hand: boards and outputs, then drawings. */
@@ -426,13 +437,14 @@ export function layoutFamily(
     if (!ids.has(start) && !ids.has(end)) return e;
     // Into the strip, the parent's lines alone run on the trunk: it stands at the end of the parent's column. Not one the user put elsewhere.
     const opened = (parent: string, child: string) => parentIn.get(child) === parent && !byHand.has(child) && !inStrip.has(parent) && (!inStrip.has(child) || (parent === rootId && !stripAt));
+    const hangs = (item: string, agent: string) => !inStrip.has(agent) && byId.has(item) && byId.has(agent) && hangsUnder(current(byId.get(item)!), current(byId.get(agent)!), family);
     const before = wireFlagsOf(e);
     const flags: WireFlags = {
       ...before,
       down: undefined,
       riser: undefined,
       trunk: opened(start, end) || opened(end, start),
-      under: underWork.get(end) === start || underWork.get(start) === end,
+      under: underWork.get(end) === start || underWork.get(start) === end || hangs(end, start) || hangs(start, end),
     };
     if (sameFlags(flags, before)) return e;
     reflagged = true;

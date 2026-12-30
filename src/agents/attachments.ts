@@ -1,5 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { drawingMarkOf } from "@/canvas/drawings";
+import { drawingIdOf, drawingMarkOf } from "@/canvas/drawings";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { noteLinkOf } from "@/nodes/note/link";
@@ -96,6 +96,21 @@ export const missionAnchor: AnchorRule = (element, scene) => {
   const board = fleet?.kind === "fleet" ? fleet.payload.mission?.board : undefined;
   return board && scene.has(board) ? board : record.payload.fleet;
 };
+
+/**
+ * What agent `agentId` made that stands in `elements`, whether the agent does or not: the boards it opened, the outputs it
+ * showed, its drawings and its sub-agents, each of which keeps its id.
+ */
+export function madeBy(elements: readonly ExcalidrawElement[], agentId: string): Set<string> {
+  const { nodes } = nodesStore.getState();
+  const spawned = (e: ExcalidrawElement) => {
+    const record = nodeKindOf(e) === "terminal" ? nodes[e.id] : undefined;
+    return record?.kind === "terminal" && record.payload.spawnedBy === agentId;
+  };
+  const none = new Map<string, ExcalidrawElement>();
+  const its = (e: ExcalidrawElement) => markedAnchor(e, none) === agentId || outputSource(e, none) === agentId || (drawingIdOf(e) !== null && drawingMarkOf(e)!.drawnBy === agentId) || spawned(e);
+  return new Set(elements.filter((e) => !e.isDeleted && e.id !== agentId && its(e)).map((e) => e.id));
+}
 
 /**
  * An item that goes into its anchor's group with it, a member of the frame: an output an agent showed, a board it

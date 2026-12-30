@@ -52,6 +52,7 @@ import { installChatGroups } from "@/chat/chatGroups";
 import { installChatNames } from "@/chat/chatNames";
 import { installRoster } from "@/engine/roster";
 import { followThreadSelections } from "@/engine/threadSelection";
+import { installGoneCards } from "@/engine/goneCards";
 import { followBrowserSwitch } from "@/engine/browser/access";
 import { engineLink } from "@/engine/link";
 import { installEnginePrefetch } from "@/engine/prefetch";
@@ -196,6 +197,8 @@ export function boot(): Promise<void> {
     installPanelFold();
     // An output shown large in a tab keeps its output's title, and goes with it.
     installOutputTabs();
+    // The card of a chat that closes, for when the chat is opened again: what it made is still its own.
+    installGoneCards();
     installFinishAlerts();
     // A board whose cards are all done, from here on: those already done say nothing.
     installBoardDoneAlerts();

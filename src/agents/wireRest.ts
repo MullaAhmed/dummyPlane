@@ -3,7 +3,7 @@ import { foldedAwayNodeIds } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { foldedInOf } from "@/canvas/strips";
 import { anchorsOf } from "./attachments";
-import { familiesOf, makerOf, type Family } from "./familyLayout";
+import { familiesOf, hangsUnder, makerOf, type Family } from "./familyLayout";
 import { liveNodes, type IsDownRoot, type ParentOf } from "./spawnLayout";
 import { isDeciderWire, isSpawnWire, isTalkWire, isWire, wireFlagsOf, withWireFlags, withWiresHidden } from "./wires";
 
@@ -74,13 +74,15 @@ export function wiresAtRest<T extends ExcalidrawElement>(elements: readonly T[],
     }
     return null;
   };
+  // And to what was linked to it by hand and stands there.
+  const hangs = (id: string, agent: string) => !strips.has(agent) && families.some((family) => family.ids.has(agent) && hangsUnder(live.get(id)!, live.get(agent)!, family));
   const reflagged = new Map<string, { trunk: boolean; under: boolean }>();
   for (const { wire, start, end } of wires) {
     if (asleep(start) || asleep(end)) continue;
     const { trunk = false, under = false } = wireFlagsOf(wire);
     const flags = {
       trunk: trunk && homes.get(start) !== undefined && homes.get(start) === homes.get(end),
-      under: families.length > 0 && (parentOver(end) === start || parentOver(start) === end),
+      under: families.length > 0 && (parentOver(end) === start || parentOver(start) === end || hangs(end, start) || hangs(start, end)),
     };
     if (flags.trunk !== trunk || flags.under !== under) reflagged.set(wire.id, flags);
   }

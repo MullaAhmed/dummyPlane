@@ -77,7 +77,7 @@ export function placeTerminal(
  * into view unless `arrival` says it arrives on its own: then the view stays,
  * the keyboard too, and a notice tells of it. `place` writes it into the
  * scene with what goes with it, one undo step (spawn_agent's group and wire);
- * `placeTerminal` by default.
+ * `placeTerminal` by default. `id`, for the card of a chat that had one (`@/engine/goneCards`): a new one's own by default.
  */
 export async function addTerminal(
   workspaceId: string,
@@ -87,9 +87,10 @@ export async function addTerminal(
   arrival: Arrival = IN_VIEW,
   // One that arrives without moving the view (a mission's member while the person types) keeps out from under an occupied lane.
   place: PlaceTerminal = (elements, element) => placeTerminal(elements, element, groupId, arrival.reveal ? [] : laneCovers(workspaceId)),
+  id?: string,
 ): Promise<string | null> {
   if (!sceneAccess(workspaceId)) return null;
-  const element = createNodeElement("terminal", center);
+  const element = createNodeElement("terminal", center, id);
   // The node row must exist before the process can save its scrollback.
   await nodesStore.getState().create(element.id, { workspaceId, kind: "terminal", payload });
   markForAutostart(element.id);

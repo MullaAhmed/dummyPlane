@@ -387,6 +387,9 @@ function underRoute(from: Box, to: Box): OwnRoute | null {
   return { startPoint, endPoint, corners: [scenePoint(from, startPoint), scenePoint(to, endPoint)] };
 }
 
+/** Whether `to` stands under `from`, where a line straight down reaches it. */
+export const standsUnder = (from: Box, to: Box): boolean => from.y <= to.y && underRoute(from, to) !== null;
+
 export type ElbowForm = Pick<
   ExcalidrawElbowArrowElement,
   | "x"

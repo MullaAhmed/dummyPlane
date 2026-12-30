@@ -242,6 +242,38 @@ describe("what an agent of the family made", () => {
   });
 });
 
+describe("what the user linked to an agent of the family by hand", () => {
+  const down = (wire: ExcalidrawArrowElement) => corners(wire).length === 2 && near(corners(wire)[0].x) === near(corners(wire)[1].x);
+  const lineTo = (scene: Scene, id: string) => wires(scene).find((w) => w.endBinding?.elementId === id)!;
+  /** A board of nobody's in the group, linked to `agent`: `under` the parent's own board, or right of it all. */
+  const linked = (agent: string, place: "under" | "right", kind: "kanban" | "output" = "kanban") => {
+    const group = familiesSettled(messyFamily(WORKING));
+    const [board, frame] = [get(group, BOARD), get(group, FRAME)];
+    const spots = { under: { x: board.x, y: frame.y + frame.height + 200 }, right: { x: frame.x + frame.width + 200, y: frame.y + 200 } };
+    return withWire([...group, node(kind, "linked", { ...spots[place], frameId: FRAME })], agent, "linked");
+  };
+
+  it("hangs from the family's one line down where it stands under the parent, as the parent's own work does", () => {
+    for (const kind of ["kanban", "output"] as const) {
+      const rested = withWiresAtRest(linked(ROOT, "under", kind));
+      const laid = withFamilyLaidOut(linked(ROOT, "under", kind), ROOT)!;
+      for (const after of [familiesSettled(rested), laid]) {
+        expect(down(lineTo(after, "linked")), kind).toBe(true);
+        expect(near(corners(lineTo(after, "linked"))[0].x)).toBe(near(corners(lineTo(after, BOARD))[0].x));
+        // The wires' upkeep and the layout say the same of it: neither undoes the other's.
+        expect(withWiresAtRest(after)).toBe(after);
+        expect(withFamilyLaidOut(after, ROOT)).toBeNull();
+      }
+    }
+  });
+
+  it("keeps a line of its own elsewhere, and to an agent that opened none", () => {
+    expect(down(lineTo(familiesSettled(linked(ROOT, "right")), "linked"))).toBe(false);
+    const single = familiesSettled(linked("k2", "under"));
+    expect(lineTo(single, "linked").customData?.dummyplane).toEqual({ kind: "wire" });
+  });
+});
+
 it("knows the fixture's openers", () => {
   expect(SUBS.map(openerOf)).toEqual([...KIDS.map(() => ROOT), "k1", "k1"]);
 });
