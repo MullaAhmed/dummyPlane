@@ -23,3 +23,8 @@ it("holds the header's words behind one button", () => {
   expect(put).toContain("data-dp-around-more");
   expect(put).not.toContain("dp-around-word");
 });
+
+it("parts nothing with a hairline: the one button stands with the panel's own", () => {
+  const rule = /\n\.dp-around \{([^}]*)\}/.exec(readFileSync("t3/cohesive.css", "utf8").replace(/\r\n/g, "\n"))![1]!;
+  expect(rule).not.toContain("border");
+});

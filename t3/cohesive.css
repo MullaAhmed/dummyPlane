@@ -20,9 +20,7 @@ html[data-dp-window] [data-sidebar="sidebar"] a[href="/"] {
   min-width: 0;
   align-items: center;
   gap: 0.25rem;
-  padding-right: 0.5rem;
-  margin-right: 0.25rem;
-  border-right: 1px solid var(--border);
+  padding-right: 0.25rem;
 }
 
 .dp-around [data-slot="toggle"] {
@@ -91,8 +89,6 @@ html[data-dp-line] [data-right-panel-tabbar].pr-28 {
   right: 0.75rem;
   height: 2.25rem;
   padding-right: 0;
-  margin-right: 0;
-  border-right: 0;
 }
 
 [data-right-panel-tabbar] .dp-around {
