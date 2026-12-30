@@ -16,7 +16,7 @@ import { toastError } from "@/lib/errorToast";
 import { goToPlane } from "@/notifications/go";
 import { nodesStore, nodeNameOf } from "@/store/nodes";
 import { projectIdOf } from "@/store/places";
-import { isOnScreen, screenProjectId } from "@/store/screen";
+import { isOnScreen } from "@/store/screen";
 import { closeChatView } from "../chatViewStore";
 import { chatListMessages } from "../list/messages";
 
@@ -88,7 +88,7 @@ async function onItsCanvas(nodeId: string) {
   const record = nodesStore.getState().nodes[nodeId];
   if (!record) return;
   closeChatView();
-  await goToPlane({ projectId: projectIdOf(record.workspaceId) ?? screenProjectId(), workspaceId: record.workspaceId, nodeId }, nodeNameOf(record));
+  await goToPlane({ projectId: projectIdOf(record.workspaceId), workspaceId: record.workspaceId, nodeId }, nodeNameOf(record));
   await new Promise<void>((ready) => whenSceneReady(record.workspaceId, ready));
 }
 

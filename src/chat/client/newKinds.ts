@@ -15,7 +15,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { currentWorkArea } from "@/shell/lane";
-import { projectsStore } from "@/store/projects";
+import { openedProjectId } from "@/store/screen";
 import { freshMessages } from "@/worktrees/fresh/messages";
 import { askFresh } from "@/worktrees/fresh/freshStore";
 import { closeChatView } from "../chatViewStore";
@@ -32,7 +32,7 @@ const PRESET = "preset:";
 
 /** The kinds, the open project's presets read first. A preset of another CLI is a terminal's, not a chat's. */
 export async function newKinds(): Promise<NewKind[]> {
-  const projectId = projectsStore.getState().activeId;
+  const projectId = openedProjectId();
   if (projectId) await agentPresetsStore.getState().load(projectId).catch((error: unknown) => console.warn("the presets could not be read", error));
   const presets = (projectId ? agentPresetsStore.getState().byProject[projectId]?.presets : undefined) ?? [];
   const chats = presets.filter((preset) => preset.agent === "claude");
