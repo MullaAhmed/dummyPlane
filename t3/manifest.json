@@ -7169,11 +7169,15 @@
     },
     "apps/web/src/hooks/useHandleNewThread.ts": {
       "upstreamBlob": "76cb8494838b546f8e0777d1004e8d4a0b7d4534",
-      "why": "a new chat does not only plan because the chat on screen does: as on the canvas, each starts in what its project starts one in",
+      "why": "a new chat does not only plan because the chat on screen does: as on the canvas, each starts in what its project starts one in. New on an empty draft that stands in a worktree means the project's folder again: upstream keeps the worktree while that draft is open, and its menu has no way back.",
       "edits": [
         [
           "    const carryInteractionMode =\n      carrySourceComposer?.interactionMode ??\n",
           "    const carryInteractionMode = (window as { __dpBridge?: unknown }).__dpBridge\n      ? // dummyPlane: Plan only is of the one new chat it was picked for (the useComposerSelection.ts patch), never of the next.\n        carrySourceDraft?.projectId === projectRef.projectId && !composerDraftHasUserContent(carrySourceComposer)\n        ? carrySourceDraft.interactionMode\n        : \"default\"\n      : carrySourceComposer?.interactionMode ??\n"
+        ],
+        [
+          "        } else if (!isDraftAlreadyOpen) {\n          const defaultEnvMode = resolveDefaultEnvMode();\n",
+          "          // dummyPlane: and on one that stands in a worktree, New goes back to the project's folder.\n        } else if (!isDraftAlreadyOpen || emptyStoredDraftThread.worktreePath) {\n          const defaultEnvMode = resolveDefaultEnvMode();\n"
         ]
       ]
     },
