@@ -215,6 +215,11 @@ let closedWord = "Closed";
 let closeWord = "Close";
 /** The names of the page's own menu rows, as a card says them (`./chatMenu.ts`). */
 let menuWords: Record<string, string> | undefined;
+/** Who waits for the app's list of the kinds of new chat. */
+let kindsHeard: ((kinds: unknown[]) => void) | undefined;
+/** A new chat of a worktree the app made: the page's project, the branch and the folder. */
+type NewChatIn = { projectId: string; branch: string; worktreePath: string };
+let newChatIn: ((at: NewChatIn) => void) | undefined;
 /** `{count}`: how many finished sub-agents of a family stand under the line (`./finished.ts`). */
 let finishedWords = "{count} finished";
 let archivedWords = { word: "Archived", takeOut: "Restore from the archive", failed: "The chat was not restored from the archive" };
@@ -442,6 +447,11 @@ function take(message: FromApp) {
   if (message.dp === "words" && typeof message.closed === "string") closedWord = message.closed;
   if (message.dp === "words" && typeof message.close === "string") closeWord = message.close;
   if (message.dp === "words" && message.menu) menuWords = { ...message.menu };
+  if (message.dp === "newChatIn" && inWindow) newChatIn?.(message as unknown as NewChatIn);
+  if (message.dp === "newKinds" && inWindow) {
+    kindsHeard?.((message as { kinds?: unknown[] }).kinds ?? []);
+    kindsHeard = undefined;
+  }
   if (message.dp === "words" && message.commands) commandWords = { ...message.commands };
   if (message.dp === "words" && typeof message.finished === "string") finishedWords = message.finished;
   if (message.dp === "words" && typeof message.archived?.word === "string") archivedWords = { ...archivedWords, ...message.archived };
@@ -608,6 +618,22 @@ const bridge = {
   closingItems<T extends MenuRow>(items: readonly T[], threadIds: readonly string[], counted = false): readonly T[] {
     const closed = closing.closingItems(items, threadIds, counted);
     return counted || threadIds.length !== 1 ? closed : arranged(closed, inWindow ? bridge.agent(threadIds[0]!)?.menu : undefined, menuWords);
+  },
+  /** The other kinds of chat behind "New", asked of the app (src/chat/client/newKinds.ts): none in a browser. */
+  newKinds: inWindow
+    ? () =>
+        new Promise<unknown[]>((resolve) => {
+          kindsHeard = resolve;
+          tell({ newKinds: true });
+        })
+    : undefined,
+  newKind: (id: string) => tell({ newKind: id }),
+  /** The list's new chat of a folder, asked by the app (src/chat/client/worktreeDraft.ts): answers its own end. */
+  onNewChatIn: (open: (at: NewChatIn) => void) => {
+    newChatIn = open;
+    return () => {
+      if (newChatIn === open) newChatIn = undefined;
+    };
   },
   /** A row of a chat's menu that the app runs. */
   chatRow: (threadId: string, id: string) => tell({ chatRow: { threadId, id } }),

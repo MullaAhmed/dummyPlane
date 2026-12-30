@@ -4317,7 +4317,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts); the agents that are no chat are listed above the chats, with a 'Chats' heading under them (t3/agentRows.ts); an empty list says how to start, with the button that does it; a family's finished sub-agents fold into one line at its group's end, and stand in Settled with its main chat once that is settled (t3/finished.ts); a group's tree line ends at the last row it shows, folded or not, and a chat of no group under it stands clear of it; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…' A list row's menu runs the app's rows, Find and New chat on the branch.",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts); the agents that are no chat are listed above the chats, with a 'Chats' heading under them (t3/agentRows.ts); an empty list says how to start, with the button that does it; a family's finished sub-agents fold into one line at its group's end, and stand in Settled with its main chat once that is settled (t3/finished.ts); a group's tree line ends at the last row it shows, folded or not, and a chat of no group under it stands clear of it; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…' A list row's menu runs the app's rows, Find and New chat on the branch. The app can ask for the new chat of a worktree it made.",
       "edits": [
         [
           "                <T>No threads yet</T>\n",
@@ -4458,6 +4458,10 @@
         [
           "import { useDpArchivedShells } from \"../lib/archivedThreadsState\";\n",
           "import { useDpArchivedShells } from \"../lib/archivedThreadsState\";\nimport { openThreadFind } from \"./chat/threadFindStore\";\n"
+        ],
+        [
+          "  const handleNewThreadClick = (event?: ReactMouseEvent) => {\n",
+          "  // dummyPlane: the new chat of a worktree the app just made (src/chat/client/worktreeDraft.ts).\n  useEffect(\n    () =>\n      (window as { __dpBridge?: { onNewChatIn?: (open: (at: { projectId: string; branch: string; worktreePath: string }) => void) => () => void } }).__dpBridge?.onNewChatIn?.(({ projectId, branch, worktreePath }) => {\n        if (primaryEnvironmentId) void handleNewThread(scopeProjectRef(primaryEnvironmentId, projectId as Parameters<typeof scopeProjectRef>[1]), { branch, worktreePath, envMode: \"worktree\", startFromOrigin: false });\n      }),\n    [handleNewThread, primaryEnvironmentId],\n  );\n  const handleNewThreadClick = (event?: ReactMouseEvent) => {\n"
         ]
       ]
     },
@@ -6258,6 +6262,10 @@
         [
           "        label.textContent = item.label;\n        button.appendChild(label);\n",
           "        label.textContent = item.label;\n        // dummyPlane: a greyed row says why under its name, as the card's ⋯ does, greyed by its ink alone.\n        const why = (item as { why?: string }).why;\n        if (why) {\n          label.className = \"min-w-0 flex-1\";\n          const reason = document.createElement(\"span\");\n          reason.dataset.dpWhy = \"\";\n          reason.className = \"block max-w-56 text-xs whitespace-normal text-muted-foreground\";\n          reason.textContent = why;\n          label.appendChild(reason);\n          button.classList.remove(\"opacity-64\");\n          button.style.opacity = \"1\";\n        }\n        button.appendChild(label);\n"
+        ],
+        [
+          "  // dummyPlane: the card's glyphs for the rows of a chat's menu (t3/chatMenu.ts).\n",
+          "  // dummyPlane: the ＋ menu's glyphs for the kinds of new chat (src/chat/client/newKinds.ts).\n  \"folder-git-2\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M18 19a5 5 0 0 1-5-5v8\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5\"}},\n    {\"tag\":\"circle\",\"attrs\":{\"cx\":\"13\",\"cy\":\"12\",\"r\":\"2\"}},\n    {\"tag\":\"circle\",\"attrs\":{\"cx\":\"20\",\"cy\":\"19\",\"r\":\"2\"}},\n  ],\n  \"users-round\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M18 21a8 8 0 0 0-16 0\"}},\n    {\"tag\":\"circle\",\"attrs\":{\"cx\":\"10\",\"cy\":\"8\",\"r\":\"5\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3\"}},\n  ],\n  \"sliders-horizontal\": [\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M10 5H3\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M12 19H3\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M14 3v4\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M16 17v4\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M21 12h-9\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M21 19h-5\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M21 5h-7\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M8 10v4\"}},\n    {\"tag\":\"path\",\"attrs\":{\"d\":\"M8 12H3\"}},\n  ],\n  // dummyPlane: the card's glyphs for the rows of a chat's menu (t3/chatMenu.ts).\n"
         ]
       ]
     },
@@ -7516,6 +7524,24 @@
         [
           "titleRegenerationEnvironmentIds: loadedEnvironmentIds,",
           "// dummyPlane: a title written by the engine would replace the chat's name, which only Rename may change.\n    titleRegenerationEnvironmentIds: new Set<EnvironmentId>(),"
+        ]
+      ]
+    },
+    "apps/web/src/components/sidebar/SidebarThreadHeader.tsx": {
+      "upstreamBlob": "552c325fd179a035f33926db5bb57620aba58a42",
+      "why": "beside New, the other kinds of chat the canvas's ＋ menu has (a worktree of its own, Manager, a preset), filled and started by the app (src/chat/client/newKinds.ts); nothing in a browser.",
+      "edits": [
+        [
+          "import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from \"lucide-react\";\n",
+          "import { ChevronDownIcon, HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from \"lucide-react\";\nimport { readLocalApi } from \"../../localApi\";\n"
+        ],
+        [
+          "          <SquarePenIcon />\n        </SidebarHeaderIconButton>\n",
+          "          <SquarePenIcon />\n        </SidebarHeaderIconButton>\n        <DpNewKinds />\n"
+        ],
+        [
+          "export function SidebarHeaderIconButton({\n",
+          "/** dummyPlane: the other kinds of chat behind \"New\" (src/chat/client/newKinds.ts). */\nfunction DpNewKinds() {\n  const dp = (window as { __dpBridge?: { newKinds?: () => Promise<{ id: string; label: string }[]>; newKind: (id: string) => void } }).__dpBridge;\n  if (!dp?.newKinds) return null;\n  const open = async (event: ReactMouseEvent) => {\n    const at = event.currentTarget.getBoundingClientRect();\n    const picked = await readLocalApi()?.contextMenu.show(await dp.newKinds!(), { x: at.left, y: at.bottom + 4 });\n    if (picked) dp.newKind(picked);\n  };\n  return (\n    <SidebarHeaderIconButton label=\"More kinds of chat\" className=\"w-4\" onClick={(event) => void open(event)}>\n      <ChevronDownIcon className=\"size-3\" />\n    </SidebarHeaderIconButton>\n  );\n}\n\nexport function SidebarHeaderIconButton({\n"
         ]
       ]
     }

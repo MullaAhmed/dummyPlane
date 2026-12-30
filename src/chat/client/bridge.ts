@@ -78,6 +78,7 @@ import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { textQuestionsStore } from "@/store/textQuestions";
 import { answerPlan, planFor } from "./plans";
 import { chatMenuOf, chatMenuWords, runChatRow } from "./chatMenu";
+import { newKinds, startKind } from "./newKinds";
 import { backendStore } from "@/engine/browser/backend";
 import { judge } from "@/engine/clientGate";
 import { retryEngine } from "@/engine/trouble";
@@ -97,7 +98,7 @@ import { draftsFor } from "./drafts";
 import { createWishTaker, framedBrowserStore, framedGuardStore } from "./framedBrowserStore";
 
 /** What the page says. */
-type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; model?: unknown; outputs?: unknown; output?: unknown; planAnswer?: unknown; chatRow?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; at?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
+type FromClient = { dpClient: true; hello?: true; route?: string; canvas?: string; back?: string; command?: unknown; earlier?: string; ready?: true; pressed?: boolean; layout?: { key: string; width: number }; folds?: unknown; setting?: unknown; sidebar?: unknown; around?: unknown; drawn?: unknown; veil?: unknown; terminal?: { threadId: string | null; open: boolean }; who?: unknown; browser?: unknown; guard?: unknown; asked?: unknown; mode?: unknown; model?: unknown; outputs?: unknown; output?: unknown; planAnswer?: unknown; chatRow?: unknown; newKinds?: unknown; newKind?: unknown; shortcut?: unknown; settings?: unknown; open?: unknown; at?: unknown; signIn?: unknown; close?: unknown; maySend?: unknown; startsIn?: unknown; draft?: unknown; newDrafts?: unknown; engine?: unknown; changesGone?: unknown };
 
 /** Settings asked for in the page, opened here: the row's section, scrolled to the row. */
 function openPageSetting(at: unknown) {
@@ -582,6 +583,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     if (message.asked !== undefined) void answerAsk(message.asked, nodeOfThread).then((not) => not && tellClient(not));
     if (message.planAnswer !== undefined) void answerPlan(message.planAnswer, nodeOfThread).then((not) => not && tellClient(not));
     if (message.chatRow !== undefined) void runChatRow(message.chatRow, nodeOfThread, () => aroundPressed?.("showNotes"));
+    if (message.newKinds === true) void newKinds().then((kinds) => tellClient({ dp: "newKinds", kinds }));
+    if (message.newKind !== undefined) void startKind(message.newKind);
     if (typeof message.canvas === "string") {
       // A thread, or the node of an agent that has none (`others`).
       const nodeId = nodeOfThread(message.canvas) ?? asideNodeOf(message.canvas) ?? terminalOfImport(message.canvas) ?? (knownNode(message.canvas) ? message.canvas : undefined);

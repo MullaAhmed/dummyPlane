@@ -14,11 +14,13 @@ import { SetupApproval } from "./SetupApproval";
 // What a press does, not when it counts: that is unreadAnswers.test.tsx's.
 setAnswerHold(0);
 
-const app = vi.hoisted(() => ({ make: vi.fn(), addChat: vi.fn(), openView: vi.fn(), branches: vi.fn(), file: vi.fn(), commands: vi.fn(), approve: vi.fn(), run: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn(), canvas: vi.fn() }));
+const app = vi.hoisted(() => ({ make: vi.fn(), addChat: vi.fn(), openView: vi.fn(), branches: vi.fn(), file: vi.fn(), commands: vi.fn(), approve: vi.fn(), run: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn(), canvas: vi.fn(), draft: vi.fn() }));
+// The Chat view's own empty field, when that is what the person looks at (src/chat/client/worktreeDraft.test.ts).
+vi.mock("@/chat/client/worktreeDraft", () => ({ draftInView: app.draft }));
 vi.mock("@/canvas/canvasOnScreen", () => ({ canvasOnScreen: app.canvas }));
 vi.mock("@/ipc/worktree", () => ({ NO_AGENT: "", worktreeMake: app.make }));
 vi.mock("@/engine/placeChat", () => ({ addChat: app.addChat }));
-vi.mock("@/chat/chatViewStore", () => ({ openChatView: app.openView }));
+vi.mock("@/chat/chatViewStore", () => ({ showOnCanvas: app.openView }));
 vi.mock("sonner", () => ({ toast: { success: app.success, warning: app.warning } }));
 vi.mock("@/lib/errorToast", async (original) => ({ ...(await original<object>()), toastError: app.error }));
 vi.mock("../ipc", () => ({ worktreeBranches: app.branches, worktreeProjectFile: app.file, worktreeSetupCommands: app.commands, worktreeApproveSetup: app.approve, worktreeRunSetup: app.run }));
@@ -47,6 +49,7 @@ beforeEach(async () => {
   app.approve.mockResolvedValue(undefined);
   app.run.mockResolvedValue([]);
   app.addChat.mockResolvedValue("n1");
+  app.draft.mockReturnValue(false);
   worktreeSettingsStore.setState({ stored: emptySettings });
   freshStore.setState({ state: null, shown: false });
   projectsStore.setState({ view: "project", activeId: "p", projects: [{ id: "p", path: "C:/api", name: "api" } as Project] });
@@ -68,6 +71,15 @@ afterEach(async () => {
 });
 
 describe("a new chat in a worktree", () => {
+  it("asked for from the Chat view, opens there as the page's own empty field, with no card yet", async () => {
+    app.draft.mockReturnValue(true);
+    await ask();
+    await click("Make it");
+    await vi.waitFor(() => expect(app.draft).toHaveBeenCalledExactlyOnceWith({ workspaceId: "w1", branch: "me/fix-the-sign-in-page", cwd: "C:/api.worktrees/fix" }));
+    expect([app.addChat.mock.calls.length, app.openView.mock.calls.length]).toEqual([0, 0]);
+    expect(step()).toBeNull();
+  });
+
   it("opened from a tab that is no canvas, puts the chat on the last canvas", async () => {
     const settings = { id: "s", projectId: "p", kind: "settings", name: "Settings", folder: null } as unknown as Workspace;
     workspacesStore.setState((s) => ({ workspaces: [...s.workspaces, settings], activeId: "s" }));

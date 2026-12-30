@@ -2,7 +2,8 @@ import { toast } from "sonner";
 import { viewportCenter } from "@/agents/placement";
 import { canvasOnScreen } from "@/canvas/canvasOnScreen";
 import { canvasStore } from "@/canvas/canvasStore";
-import { openChatView } from "@/chat/chatViewStore";
+import { showOnCanvas } from "@/chat/chatViewStore";
+import { draftInView } from "@/chat/client/worktreeDraft";
 import { addChat } from "@/engine/placeChat";
 import { NO_AGENT, worktreeMake } from "@/ipc/worktree";
 import { toastError } from "@/lib/errorToast";
@@ -60,16 +61,21 @@ async function setUp(projectId: string | null, folder: string, cwd: string, runn
   }
 }
 
-/** The chat's card on the canvas the person asked from, and the chat view on it unless they put the window away. */
+/**
+ * The person stays in the view they are in. In the Chat view: its page's empty field, told the folder, and the card
+ * comes with the first message (`@/chat/client/worktreeDraft`). Else the card on the canvas they asked from, shown unless
+ * they put the window away: it has no thread in the engine before its first message, so only the card can be written in.
+ */
 export async function openIn({ workspaceId, words, branch, cwd }: { workspaceId: string; words: string; branch: string; cwd: string }): Promise<void> {
   const here = shown();
   set({ step: "opening", words, branch });
   try {
+    if (here && draftInView({ workspaceId, branch, cwd })) return freshStore.setState({ state: null, shown: false });
     const nodeId = await addChat(workspaceId, viewportCenter(canvasStore.getState().view, currentWorkArea()), { cwd, title: words });
     if (!nodeId) throw new Error(cwd);
     freshStore.setState({ state: null, shown: false });
-    if (here) openChatView(nodeId);
-    else toast.success(t.ready(branch), { action: { label: t.open, onClick: () => openChatView(nodeId) } });
+    if (here) showOnCanvas(nodeId);
+    else toast.success(t.ready(branch), { action: { label: t.open, onClick: () => showOnCanvas(nodeId) } });
   } catch (error) {
     console.warn("no chat in the new worktree", error);
     freshStore.setState({ state: null, shown: false });
