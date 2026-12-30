@@ -7,7 +7,18 @@ const ASKS = '[data-slot="composer-banner-attachment"]:has([data-dp-blocked], [d
 
 it("gives a question and a Blocked notice the field's width and no edge", () => {
   expect(css).toContain(`html[data-dp-framed] ${ASKS} {\n  --chat-composer-drawer-inset: 0px;\n}`);
-  expect(css).toContain(`html[data-dp-framed] ${ASKS} [data-composer-banner-surface]::before {\n  border-color: transparent;\n  box-shadow: none;\n}`);
+  const surface = css.slice(css.indexOf(`html[data-dp-framed] ${ASKS} [data-composer-banner-surface]::before {`));
+  expect(surface.slice(0, surface.indexOf("}"))).toContain("border-color: transparent;\n  box-shadow: none;");
+});
+
+it("stands what asks on the app's one glass, in a question, a Blocked notice and an approval's dock", () => {
+  const surface = css.slice(css.indexOf(`html[data-dp-framed] ${ASKS} [data-composer-banner-surface]::before {`));
+  const dock = readFileSync("t3/cohesive.css", "utf8").replace(/\r\n/g, "\n").match(/html\[data-dp-ground\] \[data-dp-dock\] > div::before \{[\s\S]*?\n\}/)![0];
+  for (const rule of [surface.slice(0, surface.indexOf("}")), dock]) {
+    expect(rule).toContain("background-color: var(--dp-pane);");
+    expect(rule).toContain("backdrop-filter: var(--dp-over-blur);");
+    expect(rule).not.toMatch(/--glass-(blur|opacity|saturation)/);
+  }
 });
 
 it("finds them by marks the page and its slot draw", () => {

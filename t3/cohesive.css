@@ -226,7 +226,8 @@ html[data-dp-ground] [data-dp-dock] > div::before {
   z-index: -1;
   inset: 0 0 1.25rem;
   border-radius: 1rem;
-  background-color: color-mix(in srgb, var(--app-theme-surface-raised) var(--glass-opacity), transparent);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  /* The app's one glass, a pane's tint over its blur, not one of the page's own. */
+  background-color: var(--dp-pane);
+  -webkit-backdrop-filter: var(--dp-over-blur);
+  backdrop-filter: var(--dp-over-blur);
 }

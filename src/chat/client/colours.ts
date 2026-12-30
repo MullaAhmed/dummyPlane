@@ -118,6 +118,8 @@ const LAID: Record<string, Role> = {
  * marks. As the app's own menus and dialogs read them, on a plain background and on a picture.
  */
 const OURS: Record<string, Role> = {
+  // The one glass: what stands on the page takes a pane's own tint and blur (the blur is --dp-over-blur's).
+  "--dp-pane": ["--dp-glass-pane"],
   "--dp-over": ["--dp-glass-over"],
   "--dp-over-blur": ["--dp-glass-blur"],
   "--dp-over-hover": ["--dp-glass-hover"],

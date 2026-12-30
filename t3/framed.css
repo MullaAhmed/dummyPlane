@@ -592,6 +592,10 @@ html[data-dp-framed] [data-slot="composer-banner-attachment"]:has([data-dp-block
 html[data-dp-framed] [data-slot="composer-banner-attachment"]:has([data-dp-blocked], [data-pending-user-input-toggle]) [data-composer-banner-surface]::before {
   border-color: transparent;
   box-shadow: none;
+  /* The app's one glass, as the dock an approval stands on (./cohesive.css). */
+  background-color: var(--dp-pane);
+  -webkit-backdrop-filter: var(--dp-over-blur);
+  backdrop-filter: var(--dp-over-blur);
 }
 
 /*
