@@ -27,7 +27,7 @@ export function followThreadSelections(): () => void {
       const engine = sessionOf(node)?.engine;
       if (!engine || !records[engine.threadId]) continue;
       const said = selectionOfThread(records[engine.threadId]);
-      const key = `${engine.threadId} ${said.model} ${said.effort} ${said.fast} ${said.ultracode} ${said.contextWindow}`;
+      const key = `${engine.threadId} ${said.model} ${said.effort} ${said.fast} ${said.ultracode} ${said.thinking} ${said.contextWindow}`;
       if (seen.get(nodeId) === key) continue;
       seen.set(nodeId, key);
       // Picked here and not yet told: the node's stands, and the engine hears it once the chat can talk.

@@ -17,7 +17,7 @@ import { toastManager } from "~/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { useComposerDraftStore } from "~/composerDraftStore";
 // @ts-expect-error resolved by t3/vite.config.ts: what the buttons show and pick (t3/model.ts).
-import { drafted, effortSaid, listed, optionsWith, switchesNow, type ModelChange, type ModelNow, type Models, type ModelSwitch, type Offered } from "dp:model";
+import { drafted, effortSaid, effortWord, listed, markedNow, optionsWith, switchesNow, type ModelChange, type ModelNow, type Models, type ModelSwitch, type Offered } from "dp:model";
 
 export * from "t3-upstream:apps/web/src/components/chat/ComposerModelEffort.tsx";
 
@@ -79,7 +79,7 @@ export function DpModelAndEffort(props: Props) {
     // Measured as the page's one button was, to tell what of the row has room (restingComposerControlsMeasurement.ts).
     <span data-chat-provider-model-picker="true" data-dp-model-effort="" className={size === "xs" ? "flex min-w-24 shrink items-center" : "flex min-w-24 shrink items-center gap-0.5"}>
       <ModelButton {...props} now={now} pick={pick} />
-      {now.levels.length > 0 ? <EffortButton {...props} now={now} pick={pick} /> : null}
+      {now.levels.length + now.switches.length > 0 ? <EffortButton {...props} now={now} pick={pick} /> : null}
     </span>
   );
   // On a disabled button no tooltip shows: the span has it.
@@ -189,7 +189,7 @@ function ModelButton({ models, now, pick, size, align, disabled, open, onOpenCha
   );
 }
 
-const MARKS: Record<ModelSwitch, React.ReactNode> = {
+const MARKS: Partial<Record<ModelSwitch, React.ReactNode>> = {
   fast: <ZapIcon key="fast" aria-hidden="true" data-composer-control-icon="" data-mark="fast" className="size-3 fill-current text-current!" />,
   ultracode: <WorkflowIcon key="ultracode" aria-hidden="true" data-composer-control-icon="" data-mark="ultracode" className="size-3 text-current!" />,
 };
@@ -197,28 +197,31 @@ const MARKS: Record<ModelSwitch, React.ReactNode> = {
 function EffortButton({ models, now, pick, size, align, disabled }: ButtonProps) {
   const words = models.words;
   const floating = useComposerMenuProps();
-  const thumb = useRef<HTMLInputElement>(null);
+  /** The thumb; for a model that takes no level, its one switch. */
+  const first = useRef<HTMLElement>(null);
+  const levels = now.levels.length > 0;
   const switches: { name: ModelSwitch; on: boolean }[] = switchesNow(now);
   const nameOf = (level: string | undefined) => words.efforts[level ?? ""] ?? level ?? "";
   return (
     <Popover>
-      <PopoverTrigger render={<ComposerControl size={size} disabled={disabled} aria-label={effortSaid(now, words)} data-composer-shortcut="composer.effort" data-dp-effort={now.effort} className={TRIGGER} />}>
+      <PopoverTrigger render={<ComposerControl size={size} disabled={disabled} aria-label={effortSaid(now, words)} data-composer-shortcut="composer.effort" data-dp-effort={now.effort ?? ""} className={TRIGGER} />}>
         <span data-composer-control-label="" className="min-w-0 truncate">
-          {nameOf(now.effort)}
+          {effortWord(now, words)}
         </span>
-        {switches.map(({ name, on }) => (on ? MARKS[name] : null))}
+        {markedNow(now).map((name: ModelSwitch) => MARKS[name])}
         <ChevronDownIcon aria-hidden="true" data-composer-control-chevron="" className="size-3" />
       </PopoverTrigger>
-      <PopoverPopup side="top" align={align} sideOffset={6} padding="none" className="w-72" aria-label={words.effort} initialFocus={thumb} {...floating}>
+      <PopoverPopup side="top" align={align} sideOffset={6} padding="none" className="w-72" aria-label={levels ? words.effort : words.switches.thinking.name} initialFocus={first} {...floating}>
         <div data-dp-effort-menu="" className="flex w-full flex-col gap-1.5 p-3">
-          <p className="text-muted-foreground text-xs leading-4">{now.works ? words.effortLater : words.effortHint}</p>
-          <EffortStops levels={now.levels} level={now.effort} label={words.effort} nameOf={nameOf} thumb={thumb} pick={(effort) => pick({ effort })} />
+          <p className="text-muted-foreground text-xs leading-4">{levels ? (now.works ? words.effortLater : words.effortHint) : now.works ? words.modelLater : words.modelHint}</p>
+          {levels ? <EffortStops levels={now.levels} level={now.effort} label={words.effort} nameOf={nameOf} thumb={first as React.Ref<HTMLInputElement>} pick={(effort) => pick({ effort })} /> : null}
           {switches.length > 0 || now.windows ? (
-            <div className="flex flex-col gap-0.5 border-border border-t pt-2">
-              {switches.map(({ name, on }) => (
+            <div className={levels ? "flex flex-col gap-0.5 border-border border-t pt-2" : "flex flex-col gap-0.5"}>
+              {switches.map(({ name, on }, at) => (
                 <label key={name} className="-mx-2 grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-md px-2 py-1 hover:bg-accent">
                   <span className="truncate text-sm text-foreground leading-5">{words.switches[name].name}</span>
                   <Switch
+                    ref={levels || at > 0 ? undefined : first}
                     checked={on}
                     aria-label={words.switches[name].name}
                     data-model-switch={name}

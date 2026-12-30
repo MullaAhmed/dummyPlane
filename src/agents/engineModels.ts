@@ -1,6 +1,6 @@
 /**
  * What the chat engine says of Claude's models, from its own catalog: which it can run, the levels each takes, and which has
- * Fast, Ultracode or a choice of context window. Read once the engine is up (`@/engine/engine`): until then nothing is known, and nothing of it offered.
+ * Fast, Ultracode, its thinking on or off, or a choice of context window. Read once the engine is up (`@/engine/engine`): until then nothing is known, and nothing of it offered.
  */
 import { createStore, useStore } from "zustand";
 import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, modelLabel, readEffort, settingsModelId, type EffortLevel } from "@/mission/router";
@@ -11,9 +11,10 @@ import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, modelLabel, readEffort, settingsM
  */
 const FAST_NEVER_SENT: ReadonlySet<string> = new Set(["claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5"]);
 
-/** What a chat's model may be told besides its level, by the engine's own option: two on or off, and one of its context windows. */
-const OPTIONS = { fast: "fastMode", ultracode: "ultracode", contextWindow: "contextWindow" } as const;
-export const MODEL_SWITCHES = ["fast", "ultracode"] as const;
+/** What a chat's model may be told besides its level, by the engine's own option: some on or off, and one of its context windows. */
+const OPTIONS = { fast: "fastMode", ultracode: "ultracode", thinking: "thinking", contextWindow: "contextWindow" } as const;
+/** `thinking`: of a model that takes no level (Haiku 4.5), where it stands in the levels' place. */
+export const MODEL_SWITCHES = ["fast", "ultracode", "thinking"] as const;
 export type ModelSwitch = (typeof MODEL_SWITCHES)[number];
 export type Switches = { [name in ModelSwitch]?: boolean } & { contextWindow?: string };
 export type SwitchName = keyof Switches;
@@ -119,6 +120,9 @@ export function engineModel(model: string): EngineModel | undefined {
 
 /** Those of a chat on `model`: none for one the engine did not name. */
 export const switchesOf = (model: string): readonly ModelSwitch[] => engineModel(model)?.switches ?? [];
+
+/** Whether `name` is on where `chosen` was picked, or nothing: a model that can think does, until it is told not to. */
+export const switchOn = (name: ModelSwitch, chosen: boolean | undefined): boolean => chosen ?? name === "thinking";
 
 /** The context windows a chat on `model` can be given; none where there is no choice. */
 export const windowsOf = (model: string): readonly ContextWindow[] => engineModel(model)?.windows ?? [];

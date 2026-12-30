@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { modelSelection } from "@/engine/engine";
-import { engineModelsStore, listedAs, modelsIn, readEngineModels, runsAs, runsLabel, switchesOf, switchOptions, windowNow, windowsOf } from "./engineModels";
+import { engineModelsStore, listedAs, modelsIn, readEngineModels, runsAs, runsLabel, switchesOf, switchOn, switchOptions, windowNow, windowsOf } from "./engineModels";
 import { effortLevelsShown, takesEffort } from "./modelEfforts";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -35,7 +35,7 @@ it("reads each Claude model's levels, switches and choice of context window, its
     { model: "claude-fable-5-2", aliases: ["fable", "fable-5.2"], levels: ["low", "medium", "high", "xhigh", "max"], switches: ["fast", "ultracode"] },
     { model: "claude-opus-4-6", levels: ["low", "medium", "high", "max"], switches: [], windows: [{ id: "200k", name: "200k", usual: true }, { id: "1m", name: "1M" }] },
     { model: "claude-one-window", levels: [], switches: [] },
-    { model: "claude-haiku-4-5", levels: [], switches: [] },
+    { model: "claude-haiku-4-5", levels: [], switches: ["thinking"] },
   ]);
   expect(modelsIn(undefined)).toEqual([]);
 });
@@ -77,6 +77,14 @@ it("neither offers Fast nor sends it for the models it comes to nothing on, what
     for (const model of heard) expect(fast(model), model).toEqual([{ id: "fastMode", value: true }]);
   }
   expect(heard.map(switchesOf)).toEqual(heard.map(() => ["fast"]));
+});
+
+it("sends Haiku 4.5 its thinking as chosen, which is on where nothing was, and to no model that takes levels", () => {
+  known();
+  expect(modelSelection("claude-haiku-4-5", "i", "high", { thinking: false }).options).toEqual([{ id: "thinking", value: false }]);
+  expect(modelSelection("claude-haiku-4-5", "i").options).toBeUndefined();
+  expect(modelSelection("claude-fable-5-2", "i", undefined, { thinking: false }).options).toBeUndefined();
+  expect([switchOn("thinking", undefined), switchOn("thinking", false), switchOn("fast", undefined)]).toEqual([true, false, false]);
 });
 
 it("sends the context window picked to a model that has it, and to no other", () => {

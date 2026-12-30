@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { drafted, effortSaid, listed, optionsWith, readModels, switchesNow, type ModelNow, type Models, type Offered } from "./model";
+import { drafted, effortSaid, effortWord, listed, markedNow, optionsWith, readModels, switchesNow, type ModelNow, type Models, type Offered } from "./model";
 
 const LEVELS = ["low", "medium", "high"];
 const offered = (model: string, name: string, more: Partial<Offered> = {}): Offered => ({ model, name, levels: LEVELS, usual: "medium", switches: [], ...more });
-const words = { effort: "Effort", efforts: { low: "Low", medium: "Medium", high: "High" }, switches: { fast: { name: "Fast", does: "" }, ultracode: { name: "Ultracode", does: "" } } } as unknown as Models["words"];
+const words = { effort: "Effort", efforts: { low: "Low", medium: "Medium", high: "High" }, switches: { fast: { name: "Fast", does: "" }, ultracode: { name: "Ultracode", does: "" }, thinking: { name: "Thinking", off: "No thinking", does: "" } } } as unknown as Models["words"];
 const models: Models = {
   own: [offered("claude-opus-5-6", "Opus 5.6"), offered("claude-fable-5-2", "Fable 5.2", { switches: ["fast", "ultracode"] })],
   proxy: [offered("house/one", "house/one")],
@@ -62,4 +62,12 @@ it("shows only the switches the model has, whatever the chat kept of another", (
   const now: ModelNow = { ...models.older[0]!, effort: "low", fast: true, ultracode: true };
   expect(switchesNow(now)).toEqual([{ name: "fast", on: true }]);
   expect(effortSaid(now, words)).toBe("Effort: Low, Fast");
+});
+
+it("says whether a model that takes no level thinks, which it does until it is told not to", () => {
+  const haiku = offered("claude-haiku-4-5", "Haiku 4.5", { levels: [], usual: "", switches: ["thinking"] });
+  const on = drafted({ ...models, older: [haiku] }, haiku.model, "Claude Haiku 4.5", null);
+  expect([effortWord(on, words), effortSaid(on, words), switchesNow(on), markedNow(on)]).toEqual(["Thinking", "Thinking", [{ name: "thinking", on: true }], []]);
+  const off = drafted({ ...models, older: [haiku] }, haiku.model, "Claude Haiku 4.5", optionsWith(null, { thinking: false }));
+  expect([effortWord(off, words), effortSaid(off, words), switchesNow(off)]).toEqual(["No thinking", "No thinking", [{ name: "thinking", on: false }]]);
 });

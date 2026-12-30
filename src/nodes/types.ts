@@ -212,6 +212,8 @@ export interface EngineChat {
   /** Fast and Ultracode, as picked for it; what its model does not have goes unsent (`@/agents/engineModels`). */
   fast?: boolean;
   ultracode?: boolean;
+  /** Whether its model thinks first, the same way; absent: it does. */
+  thinking?: boolean;
   /** Its context window, by the engine's name for it, the same way. */
   contextWindow?: string;
   /** The provider instance it was launched on: its kit (`engine/engine.ts`). */
@@ -275,6 +277,7 @@ export function readEngineChat(raw: unknown): EngineChat | undefined {
     ...(typeof r.effort === "string" && r.effort ? { effort: r.effort } : {}),
     ...(typeof r.fast === "boolean" ? { fast: r.fast } : {}),
     ...(typeof r.ultracode === "boolean" ? { ultracode: r.ultracode } : {}),
+    ...(typeof r.thinking === "boolean" ? { thinking: r.thinking } : {}),
     ...(typeof r.contextWindow === "string" && r.contextWindow ? { contextWindow: r.contextWindow } : {}),
     ...(typeof r.instance === "string" && r.instance ? { instance: r.instance } : {}),
     ...(Array.isArray(r.skip) ? { skip: r.skip.filter((one): one is string => typeof one === "string") } : {}),

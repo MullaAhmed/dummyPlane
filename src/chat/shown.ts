@@ -95,6 +95,8 @@ export interface ChatShown {
   /** Its next turns run Fast, or as Ultracode, where its model has them (`@/agents/engineModels`). */
   fast?: boolean;
   ultracode?: boolean;
+  /** Whether its model thinks first, for one with that choice in the levels' place. */
+  thinking?: boolean;
   /** The context window picked for it, where its model has a choice. */
   contextWindow?: string;
   /** What was picked for it and cannot be given: it takes no message until the person answers. */

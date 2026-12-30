@@ -101,6 +101,17 @@ it("turns off on the card what a chat on an alias was started with in the Chat v
   expect(engine().ultracode).toBeUndefined();
 });
 
+it("keeps Haiku 4.5's thinking off, set in either view, and over a restart of the app", async () => {
+  engineModelsStore.setState((state) => ({ models: [...state.models, { model: "claude-haiku-4-5", levels: [], switches: ["thinking"] }] }));
+  threadSays("claude-haiku-4-5", [{ id: "thinking", value: false }]);
+  expect(readEngineChat(JSON.parse(JSON.stringify(engine())))).toMatchObject({ thinking: false });
+  await setChatSwitch("n1", "thinking", true);
+  expect(sent()).toMatchObject({ model: "claude-haiku-4-5", options: [{ id: "thinking", value: true }] });
+  call.mockRejectedValueOnce(new EngineCallError("No"));
+  await expect(setChatSwitch("n1", "thinking", false)).resolves.toBe(false);
+  expect(engine().thinking).toBe(true);
+});
+
 it("goes back when the engine refuses it", async () => {
   call.mockRejectedValueOnce(new EngineCallError("No"));
   await expect(setChatSwitch("n1", "fast", true)).resolves.toBe(false);

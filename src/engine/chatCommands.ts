@@ -112,7 +112,7 @@ async function chooseSelection(nodeId: string, engine: EngineChat, change: Parti
     // What changed meanwhile stays, a newer pick of the same thing too: only what this change still holds is put back.
     const now = sessionOf(nodesStore.getState().nodes[nodeId])?.engine;
     const kept = <K extends "model" | "effort" | SwitchName>(key: K, next: EngineChat) => (next[key] === chosen[key] ? engine[key] : next[key]);
-    if (now) choose({ ...now, model: kept("model", now)!, effort: kept("effort", now), fast: kept("fast", now), ultracode: kept("ultracode", now), contextWindow: kept("contextWindow", now) });
+    if (now) choose({ ...now, model: kept("model", now)!, effort: kept("effort", now), fast: kept("fast", now), ultracode: kept("ultracode", now), thinking: kept("thinking", now), contextWindow: kept("contextWindow", now) });
   }
   return taken;
 }

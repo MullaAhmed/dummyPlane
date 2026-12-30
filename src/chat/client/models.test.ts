@@ -106,6 +106,17 @@ it("shows a chat on an alias as the model it runs, and turns off there the Ultra
   expect(told()).toMatchObject({ model: "opus[1m]", name: "Opus 5.6 · 1M", levels: LEVELS, switches: [] });
 });
 
+it("tells and takes the thinking of a model that takes no level", async () => {
+  engineModelsStore.setState({ models: [{ model: "claude-haiku-4-5", levels: [], switches: ["thinking"] }] });
+  card({ model: "claude-haiku-4-5" });
+  expect(told()).toMatchObject({ levels: [], switches: ["thinking"] });
+  expect(told()).not.toHaveProperty("thinking");
+  expect(await pick({ thinking: false })).toMatchObject({ why: null, now: { thinking: false } });
+  expect(engine().thinking).toBe(false);
+  expect(await pick({ thinking: true })).toMatchObject({ why: null });
+  expect(told()).not.toHaveProperty("thinking");
+});
+
 it("answers why a pick was not made: of no chat, or of nothing a chat has", async () => {
   expect((await pickModel({ threadId: "t-none", change: { effort: "low" }, ask: 1 }))?.why).toBeTruthy();
   for (const change of [{}, { effort: "ultrathink" }, { model: "" }, { fast: "yes" }]) expect((await pick(change))?.why, JSON.stringify(change)).toBeTruthy();

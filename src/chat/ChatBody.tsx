@@ -133,6 +133,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false, m
                   effort={shown.effort}
                   fast={shown.fast}
                   ultracode={shown.ultracode}
+                  thinking={shown.thinking}
                   contextWindow={shown.contextWindow}
                   mode={shown.mode}
                   nextMode={shown.nextMode}

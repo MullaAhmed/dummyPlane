@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { engineModelsStore } from "@/agents/engineModels";
 import { proxyModelsStore } from "@/modelProxy/models";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -60,6 +61,26 @@ it("sets the level the slider is moved to", async () => {
 it("shows no effort for a model that takes none", async () => {
   await draw({ model: "claude-haiku-4-5" });
   expect(trigger()).toBeNull();
+});
+
+it("has the one switch of a model that may think or not in the slider's place, and says it on the button", async () => {
+  await draw({ model: "claude-haiku-4-5" });
+  // The engine's list comes after the chat is drawn: the button too, with its keys kept from the canvas.
+  await act(async () => engineModelsStore.setState({ models: [{ model: "claude-haiku-4-5", levels: [], switches: ["thinking"] }] }));
+  expect([trigger().textContent, trigger().getAttribute("aria-label")]).toEqual(["Thinking", "Thinking"]);
+  const heard = vi.fn();
+  document.addEventListener("keydown", heard);
+  await open();
+  document.removeEventListener("keydown", heard);
+  expect(heard).not.toHaveBeenCalled();
+  expect(thumb()).toBeNull();
+  const only = document.querySelector<HTMLElement>("[data-model-switch]")!;
+  expect([only.dataset.modelSwitch, only.getAttribute("aria-checked"), document.activeElement === only]).toEqual(["thinking", "true", true]);
+  await act(async () => only.click());
+  expect(actions.setSwitch.mock.calls).toEqual([["thinking", false]]);
+  await draw({ model: "claude-haiku-4-5", thinking: false });
+  expect([trigger().textContent, only.getAttribute("aria-checked")]).toEqual(["No thinking", "false"]);
+  await act(async () => engineModelsStore.setState({ models: [] }));
 });
 
 it("lets no key of the open slider reach the canvas, which would close the agent on Backspace", async () => {

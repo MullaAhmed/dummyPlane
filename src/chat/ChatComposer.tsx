@@ -1,13 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { ArrowUp, Loader2, Paperclip, Square } from "lucide-react";
-import { takesEffort } from "@/agents/modelEfforts";
 import { Button } from "@/components/ui/button";
 import { readyToSend } from "@/engine/attachments";
 import { useMessages } from "@/i18n";
 import { useFileTaker } from "@/lib/fileTaker";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { useChatSetting } from "@/settings/chatSettings";
-import { useProxyModels } from "@/modelProxy/models";
 import { HintedButton } from "@/shell/buttons";
 import { isPicture } from "@/engine/chatFiles";
 import { useCommandMenu } from "./CommandMenu";
@@ -38,7 +36,7 @@ function fitField(field: HTMLTextAreaElement) {
   field.style.overflowY = needed > Math.min(FIELD_MAX_PX, Number.isNaN(room) ? Infinity : room) ? "auto" : "hidden";
 }
 
-type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "elsewhere" | "model" | "effort" | "fast" | "ultracode" | "contextWindow" | "mode" | "nextMode" | "threadMode"> &
+type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "elsewhere" | "model" | "effort" | "fast" | "ultracode" | "thinking" | "contextWindow" | "mode" | "nextMode" | "threadMode"> &
   Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "pasted" | "commands" | "findFiles" | "stop" | "setModel" | "setEffort" | "setSwitch" | "setMode" | "leave"> & {
     /** Its permissions are picked in the card's foot instead. */
     modeInFoot?: boolean;
@@ -60,10 +58,8 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "elsewhere" 
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, effort, fast, ultracode, contextWindow, mode, nextMode, threadMode, denies, online, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setSwitch, setMode, leave, modeInFoot = false, folded = false, elsewhere = [] } = props;
+  const { name, phase, draft, files, model, effort, fast, ultracode, thinking, contextWindow, mode, nextMode, threadMode, denies, online, starting = false, stopped = false, setDraft, send, attach, retryFile, removeFile, pasted: onPasted, stop, setModel, setEffort, setSwitch, setMode, leave, modeInFoot = false, folded = false, elsewhere = [] } = props;
   const { field: t, files: f } = useMessages(chatMessages);
-  // Read again with the proxy's list, which says which of its models take an effort.
-  useProxyModels((state) => state.list);
   const box = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
@@ -125,7 +121,7 @@ export function ChatComposer(props: Props) {
   const choices = (
     <>
       <ModelChoice model={model} works={works} setModel={setModel} />
-      {takesEffort(model) && <EffortChoice model={model} effort={effort} fast={fast} ultracode={ultracode} contextWindow={contextWindow} works={works} setEffort={setEffort} setSwitch={setSwitch} />}
+      <EffortChoice model={model} effort={effort} fast={fast} ultracode={ultracode} thinking={thinking} contextWindow={contextWindow} works={works} setEffort={setEffort} setSwitch={setSwitch} />
       {!modeInFoot && <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />}
     </>
   );

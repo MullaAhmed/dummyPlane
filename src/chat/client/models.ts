@@ -2,7 +2,7 @@
  * The model and the effort of a chat, for the Chat view's client: the card's own list, names and words (`../ModelMenu.tsx`,
  * `../EffortChoice.tsx`), and what the chat runs on as its card says it. A pick there is made here, by the card's own code.
  */
-import { engineModelsStore, listedAs, runsLabel, switchesOf, windowNow, windowsOf, type ContextWindow, type ModelSwitch } from "@/agents/engineModels";
+import { engineModelsStore, listedAs, MODEL_SWITCHES, runsLabel, switchesOf, windowNow, windowsOf, type ContextWindow, type ModelSwitch } from "@/agents/engineModels";
 import { effortLevelsShown, engineEffort, fitEffort } from "@/agents/modelEfforts";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { canvasMessages } from "@/canvas/messages";
@@ -65,12 +65,12 @@ export function sayModels(tell: (message: ReturnType<typeof modelsMessage>) => v
 }
 
 /** What the chat on card `nodeId` runs on, as the card's two buttons say it. `works`: a pick counts from the next message. */
-export function modelFor(nodeId: string, { model, effort, fast, ultracode, contextWindow }: EngineChat) {
+export function modelFor(nodeId: string, { model, effort, fast, ultracode, thinking, contextWindow }: EngineChat) {
   const chat = chatStore.getState().chats[nodeId];
   const phase = chat && chatPhase(chat);
   const level = readEffort(fitEffort(model, effort ?? engineEffort(model)));
   const held = windowNow(windowsOf(model), contextWindow);
-  return { ...offered({ model, modelLabel: runsLabel(model) }), model: listedAs(model), ...(held ? { contextWindow: held } : {}), ...(level ? { effort: level } : {}), ...(fast ? { fast } : {}), ...(ultracode ? { ultracode } : {}), ...(phase === "running" || phase === "stopping" ? { works: true } : {}) };
+  return { ...offered({ model, modelLabel: runsLabel(model) }), model: listedAs(model), ...(held ? { contextWindow: held } : {}), ...(level ? { effort: level } : {}), ...(fast ? { fast } : {}), ...(ultracode ? { ultracode } : {}), ...(thinking === false ? { thinking } : {}), ...(phase === "running" || phase === "stopping" ? { works: true } : {}) };
 }
 
 const nodeOf = (threadId: string) =>
@@ -84,12 +84,12 @@ function made(nodeId: string, change: Record<string, unknown>): Promise<boolean>
   const model = terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.model ?? "";
   const held = windowsOf(model).find(({ id }) => id === change.contextWindow);
   if (held) return setChatSwitch(nodeId, "contextWindow", held.id);
-  const name = (["fast", "ultracode"] as const).find((one) => typeof change[one] === "boolean");
+  const name = MODEL_SWITCHES.find((one) => typeof change[one] === "boolean");
   return name && setChatSwitch(nodeId, name, change[name] as boolean);
 }
 
 /**
- * The person's pick on the page: `{ threadId, change, ask }`, with one of model, effort, fast, ultracode or contextWindow in `change`.
+ * The person's pick on the page: `{ threadId, change, ask }`, with one of model, effort, a switch or contextWindow in `change`.
  * Answered with `why` when it did not go, else null, and with what the chat runs on now, which the page then shows at once.
  */
 export async function pickModel(said: unknown) {

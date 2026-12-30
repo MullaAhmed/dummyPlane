@@ -273,6 +273,8 @@ export const chatMessages = defineMessages({
       fast: { name: "Fast", does: "Answers faster, at a higher price" },
       /** `asCards`: while sub-agents open as terminals (`./switchWords.ts`). */
       ultracode: { name: "Ultracode", does: "Splits big tasks among many agents", asCards: "Asks it to split big tasks among sub-agents, each on its own card. Uses far more tokens" },
+      /** The button says one of the two names. */
+      thinking: { name: "Thinking", off: "No thinking", does: "Thinks before it answers. Slower, and better at hard tasks" },
       contextWindow: { name: "Context window", does: "How much of the chat it holds at once" },
     },
     reconnecting: "Reconnecting… what you write is kept",
