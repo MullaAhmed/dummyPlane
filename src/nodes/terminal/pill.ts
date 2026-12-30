@@ -58,6 +58,8 @@ export function pillActivity(status: TerminalStatus, activity?: AgentActivity, s
  */
 export function pillOf(status: TerminalStatus, activity?: PillActivity, indigo = false, report?: TerminalReportStatus, asleep = false): Pill {
   const t = messages(nodesMessages).pill;
+  // Before its report and its sleep: its card says so too, whatever it was at (`@/chat/chatWord`).
+  if (status.state === "stopped" && status.unreached) return { label: t.failed, tone: "failed" };
   if (asleep && (status.state === "stopped" || status.state === "exited")) return report ? { label: t[report], tone: REPORT_TONES[report], report } : { label: t.asleepWord, tone: "asleep" };
   switch (status.state) {
     case "starting":

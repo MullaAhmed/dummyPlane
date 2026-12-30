@@ -19,9 +19,14 @@ import type { StopBy } from "./stops";
 export interface ChatAgentState {
   /** Null while it connects: neither running nor stopped yet. */
   status: "running" | "stopped" | null;
+  /** Stopped because the engine is missing, failed or cannot be reached: Failed wherever the chat is listed, as on its card. */
+  unreached?: true;
   /** Null while it is not running: no activity of its own. */
   activity: { activity: Activity; message?: string; failed?: string; unstarted?: true; interrupted?: true; stop?: StopBy | "someone" } | null;
 }
+
+/** A chat whose engine is missing, failed or cannot be reached. */
+export const UNREACHED: ChatAgentState = { status: "stopped", unreached: true, activity: null };
 
 /** The most of a request's words a line says. */
 const LINE_MOST = 160;
@@ -72,7 +77,9 @@ function failureOf(chat: ChatState): string {
  */
 export function chatAgentState(link: ChatLink | undefined, chat: ChatState): ChatAgentState {
   if (!link || link.state === "connecting" || link.state === "getting") return { status: null, activity: null };
-  if (link.state !== "ready" && link.state !== "reconnecting") return { status: "stopped", activity: null };
+  // Deleted: nothing failed.
+  if (link.state === "gone") return { status: "stopped", activity: null };
+  if (link.state !== "ready" && link.state !== "reconnecting") return UNREACHED;
   const asked = waitingLine(chat);
   if (asked !== null) return { status: "running", activity: { activity: "waiting", message: asked } };
   const phase = chatPhase(chat);
@@ -95,7 +102,8 @@ const written = new Map<string, ChatAgentState>();
 export function reflectChat(nodeId: string, state: ChatAgentState, now = Date.now()) {
   const before = written.get(nodeId);
   written.set(nodeId, state);
-  if (state.status !== null && state.status !== before?.status) terminalStatusStore.getState().set(nodeId, { state: state.status });
+  if (state.status !== null && (state.status !== before?.status || state.unreached !== before.unreached))
+    terminalStatusStore.getState().set(nodeId, state.status === "stopped" && state.unreached ? { state: "stopped", unreached: true } : { state: state.status });
   const was = before?.activity;
   const next = state.activity;
   if (!next) {

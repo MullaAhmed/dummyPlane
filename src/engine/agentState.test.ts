@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import raw from "./fixtures/thread-stream.json";
 import { agentActivityStore } from "@/store/agentActivity";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { approvalLine, chatAgentState, forgetChat, reflectChat } from "./agentState";
+import { chatWord } from "@/chat/chatWord";
+import { pillOf } from "@/nodes/terminal/pill";
+import { approvalLine, chatAgentState, forgetChat, reflectChat, UNREACHED } from "./agentState";
 import { applyItem, emptyChat, withStopAsked, activeRun, type ChatState } from "./reducer";
 
 type Item = { sequence?: number; snapshotSequence?: number };
@@ -12,11 +14,26 @@ const upTo = (sequence: number): ChatState =>
 const READY = { state: "ready" } as const;
 
 describe("a chat read as any agent", () => {
-  it("is neither running nor stopped while it connects, and stopped once the engine is missing, failed or lost", () => {
+  it("is neither running nor stopped while it connects, and unreached once the engine is missing, failed or lost", () => {
     expect(chatAgentState(undefined, emptyChat)).toEqual({ status: null, activity: null });
     expect(chatAgentState({ state: "connecting" }, emptyChat)).toEqual({ status: null, activity: null });
-    expect(chatAgentState({ state: "missing", path: "C:/x" }, emptyChat)).toEqual({ status: "stopped", activity: null });
-    expect(chatAgentState({ state: "error", message: "no answer" }, emptyChat)).toEqual({ status: "stopped", activity: null });
+    expect(chatAgentState({ state: "missing", path: "C:/x" }, emptyChat)).toEqual(UNREACHED);
+    expect(chatAgentState({ state: "error", message: "no answer" }, emptyChat)).toEqual(UNREACHED);
+    // Deleted, it failed at nothing.
+    expect(chatAgentState({ state: "gone" }, emptyChat)).toEqual({ status: "stopped", activity: null });
+  });
+
+  it("says one word with its card while the engine cannot be reached, whatever it reported before, and its own again after", () => {
+    const listed = (report?: "done", asleep = false) => pillOf(terminalStatusStore.getState().statuses.c9, undefined, false, report, asleep);
+    for (const link of [{ state: "error", message: "no answer" }, { state: "missing", path: "C:/x" }, { state: "getFailed", reason: "no room" }] as const) {
+      reflectChat("c9", chatAgentState(link, emptyChat));
+      const card = chatWord({ link, archived: false, phase: "idle", refusal: null, approvals: [], questions: [], secrets: [], blocked: null, asks: false, plan: null } as never);
+      expect(listed()).toEqual(card);
+      expect([listed("done"), listed("done", true), listed(undefined, true)]).toEqual([card, card, card]);
+      reflectChat("c9", chatAgentState({ state: "gone" }, emptyChat));
+      expect(listed().label).toBe("Stopped");
+    }
+    forgetChat("c9");
   });
 
   it("runs while linked: idle at rest, working while a run is under way or being stopped", () => {

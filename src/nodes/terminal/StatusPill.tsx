@@ -44,7 +44,7 @@ export function StatusPill(props: {
     ? labelClassName
       ? word.label
       : undefined
-    : asleep && !running
+    : asleep && !running && !(status.state === "stopped" && status.unreached)
       ? t.asleep(pill.label)
       : status.state === "error"
         ? status.message

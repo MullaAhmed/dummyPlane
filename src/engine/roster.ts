@@ -2,7 +2,7 @@ import { createStore } from "zustand";
 import { engineStart } from "@/ipc/engine";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { canvasAgentsStore, withUnreadAgents } from "@/agents/canvasAgents";
-import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
+import { approvalLine, forgetChat, reflectChat, UNREACHED, type ChatAgentState } from "./agentState";
 import { noteChats } from "./early";
 import { closeTabsOf, isWholeList, removedThread } from "./browser/leftTabs";
 import { chatStore } from "./chatStore";
@@ -40,14 +40,13 @@ export function projectOfFolder(cwd: string): string | null {
 }
 
 const NOTHING: ChatAgentState = { status: null, activity: null };
-const STOPPED: ChatAgentState = { status: "stopped", activity: null };
 
 /**
  * Where a chat nobody opened stands, as any agent: from its row in the engine's list. `row` is undefined for a chat not
  * launched yet, once the list came (`listed`).
  */
 export function rowAgentState(link: EngineLink, listed: boolean, row: ChatRow | undefined): ChatAgentState {
-  if (link.phase === "blocked" || (link.phase === "waiting" && link.error !== null)) return STOPPED;
+  if (link.phase === "blocked" || (link.phase === "waiting" && link.error !== null)) return UNREACHED;
   if (!listed) return NOTHING;
   if (row?.pendingRequest) return { status: "running", activity: { activity: "waiting", message: approvalLine({ ...row.pendingRequest, status: "pending" }) } };
   if (row?.status === "failed") return { status: "running", activity: { activity: "idle", failed: row.lastError ?? "" } };

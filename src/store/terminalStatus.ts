@@ -6,7 +6,8 @@ export type TerminalStatus =
   | { state: "starting" }
   /** `booting`: its CLI's prompt is not up yet (`@/nodes/terminal/boot`): what the user types waits, its pill reads Starting. */
   | { state: "running"; booting?: true }
-  | { state: "stopped" }
+  /** `unreached`: a chat's, whose engine cannot be reached or is missing: nothing runs, and it reads Failed (`pillOf`), as its card says. */
+  | { state: "stopped"; unreached?: true }
   | { state: "exited"; code: number | null }
   /**
    * `kind`: the backend's error kind, or `pickRefused`, a sub-agent whose spawner's pick of skills, MCP servers and

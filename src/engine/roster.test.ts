@@ -89,8 +89,8 @@ describe("a chat's state from its row in the engine's list", () => {
     const working = rowOf({ status: "running" });
     expect(rowAgentState({ phase: "waiting", attempt: 1, error: null }, true, working).status).toBe("running");
     expect(rowAgentState({ phase: "connecting", attempt: 1 }, true, working).activity).toEqual({ activity: "working" });
-    expect(rowAgentState({ phase: "waiting", attempt: 2, error: "no answer" }, true, working)).toEqual({ status: "stopped", activity: null });
-    expect(rowAgentState({ phase: "blocked", error: "engine-missing: C:/x" }, true, working)).toEqual({ status: "stopped", activity: null });
+    expect(rowAgentState({ phase: "waiting", attempt: 2, error: "no answer" }, true, working)).toEqual({ status: "stopped", unreached: true, activity: null });
+    expect(rowAgentState({ phase: "blocked", error: "engine-missing: C:/x" }, true, working)).toEqual({ status: "stopped", unreached: true, activity: null });
   });
 });
 
