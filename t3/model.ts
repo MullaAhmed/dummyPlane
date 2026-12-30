@@ -58,6 +58,18 @@ export function optionsWith(options: readonly Option[] | null | undefined, chang
 }
 
 /**
+ * What is sent with a message: `known`, what the page kept of `picked` by its own list of the model's options, and what that
+ * list has not. The page asks one instance of the engine's, whose list may be older than the one the buttons show; the app,
+ * which starts the chat, sends on what the model takes (src/agents/engineModels.ts).
+ */
+export function allPicked(provider: string, picked: readonly Option[] | null | undefined, known: readonly Option[] | undefined): readonly Option[] | undefined {
+  if (provider !== "claudeAgent") return known;
+  const ours: readonly string[] = Object.values(OPTIONS);
+  const left = (picked ?? []).filter(({ id }) => ours.includes(id) && !known?.some((one) => one.id === id));
+  return left.length > 0 ? [...(known ?? []), ...left] : known;
+}
+
+/**
  * The list as it is drawn: `held`, what the chat runs on and what it ran on when the picker was first drawn, before the
  * others when no part has them; then what `query` finds, by name or id.
  */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { drafted, effortSaid, effortWord, listed, markedNow, optionsWith, readModels, switchesNow, type ModelNow, type Models, type Offered } from "./model";
+import { readFileSync } from "node:fs";
+import { allPicked, drafted, effortSaid, effortWord, listed, markedNow, optionsWith, readModels, switchesNow, type ModelNow, type Models, type Offered } from "./model";
 
 const LEVELS = ["low", "medium", "high"];
 const offered = (model: string, name: string, more: Partial<Offered> = {}): Offered => ({ model, name, levels: LEVELS, usual: "medium", switches: [], ...more });
@@ -70,4 +71,14 @@ it("says whether a model that takes no level thinks, which it does until it is t
   expect([effortWord(on, words), effortSaid(on, words), switchesNow(on), markedNow(on)]).toEqual(["Thinking", "Thinking", [{ name: "thinking", on: true }], []]);
   const off = drafted({ ...models, older: [haiku] }, haiku.model, "Claude Haiku 4.5", optionsWith(null, { thinking: false }));
   expect([effortWord(off, words), effortSaid(off, words), switchesNow(off)]).toEqual(["No thinking", "No thinking", [{ name: "thinking", on: false }]]);
+});
+
+it("sends what was picked with these buttons, though the page's own list lacks it, and nothing of another provider's", () => {
+  const picked = [{ id: "effort", value: "high" }, { id: "ultracode", value: true }, { id: "agent", value: "plan" }];
+  expect(allPicked("claudeAgent", picked, [picked[0]!])).toEqual(picked.slice(0, 2));
+  expect(allPicked("claudeAgent", picked.slice(1), undefined)).toEqual([picked[1]]);
+  expect(allPicked("codex", picked, undefined)).toBeUndefined();
+  expect(allPicked("claudeAgent", null, undefined)).toBeUndefined();
+  const { edits } = JSON.parse(readFileSync("t3/manifest.json", "utf8")).patches["apps/web/src/components/chat/composerProviderState.tsx"];
+  expect(edits.map(([, to]: [string, string]) => to).join("")).toContain("modelOptionsForDispatch: allPicked(");
 });

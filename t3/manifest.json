@@ -4569,6 +4569,20 @@
         ]
       ]
     },
+    "apps/web/src/components/chat/composerProviderState.tsx": {
+      "upstreamBlob": "b69e499d22d75063eaf58b32d7c7cfba30a921d3",
+      "why": "a level or a switch picked with the app's two buttons is sent though the page's own list of the model's options, which may be older, lacks it (t3/model.ts allPicked): the app sends on what the model takes",
+      "edits": [
+        [
+          "} from \"./TraitsPicker\";\n",
+          "} from \"./TraitsPicker\";\nimport { allPicked } from \"dp:model\";\n"
+        ],
+        [
+          "    modelOptionsForDispatch: buildExplicitProviderOptionSelectionsFromDescriptors(\n      descriptors,\n      selections,\n    ),\n",
+          "    modelOptionsForDispatch: allPicked(\n      provider,\n      modelOptions,\n      buildExplicitProviderOptionSelectionsFromDescriptors(descriptors, selections),\n    ),\n"
+        ]
+      ]
+    },
     "apps/web/src/components/chat/runtimeModeConfig.ts": {
       "upstreamBlob": "8a1d80a88539f50b321be6fed10849b813459f03",
       "why": "no Full access among the modes offered (the gate refuses it); the modes have the names the chat's card gives them, in a new chat as in a started one; each says what it does in the card's lines; Edit files wears the shield too, as every mode does on the card",

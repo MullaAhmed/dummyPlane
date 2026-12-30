@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { FETCHED_BY_MS } from "@/agents/engineModels";
 import type { EngineInfo } from "@/ipc/engine";
 import type { EngineConnection, EngineStream } from "./connection";
 
@@ -56,7 +55,14 @@ class FakeConnection implements EngineConnection {
     return (answer ? answer(payload) : Promise.resolve(undefined)) as Promise<T>;
   }
 
+  /** The engine's models are followed as long as it is connected (`@/agents/engineModels`). */
+  followed = 0;
+
   stream(tag: string, payload: unknown, onValue: (value: unknown) => void): EngineStream {
+    if (tag === "subscribeServerConfig") {
+      this.followed += 1;
+      return { done: new Promise(() => undefined), cancel: () => undefined };
+    }
     let finish: () => void = () => undefined;
     let fail: (error: unknown) => void = () => undefined;
     const done = new Promise<void>((resolve, reject) => {
@@ -394,25 +400,7 @@ describe("ensureEngine", () => {
     expect(connection.calls).toEqual([
       { tag: "server.updateSettings", payload: engine.engineSettings(INFO) },
       { tag: "server.updateSettings", payload: { patch: {}, providerInstanceMutation: { operation: "upsert", instanceId: "codex", instance: { driver: "codex", enabled: false } } } },
-      { tag: "server.getConfig", payload: {} },
     ]);
-  });
-
-  it("reads the engine's models again once it has fetched its list, and not on a connection that is gone", async () => {
-    vi.useFakeTimers();
-    const [first, second] = [new FakeConnection(), new FakeConnection()];
-    engineWith(first, second);
-    const asked = (connection: FakeConnection) => connection.calls.filter(({ tag }) => tag === "server.getConfig").length;
-    await engine.ensureEngine();
-    expect(asked(first)).toBe(1);
-    await vi.advanceTimersByTimeAsync(FETCHED_BY_MS);
-    expect(asked(first)).toBe(2);
-    first.fireClose();
-    await engine.ensureEngine();
-    second.fireClose();
-    await vi.advanceTimersByTimeAsync(FETCHED_BY_MS);
-    expect(asked(second)).toBe(1);
-    vi.useRealTimers();
   });
 
   it("connects all the same when the engine refuses to switch its Codex off", async () => {
@@ -454,7 +442,7 @@ describe("ensureEngine", () => {
     await expect(engine.ensureEngine()).resolves.toBe(connection);
     expect(mocks.engineStart).toHaveBeenCalledTimes(1);
     expect(mocks.connectEngine).toHaveBeenCalledTimes(1);
-    expect(connection.calls).toHaveLength(3);
+    expect([connection.calls.length, connection.followed]).toEqual([2, 1]);
   });
 
   it("starts it again after the socket closed: a new address, a new key, the settings sent again", async () => {
@@ -472,7 +460,6 @@ describe("ensureEngine", () => {
     expect(second.calls).toEqual([
       { tag: "server.updateSettings", payload: engine.engineSettings(RESTARTED) },
       { tag: "server.updateSettings", payload: engine.CODEX_OFF },
-      { tag: "server.getConfig", payload: {} },
     ]);
     const env = engine.engineSettings(RESTARTED).patch.mcpServers.dummyplane.transport.env;
     expect(env).toContainEqual({ name: "DUMMYPLANE_MCP_KEY", value: "key-2", sensitive: true });

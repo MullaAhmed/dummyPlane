@@ -1,8 +1,9 @@
 /**
  * What the chat engine says of Claude's models, from its own catalog: which it can run, the levels each takes, and which has
- * Fast, Ultracode, its thinking on or off, or a choice of context window. Read once the engine is up (`@/engine/engine`): until then nothing is known, and nothing of it offered.
+ * Fast, Ultracode, its thinking on or off, or a choice of context window. Followed once the engine is up (`@/engine/engine`): until then nothing is known, and nothing of it offered.
  */
 import { createStore, useStore } from "zustand";
+import type { EngineConnection } from "@/engine/connection";
 import { ANY_EFFORT_LEVELS, CLAUDE_MODEL_NAME, modelLabel, readEffort, settingsModelId, type EffortLevel } from "@/mission/router";
 
 /**
@@ -41,13 +42,18 @@ export const engineModelsStore = createStore<{ models: readonly EngineModel[] }>
 export const useEngineModels = <T,>(pick: (state: { models: readonly EngineModel[] }) => T): T => useStore(engineModelsStore, pick);
 
 type Descriptor = { id?: unknown; type?: unknown; options?: { id?: unknown; label?: unknown; isDefault?: unknown }[] };
-type Said = { providers?: { driver?: unknown; models?: { slug?: unknown; aliases?: unknown; capabilities?: { optionDescriptors?: Descriptor[]; optionProfileId?: string } }[] }[]; modelCapabilityProfiles?: Record<string, Descriptor[]> };
+type Said = { providers?: { driver?: unknown; checkedAt?: unknown; models?: { slug?: unknown; aliases?: unknown; capabilities?: { optionDescriptors?: Descriptor[]; optionProfileId?: string } }[] }[]; modelCapabilityProfiles?: Record<string, Descriptor[]> };
 
-/** The Claude models in `config`, what `server.getConfig` answered, in the engine's order. One it says nothing of is left out. */
+/**
+ * The Claude models in `config`, what `server.getConfig` answered, in the engine's order. One it says nothing of is left out.
+ * Each instance has the list of when the engine last looked at it, and the first was looked at before the engine had fetched
+ * its newest: a model is what the instance looked at last says of it.
+ */
 export function modelsIn(config: unknown): EngineModel[] {
   const { providers = [], modelCapabilityProfiles: profiles = {} } = (config ?? {}) as Said;
   const found = new Map<string, EngineModel>();
-  for (const { driver, models = [] } of providers) {
+  const checked = ({ checkedAt }: (typeof providers)[number]) => (typeof checkedAt === "string" ? checkedAt : "");
+  for (const { driver, models = [] } of [...providers].sort((a, b) => checked(b).localeCompare(checked(a)))) {
     if (driver !== "claudeAgent") continue;
     for (const { slug, aliases, capabilities } of models) {
       const said = capabilities?.optionDescriptors ?? profiles[capabilities?.optionProfileId ?? ""];
@@ -68,17 +74,22 @@ export function modelsIn(config: unknown): EngineModel[] {
   return [...found.values()];
 }
 
-/** The engine fetches its list as it starts, and answers with the one built into it until then: read again once that is over. */
-export const FETCHED_BY_MS = 20_000;
+/** A list read before stands where `config` has none. */
+function take(config: unknown) {
+  const models = modelsIn(config);
+  if (models.length > 0 && JSON.stringify(models) !== JSON.stringify(engineModelsStore.getState().models)) engineModelsStore.setState({ models });
+}
 
-/** Reads them on `connection`. Never throws: a list read before stands. */
-export async function readEngineModels(connection: { call: <T>(tag: string, payload: unknown) => Promise<T> }): Promise<void> {
-  try {
-    const models = modelsIn(await connection.call("server.getConfig", {}));
-    if (models.length > 0) engineModelsStore.setState({ models });
-  } catch (error) {
-    console.warn("the engine's models were not read", error);
-  }
+/** Follows them on `connection` until it closes: they change as the engine fetches its list, and with each new instance. Never throws. */
+export function followEngineModels(connection: Pick<EngineConnection, "call" | "stream" | "closed">): void {
+  const failed = (error: unknown) => void (connection.closed || console.warn("the engine's models were not read", error));
+  const stream = connection.stream("subscribeServerConfig", { omitKeybindings: true }, (value) => {
+    const { config, payload } = (value ?? {}) as { config?: unknown; payload?: { providers?: { models?: unknown }[] } };
+    if (config) take(config);
+    // A change comes with what changed alone: the whole is asked for, when models are part of it.
+    else if (payload?.providers?.some(({ models }) => models)) connection.call("server.getConfig", {}).then(take).catch(failed);
+  });
+  stream.done.catch(failed);
 }
 
 /** The context window a model's name says itself, by the engine's id for it: "1m" for "opus[1m]". */

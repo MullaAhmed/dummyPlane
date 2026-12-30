@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { modelSelection } from "@/engine/engine";
-import { engineModelsStore, listedAs, modelsIn, readEngineModels, runsAs, runsLabel, switchesOf, switchOn, switchOptions, windowNow, windowsOf } from "./engineModels";
+import { FakeConnection } from "@/engine/ported/fakeConnection";
+import { engineModelsStore, followEngineModels, listedAs, modelsIn, runsAs, runsLabel, switchesOf, switchOn, switchOptions, windowNow, windowsOf } from "./engineModels";
 import { effortLevelsShown, takesEffort } from "./modelEfforts";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -40,13 +41,35 @@ it("reads each Claude model's levels, switches and choice of context window, its
   expect(modelsIn(undefined)).toEqual([]);
 });
 
-it("keeps the list it has when the engine does not answer, or answers with none", async () => {
-  known();
+it("takes a model from the instance the engine looked at last: the first one's list is of before it had fetched its newest", () => {
+  const list = (checkedAt: string, newest: string, ...others: string[]) => ({ driver: "claudeAgent", checkedAt, models: [newest, ...others].map((slug) => ({ slug, aliases: slug === newest ? ["opus"] : [], capabilities: { optionDescriptors: [effort("high"), ...(slug === newest ? [toggle("ultracode")] : [])] } })) });
+  engineModelsStore.setState({ models: modelsIn({ providers: [list("2026-12-30T03:56:13.000Z", "claude-opus-5-5", "claude-opus-5-6"), list("2026-12-30T03:56:14.000Z", "claude-opus-5-6", "claude-opus-5-5")] }) });
+  expect([runsAs("opus"), switchesOf("claude-opus-5-6"), switchesOf("claude-opus-5-5")]).toEqual(["claude-opus-5-6", ["ultracode"], []]);
+});
+
+it("follows the engine's list as it changes, and keeps the one it has when the engine does not answer or has none", async () => {
+  const connection = new FakeConnection();
+  const call = vi.spyOn(connection, "call");
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  await readEngineModels({ call: () => Promise.reject(new Error("gone")) });
-  await readEngineModels({ call: <T,>() => Promise.resolve({} as T) });
+  const heard = vi.fn();
+  followEngineModels(connection);
+  const off = engineModelsStore.subscribe(heard);
+  const [stream] = connection.streams;
+  expect([stream.tag, stream.payload]).toEqual(["subscribeServerConfig", { omitKeybindings: true }]);
+  for (const config of [CONFIG, CONFIG, { providers: [] }]) stream.give({ type: "snapshot", config });
   expect(switchesOf("claude-fable-5-2")).toEqual(["fast", "ultracode"]);
-  expect(warn).toHaveBeenCalledTimes(1);
+  expect(heard).toHaveBeenCalledTimes(1);
+  // What changed alone: of models, or of something else.
+  for (const payload of [{ providers: [{ instanceId: "a", status: "ready" }] }, { settings: {} }]) stream.give({ type: "providerStatusDeltas", payload });
+  expect(call).not.toHaveBeenCalled();
+  call.mockResolvedValueOnce({ providers: [{ driver: "claudeAgent", models: [{ slug: "claude-new-9", capabilities: { optionDescriptors: [effort("high")] } }] }] });
+  stream.give({ type: "providerStatusDeltas", payload: { providers: [{ instanceId: "a", models: [] }] } });
+  await vi.waitFor(() => expect(engineModelsStore.getState().models.map(({ model }) => model)).toEqual(["claude-new-9"]));
+  call.mockRejectedValueOnce(new Error("gone"));
+  stream.give({ type: "providerStatuses", payload: { providers: [{ models: [] }] } });
+  await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+  expect(engineModelsStore.getState().models).toHaveLength(1);
+  off();
   warn.mockRestore();
 });
 
