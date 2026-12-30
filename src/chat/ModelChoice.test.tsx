@@ -35,6 +35,7 @@ beforeEach(() => {
       { model: "claude-fable-5-2", levels: LEVELS, switches: ["fast", "ultracode"] },
       { model: "claude-opus-4-8", levels: LEVELS, switches: ["fast"] },
       { model: "claude-fable-5-1", levels: LEVELS, switches: [] },
+      { model: "claude-opus-4-6", levels: LEVELS, switches: ["fast"], windows: [{ id: "200k", name: "200k" }, { id: "1m", name: "1M", usual: true }] },
     ],
   });
   actions = actionsOf();
@@ -55,7 +56,7 @@ it("lists the four models by name, no search over so few, and the older ones beh
   expect(search()).toBeNull();
   expect(older()!.getAttribute("aria-expanded")).toBe("false");
   await act(async () => older()!.click());
-  expect(rows().slice(4)).toEqual(["Opus 4.8", "Fable 5.1"]);
+  expect(rows().slice(4)).toEqual(["Opus 4.8", "Fable 5.1", "Opus 4.6"]);
   const row = [...menu().querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((one) => one.textContent === "Opus 4.8")!;
   await act(async () => row.click());
   expect(actions.setModel).toHaveBeenCalledExactlyOnceWith("claude-opus-4-8");
@@ -114,4 +115,19 @@ it("offers Fast and Ultracode under the effort where the model has them, and mar
   await draw({ model: "claude-opus-5-6", effort: "high", fast: true });
   expect(offered()).toEqual([]);
   expect(effort().getAttribute("aria-label")).toBe("Effort: High");
+});
+
+it("offers the context window under them only where the model has a choice, the usual one marked until another is picked", async () => {
+  const sizes = () => [...document.querySelectorAll<HTMLElement>("[data-context-window] button")];
+  const marked = () => sizes().filter((one) => one.getAttribute("aria-checked") === "true").map((one) => one.textContent);
+  await draw({ model: "claude-opus-4-6", effort: "high" });
+  await press(host.querySelector("[data-chat-effort]")!, "Enter");
+  expect(sizes().map((one) => one.textContent)).toEqual(["200k", "1M"]);
+  expect(marked()).toEqual(["1M"]);
+  for (const one of sizes()) await act(async () => one.click());
+  expect(actions.setSwitch.mock.calls).toEqual([["contextWindow", "200k"]]);
+  await draw({ model: "claude-opus-4-6", effort: "high", contextWindow: "200k" });
+  expect(marked()).toEqual(["200k"]);
+  await draw({ model: "claude-fable-5-2", effort: "high", contextWindow: "200k" });
+  expect(sizes()).toEqual([]);
 });

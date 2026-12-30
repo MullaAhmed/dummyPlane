@@ -14,6 +14,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Switch } from "~/components/ui/switch";
 import { toastManager } from "~/components/ui/toast";
+import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { useComposerDraftStore } from "~/composerDraftStore";
 // @ts-expect-error resolved by t3/vite.config.ts: what the buttons show and pick (t3/model.ts).
 import { drafted, effortSaid, listed, optionsWith, switchesNow, type ModelChange, type ModelNow, type Models, type ModelSwitch, type Offered } from "dp:model";
@@ -212,7 +213,7 @@ function EffortButton({ models, now, pick, size, align, disabled }: ButtonProps)
         <div data-dp-effort-menu="" className="flex w-full flex-col gap-1.5 p-3">
           <p className="text-muted-foreground text-xs leading-4">{now.works ? words.effortLater : words.effortHint}</p>
           <EffortStops levels={now.levels} level={now.effort} label={words.effort} nameOf={nameOf} thumb={thumb} pick={(effort) => pick({ effort })} />
-          {switches.length > 0 ? (
+          {switches.length > 0 || now.windows ? (
             <div className="flex flex-col gap-0.5 border-border border-t pt-2">
               {switches.map(({ name, on }) => (
                 <label key={name} className="-mx-2 grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-md px-2 py-1 hover:bg-accent">
@@ -227,11 +228,31 @@ function EffortButton({ models, now, pick, size, align, disabled }: ButtonProps)
                   <span className="col-span-2 text-muted-foreground text-xs leading-4">{words.switches[name].does}</span>
                 </label>
               ))}
+              {now.windows ? <WindowRow now={now} words={words} pick={pick} /> : null}
             </div>
           ) : null}
         </div>
       </PopoverPopup>
     </Popover>
+  );
+}
+
+/** The card's row (src/canvas/ContextWindowRow.tsx): the sizes side by side, the one it runs with marked. */
+function WindowRow({ now, words, pick }: { now: ModelNow; words: Models["words"]; pick: ButtonProps["pick"] }) {
+  const { name, does } = words.switches.contextWindow;
+  return (
+    <div data-context-window={now.contextWindow} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-1">
+      <span className="truncate text-sm text-foreground leading-5">{name}</span>
+      {/* One is always chosen: pressing the one in force keeps it. */}
+      <ToggleGroup variant="default" size="xs" aria-label={name} value={[now.contextWindow ?? ""]} onValueChange={([next]: string[]) => next && void pick({ contextWindow: next })}>
+        {now.windows?.map((one) => (
+          <ToggleGroupItem key={one.id} value={one.id} className="px-1.5 font-normal text-muted-foreground text-xs hover:text-foreground data-pressed:border-primary data-pressed:bg-accent data-pressed:text-foreground sm:text-xs">
+            {one.name}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <span className="col-span-2 text-muted-foreground text-xs leading-4">{does}</span>
+    </div>
   );
 }
 

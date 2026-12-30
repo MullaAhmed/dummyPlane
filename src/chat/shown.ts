@@ -1,4 +1,4 @@
-import type { ModelSwitch } from "@/agents/engineModels";
+import type { SwitchName, Switches } from "@/agents/engineModels";
 import type { Attachment } from "@/engine/attachments";
 import type { FeedRow } from "@/engine/feed";
 import type { ChatLink } from "@/engine/chatStore";
@@ -93,6 +93,8 @@ export interface ChatShown {
   /** Its next turns run Fast, or as Ultracode, where its model has them (`@/agents/engineModels`). */
   fast?: boolean;
   ultracode?: boolean;
+  /** The context window picked for it, where its model has a choice. */
+  contextWindow?: string;
   /** What was picked for it and cannot be given: it takes no message until the person answers. */
   refusal?: Pick<Refusal, "missing" | "why">;
   /** What of its project it works without, as the person has not approved it. */
@@ -129,7 +131,7 @@ export interface ChatActions {
   stop: () => void;
   setModel: (model: string) => void;
   setEffort: (effort: EffortLevel) => void;
-  setSwitch: (name: ModelSwitch, on: boolean) => void;
+  setSwitch: <Name extends SwitchName>(name: Name, value: NonNullable<Switches[Name]>) => void;
   setMode: (mode: ChatMode) => void;
   /** Without what is missing, from now on; and once more with all of it. */
   goOnWithout: () => Promise<RefusalAnswer>;

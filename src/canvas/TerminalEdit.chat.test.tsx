@@ -93,6 +93,16 @@ describe("a chat's Edit panel: what it runs with is the engine's", () => {
     engineModelsStore.setState({ models: [] });
   });
 
+  it("offers the context window of a model with a choice, as its own effort does", async () => {
+    engineModelsStore.setState({ models: [{ model: "claude-opus-4-6", levels: ["low", "high"], switches: [], windows: [{ id: "200k", name: "200k", usual: true }, { id: "1m", name: "1M" }] }] });
+    await open(chat({ engine: { threadId: "thread-superman", model: "claude-opus-4-6", mode: "asks" } }));
+    const sizes = [...host.querySelectorAll<HTMLElement>("[data-context-window] button")];
+    expect(sizes.map((one) => [one.textContent, one.getAttribute("aria-checked")])).toEqual([["200k", "true"], ["1M", "false"]]);
+    await act(async () => sizes[1].click());
+    expect(setChatSwitch).toHaveBeenCalledWith("superman", "contextWindow", "1m");
+    engineModelsStore.setState({ models: [] });
+  });
+
   it("changes its model and its permissions in the engine, as its own pickers do", async () => {
     await open(chat());
     await choose("Model", "Sonnet 5.6");

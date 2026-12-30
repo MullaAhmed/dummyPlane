@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-/** Fast and Ultracode are the chat's, whoever sets them: no pick made in one view drops what the other set. */
+/** Fast, Ultracode and the context window are the chat's, whoever sets them: no pick made in one view drops what the other set. */
 import { afterEach, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { engineModelsStore } from "@/agents/engineModels";
-import type { TerminalPayload } from "@/nodes/types";
+import { readEngineChat, type TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { setChatEffort, setChatModel, setChatSwitch } from "./chatCommands";
 import { closeChat, openChat } from "./chatSession";
@@ -26,6 +26,7 @@ vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engine
 
 const BOTH = "claude-fable-5-2";
 const NEITHER = "claude-opus-5-6";
+const WINDOWS = "claude-opus-4-6";
 const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: BOTH, effort: "high", launched: true } } as unknown as TerminalPayload;
 let connection: FakeConnection;
 let call: MockInstance<FakeConnection["call"]>;
@@ -38,7 +39,7 @@ const threadSays = (model: string, options: { id: string; value: unknown }[]) =>
   shellStore.setState({ shell: { ...emptyShell, records: { t1: { id: "t1", modelSelection: { instanceId: "claudeAgent", model, options } } } } });
 
 beforeEach(async () => {
-  engineModelsStore.setState({ models: [{ model: BOTH, levels: ["low", "medium", "high", "xhigh", "max"], switches: ["fast", "ultracode"] }, { model: NEITHER, levels: ["low", "medium", "high", "xhigh", "max"], switches: [] }] });
+  engineModelsStore.setState({ models: [{ model: BOTH, levels: ["low", "medium", "high", "xhigh", "max"], switches: ["fast", "ultracode"] }, { model: NEITHER, levels: ["low", "medium", "high", "xhigh", "max"], switches: [] }, { model: WINDOWS, levels: ["low", "medium", "high"], switches: ["fast"], windows: [{ id: "200k", name: "200k", usual: true }, { id: "1m", name: "1M" }] }] });
   connection = new FakeConnection();
   call = vi.spyOn(connection, "call");
   mocks.link = superviseEngine({ connect: () => Promise.resolve(connection), probe: () => Promise.resolve(), isBlocked: () => false });
@@ -93,4 +94,20 @@ it("goes back when the engine refuses it", async () => {
   await expect(setChatSwitch("n1", "fast", true)).resolves.toBe(false);
   expect(engine().fast).toBeUndefined();
   expect(chatOf("n1").errors).toEqual(["No"]);
+});
+
+it("keeps the context window picked in either view, whatever is picked in the other", async () => {
+  threadSays(WINDOWS, [{ id: "effort", value: "high" }, { id: "contextWindow", value: "1m" }]);
+  expect(engine()).toMatchObject({ model: WINDOWS, contextWindow: "1m" });
+  await setChatSwitch("n1", "fast", true);
+  expect(sent().options).toEqual([{ id: "effort", value: "high" }, { id: "fastMode", value: true }, { id: "contextWindow", value: "1m" }]);
+  await setChatSwitch("n1", "contextWindow", "200k");
+  expect(sent().options).toContainEqual({ id: "contextWindow", value: "200k" });
+  call.mockRejectedValueOnce(new EngineCallError("No"));
+  await expect(setChatSwitch("n1", "contextWindow", "1m")).resolves.toBe(false);
+  expect(engine().contextWindow).toBe("200k");
+  // And over a restart of the app.
+  expect(readEngineChat(JSON.parse(JSON.stringify(engine())))).toMatchObject({ contextWindow: "200k" });
+  threadSays(WINDOWS, [{ id: "effort", value: "high" }]);
+  expect(engine().contextWindow).toBeUndefined();
 });

@@ -37,6 +37,13 @@ const modules: Record<string, unknown> = {
   "~/components/ui/popover": { Popover: Box, PopoverPopup: Box, PopoverTrigger: Trigger },
   "~/components/ui/shared-tooltip": { SharedTooltipTrigger: ({ children, label }: Any) => <div title={label as string}>{children}</div> },
   "~/components/ui/switch": { Switch: ({ checked, onCheckedChange, ...rest }: Any) => <button role="switch" aria-checked={checked as boolean} aria-label={rest["aria-label"] as string} onClick={() => (onCheckedChange as (on: boolean) => void)(!checked)} /> },
+  "~/components/ui/toggle-group": {
+    ToggleGroup: ({ children, value, onValueChange }: Any) => <Radios value={{ value: (value as string[])[0]!, pick: (one) => (onValueChange as (next: string[]) => void)([one]) }}>{children}</Radios>,
+    ToggleGroupItem: ({ children, value }: Any) => {
+      const group = React.useContext(Radios);
+      return <button data-size={value as string} aria-pressed={group.value === value} onClick={() => group.pick(value as string)}>{children}</button>;
+    },
+  },
   "~/components/ui/toast": { toastManager: { add: toast } },
   "~/composerDraftStore": { useComposerDraftStore: { getState: () => store } },
 };
@@ -55,7 +62,7 @@ const models = {
   proxy: [],
   older: [offered("claude-opus-4-8", "Opus 4.8")],
   searchFrom: 9,
-  words: { model: "Model", modelHint: "Next turns", modelLater: "Next message", olderModels: "Older models", searchModels: "Search", noModel: "None", proxyModels: "Yours", effort: "Effort", effortHint: "Hard, next turns", effortLater: "Hard, next message", efforts: { low: "Low", medium: "Medium", high: "High" }, switches: { fast: { name: "Fast", does: "Faster" }, ultracode: { name: "Ultracode", does: "Many" } }, failed: "Not changed" },
+  words: { model: "Model", modelHint: "Next turns", modelLater: "Next message", olderModels: "Older models", searchModels: "Search", noModel: "None", proxyModels: "Yours", effort: "Effort", effortHint: "Hard, next turns", effortLater: "Hard, next message", efforts: { low: "Low", medium: "Medium", high: "High" }, switches: { fast: { name: "Fast", does: "Faster" }, ultracode: { name: "Ultracode", does: "Many" }, contextWindow: { name: "Context window", does: "How much" } }, failed: "Not changed" },
 } satisfies model.Models;
 
 let root: Root;
@@ -136,4 +143,23 @@ it("leaves the page's own button until the app said its list, and to a provider 
   seen.length = 0;
   await React.act(async () => root.render(<Look key="alone" provider="claudeAgent" />));
   expect(seen[0]).toEqual({ models: null, said: null });
+});
+
+it("offers the context window where the model has a choice, and hands the app the pick, or the draft", async () => {
+  const windows = [{ id: "200k", name: "200k", usual: true as const }, { id: "1m", name: "1M" }];
+  const older = offered("claude-opus-4-6", "Opus 4.6", { windows });
+  const marked = () => host.querySelector('[data-size][aria-pressed="true"]')?.textContent;
+  await draw({ said: { ...FABLE, effort: "high" }, threadId: "t" });
+  expect(host.querySelector("[data-size]")).toBeNull();
+  await draw({ said: { ...older, effort: "high", contextWindow: "200k" }, threadId: "t" });
+  expect(marked()).toBe("200k");
+  await press('[data-size="1m"]');
+  expect(pickModel).toHaveBeenCalledExactlyOnceWith("t", { contextWindow: "1m" });
+  const draft = { ...traits, model: older.model, modelOptions: [{ id: "effort", value: "high" }] };
+  await draw({ models: { ...models, older: [older] }, traits: draft, model: older.model, name: older.name });
+  expect(marked()).toBe("200k");
+  await press('[data-size="1m"]');
+  expect(store.setProviderModelOptions.mock.lastCall![2]).toEqual([{ id: "effort", value: "high" }, { id: "contextWindow", value: "1m" }]);
+  await draw({ models: { ...models, older: [older] }, traits: { ...draft, modelOptions: [{ id: "contextWindow", value: "1m" }] }, model: older.model, name: older.name });
+  expect(marked()).toBe("1M");
 });

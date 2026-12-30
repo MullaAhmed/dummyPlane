@@ -131,7 +131,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
   const blocked = useBlockedReport(payload, facts.phase);
   const asks = useAskedInText(nodeId, facts.phase);
   const plan = useMemo(() => standingPlan(chat), [chat]);
-  return { name, link, archived: isArchivedChat(chat), more: chat.more === true, blocked, asks, plan, folder: payload.cwd, rows, words, draft, files, elsewhere, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), fast: payload.engine?.fast, ultracode: payload.engine?.ultracode, turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
+  return { name, link, archived: isArchivedChat(chat), more: chat.more === true, blocked, asks, plan, folder: payload.cwd, rows, words, draft, files, elsewhere, model: payload.engine?.model ?? "", effort: readEffort(payload.engine?.effort), fast: payload.engine?.fast, ultracode: payload.engine?.ultracode, contextWindow: payload.engine?.contextWindow, turnLines: lines, refusal, without: withoutOf(payload), ...modes, ...facts };
 }
 
 /** When the first of the turns here began: what a long chat not read whole starts with. */
@@ -173,7 +173,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       putAside: () => putQuestionAside(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
       setEffort: (effort) => void setChatEffort(nodeId, effort),
-      setSwitch: (name, on) => void setChatSwitch(nodeId, name, on),
+      setSwitch: (name, value) => void setChatSwitch(nodeId, name, value),
       goOnWithout: () => answerRefusal(nodeId, startWithout),
       tryPicksAgain: () => answerRefusal(nodeId, applyChoices),
       setMode: (mode) => {

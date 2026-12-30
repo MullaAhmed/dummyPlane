@@ -1,7 +1,8 @@
 import { memo, useRef, useState } from "react";
 import { ChevronDown, Workflow, Zap } from "lucide-react";
-import { switchesOf, useEngineModels, type ModelSwitch } from "@/agents/engineModels";
+import { switchesOf, useEngineModels, windowsOf, type ModelSwitch } from "@/agents/engineModels";
 import { effortLevelsShown, engineEffort, fitEffort } from "@/agents/modelEfforts";
+import { ContextWindowRow } from "@/canvas/ContextWindowRow";
 import { EffortSlider } from "@/canvas/EffortSlider";
 import { canvasMessages } from "@/canvas/messages";
 import { SwitchRow } from "@/canvas/SwitchRow";
@@ -12,28 +13,31 @@ import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { useProxyModels } from "@/modelProxy/models";
 import { readEffort, type EffortLevel } from "@/mission/router";
 import { chatMessages } from "./messages";
+import type { ChatActions } from "./shown";
 
 interface Props {
   model: string;
   effort?: EffortLevel;
   fast?: boolean;
   ultracode?: boolean;
+  contextWindow?: string;
   works: boolean;
   setEffort: (effort: EffortLevel) => void;
-  setSwitch: (name: ModelSwitch, on: boolean) => void;
+  setSwitch: ChatActions["setSwitch"];
 }
 
 /**
  * How hard the chat's next turns think, beside its model: the button says the level, always one, with a mark for Fast and
- * one for Ultracode while they are on, and opens the Edit panel's slider, which sets the same thing. Under it, those two, for
- * a model that has them. The Chat view's page draws the same (`src/t3-overrides/.../ComposerModelEffort.tsx`). A chat with none yet is given one as it is shown (`settleEffort`); until
+ * one for Ultracode while they are on, and opens the Edit panel's slider, which sets the same thing. Under it, those two and
+ * the context window, for a model that has them. The Chat view's page draws the same (`src/t3-overrides/.../ComposerModelEffort.tsx`). A chat with none yet is given one as it is shown (`settleEffort`); until
  * then the engine's default stands here.
  */
-export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, fast = false, ultracode = false, works, setEffort, setSwitch }: Props) {
+export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, fast = false, ultracode = false, contextWindow, works, setEffort, setSwitch }: Props) {
   // Read again with the proxy's list and the engine's, which say the levels of their models.
   useProxyModels((state) => state.list);
   useEngineModels((state) => state.models);
   const switches = switchesOf(model).map((name) => ({ name, on: { fast, ultracode }[name] }));
+  const windows = windowsOf(model);
   const effort = readEffort(fitEffort(model, chosen ?? engineEffort(model))) ?? engineEffort(model);
   const t = useMessages(chatMessages).field;
   const names = useMessages(canvasMessages).selection.efforts;
@@ -68,11 +72,12 @@ export const EffortChoice = memo(function EffortChoice({ model, effort: chosen, 
       >
         <p className="text-xs leading-4 text-dp-text-2">{works ? t.effortLater : t.effortHint}</p>
         <EffortSlider settled levels={effortLevelsShown(null, model, false)} value={effort} onChange={(level) => level && setEffort(level)} />
-        {switches.length > 0 && (
+        {switches.length + windows.length > 0 && (
           <div className="flex flex-col gap-0.5 border-t border-dp-line pt-2">
             {switches.map(({ name, on }) => (
               <SwitchRow key={name} label={t.switches[name].name} note={t.switches[name].does} checked={on} onCheckedChange={(next) => setSwitch(name, next)} data-model-switch={name} />
             ))}
+            {windows.length > 0 && <ContextWindowRow windows={windows} chosen={contextWindow} onPick={(id) => setSwitch("contextWindow", id)} />}
           </div>
         )}
       </PopoverContent>

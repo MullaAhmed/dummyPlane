@@ -71,7 +71,8 @@ import { EffortSlider } from "./EffortSlider";
 import { setChatEffort, setChatModel, setChatSwitch } from "@/engine/chatCommands";
 import { chatStore } from "@/engine/chatStore";
 import { chatPhase } from "@/engine/reducer";
-import { switchesOf } from "@/agents/engineModels";
+import { switchesOf, windowsOf } from "@/agents/engineModels";
+import { ContextWindowRow } from "./ContextWindowRow";
 import { chatModeOf } from "@/engine/chatMode";
 import { setChatMode } from "@/engine/chatModePicker";
 import { shellStore } from "@/engine/roster";
@@ -514,6 +515,7 @@ function ChatRuns({ nodeId, session }: { nodeId: string; session: TerminalPayloa
       {switchesOf(engine.model).map((name) => (
         <SwitchRow key={name} label={f.switches[name].name} note={f.switches[name].does} checked={engine[name] ?? false} onCheckedChange={(on) => void setChatSwitch(nodeId, name, on).then(failed(t.chatModelFailed))} data-model-switch={name} />
       ))}
+      {windowsOf(engine.model).length > 0 && <ContextWindowRow windows={windowsOf(engine.model)} chosen={engine.contextWindow} onPick={(id) => void setChatSwitch(nodeId, "contextWindow", id).then(failed(t.chatModelFailed))} />}
       <Row label={t.permission} htmlFor={ids.mode} note={nextMode ? m.then(m.names[mode], m.names[nextMode]) : m.does[mode].join(". ")}>
         <Choice
           id={ids.mode}

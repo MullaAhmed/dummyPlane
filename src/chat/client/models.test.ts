@@ -88,3 +88,15 @@ it("answers why a pick was not made: of no chat, or of nothing a chat has", asyn
   expect(engine()).toMatchObject({ model: FABLE, effort: "high" });
   expect(threadCommand).not.toHaveBeenCalled();
 });
+
+it("tells and takes the context window of a model with a choice of them, and refuses one it does not have", async () => {
+  const windows = [{ id: "200k", name: "200k", usual: true as const }, { id: "1m", name: "1M" }];
+  engineModelsStore.setState({ models: [{ model: "claude-opus-4-6", levels: LEVELS, switches: ["fast"], windows }, { model: FABLE, levels: LEVELS, switches: ["fast"] }] });
+  expect(modelsMessage().models.older[0]).toMatchObject({ model: "claude-opus-4-6", windows });
+  expect((await pick({ contextWindow: "1m" }))?.why).toBeTruthy();
+  card({ model: "claude-opus-4-6" });
+  expect(told()).toMatchObject({ windows, contextWindow: "200k" });
+  expect(await pick({ contextWindow: "1m" })).toMatchObject({ why: null, now: { contextWindow: "1m", effort: "high" } });
+  expect((await pick({ contextWindow: "2m" }))?.why).toBeTruthy();
+  expect(engine().contextWindow).toBe("1m");
+});

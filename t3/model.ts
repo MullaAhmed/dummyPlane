@@ -3,11 +3,13 @@
 // says the chat runs on. A chat not started yet is the page's own draft: the same two buttons then read and write that.
 
 export type ModelSwitch = "fast" | "ultracode";
-export type Offered = { model: string; name: string; levels: string[]; usual: string; switches: ModelSwitch[] };
+/** One a model can hold, where it has more than one. `usual`: the one it has with none picked. */
+export type ContextWindow = { id: string; name: string; usual?: true };
+export type Offered = { model: string; name: string; levels: string[]; usual: string; switches: ModelSwitch[]; windows?: ContextWindow[] };
 /** `works`: the chat is at work, and a pick counts from the next message. */
-export type ModelNow = Offered & { effort?: string; fast?: boolean; ultracode?: boolean; works?: boolean };
-/** One pick: a model, a level, or a switch. */
-export type ModelChange = { model?: string; effort?: string; fast?: boolean; ultracode?: boolean };
+export type ModelNow = Offered & { effort?: string; fast?: boolean; ultracode?: boolean; contextWindow?: string; works?: boolean };
+/** One pick: a model, a level, a switch, or a context window. */
+export type ModelChange = { model?: string; effort?: string; fast?: boolean; ultracode?: boolean; contextWindow?: string };
 export type ModelWords = {
   model: string;
   modelHint: string;
@@ -19,7 +21,7 @@ export type ModelWords = {
   effort: string;
   effortHint: string;
   effortLater: string;
-  switches: Record<ModelSwitch, { name: string; does: string }>;
+  switches: Record<ModelSwitch | "contextWindow", { name: string; does: string }>;
   efforts: Record<string, string>;
   failed: string;
 };
@@ -27,7 +29,7 @@ export type Models = { own: Offered[]; proxy: Offered[]; older: Offered[]; searc
 export type Option = { id: string; value: string | boolean };
 
 /** The engine's own names of a selection's options. */
-const OPTIONS = { effort: "effort", fast: "fastMode", ultracode: "ultracode" } as const;
+const OPTIONS = { effort: "effort", fast: "fastMode", ultracode: "ultracode", contextWindow: "contextWindow" } as const;
 
 /** Whether the app said its list whole: until then the page keeps its own picker. */
 export const readModels = (said: unknown): Models | null => {
@@ -43,10 +45,12 @@ export function drafted(models: Models, model: string, name: string, options: re
   const value = (id: string) => options?.find((one) => one.id === id)?.value;
   const picked = value(OPTIONS.effort);
   const effort = typeof picked === "string" && listed.levels.includes(picked) ? picked : listed.usual;
-  return { ...listed, ...(listed.levels.length > 0 ? { effort } : {}), ...(value(OPTIONS.fast) === true ? { fast: true } : {}), ...(value(OPTIONS.ultracode) === true ? { ultracode: true } : {}) };
+  const windows = listed.windows ?? [];
+  const held = windows.find(({ id }) => id === value(OPTIONS.contextWindow)) ?? windows.find(({ usual }) => usual) ?? windows[0];
+  return { ...listed, ...(held ? { contextWindow: held.id } : {}), ...(listed.levels.length > 0 ? { effort } : {}), ...(value(OPTIONS.fast) === true ? { fast: true } : {}), ...(value(OPTIONS.ultracode) === true ? { ultracode: true } : {}) };
 }
 
-/** `options` with `change` in it, a level or a switch: the rest as it was. */
+/** `options` with `change` in it, a level, a switch or a context window: the rest as it was. */
 export function optionsWith(options: readonly Option[] | null | undefined, change: ModelChange): Option[] {
   const changed = (Object.keys(OPTIONS) as (keyof typeof OPTIONS)[]).flatMap((key) => (change[key] === undefined ? [] : [{ id: OPTIONS[key], value: change[key]! }]));
   return [...(options ?? []).filter(({ id }) => !changed.some((one) => one.id === id)), ...changed];

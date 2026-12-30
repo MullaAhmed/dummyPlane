@@ -259,10 +259,11 @@ export const chatMessages = defineMessages({
     effort: "Effort",
     effortHint: "How hard it thinks, for its next turns",
     effortLater: "How hard it thinks, from your next message",
-    /** Under the effort, for a model that has them. */
+    /** Under the effort, for a model that has them: two on or off, and a choice of sizes. */
     switches: {
       fast: { name: "Fast", does: "Answers faster, at a higher price" },
       ultracode: { name: "Ultracode", does: "Splits big tasks among many agents" },
+      contextWindow: { name: "Context window", does: "How much of the chat it holds at once" },
     },
     reconnecting: "Reconnecting… what you write is kept",
     /** The engine did not start: the reason stands above, with its Try again. */
