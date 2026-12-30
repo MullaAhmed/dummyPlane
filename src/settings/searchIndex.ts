@@ -82,7 +82,6 @@ export function settingsIndex(): FoundSetting[] {
     found("themes", "ground-blur", s.ground.blur, s.hints.blur, { or: "[data-ground-choice]" }),
     found("themes", "glass-frost", s.ground.frost, s.hints.frost),
     found("themes", "glass-opacity", s.ground.opacity, s.hints.opacity),
-    found("themes", "glass-terminal-opacity", s.ground.terminalOpacity, s.hints.terminalOpacity),
 
     inChat("sendShortcut", { label: chat.send.label, hint: chat.send.hints.enter }),
     inChat("showSkillsInSlashMenu", chat.skills),
