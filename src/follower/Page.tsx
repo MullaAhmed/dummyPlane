@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { DOCK_TOP } from "@/shell/layout";
 
-/** What every view over the canvas stands in: the window's docked frame under the flush bar, with no rail at its right (follower.css). */
+/** What every view over the canvas stands in: the window's docked frame under the flush bar, with no rail at its right (src/index.css). */
 export const DOCK_FRAME = { "data-dock-frame": "", style: { "--dp-dock-top": `${DOCK_TOP}px`, "--dp-dock-right": "0px" } as CSSProperties };
 
 /** A page over the canvas: a list beside what is picked in it, everything under the bar. */
