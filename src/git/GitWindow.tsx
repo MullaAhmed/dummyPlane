@@ -198,7 +198,9 @@ function GitDrawer({ path }: { path: string }) {
       <PanelTabs value={tab} onValueChange={(next) => setTab(next as typeof tab)} className="min-h-0 flex-1">
         <div className="flex h-9 shrink-0 items-center border-b border-dp-line px-2">
           <PanelTabsList>
-            <PanelTabsTrigger value="changes">{t.tabChanges(repo?.files.length ?? 0)}</PanelTabsTrigger>
+            <PanelTabsTrigger value="changes">
+              <ChangesName count={repo?.files.length ?? 0} />
+            </PanelTabsTrigger>
             <PanelTabsTrigger value="history">{t.tabHistory}</PanelTabsTrigger>
           </PanelTabsList>
         </div>
@@ -218,6 +220,16 @@ function GitDrawer({ path }: { path: string }) {
         )}
       </PanelTabs>
     </aside>
+  );
+}
+
+/** The changes' tab, here and on the Code page: how many there are, bare and quiet, as every count of the app. */
+export function ChangesName({ count }: { count: number }) {
+  const t = useMessages(gitMessages);
+  return (
+    <>
+      {t.tabChanges} <span className="font-mono text-xs text-dp-text-2 tabular-nums">{count}</span>
+    </>
   );
 }
 

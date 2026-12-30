@@ -9,7 +9,7 @@ export const gitMessages = defineMessages(
     title: "Git",
     refresh: "Refresh",
     close: "Close",
-    tabChanges: (count: number) => `Changes (${count})`,
+    tabChanges: "Changes",
     tabHistory: "History",
     reading: "Reading the repository…",
     ahead: (count: number) => `${count} to push`,
@@ -24,7 +24,7 @@ export const gitMessages = defineMessages(
       clean: "Nothing to commit: the folder matches the last commit",
       messageLabel: "Commit message",
       messagePlaceholder: "Describe what this commit changes",
-      commit: (count: number) => `Commit (${count})`,
+      commit: (count: number) => (count > 0 ? `Commit ${count}` : "Commit"),
       committing: "Committing…",
       /** Why Commit is greyed: what it still needs. */
       needFile: "Check at least one file",

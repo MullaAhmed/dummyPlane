@@ -4,7 +4,7 @@ import { ICONS } from "@/commands/icons";
 import { useStore } from "zustand";
 import { openPalette } from "@/commands/paletteState";
 import { commandContext } from "@/commands/registry";
-import { BranchMenu, ChangesTab, Distance, Problem, PushButton, useRepository } from "@/git/GitWindow";
+import { BranchMenu, ChangesName, ChangesTab, Distance, Problem, PushButton, useRepository } from "@/git/GitWindow";
 import { enterGitWindow, gitWindowStore } from "@/git/gitWindowStore";
 import { HistoryTab } from "@/git/HistoryTab";
 import { gitMessages } from "@/git/messages";
@@ -172,7 +172,7 @@ function StudioContent({ project }: { project: string }) {
               {t.files}
             </PanelTabsTrigger>
             <PanelTabsTrigger value="changes" className={HEAD_TAB}>
-              {git.tabChanges(changed)}
+              <ChangesName count={changed} />
             </PanelTabsTrigger>
             <PanelTabsTrigger value="history" className={HEAD_TAB}>
               {git.tabHistory}

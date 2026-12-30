@@ -106,7 +106,7 @@ describe("a repository", () => {
     await show(<ChangesView projectId="p" folder="C:/p" />);
     await act(async () => document.querySelector<HTMLElement>('[aria-label="Include b.ts"]')!.click());
     await type("Commit message", "Fix it ");
-    await press("Commit (1)");
+    await press("Commit 1");
     expect(made("repo_commit")).toEqual([{ projectId: "p", files: [FILE], message: "Fix it", branch: "main", stamps: { "src/a.ts": "s1" } }]);
     expect(box.textContent).toContain("Commit f00 created");
     await press("Push 1 → origin/main");
@@ -119,7 +119,7 @@ describe("a repository", () => {
     await type("Commit message", "Fix it");
     let read = (_: unknown) => {};
     answers.repo_state = () => new Promise((done) => (read = done));
-    await press("Commit (2)");
+    await press("Commit 2");
     expect(box.textContent).not.toContain("Commit f00 created");
     await press("Push 1 → origin/main");
     expect(made("repo_push")).toEqual([]);

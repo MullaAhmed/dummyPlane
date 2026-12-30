@@ -115,8 +115,8 @@ describe("the changes", () => {
     expect(row.textContent).toContain("−1");
     expect(check("Include src/a.ts").checked).toBe(true);
     expect(check("Include b.txt").checked).toBe(true);
-    expect(button("Commit (2)")).toBeTruthy();
-    expect(document.body.textContent).toContain("Changes (2)");
+    expect(button("Commit 2")).toBeTruthy();
+    expect(document.body.textContent).toContain("Changes 2");
   });
 
   it("marks a binary file without counts", async () => {
@@ -139,7 +139,7 @@ describe("the changes", () => {
     await render();
     await act(async () => check("Include all").click());
     expect(check("Include src/a.ts").checked).toBe(false);
-    expect(button("Commit (0)")!.disabled).toBe(true);
+    expect(button("Commit")!.disabled).toBe(true);
     await act(async () => check("Include all").click());
     expect(check("Include src/a.ts").checked).toBe(true);
     await act(async () => check("Include src/a.ts").click());
@@ -231,25 +231,25 @@ describe("the changes", () => {
 describe("the commit", () => {
   it("needs a message and a file", async () => {
     await render();
-    expect(button("Commit (2)")!.disabled).toBe(true);
+    expect(button("Commit 2")!.disabled).toBe(true);
     await typeMessage("   ");
-    expect(button("Commit (2)")!.disabled).toBe(true);
+    expect(button("Commit 2")!.disabled).toBe(true);
     await typeMessage("fix: something");
-    expect(button("Commit (2)")!.disabled).toBe(false);
+    expect(button("Commit 2")!.disabled).toBe(false);
   });
 
   it("says what Commit lacks while it is greyed: the files, then the message", async () => {
     await render();
     const why = async () => {
-      await act(async () => button("Commit (2)")!.parentElement!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
+      await act(async () => button("Commit 2")!.parentElement!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
       await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
       const said = document.querySelector('[role="tooltip"]')?.textContent ?? "";
-      await act(async () => button("Commit (2)")!.parentElement!.dispatchEvent(new PointerEvent("pointerleave", { bubbles: true, pointerType: "mouse" })));
+      await act(async () => button("Commit 2")!.parentElement!.dispatchEvent(new PointerEvent("pointerleave", { bubbles: true, pointerType: "mouse" })));
       return said;
     };
     expect(await why()).toBe("Write a message first");
     await typeMessage("fix: something");
-    expect(button("Commit (2)")!.disabled).toBe(false);
+    expect(button("Commit 2")!.disabled).toBe(false);
   });
 
   it("commits the checked files only, then empties the message and reads again", async () => {
@@ -257,7 +257,7 @@ describe("the commit", () => {
     await act(async () => check("Include b.txt").click());
     await typeMessage("fix: something");
     calls = [];
-    await act(async () => button("Commit (1)")!.click());
+    await act(async () => button("Commit 1")!.click());
     expect(called("repo_commit")[0].args).toEqual({ path: "C:/code/api", files: [repo.files[0]], message: "fix: something" });
     expect((labelled("Commit message") as HTMLTextAreaElement).value).toBe("");
     expect(called("repo_state").length).toBe(1);
@@ -279,7 +279,7 @@ describe("the commit", () => {
     await typeMessage("fix: something");
     // The commit gives the branch one more commit to push, and takes its files from the list.
     repo = { ...repo, ahead: 3, files: [] };
-    await act(async () => button("Commit (2)")!.click());
+    await act(async () => button("Commit 2")!.click());
     await vi.waitFor(() => expect(document.activeElement).toBe(button("Push 3")));
   });
 
@@ -289,7 +289,7 @@ describe("the commit", () => {
     await typeMessage("fix: something");
     // Only one of two files was committed: the list stays, Push stays greyed.
     repo = { ...repo, files: [repo.files[1]] };
-    await act(async () => button("Commit (2)")!.click());
+    await act(async () => button("Commit 2")!.click());
     await vi.waitFor(() => expect(document.activeElement).toBe(labelled("Commit message")));
   });
 
@@ -298,14 +298,14 @@ describe("the commit", () => {
     await render();
     await typeMessage("fix: something");
     repo = { ...repo, files: [] };
-    await act(async () => button("Commit (2)")!.click());
+    await act(async () => button("Commit 2")!.click());
     await vi.waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("tab"));
   });
 
   it("never pushes after a commit", async () => {
     await render();
     await typeMessage("fix: something");
-    await act(async () => button("Commit (2)")!.click());
+    await act(async () => button("Commit 2")!.click());
     expect(called("repo_push")).toEqual([]);
   });
 
@@ -313,7 +313,7 @@ describe("the commit", () => {
     fail.repo_commit = "pre-commit: no way";
     await render();
     await typeMessage("fix: something");
-    await act(async () => button("Commit (2)")!.click());
+    await act(async () => button("Commit 2")!.click());
     expect(document.body.querySelector("[role='alert']")!.textContent).toContain("pre-commit: no way");
     expect((labelled("Commit message") as HTMLTextAreaElement).value).toBe("fix: something");
     expect(problem()).toEqual({ title: "Could not commit", next: "Your message and choices are kept: fix what git says, then commit again", detail: "pre-commit: no way" });
@@ -325,7 +325,7 @@ describe("the commit", () => {
     fail.repo_commit = "Author identity unknown\n\n*** Please tell me who you are.\n\nRun\n\n  git config --global user.email \"you@example.com\"\n\nfatal: unable to auto-detect email address (got 'me@PC.(none)')";
     await render();
     await typeMessage("fix: something");
-    await act(async () => button("Commit (2)")!.click());
+    await act(async () => button("Commit 2")!.click());
     expect(problem()).toEqual({
       title: "Git does not know who you are",
       next: "Set user.name and user.email with git config in a terminal",
@@ -733,8 +733,8 @@ describe("the window", () => {
 
   it("labels the window in English", async () => {
     await render();
-    expect(document.body.textContent).toContain("Changes (2)");
-    expect(button("Commit (2)")).toBeTruthy();
+    expect(document.body.textContent).toContain("Changes 2");
+    expect(button("Commit 2")).toBeTruthy();
     expect(button("Push 2 → origin/main")).toBeTruthy();
     await act(async () => labelled("Discard src/a.ts").click());
     expect(document.body.querySelector("[role='dialog']")!.textContent).toContain("cannot be undone");

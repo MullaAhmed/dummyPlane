@@ -429,7 +429,7 @@ it("shows the changes and the history as its own tabs, read when they show, the 
   await opened();
   await vi.waitFor(() => expect(modal().querySelector("[data-code-branch]")?.textContent).toBe("main"));
   const tabs = () => [...modal().querySelectorAll<HTMLElement>('[data-code-head] [role="tab"]')];
-  expect(tabs().map((x) => x.textContent)).toEqual(["Files", "Changes (2)", "History"]);
+  expect(tabs().map((x) => x.textContent)).toEqual(["Files", "Changes 2", "History"]);
   expect(calls.some((c) => c.cmd === "repo_state")).toBe(false);
   const editor = modal().querySelector("[data-editor]");
   await click(tabs()[1]);
