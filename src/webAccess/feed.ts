@@ -14,12 +14,14 @@ import { isNewChat, sayStarts } from "@/chat/client/starts";
 import { agentsMessage, bringBack, goBack, handedMessage, maySend, nodeOfThread, themeMessage, wordsMessage } from "@/chat/client/bridge";
 import { backendStore } from "@/engine/browser/backend";
 import { keepOpenProject } from "@/engine/openProject";
+import { groundStore } from "@/app/ground";
 import { webAccessSay } from "@/ipc/webAccess";
 import { agentActivityStore } from "@/store/agentActivity";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
+import { browserGround } from "./ground";
 import { forgetPages, notePageThread } from "./pageThreads";
 
 const SETTLE_MS = 400;
@@ -70,8 +72,13 @@ export function feedPages(): () => void {
   // The built-in browser is a window of this PC's, laid over the app's own frame: never shown in a page, which is told that it
   // is on, as the engine's browser then answers nobody.
   const sayBrowser = () => void webAccessSay({ dp: "browser", native: false, onPc: backendStore.getState().native === true }).catch(failed);
-  // A page in a browser stands on its own plain ground: the same tokens as the window's, none of a pane's over a picture.
-  for (const message of [themeMessage("window"), wordsMessage()]) webAccessSay(message).catch(failed);
+  // The look, as the window's page is told it, and the background for the browser to draw (`./ground.ts`): after the
+  // colours, so a picture's inks are there when it comes. Told anew once the root has taken a change.
+  const sayLook = () => {
+    for (const message of [themeMessage(), browserGround()]) webAccessSay(message).catch(failed);
+  };
+  const sayLookSoon = () => void requestAnimationFrame(sayLook);
+  for (const message of [themeMessage(), browserGround(), wordsMessage()]) webAccessSay(message).catch(failed);
   sayBrowser();
   // Its model and effort: in a browser it asks first whatever the project allows (t3/newMode.ts).
   starts = sayStarts((message) => void webAccessSay(message).catch(failed));
@@ -99,7 +106,8 @@ export function feedPages(): () => void {
     backendStore.subscribe((state, before) => state.native !== before.native && sayBrowser()),
     onModes(queue),
     sayModels((message) => void webAccessSay(message).catch(failed), queue),
-    themeStore.subscribe(() => requestAnimationFrame(() => void webAccessSay(themeMessage("window")).catch(failed))),
+    themeStore.subscribe(sayLookSoon),
+    groundStore.subscribe(sayLookSoon),
   ];
   return () => {
     clearTimeout(queued);

@@ -175,6 +175,19 @@ fn read_from(dir: &Path, name: &str) -> AppResult<Vec<u8>> {
     }
 }
 
+/// The background called `name` in `dir` as a browser takes it: its type and its own bytes (web access,
+/// `chat_client::remote`). The names `read_background` takes, and the same checks of the file.
+pub(crate) fn picture(dir: &Path, name: &str) -> AppResult<(&'static str, Vec<u8>)> {
+    let loaded = read(&resolve(dir, name)?, MAX_BYTES)?;
+    let mime = match loaded.kind {
+        Kind::Png => "image/png",
+        Kind::Jpeg => "image/jpeg",
+        Kind::Webp => "image/webp",
+        Kind::Gif => return Err(refused(NOT_A_BACKGROUND)),
+    };
+    Ok((mime, loaded.bytes))
+}
+
 /// Deletes the background called `name` from `dir`. A file that is already gone is not an error.
 fn remove_from(dir: &Path, name: &str) -> AppResult<()> {
     let path = resolve(dir, name)?;
@@ -186,7 +199,7 @@ fn remove_from(dir: &Path, name: &str) -> AppResult<()> {
 }
 
 /// The folder that holds the picture, under the app's data folder.
-fn folder(app: &AppHandle) -> AppResult<PathBuf> {
+pub(crate) fn folder(app: &AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|dir| dir.join(FOLDER))

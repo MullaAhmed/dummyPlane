@@ -26,6 +26,7 @@ use sha2::{Digest, Sha256};
 
 use super::app_bridge::{Named, Pages};
 use super::proxy::{self, Conn, Head};
+use crate::commands::background;
 use crate::sync::lock;
 
 pub const CODE_LIFE: Duration = Duration::from_secs(5 * 60);
@@ -185,6 +186,8 @@ pub struct Remote {
     said: Mutex<BTreeMap<String, String>>,
     next: AtomicU64,
     heard: Heard,
+    /// Where the person's background picture is kept, for the pages that draw it; none, and none is served.
+    backgrounds: Option<PathBuf>,
     /// The pages of the whole app.
     pub app: Arc<Pages>,
 }
@@ -303,7 +306,40 @@ impl Remote {
             said: Mutex::default(),
             next: AtomicU64::new(1),
             heard,
+            backgrounds: None,
             app,
+        }
+    }
+
+    /// Serves the background picture kept in `dir` to paired pages (`GET /dp/ground`).
+    pub fn with_backgrounds(mut self, dir: Option<PathBuf>) -> Self {
+        self.backgrounds = dir;
+        self
+    }
+
+    /// The person's background picture, by the name the app said (`src/webAccess/ground.ts`). A new picture has a new
+    /// name, so a browser keeps the one it has.
+    fn ground(&self, conn: &mut Conn, head: &Head) -> io::Result<()> {
+        let name = proxy::query_value(head.query(), "name").unwrap_or_default();
+        match self
+            .backgrounds
+            .as_deref()
+            .map(|dir| background::picture(dir, name))
+        {
+            Some(Ok((mime, bytes))) => proxy::respond(
+                conn,
+                "200 OK",
+                &[
+                    ("Content-Type", mime.into()),
+                    (
+                        "Cache-Control",
+                        "private, max-age=31536000, immutable".into(),
+                    ),
+                    ("X-Content-Type-Options", "nosniff".into()),
+                ],
+                &bytes,
+            ),
+            _ => refuse(conn, "404 Not Found", "not found"),
         }
     }
 
@@ -688,6 +724,7 @@ impl Entrance {
             return Ok(Admitted::Done(None));
         }
         match (head.method.as_str(), path) {
+            ("GET", "/dp/ground") => self.remote.ground(conn, head)?,
             ("GET", "/dp/events") => self.remote.events(conn, &live)?,
             ("POST", "/dp/tell") => {
                 let page = proxy::query_value(head.query(), "page").and_then(|p| p.parse().ok());

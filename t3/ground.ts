@@ -1,12 +1,53 @@
-// The app's background under the page, in the app's own window alone. The page is a frame of another origin: were it
+// The app's background under the page. In the app's window the page is a frame of another origin: were it
 // see-through, its menus and its field could blur nothing of what is behind them. So the app sends the background as it
 // draws it round the page (src/chat/client/ground.ts: the picture, dimmed, blurred and tinted once, as bytes) and where it stands
 // from the page's own corner; it is one still picture under everything, and no filter runs as the page scrolls.
 // `html[data-dp-ground]` while it stands (./cohesive.css clears the page's own grounds then). None is sent on a plain
-// background, nor to a browser of the person's: the page is then as it always was.
+// background: the page is then as it always was.
+//
+// A paired browser's page has no window round it to line up with: it is told of the background instead (`drawn`,
+// src/webAccess/ground.ts) and draws it as the canvas does, the person's own file asked of the server by its name, with
+// their Dim and Blur, and one pane of the app's glass over it (--dp-pane over --dp-over-blur, sent with the colours),
+// which alone is frosted.
 
 type At = { x: number; y: number; width: number; height: number };
-export type GroundMessage = { dp: "ground"; at: At | null; picture?: { width: number; height: number; pixels: ArrayBuffer } };
+/** The background as a browser draws it: a built-in's CSS or the person's file, and the glass the page lies on. */
+export type DrawnGround = { picture: string | null; file: string | null; dim: number; blur: number; canvas: string };
+export type GroundMessage = { dp: "ground"; at?: At | null; picture?: { width: number; height: number; pixels: ArrayBuffer }; drawn?: DrawnGround | null };
+
+/** The names the app gives a picture of the person's (src-tauri/src/commands/background.rs): nothing else is asked for. */
+const FILE = /^bg-\d+(-\d+)?\.(png|jpg|webp)$/;
+
+/** Takes what the app says of its background to a browser: the picture and the one pane over it, or nothing. */
+function drawnUnder(doc: Document) {
+  let layers: HTMLElement | null = null;
+  return (drawn: DrawnGround | null) => {
+    const image = drawn?.file ? (FILE.test(drawn.file) ? `url("/dp/ground?name=${drawn.file}")` : null) : drawn?.picture;
+    if (!drawn || !image) {
+      layers?.remove();
+      layers = null;
+      delete doc.documentElement.dataset.dpGround;
+      return;
+    }
+    if (!layers) {
+      layers = doc.createElement("div");
+      layers.dataset.dpGroundPicture = "";
+      layers.setAttribute("aria-hidden", "true");
+      layers.append(doc.createElement("div"), doc.createElement("div"), doc.createElement("div"));
+    }
+    const [picture, scrim, pane] = layers.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
+    Object.assign(layers.style, { inset: "0", overflow: "hidden" });
+    // Overscanned by twice the blur, so its edges never fade in (as index.css draws it).
+    Object.assign(picture.style, { position: "absolute", inset: `${-2 * drawn.blur}px`, backgroundColor: drawn.canvas, backgroundImage: image, backgroundSize: "cover", backgroundPosition: "center", backgroundRepeat: "no-repeat", filter: drawn.blur > 0 ? `blur(${drawn.blur}px)` : "" });
+    // Dim: the canvas' colour over the picture.
+    Object.assign(scrim.style, { position: "absolute", inset: "0", backgroundColor: drawn.canvas, opacity: String(drawn.dim) });
+    // The one glass, of the tokens the colours brought: it follows the person's Opacity and Frost with them.
+    Object.assign(pane.style, { position: "absolute", inset: "0", backgroundColor: "var(--dp-pane)", backdropFilter: "var(--dp-over-blur)" });
+    pane.style.setProperty("-webkit-backdrop-filter", "var(--dp-over-blur)");
+    if (!layers.isConnected) doc.body.prepend(layers);
+    doc.documentElement.dataset.dpGround = "";
+  };
+}
 
 /** The most pixels a picture may have: the app's own bound (src/theme/frosted.ts), with room. */
 const MOST = 5_000_000;
@@ -15,7 +56,9 @@ const isAt = (at: unknown): at is At => typeof at === "object" && at !== null &&
 /** Takes what the app says of its background, and holds it under the page. */
 export function holdGround(doc: Document) {
   let canvas: HTMLCanvasElement | null = null;
+  const under = drawnUnder(doc);
   return (message: GroundMessage) => {
+    if (message.drawn !== undefined) return under(message.drawn);
     const { at, picture } = message;
     if (!isAt(at)) {
       canvas?.remove();

@@ -262,7 +262,10 @@ fn start(app: &AppHandle) -> Result<(), String> {
     let on = Arc::new(On {
         app: app.clone(),
         _hearing: Hearing::start(app, &pages),
-        remote: Arc::new(Remote::new(devices_file(app)?, heard, pages)),
+        remote: Arc::new(
+            Remote::new(devices_file(app)?, heard, pages)
+                .with_backgrounds(crate::commands::background::folder(app).ok()),
+        ),
         pc: Mutex::default(),
         wifi: Mutex::default(),
         tailscale: Mutex::default(),

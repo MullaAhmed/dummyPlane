@@ -55,10 +55,38 @@ describe("the app's background under the page", () => {
     expect([root.dataset.dpGround, picture()]).toEqual([undefined, null]);
   });
 
-  it("is taken in the app's window alone, and only there are the page's own grounds clear", () => {
-    expect(readFileSync("t3/bridge.ts", "utf8")).toContain('if (message.dp === "ground" && inWindow) ground(message);');
+  it("is taken by every page of ours, and only under a background are the page's own grounds clear", () => {
+    expect(readFileSync("t3/bridge.ts", "utf8")).toContain('if (message.dp === "ground") ground(message);');
     const css = readFileSync("t3/cohesive.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     for (const [, selectors] of css.matchAll(/([^{}]*)\{[^{}]*(?:--dp-side|--dp-plate|--dp-field|background: transparent !important)[^{}]*\}/g))
       for (const selector of selectors.split(/,(?![^(]*\))/)) expect(selector.trim(), selector).toMatch(/^html\[data-dp-ground\]/);
+  });
+});
+
+describe("the background in a paired browser", () => {
+  const drawn = { picture: null, file: "bg-1767077000000.jpg", dim: 0.45, blur: 12, canvas: "rgb(14, 16, 22)" };
+  const layers = () => document.querySelector<HTMLElement>("[data-dp-ground-picture]");
+
+  it("is the person's own picture, asked of the server by its name, with their Dim and Blur, and one frosted pane over it", () => {
+    const take = holdGround(document);
+    take({ dp: "ground", drawn });
+    const [picture, scrim, pane] = layers()!.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
+    expect(picture.style.backgroundImage).toContain("/dp/ground?name=bg-1767077000000.jpg");
+    expect(scrim.style.opacity).toBe("0.45");
+    expect(picture.style.filter).toBe("blur(12px)");
+    expect(picture.style.inset).toBe("-24px");
+    // The frost is the pane's alone: the picture has its own blur, no other.
+    expect([pane.style.backgroundColor, pane.style.backdropFilter]).toEqual(["var(--dp-pane)", "var(--dp-over-blur)"]);
+    expect(document.documentElement.dataset.dpGround).toBe("");
+    take({ dp: "ground", drawn: null });
+    expect([layers(), document.documentElement.dataset.dpGround]).toEqual([null, undefined]);
+  });
+
+  it("draws a built-in's CSS as it is, and asks for no file but one the app named", () => {
+    const take = holdGround(document);
+    take({ dp: "ground", drawn: { ...drawn, file: null, picture: "linear-gradient(red, blue)", blur: 0 } });
+    expect((layers()!.children[0] as HTMLElement).style.backgroundImage).toContain("linear-gradient(red, blue)");
+    take({ dp: "ground", drawn: { ...drawn, file: "../devices.json" } });
+    expect(layers()).toBeNull();
   });
 });

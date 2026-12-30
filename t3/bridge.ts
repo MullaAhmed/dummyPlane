@@ -379,7 +379,7 @@ function take(message: FromApp) {
     holdTheme();
     if (message.look && typeof message.look.palette === "string") outputs.look({ ...message.look, scheme: theme.scheme });
   }
-  if (message.dp === "ground" && inWindow) ground(message);
+  if (message.dp === "ground") ground(message);
   if (message.dp === "settings" && inWindow) takeSettings(window, message.values);
   // Settings > Chat > Rows > Customize: the page's own editor, over the chat (the SidebarRowLayoutRow.tsx patch).
   if (message.dp === "sidebarRows" && inWindow) askPage("dp:sidebar-rows");

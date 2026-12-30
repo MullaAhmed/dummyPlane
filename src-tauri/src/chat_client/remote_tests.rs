@@ -116,13 +116,16 @@ fn rig_with(way: Way, dir: tempfile::TempDir, engine: u16) -> Rig {
         Way::Wifi => format!("http://192.168.7.9:{port}"),
         Way::Tailscale => format!("https://pc.tail1.ts.net:{port}"),
     };
-    let remote = Arc::new(Remote::new(
-        dir.path().join("devices.json"),
-        Box::new(move |page, message| {
-            let _ = lock(&tx).send((page, message));
-        }),
-        pages,
-    ));
+    let remote = Arc::new(
+        Remote::new(
+            dir.path().join("devices.json"),
+            Box::new(move |page, message| {
+                let _ = lock(&tx).send((page, message));
+            }),
+            pages,
+        )
+        .with_backgrounds(Some(dir.path().join("backgrounds"))),
+    );
     let entrance = Arc::new(Entrance::new(
         remote.clone(),
         way,
@@ -1307,4 +1310,37 @@ fn a_paired_page_is_told_that_the_pc_changes_the_shortcuts_and_the_prices() {
     let heard = super::super::ws::read_message(&mut engine).unwrap().payload;
     let heard = String::from_utf8(heard).unwrap();
     assert!(heard.contains("snoozeLimitedThreads"), "{heard}");
+}
+
+#[test]
+fn a_paired_browser_reads_the_background_by_its_name_and_no_one_else_does() {
+    let rig = rig();
+    let kept = rig.dir.path().join("backgrounds");
+    std::fs::create_dir(&kept).unwrap();
+    std::fs::write(kept.join("bg-1.png"), b"\x89PNG\r\n\x1a\nthe picture").unwrap();
+    std::fs::write(kept.join("notes.png"), b"\x89PNG\r\n\x1a\nanother file").unwrap();
+    // The bytes are not text: read whole, the head and the body apart.
+    let ask = |path: &str, extra: &str| {
+        let mut all = Vec::new();
+        let _ = rig.open("GET", path, extra, "").read_to_end(&mut all);
+        String::from_utf8_lossy(&all).into_owned()
+    };
+    let cookie = rig.pair();
+    assert!(ask("/dp/ground?name=bg-1.png", "").starts_with("HTTP/1.1 401"));
+    let answer = ask("/dp/ground?name=bg-1.png", &cookie);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert!(answer.contains("Content-Type: image/png\r\n"), "{answer}");
+    assert!(
+        answer.contains("Cache-Control: private, max-age=31536000, immutable\r\n"),
+        "{answer}"
+    );
+    assert!(answer.ends_with("the picture"), "{answer}");
+    // Only a name the app gave a picture: no other file of the folder, nothing outside it, nothing that is not there.
+    for name in ["notes.png", "../devices.json", "bg-2.png", ""] {
+        let answer = ask(&format!("/dp/ground?name={name}"), &cookie);
+        assert!(answer.starts_with("HTTP/1.1 404"), "{name}: {answer}");
+    }
+    // Another site's page is refused, paired cookie and all.
+    let other = format!("{cookie}Sec-Fetch-Site: cross-site\r\n");
+    assert!(ask("/dp/ground?name=bg-1.png", &other).starts_with("HTTP/1.1 403"));
 }
