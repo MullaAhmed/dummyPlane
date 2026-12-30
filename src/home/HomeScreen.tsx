@@ -31,23 +31,6 @@ import { ProjectCard } from "./ProjectCard";
 import { SetUpCard, useSetUp } from "./SetUpCard";
 import { useHomeView } from "./useHome";
 
-/**
- * One even veil of the ground's own colour between a picture and the whole page, so that the words on the ground hold
- * 4.5:1 over its worst patch (black under Calm, white under Expressive). `--veil-at` is the share of the ground's colour
- * that takes; what Dim already lays is taken off it, so a strong Dim leaves no veil. Over a plain ground it is nothing:
- * the colour over itself.
- */
-function Veil() {
-  return (
-    <div
-      aria-hidden
-      data-home-veil
-      className="pointer-events-none fixed inset-0 -z-[1] [--veil-at:0.61] [[data-palette=calm]_&]:[--veil-at:0.71]"
-      style={{ backgroundColor: "color-mix(in srgb, var(--dp-canvas) calc(max(0, (var(--veil-at) - var(--dp-ground-dim)) / (1 - var(--dp-ground-dim))) * 100%), transparent)" }}
-    />
-  );
-}
-
 /** The week's limit, said at the foot only once it is high: an unknown or a low one says nothing. */
 function WeekLine() {
   const t = useMessages(homeMessages).week;
@@ -92,8 +75,8 @@ export function HomeScreen() {
   }, []);
 
   return (
-    <div className="dp-ambient flex h-screen w-screen flex-col">
-      <Veil />
+    // Docked as every full-screen view (the user, 2026-12-30): the bar flush, one pane edge to edge under it, the background as it is.
+    <div data-docked="" className="dp-ambient flex h-screen w-screen flex-col">
       <TitleBar leading={<span data-tauri-drag-region="" className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span>} center={<SearchField />} trailing={
           <>
             <UpdateChip />
@@ -114,7 +97,7 @@ export function HomeScreen() {
       />
       {/* The scroller starts below the title bar: scrolled cards never slide under it. */}
       {/* Settings opened from here stands over the page: the page is hidden under it, so no cut sliver of it shows around the card (audit 3 F-69). */}
-      <div className={cn("min-h-0 flex-1 overflow-auto", covered && "invisible")} inert={covered}>
+      <div data-home-page className={cn("dp-glass-strong min-h-0 flex-1 overflow-auto rounded-none border-0", covered && "invisible")} inert={covered}>
         <div className="relative mx-auto max-w-6xl px-8 pb-12 pt-8">
           <header className="mb-4 flex items-center justify-between gap-4">
             <h1 id={heading} data-home-title className="min-w-0 text-2xl font-medium text-dp-text">

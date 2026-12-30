@@ -309,6 +309,8 @@ it("is a pane like the rest, no solid ground of its own, and stands under the Ed
   const css = readSource("index.css");
   expect(css).not.toMatch(/:root\[data-palette\] \[data-waiting-notice\] \{/);
   // It lies over agents' words, as a menu does: the pane in Expressive, its opaque reading in Calm.
+  // An output's tab is a docked page (z 20): the notice stands over it.
+  expect(css).toMatch(/\[data-docked=""\] \[data-waiting-notice\] \{\s*z-index: 21;/);
   expect(css).toMatch(/\[data-agents-panel\],\s*\[data-waiting-notice\],\s*\[data-resume-card\]\s*\) \{\s*--dp-surface: var\(--dp-glass-over\);/);
   expect(readSource("shell/WaitingNotice.tsx")).toMatch(/data-waiting-notice[\s\S]{0,200}className="dp-glass-strong /);
   const layer = Number(/\[data-selection-panel\] \{\s*z-index: (\d+);/.exec(css)?.[1]);

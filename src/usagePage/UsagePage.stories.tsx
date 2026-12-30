@@ -12,7 +12,7 @@ const meta = {
   component: UsageWorkspace,
   decorators: [
     (Story) => (
-      <div className="dp-page flex w-full" style={{ height: 860 }}>
+      <div className="dp-glass-strong flex w-full rounded-none border-0" style={{ height: 860 }}>
         <Story />
       </div>
     ),

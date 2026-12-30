@@ -3,10 +3,11 @@ import { Copy, Locate } from "lucide-react";
 import { goToNode } from "@/commands/goToRun";
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useMessages } from "@/i18n";
 import { HeaderButton, HeaderMenu } from "@/nodes/terminal/NodeHeader";
 import { GeneratedText } from "@/openui/GeneratedText";
-import { LANE_TOP } from "@/shell/layout";
+import { laneInDock } from "@/shell/layout";
 import { useWorkWindowPlace } from "@/shell/lane";
 import { outputMessages } from "./messages";
 import { OutputMenuRows, useOutput } from "./useOutput";
@@ -24,7 +25,7 @@ const ALWAYS = () => true;
  */
 export function OutputWorkspace({ nodeId }: { nodeId: string }) {
   const t = useMessages(outputMessages);
-  const place = useWorkWindowPlace();
+  const lane = laneInDock(useWorkWindowPlace());
   const { payload, workspaceId, title, from, updated, actions, copyText, zoom, setZoom, getZoom } = useOutput(nodeId);
   const [source, setSource] = useState(false);
   const { verdict, onParseResult } = useVerdict(payload?.ui ?? "");
@@ -38,8 +39,8 @@ export function OutputWorkspace({ nodeId }: { nodeId: string }) {
   }, [nodeId]);
 
   return (
-    <div data-output-workspace={nodeId} className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section aria-label={title} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+    <div data-output-workspace={nodeId} className="flex min-w-0 flex-1 text-dp-text" style={{ paddingRight: lane }}>
+      <section aria-label={title} className={cn("flex min-w-0 flex-1 flex-col overflow-hidden", lane > 0 && "border-r border-dp-line")}>
         {!payload ? (
           <EmptyState place="pane">{t.missing}</EmptyState>
         ) : (

@@ -1002,9 +1002,15 @@
   padding-bottom: calc(var(--dp-dock-top) + 4px);
 }
 
+/* The corner notice over a docked page: an output's tab alone draws it there (agents/waitVoice.ts gives every other page's
+   wait to the bell or to the Chat view's bar), and the frame would hide it. */
+[data-docked=""] [data-waiting-notice] {
+  z-index: 21;
+}
+
 /* The view in the frame: one pane, edge to edge, its columns parted by hairlines. It comes as the bars dock, from the
    place a floating pane had, and leaves the same way (Presence keeps it for its exit). */
-:is([data-chat-frame], [data-code-frame], [data-library-frame], [data-usage-frame]) {
+[data-dock-frame] {
   position: absolute;
   inset: var(--dp-dock-top) var(--dp-dock-right) 0 0;
   z-index: 20;
@@ -1016,7 +1022,7 @@
   animation: dp-dock-in 320ms var(--dp-ease-out) both;
 }
 
-:is([data-chat-frame], [data-code-frame], [data-library-frame], [data-usage-frame])[data-state="closed"] {
+[data-dock-frame][data-state="closed"] {
   pointer-events: none;
   animation: dp-dock-out 320ms var(--dp-ease-out) both;
 }
@@ -1072,8 +1078,8 @@
     transition: none;
   }
 
-  :is([data-chat-frame], [data-code-frame], [data-library-frame], [data-usage-frame]),
-  :is([data-chat-frame], [data-code-frame], [data-library-frame], [data-usage-frame])[data-state="closed"] {
+  [data-dock-frame],
+  [data-dock-frame][data-state="closed"] {
     animation: none;
   }
 }

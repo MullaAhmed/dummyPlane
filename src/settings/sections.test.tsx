@@ -22,7 +22,7 @@ import { fleetAgentStore } from "@/fleet/fleetAgent";
 import { memoryStore } from "@/memory/memoryStore";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
-import { LANE_TOP } from "@/shell/layout";
+import { DOCK_TOP } from "@/shell/layout";
 import { messages } from "@/i18n";
 import { settingsMessages } from "./messages";
 import { toast } from "sonner";
@@ -754,12 +754,12 @@ describe("Canvas", () => {
 
 it("stands under the title bar and spans the window when it opens over the home screen, which has no tab strip nor rail (audit 3 F-69)", async () => {
   await act(async () => openSettings("general"));
-  // In a project it starts under the bar, beside the rail.
-  expect(document.querySelector<HTMLElement>("[data-settings-page]")!.style.top).toBe(`${LANE_TOP}px`);
+  // In a project it stands where the docked frame does: flush under the bar, left of the rail.
+  expect(document.querySelector<HTMLElement>("[data-settings-page]")!.style.top).toBe(`${DOCK_TOP}px`);
   await act(async () => root.render(<SettingsHost home />));
   const page = document.querySelector<HTMLElement>("[data-settings-page]")!;
-  expect(page.style.top).toBe(`${LANE_TOP}px`);
-  expect(page.style.right).toBe("12px");
+  expect(page.style.top).toBe(`${DOCK_TOP}px`);
+  expect([page.style.right, page.style.left, page.style.bottom]).toEqual(["0px", "0px", "0px"]);
 });
 
 it("gives a section's panel no tab stop of its own: Tab goes from the list to its first control (A11Y-01)", async () => {

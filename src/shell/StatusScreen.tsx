@@ -27,10 +27,10 @@ export function StatusScreen({
 }) {
   const t = useMessages(shellMessages).statusScreen;
   return (
-    <div className="dp-ambient flex h-screen flex-col">
+    <div data-docked="" className="dp-ambient flex h-screen flex-col">
       <TitleBar leading={<span className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span>} />
       {failed ? (
-        <div role="alert" className="grid flex-1 place-items-center px-6">
+        <div role="alert" className="dp-glass-strong grid flex-1 place-items-center rounded-none border-0 px-6">
           <div className="flex max-w-md flex-col items-center gap-3 text-center">
             <p className="text-base font-medium text-dp-text">{message}</p>
             <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.next}</p>
@@ -47,7 +47,7 @@ export function StatusScreen({
           </div>
         </div>
       ) : (
-        <div role="status" className="grid flex-1 place-items-center text-sm text-dp-text-2">
+        <div role="status" className="dp-glass-strong grid flex-1 place-items-center rounded-none border-0 text-sm text-dp-text-2">
           {message}
         </div>
       )}

@@ -2,9 +2,10 @@ import { useEffect } from "react";
 import { BookOpen } from "lucide-react";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import NotesWorkspace from "@/notes/NotesWorkspace";
 import { notesSession } from "@/notes/notesSession";
-import { LANE_TOP } from "@/shell/layout";
+import { laneInDock } from "@/shell/layout";
 import { useWorkWindowPlace } from "@/shell/lane";
 import { isDirty } from "@/studio/fileSession";
 import { SuggestionsTabLabel } from "@/suggestions/SuggestionsTabLabel";
@@ -23,7 +24,7 @@ import { memoryMessages } from "./messages";
  */
 export default function MemoryWorkspace({ projectId }: { projectId: string }) {
   const t = useMessages(memoryMessages);
-  const place = useWorkWindowPlace();
+  const lane = laneInDock(useWorkWindowPlace());
   const view = useMemoryUi((s) => s.view);
 
   // Back on a note left modified: where it was being written. Else where the tab was left.
@@ -33,9 +34,9 @@ export default function MemoryWorkspace({ projectId }: { projectId: string }) {
   }, [projectId]);
 
   return (
-    // Under the bars, left of the activity rail, or of an occupied lane where it fits (shell/layout.ts).
-    <div data-memory aria-label={t.title} className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section className="dp-glass-strong @container flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+    // The whole docked frame, less an occupied lane where it fits (shell/layout.ts): the Agents panel floats over a page.
+    <div data-memory aria-label={t.title} className="flex min-w-0 flex-1 text-dp-text" style={{ paddingRight: lane }}>
+      <section className={cn("@container flex min-w-0 flex-1 flex-col overflow-hidden", lane > 0 && "border-r border-dp-line")}>
         {view !== null && (
           <PanelTabs value={view} onValueChange={(next) => showMemoryView(next as MemoryView)} className="min-h-0 flex-1">
             <header className="flex h-10 shrink-0 items-end gap-5 border-b border-dp-line px-3">

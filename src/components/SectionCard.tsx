@@ -21,7 +21,7 @@ export function SectionHead({ title, count, end, className, ...rest }: { title: 
 export function SectionCard({ title, count, end, hint, children, className, ...rest }: { title: ReactNode; count?: number | string; end?: ReactNode; hint?: ReactNode } & Omit<ComponentProps<"section">, "title">) {
   const id = useId();
   return (
-    <section {...rest} aria-labelledby={id} className={cn("dp-glass-strong flex min-w-0 flex-col rounded-xl p-4", className)}>
+    <section {...rest} aria-labelledby={id} className={cn("flex min-w-0 flex-col rounded-xl border border-dp-line bg-dp-card p-4", className)}>
       <SectionHead id={id} title={title} count={count} end={end} />
       {hint && <p className="mt-0.5 text-xs leading-4 text-dp-text-2">{hint}</p>}
       {children}

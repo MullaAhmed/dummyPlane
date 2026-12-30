@@ -43,9 +43,9 @@ export function CrashNotice({ error, retry, compact = false }: { error: Error; r
 export function AppCrash({ error }: { error: Error }) {
   const t = useMessages(shellMessages).crash;
   return (
-    <div className="dp-ambient flex h-screen flex-col">
+    <div data-docked="" className="dp-ambient flex h-screen flex-col">
       <TitleBar leading={<span className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span>} />
-      <div role="alert" className="grid flex-1 place-items-center">
+      <div role="alert" className="dp-glass-strong grid flex-1 place-items-center rounded-none border-0">
         <div className="flex max-w-md flex-col items-center gap-3 text-center">
           <p className="text-base font-medium text-dp-text">{t.app}</p>
           <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentsKeepRunning}</p>

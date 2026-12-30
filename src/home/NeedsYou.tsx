@@ -75,7 +75,7 @@ function NeedsRow({ agent, project }: { agent: HomeAgent; project: string | null
 /** Who needs the person, in Home's order (`readHome`). The project is said once there are several. */
 export function NeedsYou({ agents, several, labelledBy }: { agents: readonly HomeAgent[]; several: boolean; labelledBy: string }) {
   return (
-    <ul data-home-card="needs-you" aria-labelledby={labelledBy} className="dp-glass-strong @container divide-y divide-dp-line rounded-xl px-4">
+    <ul data-home-card="needs-you" aria-labelledby={labelledBy} className="@container divide-y divide-dp-line rounded-xl border border-dp-line bg-dp-card px-4">
       {agents.map((agent) => (
         <NeedsRow key={agent.id} agent={agent} project={several ? agent.projectName : null} />
       ))}

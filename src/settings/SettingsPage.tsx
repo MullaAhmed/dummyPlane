@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { reviewStore } from "@/review/reviewStore";
 import { IconButton } from "@/shell/buttons";
 import { CrashNotice } from "@/shell/CrashNotice";
-import { FLOAT_INSET, LANE_TOP } from "@/shell/layout";
+import { DOCK_RIGHT, DOCK_TOP, laneInDock } from "@/shell/layout";
 import { useWorkWindowPlace } from "@/shell/lane";
 import { shellMessages } from "@/shell/messages";
 import { useKeepToastsOff } from "@/shell/toastLift";
@@ -68,10 +68,10 @@ export function SettingsHost({ home = false }: { home?: boolean }) {
  */
 export function SettingsWorkspace() {
   const t = useMessages(settingsMessages);
-  const place = useWorkWindowPlace();
+  const lane = laneInDock(useWorkWindowPlace());
   return (
-    <div data-settings-workspace className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section data-settings-page aria-label={t.title} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+    <div data-settings-workspace className="flex min-w-0 flex-1 text-dp-text" style={{ paddingRight: lane }}>
+      <section data-settings-page aria-label={t.title} className={cn("flex min-w-0 flex-1 flex-col overflow-hidden", lane > 0 && "border-r border-dp-line")}>
         <SettingsSections />
       </section>
     </div>
@@ -154,8 +154,9 @@ export function FloatingPage({ title, icon: Icon, closeLabel, close, enter, home
       // Over the canvas: Go to agents that ask waits for it, as for a dialog (agents/followWaiting.ts). The tab does not.
       data-floating
       aria-label={title}
-      className={cn("dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text", className)}
-      style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}
+      // In the docked frame's place, edge to edge under the flush bar: over a project, left of the rail or of an occupied lane.
+      className={cn("dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-none border-0 text-dp-text", className)}
+      style={{ top: DOCK_TOP, bottom: 0, left: 0, right: home ? 0 : DOCK_RIGHT + laneInDock(place) }}
     >
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line pr-1.5 pl-3">
         <Icon aria-hidden className="size-4 shrink-0 text-dp-text-2" />

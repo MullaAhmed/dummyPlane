@@ -249,10 +249,10 @@ describe("the floating page, with no project open", () => {
       root = createRoot(host);
     });
 
-    it("stands where the Notes page does, on the work windows' layer, and hides the canvas's floating bars, kept mounted", () => {
+    it("stands where the docked frame does, on the work windows' layer, and hides the canvas's floating bars, kept mounted", () => {
       const source = readSource("settings/SettingsPage.tsx");
       expect(source).toContain("absolute z-20");
-      expect(source).toContain("style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}");
+      expect(source).toContain("style={{ top: DOCK_TOP, bottom: 0, left: 0, right: home ? 0 : DOCK_RIGHT + laneInDock(place) }}");
       const view = readSource("shell/ProjectView.tsx");
       // `covered`: this page, or the chat view.
       expect(view).toContain("const covered = settingsOpen || chat.open;");
@@ -342,7 +342,7 @@ describe("the project's Settings tab", () => {
 
   it("is drawn by the project view for the settings workspace, as the harness here draws it", () => {
     const view = readSource("shell/ProjectView.tsx");
-    expect(view).toMatch(/kind === "settings" \? \(\s*<SettingsWorkspace \/>/);
+    expect(view).toMatch(/<DockFrame name="data-settings-frame" open=\{kind === "settings"\}>[\s\S]{0,200}<SettingsWorkspace \/>/);
   });
 
   it("opens as a workspace of its own, created once, named Settings and selected, the floating page closed", async () => {

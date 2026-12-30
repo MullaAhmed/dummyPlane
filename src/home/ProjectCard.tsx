@@ -82,7 +82,7 @@ export function ProjectCard({ project, agents = [], above = 0, unread = 0, unrea
     <div
       data-project-card
       className={cn(
-        "dp-glass-strong group relative rounded-xl p-4 transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
+        "group relative rounded-xl border border-dp-line bg-dp-card p-4 transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
         openable && "cursor-pointer hover:bg-dp-hover",
       )}
     >

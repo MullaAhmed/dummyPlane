@@ -1,4 +1,4 @@
-import { Suspense, useEffect, type CSSProperties, type ReactNode, type RefCallback } from "react";
+import { Suspense, useEffect, useRef, type CSSProperties, type ReactNode, type RefCallback } from "react";
 import { Presence } from "radix-ui/internal";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
 import { AgentsPanel } from "@/agents/AgentsPanel";
@@ -97,14 +97,15 @@ function panelCrash(error: Error, retry: () => void) {
 }
 
 /**
- * What fills the docked frame, between the bar and the rail (`./layout.ts`, Docked): the Chat view, the Code page, the Library, Usage. One pane,
- * edge to edge, its columns parted by hairlines. `name` is its attribute, which index.css places it by. Closed, it stays
- * drawn while it leaves (index.css, dp-dock-out), as the bars float again.
+ * What fills the docked frame, between the bar and the rail (`./layout.ts`, Docked): every view that covers the canvas (the
+ * Chat view, the Code page, the Library, Usage, Memory, Settings, an output's tab). One pane, edge to edge, its columns parted
+ * by hairlines. index.css places every frame by `data-dock-frame`; `name` is its own attribute, for what one view alone
+ * needs. Closed, it stays drawn while it leaves (index.css, dp-dock-out), as the bars float again.
  */
-function DockFrame({ name, open, children }: { name: "data-chat-frame" | "data-code-frame" | "data-library-frame" | "data-usage-frame"; open: boolean; children: ReactNode }) {
+function DockFrame({ name, open, children }: { name: `data-${string}-frame`; open: boolean; children: ReactNode }) {
   return (
     <Presence.Root present={open}>
-      <div {...{ [name]: "" }} data-state={open ? "open" : "closed"} inert={!open} style={{ "--dp-dock-top": `${DOCK_TOP}px`, "--dp-dock-right": `${DOCK_RIGHT}px` } as CSSProperties} className="dp-glass-strong">
+      <div {...{ [name]: "" }} data-dock-frame="" data-state={open ? "open" : "closed"} inert={!open} style={{ "--dp-dock-top": `${DOCK_TOP}px`, "--dp-dock-right": `${DOCK_RIGHT}px` } as CSSProperties} className="dp-glass-strong">
         {children}
       </div>
     </Presence.Root>
@@ -127,6 +128,9 @@ export function ProjectView() {
   const code = kind === "code";
   const library = kind === "library";
   const usage = kind === "usage";
+  // The output of the tab last shown: its frame keeps drawing it while it leaves.
+  const lastOutput = useRef<string | undefined>(undefined);
+  if (outputId !== undefined) lastOutput.current = outputId;
   // The floating Settings page takes the whole work area, as the Notes page does, the canvas's floating bars' places
   // too: they hide while it is open, kept mounted (the command bar keeps a draft being written). The Settings tab is a
   // workspace of its own, without them.
@@ -140,30 +144,40 @@ export function ProjectView() {
     void agentsStore.getState().load();
   }, []);
 
+  // A project whose canvases are not read yet (or could not be) is a full screen too.
+  const ready = status === "ready" && Boolean(activeId);
+
   return (
-    // Docked over the Chat view, the Code page, the Library and Usage: the bar and the rail stand as an app's frame, the page fills the rest (`./layout.ts`).
+    // Docked over every view that covers the canvas: the bar and the rail stand as an app's frame, the page fills the rest
+    // (`./layout.ts`). The bar floats over the canvas alone.
     // An attribute, never a variable: one here would style the whole canvas anew (rootVariables.test.ts).
-    <div data-docked={chat.open ? "chat" : code || library || usage ? "" : undefined} className="dp-ambient relative h-screen w-screen overflow-hidden">
-      {status === "ready" && activeId ? (
+    <div data-docked={chat.open ? "chat" : ready && canvas && !settingsOpen ? undefined : ""} className="dp-ambient relative h-screen w-screen overflow-hidden">
+      {ready && activeId ? (
         <>
           <CanvasLayer chatOpen={chat.open} fallback={workspaceCrash} />
-          <ErrorBoundary key={activeId} scope={SCOPES[kind]} fallback={workspaceCrash}>
-            {kind === "notes" ? (
-              projectId && (
+          {canvas && !covered && <ToolRail />}
+          <DockFrame name="data-memory-frame" open={kind === "notes"}>
+            <ErrorBoundary key={activeId} scope={SCOPES.notes} fallback={workspaceCrash}>
+              {projectId && (
                 <Suspense fallback={<PanelSkeleton label={t.loading} />}>
                   <MemoryWorkspace projectId={projectId} />
                 </Suspense>
-              )
-            ) : kind === "settings" ? (
+              )}
+            </ErrorBoundary>
+          </DockFrame>
+          <DockFrame name="data-settings-frame" open={kind === "settings"}>
+            <ErrorBoundary key={activeId} scope={SCOPES.settings} fallback={workspaceCrash}>
               <SettingsWorkspace />
-            ) : (
-              outputId !== undefined && <OutputWorkspace nodeId={outputId} />
-            )}
-          </ErrorBoundary>
-          {canvas && !covered && <ToolRail />}
+            </ErrorBoundary>
+          </DockFrame>
+          <DockFrame name="data-output-frame" open={kind === "output"}>
+            <ErrorBoundary key={lastOutput.current} scope={SCOPES.output} fallback={workspaceCrash}>
+              {lastOutput.current !== undefined && <OutputWorkspace nodeId={lastOutput.current} />}
+            </ErrorBoundary>
+          </DockFrame>
           <DockFrame name="data-code-frame" open={code}>
             <ErrorBoundary scope={SCOPES.code} fallback={workspaceCrash}>
-              <Suspense fallback={<PanelSkeleton docked label={t.loading} />}>
+              <Suspense fallback={<PanelSkeleton label={t.loading} />}>
                 <CodeWorkspace />
               </Suspense>
             </ErrorBoundary>
@@ -228,7 +242,7 @@ export function ProjectView() {
           </ErrorBoundary>
         </>
       ) : (
-        <div className="grid h-full place-items-center px-6 text-sm text-dp-text-2">
+        <div className="dp-glass-strong absolute inset-x-0 bottom-0 grid place-items-center rounded-none border-0 px-6 text-sm text-dp-text-2" style={{ top: DOCK_TOP }}>
           {status === "error" ? (
             // What failed in the app's words, the error's own text under it, as on the start-up error screen.
             <div role="alert" className="flex max-w-md flex-col items-center gap-3 text-center">
