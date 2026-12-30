@@ -617,3 +617,15 @@ html[data-dp-framed] [data-slot="composer-banner-attachment"]:has([data-dp-block
     height: 1.75rem;
   }
 }
+
+/*
+ * A field that goes read-only under the keyboard hands it to the strip it stands in, which the page then rings whole, to
+ * the window's edges. The ring stays round the field, as everywhere.
+ */
+html[data-dp-framed] [data-chat-composer-overlay][data-workspace-keyboard-focus]:focus {
+  outline: none;
+}
+
+html[data-dp-framed] [data-chat-composer-overlay][data-workspace-keyboard-focus]:focus [data-slot="composer-host"] {
+  outline: 2px solid var(--dp-ring);
+}
