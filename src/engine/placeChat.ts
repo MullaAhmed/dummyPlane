@@ -67,7 +67,8 @@ export async function placeChatOf(
     ? { ...newChatPayload(launch, name), engine: { threadId: given.threadId, model: given.model ?? CHAT_MODEL, launched: true as const } }
     : await startedChat(newTerminalPayload({ ...launch, agent: "claude" }, name), projectOfWorkspace(workspaceId), given?.starts);
   if (gone) {
-    const back = await addTerminal(workspaceId, payload, center, null, IN_VIEW, inPlaceOf(gone), gone.nodeId);
+    const { title, ...shown } = gone.shown;
+    const back = await addTerminal(workspaceId, { ...payload, ...shown, ...(title ? { title } : {}) }, center, null, IN_VIEW, inPlaceOf(gone), gone.nodeId);
     if (back) persistBack(gone);
     return back;
   }

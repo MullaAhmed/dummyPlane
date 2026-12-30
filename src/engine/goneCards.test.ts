@@ -56,7 +56,7 @@ const straightDown = (wire: ExcalidrawArrowElement | undefined) => wire?.points.
 
 const node = (kind: NodeKind, id: string, fields: Partial<ExcalidrawElement>) => ({ ...(createNodeElement(kind, { x: 0, y: 0 }) as unknown as ExcalidrawElement), id, link: nodeLink(kind, id), ...fields }) as ExcalidrawElement;
 const cards = () => Object.entries(nodesStore.getState().nodes).filter(([id, record]) => terminalOf(record)?.engine?.threadId === "t1" && !nodesStore.getState().isClosed(id)).map(([id]) => id);
-const reopen = (workspaceId = "w") => placeChatOf(workspaceId, FAR, { threadId: "t1", cwd: "C:/Work/example-project", title: "Sign-in" });
+const reopen = (workspaceId = "w") => placeChatOf(workspaceId, FAR, { threadId: "t1", cwd: "C:/Work/example-project", title: "Reopened" });
 const close = (id = ROOT) => takeOff("w", [id])!;
 /** What a close writes in the settings is written. */
 const saved = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -113,6 +113,31 @@ describe("a chat closed and opened again", () => {
     expect(terminalOf(nodesStore.getState().nodes[id])?.name).toBe("Hulk");
     expect(Object.keys(linesOf(id))).not.toContain(HAND);
     expect(revivableWires(scene())).toEqual([]);
+  });
+
+  it("says what it said: its title and its steps, where the engine knows it by its name alone", async () => {
+    const shown = { title: "Sign-in rework", autoTitle: "", steps: [{ title: "Read the auth code", state: "fait" as const }, { title: "Fix the guard", state: "en_cours" as const }] };
+    const says = () => {
+      const { title, autoTitle, steps } = terminalOf(nodesStore.getState().nodes[ROOT])!;
+      return { title, autoTitle, steps };
+    };
+    nodesStore.getState().update(ROOT, shown);
+    close();
+    await reopen();
+    expect(says()).toEqual(shown);
+    // After a restart too, and one kept without them (a version before) has the engine's title.
+    close();
+    await saved();
+    forgetGoneCards();
+    await reopen();
+    expect(says()).toEqual(shown);
+    close();
+    await saved();
+    const { shown: _shown, ...before } = (settings.get(GONE_CARDS_KEY) as Record<string, object & { shown?: unknown }>).t1;
+    settings.set(GONE_CARDS_KEY, { t1: before });
+    forgetGoneCards();
+    await reopen();
+    expect(says()).toEqual({ title: "Reopened", autoTitle: undefined, steps: undefined });
   });
 
   it("takes another name when an agent has its own meanwhile", async () => {

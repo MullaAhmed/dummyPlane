@@ -17,6 +17,7 @@ import { getSetting, setSetting } from "@/ipc/db";
 import { withBrowsersRevived } from "@/nodes/browser/link";
 import { withNotesRevived } from "@/nodes/note/link";
 import { expandedSize } from "@/nodes/terminal/minimize";
+import { readSteps } from "@/nodes/steps";
 import type { TerminalPayload } from "@/nodes/types";
 import { closedHolding } from "@/store/closedCanvases";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -27,7 +28,7 @@ import { threadOfPayload } from "./nodes";
  * The card a closed chat had, for when the chat is opened again. What a chat made (its boards, outputs, drawings and
  * sub-agents) stays on the canvas as its card closes, and names that card by its id: on a card with another id nothing
  * is the chat's any more, and its group splits. So the chat opened again on that canvas gets its card's id back, with
- * its name, its place in its group and the lines to what it made, as an undo of its close would give them.
+ * its name, its title and steps, its place in its group and the lines to what it made, as an undo of its close would.
  *
  * Only while that card stands nowhere and something it made still stands there; else a chat opened is a new card, as
  * before. Not the links the person drew from it to anything else, nor its place under the agent that opened it: a link is
@@ -39,6 +40,8 @@ export interface GoneCard {
   nodeId: string;
   workspaceId: string;
   name: string;
+  /** What it said under its name: the engine knows a chat by its agent's name alone. */
+  shown: Pick<TerminalPayload, "title" | "autoTitle" | "steps">;
   /** Where it stood, at the size it has open. */
   at: Rect;
   frameId: string | null;
@@ -60,14 +63,18 @@ export function forgetGoneCards() {
   reading = undefined;
 }
 
+const shownOf = ({ title, autoTitle, steps }: GoneCard["shown"]): GoneCard["shown"] => ({ title, ...(autoTitle !== undefined ? { autoTitle } : {}), ...(steps ? { steps } : {}) });
+
 function readCard(raw: unknown): GoneCard | null {
-  const { nodeId, workspaceId, name, at, frameId, wired } = (raw ?? {}) as Partial<Record<keyof GoneCard, unknown>>;
+  const { nodeId, workspaceId, name, shown, at, frameId, wired } = (raw ?? {}) as Partial<Record<keyof GoneCard, unknown>>;
+  const { title, autoTitle, steps } = (shown ?? {}) as Partial<Record<"title" | "autoTitle" | "steps", unknown>>;
   const { x, y, width, height } = (at ?? {}) as Partial<Rect>;
   if (typeof nodeId !== "string" || !/^[\w-]+$/.test(nodeId) || typeof workspaceId !== "string" || ![x, y, width, height].every(Number.isFinite)) return null;
   return {
     nodeId,
     workspaceId,
     name: typeof name === "string" ? name : "",
+    shown: shownOf({ title: typeof title === "string" ? title : "", autoTitle: typeof autoTitle === "string" ? autoTitle : undefined, steps: readSteps(steps) }),
     at: { x, y, width, height } as Rect,
     frameId: typeof frameId === "string" ? frameId : null,
     wired: Array.isArray(wired) ? wired.filter((id) => typeof id === "string") : [],
@@ -136,7 +143,7 @@ function goneFrom(nodeId: string): { threadId: string; card: GoneCard | null } |
   const wired = elements.flatMap((e) => (lines.has(e.id) && e.type === "arrow" && isWire(e) ? endsOf(e) : [])).filter((id) => made.has(id));
   return {
     threadId,
-    card: { nodeId, workspaceId: record.workspaceId, name: payload.name, at: { x: element.x, y: element.y, width: size.width, height: size.height }, frameId: element.frameId, wired: [...new Set(wired)] },
+    card: { nodeId, workspaceId: record.workspaceId, name: payload.name, shown: shownOf(payload), at: { x: element.x, y: element.y, width: size.width, height: size.height }, frameId: element.frameId, wired: [...new Set(wired)] },
   };
 }
 
