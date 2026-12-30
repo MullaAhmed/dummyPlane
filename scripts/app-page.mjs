@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
  * which asks for them only on a screen large enough. A phone that opens the address loads the page's few lines and goes on
  * to the chats. The first paint's script goes in it too, so that nothing else is asked for before the size is known.
  */
-const TAG = /<(script|link)\b([^>]*)>(?:\s*<\/script>)?\s*/g;
+const TAG = /<(script|link)\b([^>]*)>(?:\s*<\/script\b[^>]*>)?\s*/gi;
 const ATTR = /([\w-]+)(?:="([^"]*)")?/g;
 /** Where the page's script takes them. */
 const HELD = "/* held */ []";
@@ -17,14 +17,19 @@ const LATER = new Set(["modulepreload", "stylesheet", "preload"]);
 export function holdBack(html, firstPaint) {
   /** @type {{ tag: string, attrs: Record<string, string | true> }[]} */
   const held = [];
-  const page = html.replace(TAG, (whole, tag, text) => {
+  const kept = [];
+  let from = 0;
+  for (const one of html.matchAll(TAG)) {
+    const tag = one[1].toLowerCase();
     /** @type {Record<string, string | true>} */
     const attrs = {};
-    for (const [, name, value] of text.matchAll(ATTR)) attrs[name] = value ?? true;
-    if (tag === "script" ? attrs.src === undefined : !LATER.has(String(attrs.rel))) return whole;
+    for (const [, name, value] of one[2].matchAll(ATTR)) attrs[name.toLowerCase()] = value ?? true;
+    if (tag === "script" ? attrs.src === undefined : !LATER.has(String(attrs.rel))) continue;
     held.push({ tag, attrs });
-    return "";
-  });
+    kept.push(html.slice(from, one.index));
+    from = one.index + one[0].length;
+  }
+  const page = kept.join("") + html.slice(from);
   if (!held.some((one) => one.tag === "script")) throw new Error("app.html: no script to hold back");
   // Styles first: a page drawn before them would flash.
   held.sort((a, b) => Number(b.attrs.rel === "stylesheet") - Number(a.attrs.rel === "stylesheet"));

@@ -31,6 +31,14 @@ it("would be caught asking, were a file left in the page", () => {
   expect(open(390, 844, BUILT).asked).toHaveLength(3);
 });
 
+it("takes a file out however its tag is written", () => {
+  const page = holdBack(SOURCE.replace("</head>", '<LINK REL="stylesheet" HREF="/assets/app-1.css">\n<SCRIPT SRC="/assets/more-1.js"></SCRIPT >\n</head>'), "document.painted = true;");
+  expect(page.toLowerCase()).not.toContain("<script src");
+  expect(page.toLowerCase()).not.toContain("</script >");
+  expect(open(390, 844, page).asked).toEqual([]);
+  expect(open(960, 500, page).asked).toEqual(["/assets/app-1.css", "/assets/more-1.js", "/assets/app-1.js"]);
+});
+
 it("refuses a page it cannot hold back, and text that would end its script", () => {
   expect(() => holdBack("<head></head>", "")).toThrow(/no script/);
   expect(() => holdBack('<script type="module" src="/a.js"></script>', "")).toThrow(/no place/);
