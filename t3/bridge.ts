@@ -30,6 +30,7 @@ import { gripKey } from "./grips";
 import { holdGround, type GroundMessage } from "./ground";
 import { drawAgentRows, rowsFound, type OtherRow, type OtherWords } from "./agentRows";
 import { closedChats, isListed, offCanvas, sameListed, unloadedListed, type Listed } from "./listed";
+import { chatPlaces } from "./listPlace";
 import { closingDoors } from "./closing";
 import { arranged, type ChatMenu, type MenuRow } from "./chatMenu";
 import { groupStarts } from "./groupStart";
@@ -786,6 +787,8 @@ const bridge = {
   /** The Active rows with each family of agents in the order of its tree (`./families.ts`). */
   familyOrder: <T extends { id: string; group?: { id: string } | null; activeOrderKey?: string | null }>(rows: readonly T[]): readonly T[] =>
     listed ? inFamilyOrder(rows, listed.parents) : rows,
+  /** The moment a chat is placed by in the list: one at work keeps the place it had (`./listPlace.ts`). */
+  placeAt: chatPlaces(),
   /** What `restOf` hangs on besides the page's own chats: which the app says are at work, wait or failed. */
   nowKey: () => nowKey(agents.values()),
   /** Where the finished sub-agents stand: under one line in their group, or in Settled with their main chat (`./finished.ts`). `_now`: `nowKey`. */

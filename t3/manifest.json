@@ -4317,7 +4317,7 @@
     },
     "apps/web/src/components/Sidebar.tsx": {
       "upstreamBlob": "2ed4e087211d91566967532d9c0a6144a43e8256",
-      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts); the agents that are no chat are listed above the chats, with a 'Chats' heading under them (t3/agentRows.ts); an empty list says how to start, with the button that does it; a family's finished sub-agents fold into one line at its group's end, and stand in Settled with its main chat once that is settled (t3/finished.ts); a group's tree line ends at the last row it shows, folded or not, and a chat of no group under it stands clear of it; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…' A list row's menu runs the app's rows, Find and New chat on the branch. The app can ask for the new chat of a worktree it made.",
+      "why": "a chat with a card is grouped on the canvas only: a sidebar row's own menu offers it no group (see ThreadGroupDialog.tsx for the other menus); no PC name under each chat (one PC); a folded group (a family of agents: the canvas group a parent and its sub-agents share) still lists the members at work or waiting for the person, as it lists the open chat; in a group, each family of agents lists as its tree (a parent, then its sub-agents, each followed by its own: t3/families.ts), unless the person ordered the group by dragging; the older settled threads' 'N more' counts only threads with a card (t3/listed.ts); a row's menu, and several rows', close chats with a card as their cards do (t3/closing.ts); the agents that are no chat are listed above the chats, with a 'Chats' heading under them (t3/agentRows.ts); an empty list says how to start, with the button that does it; a family's finished sub-agents fold into one line at its group's end, and stand in Settled with its main chat once that is settled (t3/finished.ts); a group's tree line ends at the last row it shows, folded or not, and a chat of no group under it stands clear of it; the snooze menus' last row is 'Pick a time', as in the app's own list (src/chat/list/messages.ts), not 'Custom…' A list row's menu runs the app's rows, Find and New chat on the branch. The app can ask for the new chat of a worktree it made.; the chat last written to, or last come back, is the first of the list with the Working section off too (threadList.ts), and a chat dragged there lands by that same order",
       "edits": [
         [
           "                <T>No threads yet</T>\n",
@@ -4462,6 +4462,22 @@
         [
           "  const handleNewThreadClick = (event?: ReactMouseEvent) => {\n",
           "  // dummyPlane: the new chat of a worktree the app just made (src/chat/client/worktreeDraft.ts).\n  useEffect(\n    () =>\n      (window as { __dpBridge?: { onNewChatIn?: (open: (at: { projectId: string; branch: string; worktreePath: string }) => void) => () => void } }).__dpBridge?.onNewChatIn?.(({ projectId, branch, worktreePath }) => {\n        if (primaryEnvironmentId) void handleNewThread(scopeProjectRef(primaryEnvironmentId, projectId as Parameters<typeof scopeProjectRef>[1]), { branch, worktreePath, envMode: \"worktree\", startFromOrigin: false });\n      }),\n    [handleNewThread, primaryEnvironmentId],\n  );\n  const handleNewThreadClick = (event?: ReactMouseEvent) => {\n"
+        ],
+        [
+          "          workingShelfEnabled ? inboxActiveOrder(partition.inboxReturnAt) : undefined,\n",
+          "          // dummyPlane: the order the list is in, the Working section on or off.\n          folderGroups === null ? inboxActiveOrder(partition.inboxReturnAt, partition.inboxWorking) : undefined,\n"
+        ],
+        [
+          "  const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);\n",
+          "  // dummyPlane: seen with the Working section off too: the list is in the same order.\n  const inboxObservation = inboxReturns.observe(sortActiveBySend ? null : threads);\n"
+        ],
+        [
+          "    sortActiveBySend,\n    isWorking: inboxObservation.isWorking,\n",
+          "    sortActiveBySend,\n    inboxOrder: true,\n    isWorking: inboxObservation.isWorking,\n"
+        ],
+        [
+          "    inboxReturnAt: inboxObservation.returnedAt,\n  };\n",
+          "    inboxReturnAt: inboxObservation.returnedAt,\n    inboxWorking: inboxObservation.isWorking,\n  };\n"
         ]
       ]
     },
@@ -7594,6 +7610,42 @@
         [
           "      setThreadError(activeThread.id, rewind.error);\n",
           "      // dummyPlane: in the app's words where it knows the error.\n      const dpSaid = (window as { __dpBridge?: { errorShown?: (raw: string) => { label: string; next: string; known: boolean } | null } }).__dpBridge?.errorShown?.(rewind.error);\n      setThreadError(activeThread.id, dpSaid?.known ? `${dpSaid.label}. ${dpSaid.next}` : rewind.error);\n"
+        ]
+      ]
+    },
+    "packages/client-runtime/src/state/threadInbox.ts": {
+      "upstreamBlob": "ddfc05dcb16133fdda6e889f07e70f02799e73d9",
+      "why": "the inbox order places a chat at work too, now that the Working section is off by default: where it stood when its work began, until the person writes to it or it comes back (t3/listPlace.ts)",
+      "edits": [
+        [
+          "function inboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number): string {\n",
+          "function inboxThreadSortKey(thread: InboxThreadInput, observedReturnAt?: number, working = false): string {\n"
+        ],
+        [
+          "  // The tracker drops an observed return when it sees a later move, so one still here is newer\n",
+          "  // dummyPlane: one at work keeps its place in the list (t3/listPlace.ts).\n  const placedAt = (globalThis as { __dpBridge?: { placeAt?: (chat: object, working: boolean, back: number) => number } }).__dpBridge?.placeAt?.(\n    thread,\n    working,\n    Math.max(returnedAt, observedReturnAt ?? 0),\n  );\n  if (working && placedAt !== undefined) return arrangedInboxKey(thread, placedAt) ?? activeOrderKeyAt(placedAt);\n  // The tracker drops an observed return when it sees a later move, so one still here is newer\n"
+        ],
+        [
+          "  observedReturnAt?: (thread: T) => number | undefined,\n): ActiveOrder<T> {\n  return {\n    key: (thread) => inboxThreadSortKey(thread, observedReturnAt?.(thread)),\n",
+          "  observedReturnAt?: (thread: T) => number | undefined,\n  isWorking?: (thread: T) => boolean,\n): ActiveOrder<T> {\n  return {\n    key: (thread) => inboxThreadSortKey(thread, observedReturnAt?.(thread), isWorking?.(thread)),\n"
+        ],
+        [
+          "  context?: readonly T[],\n): T[] {\n  return sortActiveThreadsByOrderKey(threads, inboxActiveOrder(observedReturnAt), context);\n",
+          "  context?: readonly T[],\n  isWorking?: (thread: T) => boolean,\n): T[] {\n  return sortActiveThreadsByOrderKey(threads, inboxActiveOrder(observedReturnAt, isWorking), context);\n"
+        ]
+      ]
+    },
+    "packages/client-runtime/src/state/threadList.ts": {
+      "upstreamBlob": "b41da76b1ddb3428c6ec8eb0f44194b360d9845f",
+      "why": "the inbox order (the chat last written to, or last come back, first) holds with the Working section off too, which it is by default here",
+      "edits": [
+        [
+          "  readonly workingShelfEnabled?: boolean | undefined;\n  /** Boring mode",
+          "  readonly workingShelfEnabled?: boolean | undefined;\n  /** dummyPlane: the inbox order, with the Working section off. */\n  readonly inboxOrder?: boolean | undefined;\n  /** Boring mode"
+        ],
+        [
+          "      : workingShelfEnabled\n        ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)\n",
+          "      : workingShelfEnabled || input.inboxOrder\n        ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads, input.isWorking)\n"
         ]
       ]
     }
