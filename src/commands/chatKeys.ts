@@ -112,7 +112,15 @@ export function recordedKey(event: Pick<KeyboardEvent, "key" | "code" | "ctrlKey
   return [(mac ? event.metaKey : event.ctrlKey) && "mod", !mac && event.metaKey && "meta", mac && event.ctrlKey && "ctrl", event.altKey && "alt", event.shiftKey && "shift", token].filter(Boolean).join("+");
 }
 
-const defaults: readonly ChatKey[] = (DEFAULT_KEYS as { command: string; key: string; when?: string }[]).map(({ command, key, when }) => ({ command, key, when: when ?? "" }));
+/** A shipped key as the engine's comes back (`written`): its modifiers in one order, "escape" as "esc". */
+function asWritten(key: string): string {
+  const parts = key.endsWith("++") ? [...key.slice(0, -2).split("+"), "+"] : key.split("+");
+  const name = parts.pop()!;
+  const held = (modifier: string) => parts.includes(modifier);
+  return written({ key: name, modKey: held("mod"), metaKey: held("meta"), ctrlKey: held("ctrl"), altKey: held("alt"), shiftKey: held("shift") });
+}
+
+const defaults: readonly ChatKey[] = (DEFAULT_KEYS as { command: string; key: string; when?: string }[]).map(({ command, key, when }) => ({ command, key: asWritten(key), when: when ?? "" }));
 
 /** Actions the page has that do nothing in the window: hidden ones (`t3/shown.ts`), and the keys of the page's own Usage. */
 export const listed = (command: string) => !commandHidden(command) && (!command.startsWith("usage.") || command === "usage.open");

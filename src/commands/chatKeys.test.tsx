@@ -36,8 +36,15 @@ describe("the Chat view's keys", () => {
 
   it("takes the shipped keys, as the engine hands them back, for unchanged", () => {
     const shipped = DEFAULT_KEYS as { command: string; key: string; when?: string }[];
-    // What the engine holds of a fresh install: each condition read, and written back with its own brackets.
-    const bound = shipped.map(({ command, key, when }) => ({ command, key, when: expression(parseWhen(when ?? "")) }));
+    // What the engine holds of a fresh install: each key and condition read, and written back in its own way.
+    const bound = keysOf(
+      shipped.map(({ command, key, when }) => {
+        const held = key.endsWith("++") ? [...key.slice(0, -2).split("+"), "+"] : key.split("+");
+        const name = held.pop()!;
+        const shortcut = { key: name === "esc" ? "escape" : name, modKey: held.includes("mod"), metaKey: held.includes("meta"), ctrlKey: held.includes("ctrl"), altKey: held.includes("alt"), shiftKey: held.includes("shift") };
+        return { command, shortcut, whenAst: parseWhen(when ?? "") };
+      }),
+    );
     expect(keyRows(bound).filter((row) => row.changed).map((row) => row.command)).toEqual([]);
     expect(keyWords("mod++")).toBe("Ctrl++");
   });
