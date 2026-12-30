@@ -47,9 +47,11 @@ import { WorkingCount } from "./WorkingCount";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { shellMessages } from "./messages";
 import { PanelSkeleton } from "./PanelSkeleton";
+import { CENTRED, CENTRED_PANE } from "./StatusScreen";
 import { ZoomControl } from "./ZoomControl";
 import { errorDetail } from "@/lib/errorToast";
 import { lazyAhead } from "@/lib/lazyAhead";
+import { cn } from "@/lib/utils";
 
 // CodeMirror and its languages load once the app is at rest, or with an opening before that, not with the application.
 const CodeWorkspace = lazyAhead(() => import("@/studio/CodeWorkspace").then((m) => ({ default: m.CodeWorkspace })));
@@ -242,19 +244,19 @@ export function ProjectView() {
           </ErrorBoundary>
         </>
       ) : (
-        <div className="dp-glass-strong absolute inset-x-0 bottom-0 grid place-items-center rounded-none border-0 px-6 text-sm text-dp-text-2" style={{ top: DOCK_TOP }}>
+        <div className={cn(CENTRED, "absolute inset-x-0 bottom-0")} style={{ top: DOCK_TOP }}>
           {status === "error" ? (
             // What failed in the app's words, the error's own text under it, as on the start-up error screen.
-            <div role="alert" className="flex max-w-md flex-col items-center gap-3 text-center">
+            <div role="alert" className={CENTRED_PANE}>
               <p className="text-base font-medium text-dp-text">{t.projectView.loadFailed}</p>
-              {errorDetail(error) && <p className="font-mono text-xs break-words">{errorDetail(error)}</p>}
+              {errorDetail(error) && <p className="font-mono text-xs break-words text-dp-text-2">{errorDetail(error)}</p>}
               {/* The same read again, from the start: the loading line stands until it answers. */}
               <Button variant="outline" size="sm" onClick={() => projectId && void workspacesStore.getState().load(projectId)}>
                 {t.projectView.retry}
               </Button>
             </div>
           ) : (
-            t.loading
+            <p className="dp-glass-strong rounded-xl px-8 py-4 text-sm text-dp-text-2">{t.loading}</p>
           )}
         </div>
       )}

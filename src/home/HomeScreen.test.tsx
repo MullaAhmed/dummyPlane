@@ -24,7 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => clearMocks());
 
-it("puts the title bar on top and scrolls the projects under it, never into it", async () => {
+it("puts the title bar on top and scrolls the projects under it, never into it, on one pane of their own over the untouched background", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -38,10 +38,17 @@ it("puts the title bar on top and scrolls the projects under it, never into it",
   expect(header.textContent).not.toContain("Add a project");
   expect(host.querySelector("[data-getting-started] [data-add-project]")!.textContent).toContain("Add a project");
   let scroller = header.parentElement;
-  while (scroller && !scroller.className.includes("overflow-auto")) scroller = scroller.parentElement;
+  while (scroller && !scroller.className.includes("overflow-y-auto")) scroller = scroller.parentElement;
   expect(bar.compareDocumentPosition(scroller!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(scroller!.contains(bar)).toBe(false);
   expect(host.innerHTML).not.toContain("var(--dp-dot)");
+  // One pane holds it all, no taller than the window leaves; no veil and no sheet over the background (the user, 2026-12-30).
+  expect(scroller).toBe(host.querySelector("[data-home-page]"));
+  expect(scroller!.className.split(" ")).toEqual(expect.arrayContaining(["dp-glass-strong", "max-h-full", "rounded-xl"]));
+  expect(scroller!.querySelectorAll(".dp-glass-strong")).toHaveLength(0);
+  expect(scroller!.parentElement!.className).not.toContain("dp-glass");
+  expect(scroller!.textContent).toContain("Something wrong?");
+  expect(host.querySelector("[data-home-veil]")).toBeNull();
   await act(async () => root.unmount());
   host.remove();
 });
@@ -53,7 +60,7 @@ it("hides the projects while Settings stands over the home screen, so no cut sli
   await act(async () => root.render(<HomeScreen />));
   const scroller = () => {
     let at = host.querySelector("header")!.parentElement;
-    while (at && !at.className.includes("overflow-auto")) at = at.parentElement;
+    while (at && !at.className.includes("overflow-y-auto")) at = at.parentElement;
     return at!;
   };
   expect(scroller().className).not.toContain("invisible");

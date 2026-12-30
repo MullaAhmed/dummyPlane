@@ -6,6 +6,11 @@ import { shellMessages } from "./messages";
 import { TitleBar } from "./TitleBar";
 import { showTroubleshooting } from "./troubleshoot";
 
+/** Where a full screen's few words stand (this one, the crash, a project that could not be read): under the flush bar, in the middle. */
+export const CENTRED = "flex min-h-0 flex-1 flex-col items-center justify-center p-6";
+/** Their pane: the background stays as it is round it (the user, 2026-12-30). As tall as its words, scrolling inside a short window. */
+export const CENTRED_PANE = "dp-glass-strong flex max-h-full w-full max-w-lg flex-col items-center gap-3 overflow-y-auto rounded-xl px-8 py-6 text-center";
+
 /** Reloading the interface runs the start again; the agents keep running in Rust and are found again. */
 const reload = () => location.reload();
 
@@ -30,8 +35,8 @@ export function StatusScreen({
     <div data-docked="" className="dp-ambient flex h-screen flex-col">
       <TitleBar leading={<span className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span>} />
       {failed ? (
-        <div role="alert" className="dp-glass-strong grid flex-1 place-items-center rounded-none border-0 px-6">
-          <div className="flex max-w-md flex-col items-center gap-3 text-center">
+        <div role="alert" className={CENTRED}>
+          <div className={CENTRED_PANE}>
             <p className="text-base font-medium text-dp-text">{message}</p>
             <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.next}</p>
             <div className="flex flex-wrap justify-center gap-2">
@@ -47,8 +52,8 @@ export function StatusScreen({
           </div>
         </div>
       ) : (
-        <div role="status" className="dp-glass-strong grid flex-1 place-items-center rounded-none border-0 text-sm text-dp-text-2">
-          {message}
+        <div role="status" className={CENTRED}>
+          <p className="dp-glass-strong rounded-xl px-8 py-4 text-sm text-dp-text-2">{message}</p>
         </div>
       )}
     </div>

@@ -75,7 +75,7 @@ export function HomeScreen() {
   }, []);
 
   return (
-    // Docked as every full-screen view (the user, 2026-12-30): the bar flush, one pane edge to edge under it, the background as it is.
+    // The bar flush, as on every full-screen view; the background untouched, the page's own parts on one centred pane (the user, 2026-12-30).
     <div data-docked="" className="dp-ambient flex h-screen w-screen flex-col">
       <TitleBar leading={<span data-tauri-drag-region="" className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span>} center={<SearchField />} trailing={
           <>
@@ -97,8 +97,9 @@ export function HomeScreen() {
       />
       {/* The scroller starts below the title bar: scrolled cards never slide under it. */}
       {/* Settings opened from here stands over the page: the page is hidden under it, so no cut sliver of it shows around the card (audit 3 F-69). */}
-      <div data-home-page className={cn("dp-glass-strong min-h-0 flex-1 overflow-auto rounded-none border-0", covered && "invisible")} inert={covered}>
-        <div className="relative mx-auto max-w-6xl px-8 pb-12 pt-8">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
+        {/* As tall as what it holds, and no taller than the window leaves: then it scrolls inside. */}
+        <div data-home-page className={cn("dp-glass-strong relative max-h-full w-full max-w-6xl overflow-y-auto rounded-xl p-8", covered && "invisible")} inert={covered}>
           <header className="mb-4 flex items-center justify-between gap-4">
             <h1 id={heading} data-home-title className="min-w-0 text-2xl font-medium text-dp-text">
               {needs.length > 0 ? <Figures text={t.needs.title(needs.length)} /> : t.title}

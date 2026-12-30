@@ -5,6 +5,7 @@ import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { AccentButton } from "./buttons";
 import { shellMessages } from "./messages";
+import { CENTRED, CENTRED_PANE } from "./StatusScreen";
 import { TitleBar } from "./TitleBar";
 
 /** The secondary action of a notice: the raised surface with a hairline. */
@@ -45,8 +46,8 @@ export function AppCrash({ error }: { error: Error }) {
   return (
     <div data-docked="" className="dp-ambient flex h-screen flex-col">
       <TitleBar leading={<span className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span>} />
-      <div role="alert" className="dp-glass-strong grid flex-1 place-items-center rounded-none border-0">
-        <div className="flex max-w-md flex-col items-center gap-3 text-center">
+      <div role="alert" className={CENTRED}>
+        <div className={CENTRED_PANE}>
           <p className="text-base font-medium text-dp-text">{t.app}</p>
           <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentsKeepRunning}</p>
           <div className="flex gap-2">
