@@ -94,6 +94,10 @@ describe("the plan on the card", () => {
     expect([...drawn.querySelectorAll("li")].map((one) => one.textContent)).toEqual(["Add the table", "Build the page"]);
     expect(host.textContent).not.toContain("failed");
     expect(buttons()).toEqual(["Change it", "Go ahead, edit files", "Go ahead, ask first"]);
+    // What each allows comes in the app's hint, never in Windows' own.
+    expect(host.querySelector("button[title]")).toBeNull();
+    const hinted = [...host.querySelectorAll("button[data-slot=tooltip-trigger]")].map((one) => one.textContent);
+    expect(hinted).toEqual(expect.arrayContaining(["Go ahead, edit files", "Go ahead, ask first"]));
   });
 
   it("gives the chat the permission the pressed button names, and no other", async () => {

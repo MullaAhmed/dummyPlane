@@ -14,6 +14,7 @@ import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { HintedButton } from "@/shell/buttons";
+import { GreyedHint } from "@/shell/GreyedHint";
 import { FileChips, picturesOf } from "./FileChips";
 import { chatMessages } from "./messages";
 import { PictureRef } from "./Picture";
@@ -188,9 +189,11 @@ function EditLine({ runId, own, saving, save }: { runId: string; own: readonly S
         }}
       />
       <div className="flex gap-1.5">
-        <Button type="button" size="xs" disabled={!ready} title={waitsFor ?? undefined} onClick={keep}>
-          {t.save}
-        </Button>
+        <GreyedHint label={waitsFor} side="top">
+          <Button type="button" size="xs" disabled={!ready} onClick={keep}>
+            {t.save}
+          </Button>
+        </GreyedHint>
         <Button type="button" size="xs" variant="ghost" onClick={() => cancelEdit(runId)}>
           {t.cancel}
         </Button>

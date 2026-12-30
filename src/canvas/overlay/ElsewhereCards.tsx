@@ -17,6 +17,7 @@ import { farStore } from "@/nodes/far/farZoom";
 import { wordInk } from "@/nodes/terminal/pill";
 import { DOT_OF_TONE, StatusDot } from "@/nodes/terminal/StatusDot";
 import { goToPlane } from "@/notifications/go";
+import { HintedButton } from "@/shell/buttons";
 import { useProjects } from "@/store/projects";
 import { workspaceProjectsStore } from "@/store/workspaceProjects";
 import { useWorkspaces } from "@/store/workspaces";
@@ -267,9 +268,9 @@ function ElsewhereCard({ card, selecting }: { card: Shown; selecting: boolean })
               {placeName}
             </span>
             <span className="ml-auto shrink-0">{t.badge}</span>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={t.unlinkNamed(name)} title={t.unlinkNamed(name)} onClick={() => unlink(card)} className="text-dp-text-2 hover:text-dp-text">
+            <HintedButton variant="ghost" size="icon-xs" aria-label={t.unlinkNamed(name)} hint={t.unlinkNamed(name)} hintSide="top" onClick={() => unlink(card)} className="text-dp-text-2 hover:text-dp-text">
               <X />
-            </Button>
+            </HintedButton>
           </div>
           <div className="flex h-7 shrink-0 items-center gap-2 px-1">
             <StatusDot state={tone ? DOT_OF_TONE[tone] : "stopped"} />

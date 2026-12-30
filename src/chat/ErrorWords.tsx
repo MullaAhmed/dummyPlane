@@ -1,8 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChevronRight, OctagonX, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { HintedButton } from "@/shell/buttons";
 import { chatMessages } from "./messages";
 import { plainError } from "./plainError";
 
@@ -34,9 +34,9 @@ export function FailureBox({ children, className, close }: { children: ReactNode
       <OctagonX aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-danger" />
       <div className="min-w-0 flex-1">{children}</div>
       {close && (
-        <Button type="button" size="icon-xs" variant="ghost" aria-label={t.closeError} title={t.closeError} className="-my-0.5 shrink-0" onClick={close}>
+        <HintedButton size="icon-xs" variant="ghost" aria-label={t.closeError} hint={t.closeError} hintSide="top" className="-my-0.5 shrink-0" onClick={close}>
           <X aria-hidden />
-        </Button>
+        </HintedButton>
       )}
     </div>
   );

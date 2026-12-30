@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { INSTANT } from "@/lib/answerHold";
 import type { ChatMode } from "@/nodes/types";
+import { HintedButton } from "@/shell/buttons";
 import { AskAnswers, AskCard, Sending } from "./AskCard";
 import { chatMessages } from "./messages";
 import type { ChatActions } from "./shown";
@@ -37,12 +38,12 @@ export function PlanReadyCard({ plan, mode, write, goAhead }: { plan: string; mo
           </Button>
           {mode === "plan" ? (
             <>
-              <Button type="button" size="sm" variant="outline" title={all.mode.does.edits[0]} disabled={sending} onClick={() => go("edits")}>
+              <HintedButton size="sm" variant="outline" hint={all.mode.does.edits[0]} hintSide="top" disabled={sending} onClick={() => go("edits")}>
                 {t.goEdits}
-              </Button>
-              <Button type="button" size="sm" title={all.mode.does.asks[0]} disabled={sending} onClick={() => go("asks")}>
+              </HintedButton>
+              <HintedButton size="sm" hint={all.mode.does.asks[0]} hintSide="top" disabled={sending} onClick={() => go("asks")}>
                 {t.goAsks}
-              </Button>
+              </HintedButton>
             </>
           ) : (
             <Button type="button" size="sm" disabled={sending} onClick={() => go(mode)}>

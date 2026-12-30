@@ -62,6 +62,12 @@ it("follows the pointer once dragged, in the scene's units, and stays where it i
   expect(setStripOpen).toHaveBeenCalledTimes(2);
 });
 
+it("says what a press does in the app's hint, never in Windows' own", async () => {
+  const { line } = await shown();
+  expect(line.getAttribute("title")).toBeNull();
+  expect(line.dataset.slot).toBe("tooltip-trigger");
+});
+
 it("goes back where it was when the drag is called off", async () => {
   const { section, line } = await shown();
   await pointer(line, "pointerdown", 10, 10);

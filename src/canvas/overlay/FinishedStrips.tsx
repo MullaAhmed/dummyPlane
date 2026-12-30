@@ -6,6 +6,7 @@ import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { chromeZoom } from "@/nodes/chromeZoom";
 import { MinimizedCard } from "@/nodes/terminal/MinimizedCard";
+import { Hint } from "@/shell/buttons";
 import { useActivity } from "@/store/agentActivity";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
@@ -68,34 +69,35 @@ const FinishedStrip = memo(function FinishedStrip({ strip, live }: { strip: Stri
       onWheel={forwardWheel}
       {...drag.handlers}
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        title={open ? undefined : t.open}
-        onClick={() => setStripOpen(rootId, !open)}
-        className={cn(
-          "flex w-full shrink-0 items-center gap-2.5 px-4 text-left outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset",
-          live && "pointer-events-auto",
-        )}
-        style={{ height: open ? STRIP_HEAD : "100%" }}
-      >
-        <Check aria-hidden className="size-4 shrink-0 text-dp-ok" />
-        <span className="shrink-0 dp-chrome-name font-medium">{t.finished(ids.length)}</span>
-        {!open && (
-          <span className="line-clamp-2 min-w-0 dp-chrome-text text-dp-text-2">
-            {shown.map(({ id, name, lit }, i) => (
-              <Fragment key={id}>
-                {i > 0 && ", "}
-                <span data-strip-name={id} data-lit={lit || undefined} className={lit ? "rounded-sm bg-dp-accent px-1 font-medium text-dp-on-accent" : undefined}>
-                  {name}
-                </span>
-              </Fragment>
-            ))}
-          </span>
-        )}
-        {open && <span className="dp-chrome-text text-dp-text-2">{t.fold}</span>}
-        <Chevron aria-hidden className="ml-auto size-4 shrink-0 text-dp-text-2" />
-      </button>
+      <Hint label={t.open} expanded={open}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setStripOpen(rootId, !open)}
+          className={cn(
+            "flex w-full shrink-0 items-center gap-2.5 px-4 text-left outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset",
+            live && "pointer-events-auto",
+          )}
+          style={{ height: open ? STRIP_HEAD : "100%" }}
+        >
+          <Check aria-hidden className="size-4 shrink-0 text-dp-ok" />
+          <span className="shrink-0 dp-chrome-name font-medium">{t.finished(ids.length)}</span>
+          {!open && (
+            <span className="line-clamp-2 min-w-0 dp-chrome-text text-dp-text-2">
+              {shown.map(({ id, name, lit }, i) => (
+                <Fragment key={id}>
+                  {i > 0 && ", "}
+                  <span data-strip-name={id} data-lit={lit || undefined} className={lit ? "rounded-sm bg-dp-accent px-1 font-medium text-dp-on-accent" : undefined}>
+                    {name}
+                  </span>
+                </Fragment>
+              ))}
+            </span>
+          )}
+          {open && <span className="dp-chrome-text text-dp-text-2">{t.fold}</span>}
+          <Chevron aria-hidden className="ml-auto size-4 shrink-0 text-dp-text-2" />
+        </button>
+      </Hint>
       {open && (
         <ul className="grid" style={{ gap: STRIP_GAP, padding: `0 ${STRIP_PADDING}px`, gridTemplateColumns: `repeat(${stripColumns(width)}, minmax(0, 1fr))`, gridAutoRows: STRIP_HEIGHT }}>
           {named.map(({ id, lit }) => (
