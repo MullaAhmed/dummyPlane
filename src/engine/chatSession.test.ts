@@ -383,7 +383,7 @@ describe("openChat", () => {
     const calls = mocks.ensureEngine.mock.calls.length;
     await new Promise((resolve) => setTimeout(resolve, 1_200));
     expect(mocks.ensureEngine).toHaveBeenCalledTimes(calls);
-    expect(statuses.terminalStatusStore.getState().statuses.n1).toEqual({ state: "stopped" });
+    expect(statuses.terminalStatusStore.getState().statuses.n1).toEqual({ state: "stopped", unreached: true });
   });
 
   it("sets the link to error, with the engine's words, for any other failure", async () => {
@@ -1588,21 +1588,21 @@ describe("the chat as an agent of the app", () => {
     expect(status()).toEqual({ state: "running" });
     expect(activityOf()).toBe(held);
 
-    await vi.waitFor(() => expect(status()).toEqual({ state: "stopped" }));
+    await vi.waitFor(() => expect(status()).toEqual({ state: "stopped", unreached: true }));
     expect(activityOf()).toBeUndefined();
   });
 
   it("reads stopped, with no activity, when the engine cannot be reached", async () => {
     mocks.ensureEngine.mockRejectedValue(new Error("engine-failed: port in use"));
     session.openChat("n1", PAYLOAD);
-    await vi.waitFor(() => expect(status()).toEqual({ state: "stopped" }));
+    await vi.waitFor(() => expect(status()).toEqual({ state: "stopped", unreached: true }));
     expect(activityOf()).toBeUndefined();
   });
 
   it("is running again once Retry reaches the engine", async () => {
     mocks.ensureEngine.mockRejectedValue(new Error("engine-missing: C:/x/t3.exe"));
     session.openChat("n1", PAYLOAD);
-    await vi.waitFor(() => expect(status()).toEqual({ state: "stopped" }));
+    await vi.waitFor(() => expect(status()).toEqual({ state: "stopped", unreached: true }));
 
     const again = new FakeConnection();
     mocks.ensureEngine.mockResolvedValue(again);
