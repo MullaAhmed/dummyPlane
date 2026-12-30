@@ -267,11 +267,13 @@ describe("going back to a message", () => {
     const actions = await body({ rows, canGoBack: () => true }, { filesBack: () => read });
     await click(button("Go back to before this message"));
     expect(button("Put the files back too")).toBeUndefined();
-    await act(async () => answer({ ok: true, value: { changed: [], deleted: ["a", "b", "c", "d", "e", "f"].map((name) => ({ path: `src/${name}.ts`, sure: true })), complete: false } }));
+    await act(async () => answer({ ok: true, value: { changed: [], deleted: [...["a", "b", "c", "d", "e", "f"].map((name) => ({ path: `src/${name}.ts`, sure: true })), { path: "notes.txt", sure: false }], complete: false } }));
     expect(host.querySelector("[data-chat-back]")!.textContent).toContain("deletes files made since");
     const files = host.querySelector("[data-back-files]")!;
     expect(files.textContent).toContain("Deletes 6 files:");
-    expect([...files.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts"]);
+    // What no turn made may have been there all along: it is not counted with what goes.
+    expect([...files.querySelectorAll("ul")].map((list) => [...list.querySelectorAll("li")].map((li) => li.textContent))).toEqual([["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts"], ["notes.txt"]]);
+    expect(files.textContent).toContain("May also delete:");
     expect(files.textContent).toContain("and 1 more");
     expect(files.textContent).toContain("There may be more than these");
     await click(button("Put the files back too"));

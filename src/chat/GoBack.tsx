@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Read } from "@/engine/code/calls";
-import type { RestoreList } from "@/engine/code/restore";
+import type { RestoreFile, RestoreList } from "@/engine/code/restore";
 import { useMessages } from "@/i18n";
 import { chatMessages } from "./messages";
 
@@ -21,6 +21,22 @@ function showWhole(question: HTMLElement) {
 
 /** The most files that would be deleted a question names. */
 const NAMED = 5;
+
+/** A heading and the files under it, the first few by name. */
+function Named({ head, files }: { head: string; files: readonly RestoreFile[] }) {
+  const t = useMessages(chatMessages).back;
+  return (
+    <>
+      <p>{head}</p>
+      <ul className="mt-0.5 font-mono break-all text-dp-text">
+        {files.slice(0, NAMED).map((file) => (
+          <li key={file.path}>{file.path}</li>
+        ))}
+      </ul>
+      {files.length > NAMED && <p>{t.more(files.length - NAMED)}</p>}
+    </>
+  );
+}
 
 /**
  * Asked before the chat loses what came after a message: what goes, and what stays. The Chat view's page asks the same
@@ -60,6 +76,9 @@ export function GoBack({ go, read, close }: { go: (restoreFiles: boolean) => Pro
     );
   };
   const deleted = list?.ok ? list.value.deleted : [];
+  // What a turn made goes for certain; the rest only if it was not there then.
+  const sure = deleted.filter((file) => file.sure);
+  const unsure = deleted.filter((file) => !file.sure);
   // Where they can be put back is known once the list is read: until then neither is said.
   const what = !first ? t.whatStay : list === null ? t.what : list.ok ? t.whatFiles : list.reason === "shared" ? t.whatShared : t.whatStay;
   return (
@@ -72,17 +91,8 @@ export function GoBack({ go, read, close }: { go: (restoreFiles: boolean) => Pro
         <div data-back-files="" className="mt-2 text-xs leading-4 text-dp-text-2">
           {list === null && <p role="status">{t.reading}</p>}
           {list && !list.ok && <p role="status">{t.unread}</p>}
-          {deleted.length > 0 && (
-            <>
-              <p>{t.deletes(deleted.length)}</p>
-              <ul className="mt-0.5 font-mono break-all text-dp-text">
-                {deleted.slice(0, NAMED).map((file) => (
-                  <li key={file.path}>{file.path}</li>
-                ))}
-              </ul>
-              {deleted.length > NAMED && <p>{t.more(deleted.length - NAMED)}</p>}
-            </>
-          )}
+          {sure.length > 0 && <Named head={t.deletes(sure.length)} files={sure} />}
+          {unsure.length > 0 && <Named head={sure.length > 0 ? t.mayAlsoDelete : t.mayDelete} files={unsure} />}
           {list?.ok && !list.value.complete && <p>{t.short}</p>}
         </div>
       )}

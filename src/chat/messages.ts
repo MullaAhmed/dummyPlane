@@ -227,6 +227,9 @@ export const chatMessages = defineMessages({
     reading: "Reading what would change…",
     unread: "What would change could not be read, so the files cannot be put back",
     deletes: (count: number) => `Deletes ${plural(count, "file", "files")}:`,
+    // Files git does not have that no turn made: they go if they were not there then, which the engine cannot say ahead.
+    mayDelete: "May delete:",
+    mayAlsoDelete: "May also delete:",
     more: (count: number) => `and ${count} more`,
     short: "There may be more than these",
     unrestored: (folders: string) => `The files of ${folders} could not be put back`,
