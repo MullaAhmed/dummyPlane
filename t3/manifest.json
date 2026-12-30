@@ -6347,11 +6347,15 @@
     },
     "apps/web/src/components/ui/toast.tsx": {
       "upstreamBlob": "515a3f976dfe152e7fb9851cfd803496584fa280",
-      "why": "in the app's window the page's notices stand where the app's do, at the bottom right (t3/framed.css, t3/toasts.ts); in a paired browser too, as the rule of t3/framed.css that places them holds there",
+      "why": "in the app's window the page's notices stand where the app's do, at the bottom right (t3/framed.css, t3/toasts.ts); in a paired browser too, as the rule of t3/framed.css that places them holds there; an error notice is said in the app's words, as a card's failed turn, and its raw text stands behind Details",
       "edits": [
         [
           "function ToastProvider({ children, position = \"top-right\", ...props }: ToastProviderProps) {\n",
           "// dummyPlane: where the app's own notices stand, in its window.\nconst dpPlace = (): ToastPosition =>\n  (globalThis as { __dpBridge?: unknown }).__dpBridge ? \"bottom-right\" : \"top-right\";\n\nfunction ToastProvider({ children, position = dpPlace(), ...props }: ToastProviderProps) {\n"
+        ],
+        [
+          "  if (!expandableContent) {\n    return <Toast.Description className={descriptionClassName} data-slot=\"toast-description\" />;\n  }",
+          "  // dummyPlane: as a card's failed turn (src/chat/ErrorWords.tsx): what a known error means and what to do, in the app's\n  // words (t3/errors.ts), and the error's own text behind Details, never as it came.\n  if (!expandableContent && toastType === \"error\" && typeof toastDescription === \"string\" && toastDescription) {\n    const shown = (window as { __dpBridge?: { errorShown?: (raw: string) => { label: string; next: string; known: boolean } | null } }).__dpBridge?.errorShown?.(toastDescription);\n    return (\n      <>\n        {shown?.known ? (\n          <p className={descriptionClassName} data-slot=\"toast-description\">\n            {shown.label}. {shown.next}\n          </p>\n        ) : null}\n        <ToastExpandableSection labels={{ expand: \"Details\", collapse: \"Details\" }}>\n          <p className=\"max-h-40 select-text overflow-y-auto wrap-break-word font-mono text-xs text-muted-foreground\" data-slot=\"toast-raw\">\n            {toastDescription}\n          </p>\n        </ToastExpandableSection>\n      </>\n    );\n  }\n\n  if (!expandableContent) {\n    return <Toast.Description className={descriptionClassName} data-slot=\"toast-description\" />;\n  }"
         ]
       ]
     },
