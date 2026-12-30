@@ -56,7 +56,7 @@ afterEach(() => act(() => root.unmount()));
 describe("Settings > Archive", () => {
   it("lists the chats by project, and takes one out with its card", async () => {
     expect([...document.querySelectorAll("h4")].map((h) => h.textContent)).toEqual(["example-project2", "example-site1"]);
-    await press("Take Redirect loop on sign-in out of the archive");
+    await press("Restore Redirect loop on sign-in");
     expect(changes).toEqual([[["t1"], "unarchive"]]);
     expect(acts).toEqual(["back t1"]);
     expect(document.querySelectorAll("[data-archived]")).toHaveLength(2);
@@ -74,7 +74,7 @@ describe("Settings > Archive", () => {
   });
 
   it("says that nothing is archived", async () => {
-    for (const title of ["Redirect loop on sign-in", "Invoice export plan", "Landing page copy"]) await press(`Take ${title} out of the archive`);
+    for (const title of ["Redirect loop on sign-in", "Invoice export plan", "Landing page copy"]) await press(`Restore ${title}`);
     expect(document.querySelector("[data-empty-pane]")!.textContent).toContain("Nothing is archived");
   });
 });

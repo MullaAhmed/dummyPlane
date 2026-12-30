@@ -17,7 +17,7 @@ import { settingsMessages } from "../messages";
 import { EmptyPane, SettingRow, SettingsGroup } from "../parts";
 
 /*
- * Settings > Archive: the chats put away, by project, the last first. "Take out" lists one again with its card; one whose
+ * Settings > Archive: the chats put away, by project, the last first. "Restore" lists one again with its card; one whose
  * card still stands offers Close, and Delete once it is closed (as in the Chat view). Deleting asks first.
  */
 
@@ -67,7 +67,7 @@ function refusals(refused: readonly { words: string }[], failed: string) {
 
 function Row({ chat, card, readCards }: { chat: ListChat; card: string | undefined; readCards: () => void }) {
   const t = useMessages(settingsMessages).archive;
-  const takeOut = async () => {
+  const restore = async () => {
     const { done, refused } = await chatChanges.change([chat.id], { type: "unarchive" });
     await bringCardsBack(done).catch((error: unknown) => console.warn("the card of a chat taken out did not come back", error));
     refusals(refused, t.failed);
@@ -87,8 +87,8 @@ function Row({ chat, card, readCards }: { chat: ListChat; card: string | undefin
       labels={false}
       control={() => (
         <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" size="sm" aria-label={t.takeOutOf(chat.title)} onClick={() => void takeOut()}>
-            {t.takeOut}
+          <Button type="button" variant="outline" size="sm" aria-label={t.restoreOf(chat.title)} onClick={() => void restore()}>
+            {t.restore}
           </Button>
           {card ? (
             <IconButton
