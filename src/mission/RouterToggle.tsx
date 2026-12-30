@@ -30,7 +30,8 @@ const FOOT_SWITCH = "text-[length:inherit] font-normal text-dp-text-2 hover:text
  * "Model router" (it holds the visible word) and its state is `aria-pressed`'s. "Follow" is in the ⋯ menu
  * (`RouterFollowItem`). `inert`, the reason it has nothing to route (`routerInertText`), shows it greyed out, off and
  * unwritten, with that reason as its hint and its description. A Fleet's switch is its mission panel's labelled row
- * (`MissionPanel`) alone: never its header, its ⋯ menu, nor a second copy in its Edit panel (audit 3 D-3).
+ * (`MissionPanel`) alone: never its header, its ⋯ menu, nor a second copy in its Edit panel (audit 3 D-3). A terminal's is
+ * in its Edit panel too (`RouterRow`), which is what the Chat view shows of it.
  */
 export function FootRouterToggle({ nodeId, inert }: { nodeId: string; inert?: string }) {
   return inert ? <InertFootRouterToggle reason={inert} /> : <ActiveFootRouterToggle nodeId={nodeId} />;

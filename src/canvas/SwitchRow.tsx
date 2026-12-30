@@ -25,6 +25,7 @@ export function SwitchRow({
   noteClassName,
   checked,
   onCheckedChange,
+  disabled,
   ...data
 }: {
   label: string;
@@ -33,12 +34,14 @@ export function SwitchRow({
   noteClassName?: string;
   checked: boolean;
   onCheckedChange: (on: boolean) => void;
+  /** Greyed by its ink, the note saying why: it turns nothing. */
+  disabled?: boolean;
 } & { [key: `data-${string}`]: string | undefined }) {
   const id = useId();
   const noteId = `${id}-note`;
   return (
     <div className={SWITCH_ROW}>
-      <label htmlFor={id} onMouseDown={keepCanvasFocus} className="min-w-0 cursor-pointer truncate text-(length:--text-ui) leading-5 text-dp-text">
+      <label htmlFor={id} onMouseDown={keepCanvasFocus} className={cn("min-w-0 truncate text-(length:--text-ui) leading-5", disabled ? "text-dp-text-3" : "cursor-pointer text-dp-text")}>
         {label}
       </label>
       {/* Named by its name alone: its line describes it. A press keeps the keyboard on the canvas, as every control of the panel. */}
@@ -48,12 +51,13 @@ export function SwitchRow({
         aria-describedby={note ? noteId : undefined}
         checked={checked}
         onCheckedChange={onCheckedChange}
+        disabled={disabled}
         onMouseDown={keepCanvasFocus}
         className={PANEL_SWITCH}
         {...data}
       />
       {note && (
-        <label id={noteId} htmlFor={id} onMouseDown={keepCanvasFocus} className={cn("col-span-2 cursor-pointer text-xs leading-4 text-dp-text-3", noteClassName)}>
+        <label id={noteId} htmlFor={id} onMouseDown={keepCanvasFocus} className={cn("col-span-2 text-xs leading-4 text-dp-text-3", !disabled && "cursor-pointer", noteClassName)}>
           {note}
         </label>
       )}

@@ -63,6 +63,8 @@ import { canvasMessages } from "./messages";
 import { NotOnFold } from "./NotOnFold";
 import { keepCanvasFocus } from "./PanelAction";
 import { SwitchRow } from "./SwitchRow";
+import { RouterRow } from "@/mission/RouterRow";
+import { routerInertText } from "@/mission/RouterToggle";
 import { useFolderMove, useLaunchRestartPending, useStartedLaunch, type FolderMove } from "./startedLaunch";
 import { useAgentModels, type ModelsRead } from "./useAgentModels";
 import { chatMessages } from "@/chat/messages";
@@ -370,7 +372,9 @@ function General({
         {claude && !chat && <RemoteRow nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
         {!fleet && session && offersAutonomy(session) && <AutonomousRow nodeId={nodeId} on={session.autonomous === true} />}
         {!fleet && session && offersManager(session) && <ManagerRow nodeId={nodeId} on={session.coordinator === true} />}
-        {/* The model router is not here: a Fleet's is its mission panel's labelled row, a terminal's is in its foot, beside Link. */}
+        {/* The switch of its card's foot, so that the Chat view has it too. None for a Fleet (its mission panel's row), a
+            shell, which has nothing to route, or a Decider, whose model is fixed. */}
+        {!fleet && session && !session.decider && session.agent !== "shell" && session.agent !== "custom" && <RouterRow nodeId={nodeId} inert={routerInertText(session)} />}
       </Rows>
       {session && (
         <div role="group" aria-labelledby={`${ids.model}-heading`} className="grid grid-cols-1 gap-3">

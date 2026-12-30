@@ -105,6 +105,8 @@ export const missionMessages = defineMessages({
     routerHint: "Model router: picks the model of its sub-agents",
     // The switch's word in a terminal's foot, beside Link: its name stays routerSwitch, which holds it.
     routerShort: "Router",
+    // Under the Edit panel's row: what its switch does.
+    routerPicks: "Picks the model of its sub-agents",
     // Beside a switch the user set, on or off: unsets it, so it follows Settings again, or the Fleet's or spawner's switch above it.
     routerFollow: { settings: "Follow Settings", above: "Follow the switch above" },
     // The same way back in a menu, where the row stands alone and must name its switch.

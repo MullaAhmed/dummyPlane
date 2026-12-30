@@ -2055,12 +2055,27 @@ it("turns Remote Control on and off from its box, the same switch as the header'
 describe("the model router's switch and the Edit panel", () => {
   const routerSwitch = () => host.querySelector<HTMLButtonElement>("button[role='switch'][aria-label='Model router']");
 
-  it("is not in a terminal's: it is in the terminal's foot, beside Link", async () => {
-    for (const payload of [{}, { agent: "codex" }, { agent: "gemini" }, { agent: "shell" }, { role: "manager", fleet: "o1" }] as Partial<TerminalPayload>[]) {
+  it("is a row of an agent's, the same switch as in its foot, so that the Chat view has it", async () => {
+    await mountTerminal(terminal({}));
+    expect(routerSwitch()!.getAttribute("aria-checked")).toBe("false");
+    expect(host.textContent).toContain("Picks the model of its sub-agents");
+    expect(host.textContent).not.toContain("Follow Settings");
+    await act(async () => routerSwitch()!.click());
+    expect(routerSwitch()!.getAttribute("aria-checked")).toBe("true");
+    expect((nodesStore.getState().nodes.t1?.payload as TerminalPayload).router).toBe(true);
+    await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Follow Settings")!.click());
+    expect((nodesStore.getState().nodes.t1?.payload as TerminalPayload).router).toBeUndefined();
+  });
+
+  it("is greyed with the foot's reason where there is nothing to route, and a shell has none", async () => {
+    for (const [payload, why] of [[{ agent: "gemini" }, "Gemini can't open sub-agents"], [{ role: "manager", fleet: "o1" }, "A Manager opens no sub-agents"]] as [Partial<TerminalPayload>, string][]) {
       await mountTerminal(terminal(payload));
-      expect(routerSwitch(), JSON.stringify(payload)).toBeNull();
-      expect(host.textContent, JSON.stringify(payload)).not.toContain("Model router");
+      expect(routerSwitch()!.hasAttribute("disabled"), why).toBe(true);
+      expect(routerSwitch()!.getAttribute("aria-checked"), why).toBe("false");
+      expect(host.textContent).toContain(why);
     }
+    await mountTerminal(terminal({ agent: "shell" }));
+    expect(routerSwitch()).toBeNull();
   });
 
   // One switch, one place: the mission panel's labelled row is the Fleet's, so its Edit panel, standing beside it, does not repeat it (audit 3 D-3).
@@ -2088,7 +2103,7 @@ describe("the Edit panel of a Shell terminal an agent was started in", () => {
     expect(select("Model")).toBeNull();
     expect(select("Permissions")).toBeNull();
     expect(checkbox("Remote Control")).toBeNull();
-    // The router's switch is in the foot, never in the Edit panel.
+    // A shell has nothing to route.
     expect(routerSwitch()).toBeNull();
     expect(host.textContent).not.toContain("Effort");
     expect(select("Shell")).not.toBeNull();
@@ -2100,7 +2115,7 @@ describe("the Edit panel of a Shell terminal an agent was started in", () => {
     expect(host.textContent).toContain("Effort");
     expect(select("Permissions")).not.toBeNull();
     expect(checkbox("Remote Control")).not.toBeNull();
-    expect(routerSwitch()).toBeNull();
+    expect(routerSwitch()).not.toBeNull();
     expect(restartNow()).toBeUndefined();
     // Where it runs and who it is are the terminal's own.
     expect(host.querySelector("[data-folder]")?.textContent).toBe("D:/work/api");
@@ -2120,7 +2135,7 @@ describe("the Edit panel of a Shell terminal an agent was started in", () => {
     terminalStatusStore.getState().set("t1", { state: "running" });
     await mountTerminal(started(terminal({ agent: "shell", title: "Shell · api" })));
     await startedByHand("codex");
-    expect(routerSwitch()).toBeNull();
+    expect(routerSwitch()).not.toBeNull();
     expect(select("Account")).toBeNull();
     expect(host.querySelector("button[aria-label='Remote Control']")).toBeNull();
     expect(field("Model")).not.toBeNull();
