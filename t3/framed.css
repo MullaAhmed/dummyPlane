@@ -1,5 +1,5 @@
 /*
- * The page's own parts in the app's look, in the app's window alone (`html[data-dp-framed]`): what floats over the page, its
+ * The page's own parts in the app's look, in the app's window and in a paired browser alike (`html[data-dp-framed]`): what floats over the page, its
  * colours, its controls' states. The layout stays the page's. The values are the app's tokens, sent with its colours
  * (src/chat/client/colours.ts): each part reads as the same part of the app, on a plain background and on a picture. In a
  * browser of the person's nothing here applies. The page writes its looks as utilities, in a layer: a rule here wins without
@@ -178,6 +178,8 @@ html[data-dp-framed] .dropdown-glass label.cursor-text > .border-b [data-slot$="
  * X inside. The place itself is the page's (the toast.tsx patch), which its motions follow.
  */
 html[data-dp-framed] [data-slot="toast-viewport"] {
+  /* Never both ends: held to the top and the foot, the empty box took every press of the page's right side. */
+  top: auto;
   right: 1.5rem;
   bottom: calc(4.5rem + var(--dp-toasts, 0px));
   width: min(21rem, calc(100% - 3rem));

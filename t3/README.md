@@ -142,7 +142,7 @@ repository:
   (`t3/cohesive.css`). Never on a plain background, nor to a paired browser.
 - The page's own parts take the app's look in the app's window, on any background (`t3/framed.css`): what floats over it, its fields, its
   marks, its controls' states. Its layout stays upstream's. The values are the app's tokens, sent beside the page's roles
-  (`src/chat/client/colours.ts`); each rule starts with `html[data-dp-framed]`, so a paired browser keeps the page's own look.
+  (`src/chat/client/colours.ts`); each rule starts with `html[data-dp-framed]`, set in the app's window and in a paired browser alike, which is sent the same tokens. What is the window's alone keys on `html[data-dp-window]` (`t3/framed.test.ts` lists it).
   Its notices stand where the app's toasts do, above them while there are any (`t3/toasts.ts`, `src/chat/client/toasts.ts`, the `toast.tsx` patch).
   A dialog's veil is the whole window's: the page says how many are open (`t3/veil.ts`), and the app lays as many round it (`ChatVeil`).
   Code is written in JetBrains Mono, in the six hues of the app's editor (`t3/codeHues.ts`).

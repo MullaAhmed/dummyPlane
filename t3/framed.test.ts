@@ -18,9 +18,22 @@ const parts = (list: string) => {
   }, [""]);
 };
 
-it("changes nothing in a browser of the person's: every rule is for the page in the app's window", () => {
+it("holds every rule for a page of ours alone, the app's window and a paired browser alike", () => {
   expect(selectors.length).toBeGreaterThan(5);
   for (const list of selectors) for (const one of parts(list)) expect(one.trim(), one).toMatch(/^html\[data-dp-framed\]/);
+  // Both say so: the app's answer, and a paired browser's own start.
+  const bridge = readFileSync("t3/bridge.ts", "utf8").replace(/\r\n/g, "\n");
+  expect(bridge).toContain('if (isRemote(window)) {\n  // A paired browser\'s page wears what the window\'s does (`./framed.css`): the app sends it the same tokens.\n  document.documentElement.dataset.dpFramed = "";');
+});
+
+/** The rules that are the window's alone, each with why. */
+const WINDOW_ONLY: Record<string, string> = {
+  'html[data-dp-window] [data-sidebar="sidebar"] a[href="/"]': "the app's title bar right over the page carries the brand; a browser has none",
+};
+
+it("keeps to the window only what a browser has no window for", () => {
+  const all = ["t3/cohesive.css", "t3/parts.css", "t3/framed.css"].flatMap((file) => [...readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(html\[data-dp-window\][^{},]*)[{,]/g)].map(([, one]) => one!.trim()));
+  expect(all).toEqual(Object.keys(WINDOW_ONLY));
 });
 
 it("reads no token of the app's that the page is not sent", () => {

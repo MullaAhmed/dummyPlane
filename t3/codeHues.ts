@@ -39,9 +39,9 @@ export function appHue(scope: string, scheme: Scheme): string | undefined {
   return found in INKS.dark ? INKS[scheme][found as keyof (typeof INKS)["dark"]] : SYNTAX_HUES[scheme === "dark" ? "expressive" : "calm"][found as keyof (typeof SYNTAX_HUES)["calm"]];
 }
 
-/** The page's code theme in the app's colours, in the app's window; as it is anywhere else. */
-export function inAppHues<T extends Theme>(theme: T, scheme: Scheme, inWindow = (globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow === true): T {
-  if (!inWindow) return theme;
+/** The page's code theme in the app's colours, in the app's window and a paired browser; as it is anywhere else. */
+export function inAppHues<T extends Theme>(theme: T, scheme: Scheme, ours = (globalThis as { __dpBridge?: unknown }).__dpBridge !== undefined): T {
+  if (!ours) return theme;
   const syntax = Object.fromEntries(
     Object.entries(theme.style.syntax ?? {}).map(([scope, style]) => {
       const color = appHue(scope, scheme);

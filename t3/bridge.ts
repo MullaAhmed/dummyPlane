@@ -342,8 +342,10 @@ window.addEventListener("message", (event: MessageEvent<FromApp>) => {
     // The app's answer to the hello: from then on, the page talks with that origin alone.
     parentOrigin = window.parent === window ? null : parentOriginOf(event, window.parent, allowed);
     if (parentOrigin !== null) {
-      // In the app's frame: the brand stands once, in the app's bar over the page (`./cohesive.css`).
+      // The app's look (`./framed.css`), and what is the window's alone: the brand stands once, in the app's bar over the
+      // page (`./cohesive.css`).
       document.documentElement.dataset.dpFramed = "";
+      document.documentElement.dataset.dpWindow = "";
       sayDrawn();
       said = "";
       sayRoute();
@@ -926,6 +928,8 @@ if (inWindow) {
   installNativeMenuRule(window);
 }
 if (isRemote(window)) {
+  // A paired browser's page wears what the window's does (`./framed.css`): the app sends it the same tokens.
+  document.documentElement.dataset.dpFramed = "";
   remote = connectRemote(window, (message) => take(message as FromApp), () => {
     said = "";
     sayRoute();

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SYNTAX_HUES } from "../src/studio/syntaxHues";
 import { contrast } from "../src/theme/colorMath";
 import { cssBlock, readSource } from "../src/theme/cssBlocks";
@@ -21,6 +21,10 @@ describe("code in the app's window", () => {
   it("changes the colour alone, and nothing in a browser of the person's", () => {
     expect(inAppHues(theme, "dark", true).style.syntax).toEqual({ keyword: { color: SYNTAX_HUES.expressive.magenta, fontStyle: "italic" }, "string.escape": SYNTAX_HUES.expressive.red, variable: "#F4F4F1", "diff.plus": "#07c480" });
     expect(inAppHues(theme, "dark", false)).toBe(theme);
+    // A page of ours has the bridge, in the window and in a paired browser alike.
+    vi.stubGlobal("__dpBridge", { inWindow: false });
+    expect(inAppHues(theme, "dark")).not.toBe(theme);
+    vi.unstubAllGlobals();
     expect(inAppHues(theme, "dark")).toBe(theme);
   });
 

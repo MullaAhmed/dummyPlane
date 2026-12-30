@@ -6347,11 +6347,11 @@
     },
     "apps/web/src/components/ui/toast.tsx": {
       "upstreamBlob": "515a3f976dfe152e7fb9851cfd803496584fa280",
-      "why": "in the app's window the page's notices stand where the app's do, at the bottom right (t3/framed.css, t3/toasts.ts)",
+      "why": "in the app's window the page's notices stand where the app's do, at the bottom right (t3/framed.css, t3/toasts.ts); in a paired browser too, as the rule of t3/framed.css that places them holds there",
       "edits": [
         [
           "function ToastProvider({ children, position = \"top-right\", ...props }: ToastProviderProps) {\n",
-          "// dummyPlane: where the app's own notices stand, in its window.\nconst dpPlace = (): ToastPosition =>\n  (globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow ? \"bottom-right\" : \"top-right\";\n\nfunction ToastProvider({ children, position = dpPlace(), ...props }: ToastProviderProps) {\n"
+          "// dummyPlane: where the app's own notices stand, in its window.\nconst dpPlace = (): ToastPosition =>\n  (globalThis as { __dpBridge?: unknown }).__dpBridge ? \"bottom-right\" : \"top-right\";\n\nfunction ToastProvider({ children, position = dpPlace(), ...props }: ToastProviderProps) {\n"
         ]
       ]
     },
@@ -6361,7 +6361,7 @@
       "edits": [
         [
           "          placeholder={gt`Find in thread`}\n",
-          "          placeholder={(globalThis as { __dpBridge?: { inWindow?: boolean } }).__dpBridge?.inWindow ? gt`Find in this thread` : gt`Find in thread`}\n"
+          "          placeholder={(globalThis as { __dpBridge?: unknown }).__dpBridge ? gt`Find in this thread` : gt`Find in thread`}\n"
         ]
       ]
     },
