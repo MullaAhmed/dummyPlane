@@ -228,7 +228,7 @@ export const settingsMessages = defineMessages({
       choices: { enter: "Enter", "mod-enter-multiline": "Ctrl+Enter for several lines", "mod-enter": "Ctrl+Enter" },
       hints: {
         enter: "Shift+Enter writes a new line; Ctrl+Enter hands a working agent the words",
-        "mod-enter-multiline": "A message of several lines takes Ctrl+Enter; Ctrl+Shift+Enter then hands a working agent the words",
+        "mod-enter-multiline": "Several lines take Ctrl+Enter; Ctrl+Shift+Enter hands a working agent the words",
         "mod-enter": "Enter writes a new line; Ctrl+Shift+Enter hands a working agent the words",
       },
     },
@@ -239,7 +239,7 @@ export const settingsMessages = defineMessages({
     spaces: { label: "Hide spaces", hint: "Changes of spacing alone are left out of a diff" },
     wrap: { label: "Wrap long lines", hint: "Diffs and code break at the edge instead of scrolling" },
     files: { label: "Files start", hint: "How a diff of several files opens in the Chat view", choices: { collapsed: "Collapsed", expanded: "Expanded" } },
-    pulls: { label: "Open pull requests here", hint: "In the Chat view. Off: a link to one opens in your browser" },
+    pulls: { label: "Open pull requests here", hint: "In the Chat view. Off: its link opens in your browser" },
     grouped: { label: "Group by project", hint: "A folder for each project; pinned chats stay on top" },
     twoLines: { label: "Two lines in a folder", hint: "Each chat's task shows under its name" },
     combine: { label: "Combine repositories", hint: "Copies of one repository count as one project" },
@@ -273,7 +273,7 @@ export const settingsMessages = defineMessages({
     voice: { label: "Voice", hint: "One of the voices this PC has", own: "System default" },
     speed: { label: "Speed", hint: "How fast it reads", times: (n: number) => `${n}×` },
     code: { label: "Skip code blocks", hint: "Reads the words around them alone" },
-    preview: { label: "Preview", hint: "Hear the voice and speed above", play: "Play", sample: "This is how a finished reply will sound." },
+    preview: { label: "Preview", hint: "Hear the voice and speed above", play: "Play", sample: "This is how a finished reply will sound" },
     notSaved: "The setting was not saved",
   },
   /** Settings > Archive (`./sections/ArchiveSection`). */
@@ -300,6 +300,6 @@ export const settingsMessages = defineMessages({
   /** Settings > General > Help: the licences of the packages the Chat view's page is built with, shown over the chat. */
   packageLicences: { label: "Packages' licences", hint: "Of what the Chat view is built with, over the chat", view: "View" },
   /** Settings > Themes. */
-  diffColours: { label: "Diff colours", hint: "Added and removed lines. Blue and orange suit eyes that do not part red from green", choices: { "red-green": "Red and green", "blue-orange": "Blue and orange" } },
-  textSize: { label: "Text size", hint: "Everything in the window grows with it: cards, panels and the Chat view", percent: (size: number) => `${Math.round(size * 100)}%` },
+  diffColours: { label: "Diff colours", hint: "Blue and orange suit eyes that do not tell red from green", choices: { "red-green": "Red and green", "blue-orange": "Blue and orange" } },
+  textSize: { label: "Text size", hint: "Everything in the window grows: cards, panels and the Chat view", percent: (size: number) => `${Math.round(size * 100)}%` },
 });
