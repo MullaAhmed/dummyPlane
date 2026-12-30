@@ -3,7 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DEFAULT_KEYS from "../../t3/default-keys.json";
-import { chatKeysStore, commandWords, expression, keyRows, keysOf, keyWords, parseWhen, recordedKey, type ResolvedKey } from "./chatKeys";
+import KEY_COMMANDS from "../../t3/key-commands.json";
+import { chatKeysStore, commandWords, expression, keyRows, keysOf, keyWords, listed, parseWhen, recordedKey, type ResolvedKey } from "./chatKeys";
 import { ShortcutsChatKeys } from "./ShortcutsChatKeys";
 
 const parts = (key: string, mod = true, shift = false) => ({ key, modKey: mod, metaKey: false, ctrlKey: false, altKey: false, shiftKey: shift });
@@ -29,8 +30,8 @@ describe("the Chat view's keys", () => {
     expect(keysOf([{ command: "a", shortcut: parts("k", true, true), whenAst: { type: "and", left: { type: "identifier", name: "x" }, right: { type: "not", node: { type: "identifier", name: "y" } } } }])).toEqual([{ command: "a", key: "mod+shift+k", when: "x && !y" }]);
     expect(expression({ type: "not", node: { type: "or", left: { type: "identifier", name: "a" }, right: { type: "identifier", name: "b" } } })).toBe("!(a || b)");
     expect(keyWords("mod+shift+arrowup")).toBe("Ctrl+Shift+Up");
-    expect(commandWords("thread.previous")).toBe("Chat: Previous");
-    expect(commandWords("commandPalette.toggle")).toBe("Command Palette: Toggle");
+    expect(commandWords("thread.previous")).toBe("Previous chat");
+    expect(commandWords("preview.focusUrl")).toBe("Browser: go to the address");
   });
 
   it("takes the shipped keys, as the engine hands them back, for unchanged", () => {
@@ -39,7 +40,13 @@ describe("the Chat view's keys", () => {
     const bound = shipped.map(({ command, key, when }) => ({ command, key, when: expression(parseWhen(when ?? "")) }));
     expect(keyRows(bound).filter((row) => row.changed).map((row) => row.command)).toEqual([]);
     expect(keyWords("mod++")).toBe("Ctrl++");
-    expect(commandWords("threadPanel.toggle")).toBe("Chat Panel: Toggle");
+  });
+
+  it("has plain words of its own for every action it can list (`node t3/rows.mjs` after a sync)", () => {
+    const actions = (KEY_COMMANDS as string[]).filter(listed);
+    expect(actions.length).toBeGreaterThan(50);
+    expect(actions.filter((command) => commandWords(command) === command)).toEqual([]);
+    expect(new Set(actions.map(commandWords)).size).toBe(actions.length);
   });
 
   it("records a press, and nothing of a modifier alone", () => {
@@ -87,7 +94,7 @@ describe("in the list of shortcuts", () => {
   afterEach(() => act(() => root.unmount()));
 
   it("changes a key by pressing the new one, Escape keeping the old", async () => {
-    const chip = button("Change Sidebar: Toggle, now Ctrl+Y");
+    const chip = button("Change Show or hide the chat list, now Ctrl+Y");
     await press(chip);
     await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })));
     expect(calls.map(([method]) => method)).toEqual(["server.getConfig"]);
@@ -97,7 +104,7 @@ describe("in the list of shortcuts", () => {
   });
 
   it("goes back to the shipped key", async () => {
-    await press(button("Reset Sidebar: Toggle"));
+    await press(button("Reset Show or hide the chat list"));
     expect(calls.slice(1)).toEqual([
       ["server.upsertKeybinding", { command: "sidebar.toggle", key: "mod+b" }],
       ["server.removeKeybinding", { command: "sidebar.toggle", key: "mod+y" }],

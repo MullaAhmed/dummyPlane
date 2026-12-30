@@ -1,5 +1,7 @@
 import { createStore } from "zustand";
 import { engineLink } from "@/engine/link";
+import { messages } from "@/i18n";
+import { commandsMessages } from "./messages";
 import DEFAULT_KEYS from "../../t3/default-keys.json";
 import { commandHidden } from "../../t3/shown";
 import { isPageShortcut } from "./pageShortcuts";
@@ -113,16 +115,10 @@ export function recordedKey(event: Pick<KeyboardEvent, "key" | "code" | "ctrlKey
 const defaults: readonly ChatKey[] = (DEFAULT_KEYS as { command: string; key: string; when?: string }[]).map(({ command, key, when }) => ({ command, key, when: when ?? "" }));
 
 /** Actions the page has that do nothing in the window: hidden ones (`t3/shown.ts`), and the keys of the page's own Usage. */
-const listed = (command: string) => !commandHidden(command) && (!command.startsWith("usage.") || command === "usage.open");
+export const listed = (command: string) => !commandHidden(command) && (!command.startsWith("usage.") || command === "usage.open");
 
-const title = (segment: string) => {
-  const words = segment.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[-_\s]+/).filter(Boolean);
-  // A thread is a chat here.
-  return words.map((word) => (word.toLowerCase() === "thread" ? "Chat" : word.charAt(0).toUpperCase() + word.slice(1))).join(" ");
-};
-
-/** An action's name: "Chat: New", "Command Palette: Toggle". */
-export const commandWords = (command: string): string => command.split(".").map(title).join(": ");
+/** An action's name, in plain words; one nobody has worded yet keeps its own. */
+export const commandWords = (command: string): string => messages(commandsMessages).shortcutsWindow.chat.actions[command] ?? command;
 
 export interface ChatKeyRow {
   command: string;
