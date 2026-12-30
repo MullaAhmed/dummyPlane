@@ -20,7 +20,13 @@ type Rows = Readonly<Record<string, Raw>>;
  * The archive as last read, and what was archived from here: the list tells of an archived chat by dropping it, as of a
  * deleted one.
  */
-const archive = createStore<{ rows: Rows }>()(() => ({ rows: {} }));
+const archive = createStore<{ rows: Rows; read: boolean }>()(() => ({ rows: {}, read: false }));
+
+/** Whether the archive was read this run: until then the archived chats are not all known. */
+export const archiveRead = (): boolean => archive.getState().read;
+
+/** The engine's whole row of every chat it keeps, the archived ones too, as far as they are read. */
+export const everyRow = (): Rows => ({ ...archive.getState().rows, ...shellStore.getState().shell.archived, ...shellStore.getState().shell.records });
 
 let held: { records: Rows; archived: Rows; loaded: Rows; gating: number; chats: Record<string, ListChat> } | null = null;
 
@@ -91,7 +97,7 @@ export async function loadArchive(): Promise<void> {
   for (const thread of Array.isArray(answer?.threads) ? (answer.threads as Raw[]) : []) {
     if (typeof thread?.id === "string") rows[thread.id] = thread;
   }
-  archive.setState({ rows });
+  archive.setState({ rows, read: true });
 }
 
 /** The archived chats, the last archived first. */

@@ -19,5 +19,5 @@ export function plainError(raw: string): PlainError | null {
 export function errorWords(): Record<ErrorKind, PlainError> {
   const t = messages(chatMessages).plainErrors;
   const cli = AGENTS.claude.label;
-  return { unreached: t.unreached, notFound: t.notFound(cli), notStarted: t.notStarted(cli), notSignedIn: t.notSignedIn(cli), model: t.model, busy: t.busy };
+  return { unreached: t.unreached, notFound: t.notFound(cli), notStarted: t.notStarted(cli), notSignedIn: t.notSignedIn(cli), model: t.model, busy: t.busy, restoreRefused: t.restoreRefused };
 }

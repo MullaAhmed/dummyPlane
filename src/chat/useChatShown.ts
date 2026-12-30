@@ -10,6 +10,7 @@ import { goAhead } from "@/engine/planAnswer";
 import { toast } from "sonner";
 import { answerApproval, answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "@/engine/chatAnswers";
 import { restoreListOfChat } from "@/engine/code/chat";
+import { readForRestore, restoreBlockOf } from "@/engine/restoreBlock";
 import { editQueued, moveQueued, removeQueued, resumeQueue, setChatEffort, setChatModel, setChatSwitch, settleEffort, showStep, steerWithQueued } from "@/engine/chatCommands";
 import { attachFile, removeFile, retryFile } from "@/engine/chatFiles";
 import { clearErrors, discardUnsent, retryChat, sendAgain, sendChat, sendDraft, stopChat, wholeChat } from "@/engine/chatSession";
@@ -193,7 +194,15 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       answerQuestion: (requestId, answers) => answerQuestion(nodeId, requestId, answers),
       dismissQuestion: (question) => dismissQuestion(nodeId, question),
       sendSecret: (requestId, answer) => sendSecret(nodeId, requestId, answer),
-      filesBack: (messageId) => (rewindable(chatOf(nodeId))[messageId]?.files ? () => restoreListOfChat(nodeId, messageId) : null),
+      filesBack: (messageId) =>
+        rewindable(chatOf(nodeId))[messageId]?.files
+          ? async () => {
+              // Never offered where the engine would refuse, the archived chats' folders read first.
+              await readForRestore();
+              const block = restoreBlockOf(payload.engine?.threadId ?? "");
+              return block ? { ok: false as const, message: "", reason: block } : restoreListOfChat(nodeId, messageId);
+            }
+          : null,
       goBack: async (messageId, shown, restoreFiles) => {
         const { done, aside, unrestored } = await rewindChat(nodeId, messageId, { shown, restoreFiles });
         if (unrestored.length > 0) toast.warning(messages(chatMessages).back.unrestored(unrestored.join(", ")));

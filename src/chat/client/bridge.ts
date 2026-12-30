@@ -77,6 +77,7 @@ import { chatMessages } from "../messages";
 import { dockStore, terminalsIn, toggleDock } from "../terminal/dock";
 import { textQuestionsStore } from "@/store/textQuestions";
 import { answerPlan, planFor } from "./plans";
+import { restoreBlockOf } from "@/engine/restoreBlock";
 import { chatMenuOf, chatMenuWords, runChatRow } from "./chatMenu";
 import { newKinds, startKind } from "./newKinds";
 import { backendStore } from "@/engine/browser/backend";
@@ -222,6 +223,7 @@ export function agentsMessage() {
     const mode = modeFor(nodeId, payload.engine);
     const blocked = blockedFor(nodeId, payload);
     const planAsk = planFor(nodeId, payload.engine);
+    const noRestore = restoreBlockOf(payload.engine.threadId);
     const said = saidOf(statuses[nodeId], activities[nodeId], payload);
     return [
       {
@@ -249,6 +251,8 @@ export function agentsMessage() {
         ...(planAsk ? { planAsk } : {}),
         // The rows of its menu that the app runs, and why one is greyed (`./chatMenu.ts`).
         menu: chatMenuOf(nodeId, payload.engine.threadId),
+        // Its files cannot be put back, and why (`@/engine/restoreBlock`): the page's question offers it not.
+        ...(noRestore ? { noRestore: noRestore === "shared" ? messages(chatMessages).back.shared : "" } : {}),
         // What it reported it is blocked on, as its card says it.
         ...(blocked ? { blocked } : {}),
         // Full auto's quiet lines, from the app alone (`@/agents/fullAutoLines`): the page shows them where they happened.
@@ -617,6 +621,8 @@ export function connectClient(iframe: HTMLIFrameElement, url: string, environmen
     joiningStore.subscribe(sendAgents),
     agentActivityStore.subscribe(sendAgents),
     onAsked(sendAsked),
+    // A chat made or archived anywhere may close a chat's files to being put back.
+    chatChanges.subscribe(sendAgents),
     terminalStatusStore.subscribe(sendAgents),
     dockStore.subscribe((state, before) => state.open !== before.open && tellClient(dockMessage())),
     fullAutoLinesStore.subscribe(sendAgents),

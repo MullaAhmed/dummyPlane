@@ -60,13 +60,15 @@ export function GoBack({ go, read, close }: { go: (restoreFiles: boolean) => Pro
     );
   };
   const deleted = list?.ok ? list.value.deleted : [];
+  // Where they can be put back is known once the list is read: until then neither is said.
+  const what = !first ? t.whatStay : list === null ? t.what : list.ok ? t.whatFiles : list.reason === "shared" ? t.whatShared : t.whatStay;
   return (
     <div ref={box} data-chat-back="" role="group" aria-label={t.title} className="ml-auto max-w-[85%] rounded-lg border border-dp-line p-3">
       <p className="text-(length:--text-ui) font-medium text-dp-text">{t.title}</p>
       <p className="mt-0.5 text-(length:--text-ui) leading-5 text-dp-text-2">
-        {first ? t.whatFiles : t.whatStay}
+        {what}
       </p>
-      {first && (
+      {first && (list === null || list.ok || list.reason !== "shared") && (
         <div data-back-files="" className="mt-2 text-xs leading-4 text-dp-text-2">
           {list === null && <p role="status">{t.reading}</p>}
           {list && !list.ok && <p role="status">{t.unread}</p>}
@@ -88,8 +90,8 @@ export function GoBack({ go, read, close }: { go: (restoreFiles: boolean) => Pro
         <Button type="button" size="sm" variant="ghost" disabled={going} onClick={close}>
           {t.cancel}
         </Button>
-        {first && (
-          <Button type="button" size="sm" variant="destructive" disabled={going || !list?.ok} onClick={() => confirm(true)}>
+        {list?.ok && (
+          <Button type="button" size="sm" variant="destructive" disabled={going} onClick={() => confirm(true)}>
             {t.putBack}
           </Button>
         )}

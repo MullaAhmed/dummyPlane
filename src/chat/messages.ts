@@ -217,6 +217,10 @@ export const chatMessages = defineMessages({
     // The Chat view's page asks the same, in these words (t3/words.mjs, the ChatOverlayHosts.tsx patch).
     whatFiles: "What came after it leaves the chat. Your words return to the field. “Put the files back too” also undoes your own edits, and deletes files made since.",
     whatStay: "What came after it leaves the chat. Your words return to the field. The files stay as they are.",
+    // The Chat view's page says the same reason after its own sentences (the ChatOverlayHosts.tsx patch).
+    whatShared: "What came after it leaves the chat. Your words return to the field. The files stay as they are. Another chat works in a folder around this one.",
+    what: "What came after it leaves the chat. Your words return to the field.",
+    shared: "Another chat works in a folder around this one",
     confirm: "Go back, keep the files",
     putBack: "Put the files back too",
     cancel: "Cancel",
@@ -353,6 +357,7 @@ export const chatMessages = defineMessages({
     notSignedIn: (cli: string) => ({ title: `${cli} is not signed in`, next: "Press Terminal on this card, type /login there, then send your message again" }),
     model: { title: "This model cannot be used with your account", next: "Pick another model under the message field, then send your message again" },
     busy: { title: "The model's service does not answer right now", next: "Wait a moment, then send your message again" },
+    restoreRefused: { title: "The files could not be put back", next: "Another chat works in a folder around this one. Nothing was changed: go back and keep the files" },
     details: "Details",
     /** The same in the Chat view, which has no card around it. */
     notSignedInView: "Press Canvas, then Terminal on its card, type /login there, then send your message again",

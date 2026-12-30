@@ -6665,7 +6665,7 @@
     },
     "apps/web/src/components/chat/ChatOverlayHosts.tsx": {
       "upstreamBlob": "ab0d90e5368e5479fda5ddd069b7166ada52d20e",
-      "why": "where files cannot be put back (a chat that works in the project's own folder), 'Edit from here' has no 'Revert files too' and does not speak of it The question says that putting files back deletes those made since, as a card's does.",
+      "why": "where files cannot be put back (a chat that works in the project's own folder), 'Edit from here' has no 'Revert files too' and does not speak of it The question says that putting files back deletes those made since, as a card's does. Files are not offered back where another chat's folder is in the way, which the question says.",
       "edits": [
         [
           "Your prompt and attachments return to the\n                composer. “Revert repositories too”",
@@ -6686,6 +6686,18 @@
         [
           "repository worktrees. Files in the project folder itself stay as they are.",
           "repository worktrees, and deletes files made there since. Files in the project folder itself stay as they are."
+        ],
+        [
+          "import { useAtomValue } from \"@effect/atom-react\";\n",
+          "import { useAtomValue } from \"@effect/atom-react\";\nimport { parseScopedThreadKey } from \"@t3tools/client-runtime/environment\";\n"
+        ],
+        [
+          "  const fileRestore =\n    // The server refuses file restore outside an isolated worktree.\n",
+          "  // dummyPlane: and while another chat's folder is in the way (src/engine/restoreBlock.ts, told by the app).\n  const dpNo = (window as { __dpBridge?: { noRestore?: (threadId: string) => { why: string } | null } }).__dpBridge?.noRestore?.(parseScopedThreadKey(props.threadKey)?.threadId ?? \"\");\n  const fileRestore = dpNo\n    ? null\n    : // The server refuses file restore outside an isolated worktree.\n"
+        ],
+        [
+          "            )}\n          </AlertDialogDescription>\n        </AlertDialogHeader>\n        <AlertDialogFooter>\n          <AlertDialogClose render={<Button variant=\"outline\" />}>\n            <T>Cancel</T>\n          </AlertDialogClose>\n          <Button\n            variant=\"destructive-outline\"\n",
+          "            )}\n            {/* dummyPlane: why the files are not offered, as a card says it. */}\n            {dpNo?.why ? ` ${dpNo.why}.` : null}\n          </AlertDialogDescription>\n        </AlertDialogHeader>\n        <AlertDialogFooter>\n          <AlertDialogClose render={<Button variant=\"outline\" />}>\n            <T>Cancel</T>\n          </AlertDialogClose>\n          <Button\n            variant=\"destructive-outline\"\n"
         ]
       ]
     },
@@ -7568,6 +7580,16 @@
         [
           "export function SidebarHeaderIconButton({\n",
           "/** dummyPlane: the other kinds of chat behind \"New\" (src/chat/client/newKinds.ts). */\nfunction DpNewKinds() {\n  const dp = (window as { __dpBridge?: { newKinds?: () => Promise<{ id: string; label: string }[]>; newKind: (id: string) => void } }).__dpBridge;\n  if (!dp?.newKinds) return null;\n  const open = async (event: ReactMouseEvent) => {\n    const at = event.currentTarget.getBoundingClientRect();\n    const picked = await readLocalApi()?.contextMenu.show(await dp.newKinds!(), { x: at.left, y: at.bottom + 4 });\n    if (picked) dp.newKind(picked);\n  };\n  return (\n    <SidebarHeaderIconButton label=\"More kinds of chat\" className=\"w-4\" onClick={(event) => void open(event)}>\n      <ChevronDownIcon className=\"size-3\" />\n    </SidebarHeaderIconButton>\n  );\n}\n\nexport function SidebarHeaderIconButton({\n"
+        ]
+      ]
+    },
+    "apps/web/src/components/chat/useTimelineRewind.ts": {
+      "upstreamBlob": "6fe00369cae9c176cdc4dc40e8390bcfc49df451",
+      "why": "a rewind the engine refused for a reason the app knows is said in the app's words (src/engine/errorKinds.ts).",
+      "edits": [
+        [
+          "      setThreadError(activeThread.id, rewind.error);\n",
+          "      // dummyPlane: in the app's words where it knows the error.\n      const dpSaid = (window as { __dpBridge?: { errorShown?: (raw: string) => { label: string; next: string; known: boolean } | null } }).__dpBridge?.errorShown?.(rewind.error);\n      setThreadError(activeThread.id, dpSaid?.known ? `${dpSaid.label}. ${dpSaid.next}` : rewind.error);\n"
         ]
       ]
     }

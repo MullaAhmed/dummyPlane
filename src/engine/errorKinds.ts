@@ -3,7 +3,7 @@
  * own Chat view (t3/bridge.ts, built from this file): it names the kind, each says it in the app's words. No import: the
  * page's build has none of the app's.
  */
-export type ErrorKind = "unreached" | "notFound" | "notStarted" | "notSignedIn" | "model" | "busy";
+export type ErrorKind = "unreached" | "notFound" | "notStarted" | "notSignedIn" | "model" | "busy" | "restoreRefused";
 
 /** The link to the engine: `src/engine/client.ts`, and the browser's own words under it. */
 const UNREACHED = /^(?:ticket request failed: |ticket reply |The engine's (?:WebSocket|connection) |The engine did not answer in time)/;
@@ -24,6 +24,9 @@ const MODEL = /^API Error: 4\d\d\b[^\n]*\bmodel\b[^\n]*\bnot (?:available|found|
 /** The model's service is down or overloaded: nothing of the person's to put right. */
 const BUSY = /^API Error: (?:5\d\d\b|Overloaded\b)/i;
 
+/** Files not put back: another chat's folder is in the way (`./restoreBlock.ts` says it before; the engine knows more). */
+const RESTORE_REFUSED = /\bFile restore requires an isolated worktree\b/;
+
 /** Null for one the app does not know: it is shown in its own words. */
 export function errorKind(raw: string): ErrorKind | null {
   if (UNREACHED.test(raw)) return "unreached";
@@ -32,6 +35,7 @@ export function errorKind(raw: string): ErrorKind | null {
   if (NOT_SIGNED_IN.test(raw)) return "notSignedIn";
   if (MODEL.test(raw)) return "model";
   if (BUSY.test(raw)) return "busy";
+  if (RESTORE_REFUSED.test(raw)) return "restoreRefused";
   return null;
 }
 

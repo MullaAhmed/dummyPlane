@@ -131,6 +131,8 @@ type Agent = {
   said?: Stand;
   /** It is of another project than the one open in dummyPlane: its row says whose. */
   away?: true;
+  /** Why its files cannot be put back (src/engine/restoreBlock.ts); "" while that is not known. */
+  noRestore?: string;
   /** Its menu's rows that the app runs, and why one is greyed (src/chat/client/chatMenu.ts). */
   menu?: ChatMenu;
   /** Its agents' marks, as the card draws them (src/engine/together/sender.ts `agentMarks`). */
@@ -634,6 +636,11 @@ const bridge = {
     return () => {
       if (newChatIn === open) newChatIn = undefined;
     };
+  },
+  /** Why a chat's files are not offered back: null where they are, or the app says nothing of the chat. */
+  noRestore: (threadId: string): { why: string } | null => {
+    const why = bridge.agent(threadId)?.noRestore;
+    return why === undefined ? null : { why };
   },
   /** A row of a chat's menu that the app runs. */
   chatRow: (threadId: string, id: string) => tell({ chatRow: { threadId, id } }),
